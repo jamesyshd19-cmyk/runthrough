@@ -8,7 +8,7 @@ import { PLAN_KEY, loadPlan, savePlan } from "./storage.js";
 
 const $ = (id) => document.getElementById(id);
 const OWNER_COLOURS = 6;
-const MAX_FILE_BYTES = 1_000_000;
+const MAX_FILE_BYTES = 5_000_000; // The largest plan we can save is smaller than this.
 
 let storage = null;
 try {
@@ -21,6 +21,8 @@ const loaded = loadPlan(storage);
 let plan = loaded.plan;
 let undoPlan = null;
 let session = null;
+let changedElsewhere = false; // Another tab saved the plan during this run.
+let outcomeChosen = false;    // The user picked an answer in the finish form.
 let presenter = "";
 let ticking = null;
 let wakeLock = null;
@@ -47,11 +49,11 @@ function ownerColour(owner) {
   return `var(--owner-${owners.indexOf(key) % OWNER_COLOURS})`;
 }
 
-function say(text, { canUndo = false } = {}) {
+/** Shows a message. The Undo button stays until the next edit, whatever the message says. */
+function say(text) {
   $("message-text").textContent = text;
   $("message").hidden = !text;
-  $("undo").hidden = !canUndo;
-  if (!canUndo) undoPlan = null;
+  $("undo").hidden = !undoPlan;
 }
 
 function save() {
@@ -65,7 +67,7 @@ function replacePlan(next, text) {
   undoPlan = plan;
   plan = next;
   drawAll();
-  say(text, { canUndo: true });
+  say(text);
   save();
 }
 
@@ -204,7 +206,10 @@ function drawRuns() {
 
 /** Call this after any edit to the current plan. */
 function changed() {
-  if (undoPlan) say("");
+  if (undoPlan) {
+    undoPlan = null;
+    say("");
+  }
   drawResults();
   drawRuns();
   save();
@@ -280,6 +285,7 @@ $("new-plan").addEventListener("click", () => replacePlan(createPlan(), "Started
 $("undo").addEventListener("click", () => {
   if (!undoPlan) return;
   plan = undoPlan;
+  undoPlan = null;
   drawAll();
   say("Undone.");
   save();
@@ -316,10 +322,21 @@ $("import-file").addEventListener("change", async (event) => {
   }
 });
 
-// Another tab saved a plan. Show the newest one, unless a run is in progress here.
+/** Returns the plan another tab saved, or null if there is nothing we can read. */
+function planFromOtherTab() {
+  const latest = loadPlan(storage);
+  return latest.problem ? null : latest.plan;
+}
+
+// Another tab saved the plan. Show the newest one. During a run, wait until the run ends.
 window.addEventListener("storage", (event) => {
-  if (event.key !== PLAN_KEY || session) return;
-  plan = loadPlan(storage).plan;
+  if (event.key !== PLAN_KEY || event.newValue === null) return;
+  if (session) {
+    changedElsewhere = true;
+    return;
+  }
+  plan = planFromOtherTab() ?? plan;
+  undoPlan = null;
   drawAll();
   say("Updated from another tab.");
 });
@@ -336,6 +353,9 @@ $("start-dialog").addEventListener("close", () => {
   if ($("start-dialog").returnValue !== "start") return;
   presenter = $("presenter").value.trim();
   session = startSession(plan.steps.length, performance.now());
+  changedElsewhere = false;
+  outcomeChosen = false;
+  $("note").value = "";
   $("planner").inert = true;
   $("stage").hidden = false;
   document.body.style.overflow = "hidden";
@@ -353,8 +373,10 @@ function runClock() {
 
 async function keepScreenOn() {
   try {
-    wakeLock = await navigator.wakeLock?.request("screen");
-    if (!session) wakeLock?.release();
+    const lock = await navigator.wakeLock?.request("screen");
+    const alreadyHeld = wakeLock && !wakeLock.released;
+    if (!session || alreadyHeld) lock?.release();
+    else wakeLock = lock;
   } catch {
     // The run still works if the browser refuses.
   }
@@ -410,6 +432,7 @@ function togglePause() {
 function useBackup() {
   if (session.broke) return;
   session = markBroken(session);
+  outcomeChosen = false;
   const action = plan.backup.action.trim();
   $("stage-backup-text").textContent = action || "You have no backup plan yet. Decide now, then write it down after this run.";
   $("stage-announce").textContent = `Use the backup. ${action}`;
@@ -430,19 +453,26 @@ function askWhatHappened() {
       make("td", { text: formatTime(actual), className: actual > step.seconds ? "over-plan" : "" }),
     ]);
   }));
-  const likely = document.querySelector(`[name="outcome"][value="${session.broke ? "broke" : "worked"}"]`);
-  likely.checked = true;
-  $("note").value = "";
+  // Suggest an answer, but keep the user's own answer if they came back to this form.
+  if (!outcomeChosen) {
+    document.querySelector(`[name="outcome"][value="${session.broke ? "broke" : "worked"}"]`).checked = true;
+  }
   $("finish-dialog").returnValue = "back";
   $("finish-dialog").showModal();
-  likely.focus();
+  document.querySelector('[name="outcome"]:checked').focus();
 }
+
+document.querySelectorAll('[name="outcome"]').forEach((option) => {
+  option.addEventListener("change", () => { outcomeChosen = true; });
+});
 
 $("finish-dialog").addEventListener("close", () => {
   const choice = $("finish-dialog").returnValue;
   if (choice === "save") {
     const times = readTimes(session, performance.now());
-    plan = addRun(plan, {
+    // Keep edits from another tab, but mark the run with the version the team really practised.
+    const latest = (changedElsewhere && planFromOtherTab()) || plan;
+    plan = addRun(latest, {
       at: new Date().toISOString(),
       presenter,
       outcome: document.querySelector('[name="outcome"]:checked').value,
@@ -451,12 +481,13 @@ $("finish-dialog").addEventListener("close", () => {
         title: step.title, owner: step.owner, planned: step.seconds, actual: Math.round(times.steps[index] / 1000),
       })),
       note: $("note").value.trim(),
-    });
+    }, plan);
+    undoPlan = null;
     leaveStage();
     say("Run saved.");
     save();
   } else if (choice === "discard") {
-    leaveStage();
+    leaveWithoutSaving();
   } else {
     // Escape closes the form. Go back to the paused run, so nothing is lost by accident.
     runClock();
@@ -464,6 +495,14 @@ $("finish-dialog").addEventListener("close", () => {
     $("next").focus();
   }
 });
+
+function leaveWithoutSaving() {
+  if (changedElsewhere) {
+    plan = planFromOtherTab() ?? plan;
+    undoPlan = null;
+  }
+  leaveStage();
+}
 
 function leaveStage() {
   clearInterval(ticking);
@@ -484,7 +523,7 @@ $("broke").addEventListener("click", useBackup);
 $("stop").addEventListener("click", () => {
   session = pause(session, performance.now());
   drawStage();
-  if (window.confirm("Stop this run without saving it?")) leaveStage();
+  if (window.confirm("Stop this run without saving it?")) leaveWithoutSaving();
 });
 
 document.addEventListener("keydown", (event) => {

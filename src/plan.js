@@ -147,8 +147,9 @@ export function fingerprint(plan) {
   return hash(0x811c9dc5) + hash(0x1234567);
 }
 
-export function addRun(plan, run) {
-  const saved = { ...run, id: newId(), fingerprint: fingerprint(plan) };
+/** `practised` is the version the team ran. It differs from `plan` if another tab changed the plan during the run. */
+export function addRun(plan, run, practised = plan) {
+  const saved = { ...run, id: newId(), fingerprint: fingerprint(practised) };
   return { ...plan, runs: [...plan.runs, saved].slice(-LIMITS.runs) };
 }
 

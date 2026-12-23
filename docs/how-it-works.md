@@ -43,7 +43,7 @@ Exports:
   - Unknown fields are removed.
 - `totalSeconds(plan)` returns the sum of the planned step times.
 - `fingerprint(plan)` returns a short string. It changes if the moment, time limit, backup, or any step's title, owner, seconds or order changes. It does not change if the project name, step ids or runs change. Spaces at the ends of text do not count, so saving and reloading never makes a run look old.
-- `addRun(plan, run)` returns a new plan with the run at the end. It gives the run a unique `id` and the plan's current `fingerprint`, and keeps the newest `LIMITS.runs` runs.
+- `addRun(plan, run, practised = plan)` returns a new plan with the run at the end. It gives the run a unique `id` and the `fingerprint` of the `practised` plan, and keeps the newest `LIMITS.runs` runs. `practised` is the version the team ran. It differs from `plan` only if another tab changed the plan during the run.
 - `formatTime(seconds)` returns `m:ss`. It rounds to the nearest second. Negative times start with `-`, for example `-0:05`. It never returns `-0:00`. A value that is not a finite number returns `0:00`.
 
 ## A practice run in progress (`src/session.js`)

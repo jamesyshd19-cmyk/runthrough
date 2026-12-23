@@ -50,3 +50,12 @@ test("unreadable data stays marked unreadable when the safety copy fails", () =>
   const storage = { getItem: () => "{broken", setItem: () => { throw new Error("full"); } };
   assert.equal(loadPlan(storage).problem, "unreadable");
 });
+
+test("a run keeps the fingerprint of the version that was practised", () => {
+  const practised = { ...createPlan(), moment: "Before" };
+  const latest = { ...practised, moment: "Edited in another tab" };
+  const run = { at: "2026-01-01T10:00:00.000Z", presenter: "", outcome: "worked", seconds: 20, steps: [], note: "" };
+  const saved = addRun(latest, run, practised);
+  assert.equal(saved.moment, "Edited in another tab");
+  assert.equal(saved.runs[0].fingerprint, fingerprint(practised));
+});
