@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- The page may only load its own files. It cannot send your plan anywhere. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+  <meta name="description" content="Practise your hackathon demo until it is ready to show.">
+  <meta name="theme-color" content="#14201b">
+  <title>Runthrough</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%2314201b'/%3E%3Crect y='14' width='32' height='18' fill='%232447d8'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="src/app.js"></script>
+</head>
+<body>
+  <div id="planner">
+    <header class="top">
+      <p class="wordmark">Runthrough</p>
+      <nav class="tools" aria-label="Plan">
+        <button type="button" id="copy">Copy as text</button>
+        <button type="button" id="export">Save file</button>
+        <button type="button" id="import">Open file</button>
+        <button type="button" id="new-plan">New plan</button>
+        <input type="file" id="import-file" accept=".json,application/json" hidden>
+      </nav>
+    </header>
+
+    <noscript><p class="notice">Runthrough needs JavaScript. Turn it on and reload the page.</p></noscript>
+    <div id="message" class="message" role="status" hidden>
+      <span id="message-text"></span>
+      <button type="button" id="undo" hidden>Undo</button>
+    </div>
+
+    <main class="layout">
+      <div class="sheet">
+        <section class="intro" aria-label="Your demo">
+          <label for="name">Project name</label>
+          <input id="name" maxlength="80" autocomplete="off">
+          <h1><label for="moment">What is the one thing judges must see?</label></h1>
+          <textarea id="moment" class="moment" rows="2" maxlength="400" aria-describedby="moment-hint"></textarea>
+          <p id="moment-hint" class="hint">Write something a judge can check with their own eyes. For example: “I reserve the last meal, and a second phone shows zero left.”</p>
+          <button type="button" id="example" class="link">Fill in an example</button>
+        </section>
+
+        <section aria-labelledby="steps-heading">
+          <div class="heading-row">
+            <h2 id="steps-heading">Who does what</h2>
+            <label class="limit">Time limit
+              <input id="limit" type="number" min="0.5" max="60" step="0.5" inputmode="decimal"> minutes
+            </label>
+          </div>
+          <div id="timeline" class="timeline" aria-hidden="true"></div>
+          <p id="timeline-text" class="timeline-text"></p>
+          <ol id="steps" class="steps"></ol>
+          <button type="button" id="add-step">Add a step</button>
+        </section>
+
+        <section aria-labelledby="backup-heading">
+          <h2 id="backup-heading">If it breaks</h2>
+          <div class="pair">
+            <div>
+              <label for="backup-trigger">Switch to the backup when</label>
+              <textarea id="backup-trigger" rows="2" maxlength="400" placeholder="The page has not loaded after 5 seconds"></textarea>
+            </div>
+            <div>
+              <label for="backup-action">Then do this</label>
+              <textarea id="backup-action" rows="2" maxlength="400" placeholder="Play the recording on Sam’s laptop, already open in tab 2"></textarea>
+            </div>
+          </div>
+        </section>
+
+        <section aria-labelledby="runs-heading">
+          <h2 id="runs-heading">Practice runs</h2>
+          <p id="no-runs" class="hint">No runs yet. Your first run will probably go wrong. That is why you do it now.</p>
+          <ol id="runs" class="runs"></ol>
+        </section>
+      </div>
+
+      <aside class="ready" aria-labelledby="verdict">
+        <h2 id="verdict"></h2>
+        <ul id="checks" class="checks"></ul>
+        <button type="button" id="start" class="primary">Start a run</button>
+        <p id="start-hint" class="hint"></p>
+      </aside>
+    </main>
+
+    <footer>
+      <p>Your plan stays in this browser. Save a file to move it or share it.</p>
+    </footer>
+  </div>
+
+  <dialog id="start-dialog" aria-labelledby="start-title">
+    <form method="dialog">
+      <h2 id="start-title">Start a practice run</h2>
+      <label for="presenter">Who is presenting?</label>
+      <input id="presenter" maxlength="80" autocomplete="off" aria-describedby="presenter-hint">
+      <p id="presenter-hint" class="hint">Pick someone who did not build the feature. If they can run it, anyone on the team can.</p>
+      <div class="actions">
+        <button type="submit" value="start" class="primary">Start the clock</button>
+        <button type="submit" value="cancel" formnovalidate>Cancel</button>
+      </div>
+    </form>
+  </dialog>
+
+  <section id="stage" class="stage" aria-label="Practice run" hidden>
+    <div id="fill" class="fill"></div>
+    <div class="stage-content">
+      <p class="stage-top"><span id="stage-count"></span><span id="stage-total"></span></p>
+      <div class="stage-main">
+        <p id="stage-owner" class="stage-owner"></p>
+        <p id="stage-title" class="stage-title"></p>
+        <p id="stage-time" class="stage-time" role="timer" aria-live="off"></p>
+        <p id="stage-state" class="stage-state"></p>
+      </div>
+      <div id="stage-backup" class="stage-backup" hidden>
+        <h2>Use the backup</h2>
+        <p id="stage-backup-text"></p>
+      </div>
+      <p id="stage-next" class="stage-next"></p>
+      <div class="stage-actions">
+        <button type="button" id="next" class="stage-primary">Next</button>
+        <button type="button" id="back">Back</button>
+        <button type="button" id="pause">Pause</button>
+        <button type="button" id="broke">It broke</button>
+        <button type="button" id="stop">Stop</button>
+      </div>
+      <p class="keys">Keys: → next, ← back, P pause, B it broke</p>
+    </div>
+    <p id="stage-announce" class="visually-hidden" aria-live="assertive"></p>
+  </section>
+
+  <dialog id="finish-dialog" aria-labelledby="finish-title">
+    <form method="dialog">
+      <h2 id="finish-title"></h2>
+      <table>
+        <thead><tr><th scope="col">Step</th><th scope="col">Planned</th><th scope="col">Actual</th></tr></thead>
+        <tbody id="finish-steps"></tbody>
+      </table>
+      <fieldset>
+        <legend>What happened?</legend>
+        <label><input type="radio" name="outcome" value="worked"> The live demo worked</label>
+        <label><input type="radio" name="outcome" value="broke"> It broke and we used the backup</label>
+        <label><input type="radio" name="outcome" value="drill"> We practised the backup on purpose</label>
+      </fieldset>
+      <label for="note">What will you fix before the next run?</label>
+      <textarea id="note" rows="2" maxlength="400"></textarea>
+      <div class="actions">
+        <button type="submit" value="save" class="primary">Save this run</button>
+        <button type="submit" value="discard">Do not save</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>
