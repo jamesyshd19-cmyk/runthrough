@@ -88,7 +88,7 @@ A session is `{ index, spent: [ms per step], since: ms or null, broke: boolean }
 
 ## Undo
 
-Undo appears after a change that replaces the plan, such as **New plan** or deleting a step. It stays until the next edit in that tab. Pressing Undo swaps the two plans, so pressing it again goes back.
+Undo appears after a change that replaces the plan, such as **New plan** or deleting a step. It stays until the next edit in that tab. Saving a run also ends it, unless Undo holds the only copy of a run from another project. Pressing Undo swaps the two plans, so pressing it again goes back. Undo never removes a practice run.
 
 ## Two tabs
 
@@ -103,7 +103,7 @@ When another tab saves the plan, this tab shows it. During a run, it waits until
 
 - `readSaved(text)` returns the plan in saved text, or throws `PlanError`. A plan without a usable `id` comes from the first beta. It always gets the same fixed `id`, so every tab agrees on it.
 - `loadPlan(storage)` returns `{ plan, problem }`. It never changes a plan it can read. With nothing saved, it returns a new plan and `problem: null`. Other problems return a new plan and:
-  - `"unreadable"`: the saved text is not a plan. The text moves to the key `runthrough:lost`, so the next save does not erase it. This key is as long as `runthrough:plan`, so the move needs no extra space.
-  - `"stuck"`: the text is not a plan, and moving it failed. The text goes back where it was, and the page does not save anything.
+  - `"unreadable"`: the saved text is not a plan. A copy is now in the key `runthrough:unreadable`, because the next save replaces the original.
+  - `"stuck"`: the text is not a plan, and there was no space for a copy. The page does not save anything, so the original stays.
   - `"blocked"`: the storage itself throws.
 - `savePlan(storage, plan)` returns `true`, or `false` if the storage throws. The key is `runthrough:plan`.

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { addRun, createPlan, createStep, fingerprint, formatTime, mergeRuns, normalizePlan } from "../src/plan.js";
 import { checkReadiness } from "../src/readiness.js";
 import { toText } from "../src/share.js";
-import { LOST_KEY, PLAN_KEY, loadPlan } from "../src/storage.js";
+import { loadPlan } from "../src/storage.js";
 
 const findCheck = (plan, id) => checkReadiness(plan).checks.find((check) => check.id === id);
 
@@ -82,19 +82,13 @@ test("loading a plan that already has an id does not write to storage", () => {
   assert.equal(loadPlan(storage).problem, null);
 });
 
-test("unreadable data is put back when it cannot be moved", () => {
-  const saved = new Map([[PLAN_KEY, "{broken"]]);
+test("unreadable data is never removed, and a failed copy is reported", () => {
   const storage = {
-    getItem: (key) => saved.get(key) ?? null,
-    setItem: (key, value) => { if (key !== PLAN_KEY) throw new Error("full"); saved.set(key, value); },
-    removeItem: (key) => saved.delete(key),
+    getItem: () => "{broken",
+    setItem: () => { throw new Error("full"); },
+    removeItem: () => assert.fail("It must not remove the only copy."),
   };
   assert.equal(loadPlan(storage).problem, "stuck");
-  assert.equal(saved.get(PLAN_KEY), "{broken");
-});
-
-test("both keys have the same length, so moving a plan needs no extra space", () => {
-  assert.equal(LOST_KEY.length, PLAN_KEY.length);
 });
 
 const runAt = (id, minute) => ({ id, at: `2026-01-01T10:${String(minute).padStart(2, "0")}:00.000Z`, outcome: "worked" });

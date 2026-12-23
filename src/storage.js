@@ -3,8 +3,7 @@ import { createPlan } from "./plan.js";
 import { fromFile } from "./share.js";
 
 export const PLAN_KEY = "runthrough:plan";
-// The same length as PLAN_KEY, so moving a plan here never needs more space.
-export const LOST_KEY = "runthrough:lost";
+const UNREADABLE_KEY = "runthrough:unreadable";
 
 /** Reads saved text. Throws a PlanError if the text is not a plan. */
 export function readSaved(text) {
@@ -25,23 +24,13 @@ export function loadPlan(storage) {
   try {
     return { plan: readSaved(saved), problem: null };
   } catch {
-    return { plan: createPlan(), problem: moveUnreadable(storage, saved) ? "unreadable" : "stuck" };
-  }
-}
-
-/** Moves text we cannot read to another key, so the next save does not replace it. */
-function moveUnreadable(storage, saved) {
-  try {
-    storage.removeItem(PLAN_KEY);
-    storage.setItem(LOST_KEY, saved);
-    return true;
-  } catch {
+    // Keep a copy, because the next save replaces the original.
     try {
-      storage.setItem(PLAN_KEY, saved); // Put it back.
+      storage.setItem(UNREADABLE_KEY, saved);
+      return { plan: createPlan(), problem: "unreadable" };
     } catch {
-      // The storage refuses every change, so there is nothing more we can do.
+      return { plan: createPlan(), problem: "stuck" };
     }
-    return false;
   }
 }
 

@@ -19,7 +19,7 @@ try {
 
 const loaded = loadPlan(storage);
 let plan = loaded.plan;
-// We could not read the saved plan or move it. Do not save, because that would erase it.
+// We could not read the saved plan or copy it. Do not save, because that would erase it.
 if (loaded.problem === "stuck") storage = null;
 let undoPlan = null;
 let planWithUnsavedRun = null; // A run that finished after another tab opened a different project.
@@ -285,6 +285,8 @@ $("example").addEventListener("click", () => replacePlan(examplePlan(), "This is
 $("new-plan").addEventListener("click", () => replacePlan(createPlan(), "Started a new plan."));
 $("undo").addEventListener("click", () => {
   if (!undoPlan) return;
+  // Undo changes the plan, but it never removes a practice run.
+  if (undoPlan.id === plan.id) undoPlan = mergeRuns(undoPlan, plan);
   // Swap the two plans, so pressing Undo again goes back.
   [plan, undoPlan] = [undoPlan, plan];
   drawAll();
@@ -505,15 +507,22 @@ $("finish-dialog").addEventListener("close", () => {
       note: $("note").value.trim(),
     };
     const latest = (changedElsewhere && planFromOtherTab()) || plan;
-    const sameProject = latest.id === plan.id;
-    // Keep edits from another tab, but mark the run with the version the team really practised.
-    // Never add a run to a different project. Undo brings back the old project, with this run.
-    planWithUnsavedRun = sameProject ? null : addRun(plan, run);
-    undoPlan = planWithUnsavedRun;
-    plan = sameProject ? addRun(latest, run, plan) : latest;
+    let message = "Run saved.";
+    if (latest.id === plan.id) {
+      // Keep edits from another tab, but mark the run with the version the team really practised.
+      plan = addRun(mergeRuns(latest, plan), run, plan);
+      if (undoPlan && undoPlan === planWithUnsavedRun) message = "Run saved. Undo still brings back your other plan, with its run.";
+      else undoPlan = null;
+    } else {
+      // Never add a run to a different project. Undo brings back the old project, with this run.
+      planWithUnsavedRun = addRun(plan, run);
+      undoPlan = planWithUnsavedRun;
+      plan = latest;
+      message = "Another tab opened a different plan. To go back to the plan you practised, with this run, press Undo before you edit.";
+    }
     leaveStage();
-    say(sameProject ? "Run saved." : "Another tab opened a different plan. To go back to the plan you practised, with this run, press Undo before you edit.");
-    if (sameProject) save();
+    say(message);
+    if (plan !== latest) save(); // The other tab already saved `latest`.
   } else if (choice === "discard") {
     leaveWithoutSaving();
   } else {
@@ -581,7 +590,7 @@ drawAll();
 if (loaded.problem === "unreadable") {
   say("The saved plan could not be read, so this is a new one. The old data is still in this browser.");
 } else if (loaded.problem === "stuck") {
-  say("The saved plan could not be read or moved, so this page cannot save. Use “Save file” before you close it.");
+  say("The saved plan could not be read or copied, so this page cannot save. Use “Save file” before you close it.");
 } else if (loaded.problem === "blocked") {
   say("This browser cannot save your plan. Use “Save file” before you close the page.");
 }
