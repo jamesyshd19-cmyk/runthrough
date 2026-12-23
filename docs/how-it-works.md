@@ -9,6 +9,7 @@ There is no server and no login. The plan stays in the browser until someone exp
 ```js
 {
   version: 1,
+  id: "",              // stays the same while the project is edited
   name: "",            // project name
   moment: "",          // the one thing judges must see
   limitSeconds: 180,   // the event's time limit
@@ -31,14 +32,15 @@ Exports:
 - `LIMITS` = `{ steps: 12, runs: 50, shortText: 80, longText: 400, minStepSeconds: 5, maxStepSeconds: 900, minLimitSeconds: 30, maxLimitSeconds: 3600 }`
 - `OUTCOMES` = `["worked", "broke", "drill"]`
 - `class PlanError extends Error`
-- `createPlan()` returns a new plan with the values above and one empty step of 30 seconds.
+- `createPlan()` returns a new plan with the values above, a new unique `id`, and one empty step of 30 seconds.
 - `createStep(fields = {})` returns a step with a new unique `id` and defaults of empty text and 30 seconds. `fields` override the defaults.
 - `normalizePlan(value)` returns a clean plan built from untrusted data, such as an imported file. It never changes its input.
   - It throws `PlanError` if `value` is not a plain object, if `version` is not `1`, or if `steps` is not an array.
   - Text that is not a string becomes `""`. Text is trimmed at both ends, then cut to its limit. `name`, `owner` and `presenter` use `shortText`. All other text uses `longText`.
   - Numbers are rounded and held inside their limits. A value that is not a finite number becomes the default (180 for `limitSeconds`, 30 for step `seconds`, 0 for run times). Run times cannot be below 0.
   - Entries in `steps` that are not objects are dropped, in the plan and inside a run. Then only the first `LIMITS.steps` steps are kept. A plan with no steps gets one empty step.
-  - Missing, empty or repeated step ids are replaced with new unique ids. A repeated id stays on the first step that used it. The same rule applies to run ids.
+  - A plan `id` that is missing, empty, not a string, or longer than `shortText` is replaced with a new unique id.
+  - Missing, empty, too long or repeated step ids are replaced with new unique ids. A repeated id stays on the first step that used it. The same rule applies to run ids.
   - Only the newest `LIMITS.runs` runs are kept, in order. Entries that are not objects, have an unknown `outcome`, or have an `at` that `Date.parse` cannot read are dropped before the cut. "Newest" means last in the list. `at` is saved as an ISO string. A `runs` value that is not an array becomes `[]`.
   - Unknown fields are removed.
 - `totalSeconds(plan)` returns the sum of the planned step times.
@@ -82,6 +84,13 @@ A session is `{ index, spent: [ms per step], since: ms or null, broke: boolean }
 
 - `toText(plan)` returns a Markdown run sheet to paste into a chat: name, moment, time limit, numbered steps with owner and time, and the backup plan. Empty fields read `not decided yet`. An empty name reads `Untitled demo`. It does not include practice runs. Times read `m:ss`. Line breaks inside a field become spaces, so each field stays on its own line.
 - `toFile(plan)` returns formatted JSON. `fromFile(text)` parses it and returns `normalizePlan(...)`. Text that is not valid JSON throws `PlanError`.
+
+## Two tabs
+
+If another tab saves the plan during a run, the page looks at the plan's `id` when the run is saved:
+
+- Same `id`: the page keeps the other tab's edits and adds the run to them.
+- Different `id`: another project is open now. The page shows that project and does not add the run to it. Undo brings back the old project, with the run.
 
 ## Saving (`src/storage.js`)
 

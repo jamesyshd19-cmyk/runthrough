@@ -7,6 +7,7 @@ import { fromFile, toFile, toText } from "../src/share.js";
 function samplePlan() {
   return {
     version: 1,
+    id: "p1",
     name: "Plant Pal",
     moment: "The plant asks for water",
     limitSeconds: 180,

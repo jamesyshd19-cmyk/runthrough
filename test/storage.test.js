@@ -20,9 +20,10 @@ function blockedStorage() {
   return { getItem: fail, setItem: fail, removeItem: fail };
 }
 
-// A new plan has a random step id, so compare it with that id copied over.
+// A new plan has random ids, so compare it with those ids copied over.
 function assertNewPlan(plan) {
   const expected = createPlan();
+  expected.id = plan.id;
   expected.steps[0].id = plan.steps[0].id;
   assert.deepEqual(plan, expected);
 }

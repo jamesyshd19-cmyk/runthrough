@@ -18,6 +18,7 @@ import {
 function samplePlan() {
   return {
     version: 1,
+    id: "p1",
     name: "Plant Pal",
     moment: "The plant asks for water",
     limitSeconds: 180,
@@ -64,6 +65,7 @@ test("createPlan returns the default plan with one empty step", () => {
   const plan = createPlan();
   assert.deepEqual(plan, {
     version: 1,
+    id: plan.id,
     name: "",
     moment: "",
     limitSeconds: 180,

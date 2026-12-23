@@ -59,3 +59,17 @@ test("a run keeps the fingerprint of the version that was practised", () => {
   assert.equal(saved.moment, "Edited in another tab");
   assert.equal(saved.runs[0].fingerprint, fingerprint(practised));
 });
+
+test("each new plan has its own id, and a clean plan keeps it", () => {
+  const plan = createPlan();
+  assert.notEqual(plan.id, createPlan().id);
+  assert.equal(normalizePlan(plan).id, plan.id);
+  assert.ok(normalizePlan({ ...plan, id: 7 }).id);
+});
+
+test("ids that are too long are replaced", () => {
+  const long = "x".repeat(81);
+  const run = { id: long, at: "2026-01-01T10:00:00.000Z", outcome: "worked", seconds: 10 };
+  const plan = normalizePlan({ ...createPlan(), id: long, steps: [createStep({ id: long })], runs: [run] });
+  for (const id of [plan.id, plan.steps[0].id, plan.runs[0].id]) assert.ok(id.length > 0 && id.length <= 80);
+});

@@ -28,6 +28,7 @@ export function createStep(fields = {}) {
 export function createPlan() {
   return {
     version: 1,
+    id: newId(),
     name: "",
     moment: "",
     limitSeconds: DEFAULT_LIMIT_SECONDS,
@@ -51,12 +52,13 @@ function cleanNumber(value, min, max, fallback) {
   return Math.min(max, Math.max(min, Math.round(value)));
 }
 
+const isUsableId = (id) => typeof id === "string" && id !== "" && id.length <= LIMITS.shortText;
+
 /** Keeps the first use of each id. Missing and repeated ids get a new one. */
 function withUniqueIds(items) {
   const used = new Set();
   return items.map((item) => {
-    const usable = typeof item.id === "string" && item.id !== "" && !used.has(item.id);
-    const id = usable ? item.id : newId();
+    const id = isUsableId(item.id) && !used.has(item.id) ? item.id : newId();
     used.add(id);
     return { ...item, id };
   });
@@ -106,6 +108,7 @@ export function normalizePlan(value) {
 
   return {
     version: 1,
+    id: isUsableId(value.id) ? value.id : newId(),
     name: cleanText(value.name, LIMITS.shortText),
     moment: cleanText(value.moment, LIMITS.longText),
     limitSeconds: cleanNumber(value.limitSeconds, LIMITS.minLimitSeconds, LIMITS.maxLimitSeconds, DEFAULT_LIMIT_SECONDS),

@@ -206,10 +206,8 @@ function drawRuns() {
 
 /** Call this after any edit to the current plan. */
 function changed() {
-  if (undoPlan) {
-    undoPlan = null;
-    say("");
-  }
+  undoPlan = null;
+  say("");
   drawResults();
   drawRuns();
   save();
@@ -470,9 +468,7 @@ $("finish-dialog").addEventListener("close", () => {
   const choice = $("finish-dialog").returnValue;
   if (choice === "save") {
     const times = readTimes(session, performance.now());
-    // Keep edits from another tab, but mark the run with the version the team really practised.
-    const latest = (changedElsewhere && planFromOtherTab()) || plan;
-    plan = addRun(latest, {
+    const run = {
       at: new Date().toISOString(),
       presenter,
       outcome: document.querySelector('[name="outcome"]:checked').value,
@@ -481,11 +477,16 @@ $("finish-dialog").addEventListener("close", () => {
         title: step.title, owner: step.owner, planned: step.seconds, actual: Math.round(times.steps[index] / 1000),
       })),
       note: $("note").value.trim(),
-    }, plan);
-    undoPlan = null;
+    };
+    const latest = (changedElsewhere && planFromOtherTab()) || plan;
+    const sameProject = latest.id === plan.id;
+    // Keep edits from another tab, but mark the run with the version the team really practised.
+    // Never add a run to a different project. Undo brings back the old project, with this run.
+    undoPlan = sameProject ? null : addRun(plan, run);
+    plan = sameProject ? addRun(latest, run, plan) : latest;
     leaveStage();
-    say("Run saved.");
-    save();
+    say(sameProject ? "Run saved." : "Another tab opened a different plan. Press Undo to go back to the plan you practised, with this run.");
+    if (sameProject) save();
   } else if (choice === "discard") {
     leaveWithoutSaving();
   } else {
@@ -500,6 +501,7 @@ function leaveWithoutSaving() {
   if (changedElsewhere) {
     plan = planFromOtherTab() ?? plan;
     undoPlan = null;
+    say("Updated from another tab.");
   }
   leaveStage();
 }

@@ -49,7 +49,7 @@ npm test
 
 ## Known limits
 
-- One plan per browser. Teammates do not see changes live.
+- One plan per browser. Teammates do not see changes live. Use one tab at a time: a change in one tab removes Undo in the others.
 - The readiness result depends on honest answers. It cannot check that your app works.
 - It does not record your screen.
 
