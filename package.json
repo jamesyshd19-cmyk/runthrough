@@ -1,0 +1,13 @@
+{
+  "name": "runthrough",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Practise your hackathon demo until it is ready to show.",
+  "type": "module",
+  "license": "MIT",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node scripts/serve.mjs",
+    "test": "node --test"
+  }
+}

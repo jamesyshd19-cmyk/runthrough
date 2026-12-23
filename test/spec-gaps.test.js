@@ -1,0 +1,52 @@
+// Rules we added after the first tests were written, because the first spec did not answer these questions.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { addRun, createPlan, createStep, fingerprint, formatTime, normalizePlan } from "../src/plan.js";
+import { checkReadiness } from "../src/readiness.js";
+import { toText } from "../src/share.js";
+import { loadPlan } from "../src/storage.js";
+
+const findCheck = (plan, id) => checkReadiness(plan).checks.find((check) => check.id === id);
+
+test("spaces at the ends of text do not change the fingerprint", () => {
+  const plan = { ...createPlan(), moment: "It works" };
+  assert.equal(fingerprint({ ...plan, moment: "  It works " }), fingerprint(plan));
+});
+
+test("saving and reloading a plan does not make its runs look old", () => {
+  const plan = { ...createPlan(), moment: "It works ", steps: [createStep({ title: "Show it ", owner: " Maya" })] };
+  const run = { at: "2026-01-01T10:00:00.000Z", presenter: "", outcome: "drill", seconds: 20, steps: [], note: "" };
+  const reloaded = normalizePlan(JSON.parse(JSON.stringify(addRun(plan, run))));
+  assert.equal(findCheck(reloaded, "drill").ok, true);
+});
+
+test("spaces alone do not count as written", () => {
+  const plan = { ...createPlan(), moment: "   ", backup: { trigger: " ", action: " " }, steps: [createStep({ title: " ", owner: " " })] };
+  for (const id of ["moment", "steps", "backup"]) assert.equal(findCheck(plan, id).ok, false, id);
+});
+
+test("steps that are not objects are dropped", () => {
+  const plan = normalizePlan({ ...createPlan(), steps: [null, "text", [], createStep({ title: "Real" })] });
+  assert.deepEqual(plan.steps.map((step) => step.title), ["Real"]);
+});
+
+test("invalid runs do not push valid runs out of the list", () => {
+  const good = { at: "2026-01-01T10:00:00.000Z", outcome: "worked", seconds: 10 };
+  const plan = normalizePlan({ ...createPlan(), runs: [good, ...Array(60).fill(null)] });
+  assert.equal(plan.runs.length, 1);
+});
+
+test("a time that is not a number reads 0:00", () => {
+  assert.equal(formatTime(Number.NaN), "0:00");
+  assert.equal(formatTime(-0.4), "0:00");
+});
+
+test("line breaks in a field stay on one line in the shared text", () => {
+  const text = toText({ ...createPlan(), moment: "First\n# Second" });
+  assert.match(text, /First # Second/);
+});
+
+test("unreadable data stays marked unreadable when the safety copy fails", () => {
+  const storage = { getItem: () => "{broken", setItem: () => { throw new Error("full"); } };
+  assert.equal(loadPlan(storage).problem, "unreadable");
+});
