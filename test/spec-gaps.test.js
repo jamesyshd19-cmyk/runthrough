@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { addRun, createPlan, createStep, fingerprint, formatTime, normalizePlan } from "../src/plan.js";
 import { checkReadiness } from "../src/readiness.js";
 import { toText } from "../src/share.js";
-import { loadPlan } from "../src/storage.js";
+import { PLAN_KEY, loadPlan } from "../src/storage.js";
 
 const findCheck = (plan, id) => checkReadiness(plan).checks.find((check) => check.id === id);
 
@@ -72,4 +72,27 @@ test("ids that are too long are replaced", () => {
   const run = { id: long, at: "2026-01-01T10:00:00.000Z", outcome: "worked", seconds: 10 };
   const plan = normalizePlan({ ...createPlan(), id: long, steps: [createStep({ id: long })], runs: [run] });
   for (const id of [plan.id, plan.steps[0].id, plan.runs[0].id]) assert.ok(id.length > 0 && id.length <= 80);
+});
+
+test("an old saved plan without an id gets one id that stays the same", () => {
+  const { id, ...oldPlan } = createPlan();
+  const saved = new Map([[PLAN_KEY, JSON.stringify(oldPlan)]]);
+  const storage = { getItem: (key) => saved.get(key) ?? null, setItem: (key, value) => saved.set(key, value) };
+  assert.equal(loadPlan(storage).plan.id, loadPlan(storage).plan.id);
+});
+
+test("loading a plan that already has an id does not write to storage", () => {
+  const storage = { getItem: () => JSON.stringify(createPlan()), setItem: () => assert.fail("It must not write.") };
+  assert.equal(loadPlan(storage).problem, null);
+});
+
+test("unreadable data is put back when it cannot be moved", () => {
+  const saved = new Map([[PLAN_KEY, "{broken"]]);
+  const storage = {
+    getItem: (key) => saved.get(key) ?? null,
+    setItem: (key, value) => { if (key !== PLAN_KEY) throw new Error("full"); saved.set(key, value); },
+    removeItem: (key) => saved.delete(key),
+  };
+  assert.equal(loadPlan(storage).problem, "unreadable");
+  assert.equal(saved.get(PLAN_KEY), "{broken");
 });

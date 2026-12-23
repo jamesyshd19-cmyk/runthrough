@@ -15,14 +15,27 @@ export function loadPlan(storage) {
   if (saved === null) return { plan: createPlan(), problem: null };
 
   try {
-    return { plan: fromFile(saved), problem: null };
+    const plan = fromFile(saved);
+    // An old plan has no id. Save its new one now, so every tab uses the same id.
+    if (JSON.parse(saved).id !== plan.id) savePlan(storage, plan);
+    return { plan, problem: null };
+  } catch {
+    keepUnreadable(storage, saved);
+    return { plan: createPlan(), problem: "unreadable" };
+  }
+}
+
+/** Moves data we cannot read to another key. A copy could need more space than the browser allows. */
+function keepUnreadable(storage, saved) {
+  try {
+    storage.removeItem(PLAN_KEY);
+    storage.setItem(UNREADABLE_KEY, saved);
   } catch {
     try {
-      storage.setItem(UNREADABLE_KEY, saved);
+      storage.setItem(PLAN_KEY, saved); // Put it back.
     } catch {
-      // We cannot keep a copy, but the user can still start a new plan.
+      // The storage refuses every change, so there is nothing more we can do.
     }
-    return { plan: createPlan(), problem: "unreadable" };
   }
 }
 

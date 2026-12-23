@@ -282,8 +282,8 @@ $("example").addEventListener("click", () => replacePlan(examplePlan(), "This is
 $("new-plan").addEventListener("click", () => replacePlan(createPlan(), "Started a new plan."));
 $("undo").addEventListener("click", () => {
   if (!undoPlan) return;
-  plan = undoPlan;
-  undoPlan = null;
+  // Swap the two plans, so pressing Undo again goes back.
+  [plan, undoPlan] = [undoPlan, plan];
   drawAll();
   say("Undone.");
   save();
@@ -322,8 +322,25 @@ $("import-file").addEventListener("change", async (event) => {
 
 /** Returns the plan another tab saved, or null if there is nothing we can read. */
 function planFromOtherTab() {
-  const latest = loadPlan(storage);
-  return latest.problem ? null : latest.plan;
+  try {
+    return fromFile(storage.getItem(PLAN_KEY));
+  } catch {
+    return null;
+  }
+}
+
+/** Shows the plan another tab saved. If it is a different project, Undo brings the old one back. */
+function showOtherTab() {
+  const latest = planFromOtherTab();
+  if (!latest) return;
+  const sameProject = latest.id === plan.id;
+  // Keep an Undo that is waiting, unless it would only bring back the plan we are about to show.
+  if (!sameProject && (!undoPlan || undoPlan.id === latest.id)) undoPlan = plan;
+  plan = latest;
+  drawAll();
+  // Keep the message that explains a waiting Undo.
+  if (!sameProject) say("Another tab opened a different plan. To go back, press Undo before you edit.");
+  else if (!undoPlan) say("Updated from another tab.");
 }
 
 // Another tab saved the plan. Show the newest one. During a run, wait until the run ends.
@@ -333,10 +350,7 @@ window.addEventListener("storage", (event) => {
     changedElsewhere = true;
     return;
   }
-  plan = planFromOtherTab() ?? plan;
-  undoPlan = null;
-  drawAll();
-  say("Updated from another tab.");
+  showOtherTab();
 });
 
 // ---------- The practice run ----------
@@ -485,7 +499,7 @@ $("finish-dialog").addEventListener("close", () => {
     undoPlan = sameProject ? null : addRun(plan, run);
     plan = sameProject ? addRun(latest, run, plan) : latest;
     leaveStage();
-    say(sameProject ? "Run saved." : "Another tab opened a different plan. Press Undo to go back to the plan you practised, with this run.");
+    say(sameProject ? "Run saved." : "Another tab opened a different plan. To go back to the plan you practised, with this run, press Undo before you edit.");
     if (sameProject) save();
   } else if (choice === "discard") {
     leaveWithoutSaving();
@@ -498,11 +512,8 @@ $("finish-dialog").addEventListener("close", () => {
 });
 
 function leaveWithoutSaving() {
-  if (changedElsewhere) {
-    plan = planFromOtherTab() ?? plan;
-    undoPlan = null;
-    say("Updated from another tab.");
-  }
+  if (!undoPlan) say(""); // Clear "Run saved." from an earlier run, because this run was not saved.
+  if (changedElsewhere) showOtherTab();
   leaveStage();
 }
 

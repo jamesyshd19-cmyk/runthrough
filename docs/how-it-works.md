@@ -85,14 +85,20 @@ A session is `{ index, spent: [ms per step], since: ms or null, broke: boolean }
 - `toText(plan)` returns a Markdown run sheet to paste into a chat: name, moment, time limit, numbered steps with owner and time, and the backup plan. Empty fields read `not decided yet`. An empty name reads `Untitled demo`. It does not include practice runs. Times read `m:ss`. Line breaks inside a field become spaces, so each field stays on its own line.
 - `toFile(plan)` returns formatted JSON. `fromFile(text)` parses it and returns `normalizePlan(...)`. Text that is not valid JSON throws `PlanError`.
 
+## Undo
+
+Undo appears after a change that replaces the plan, such as **New plan** or deleting a step. It stays until the next edit in that tab. Pressing Undo swaps the two plans, so pressing it again goes back.
+
 ## Two tabs
 
-If another tab saves the plan during a run, the page looks at the plan's `id` when the run is saved:
+When another tab saves the plan, this tab shows it. During a run, it waits until the run ends. The plan's `id` shows if it is still the same project.
 
-- Same `id`: the page keeps the other tab's edits and adds the run to them.
-- Different `id`: another project is open now. The page shows that project and does not add the run to it. Undo brings back the old project, with the run.
+- Same `id`: this tab shows the other tab's edits. A finished run is added to them.
+- Different `id`: another project is open now. This tab shows that project, and Undo brings back the old one. A finished run is never added to a different project. Undo brings back the old project with the run.
+- If the other tab cleared the storage or saved something we cannot read, this tab keeps its own plan.
 
 ## Saving (`src/storage.js`)
 
-- `loadPlan(storage)` returns `{ plan, problem }`. With nothing saved, it returns a new plan and `problem: null`. If the saved data cannot be read, it returns a new plan and `problem: "unreadable"`, and copies the raw text to the key `runthrough:unreadable` so it is not lost. If that copy fails, `problem` is still `"unreadable"`. If the storage itself throws, `problem` is `"blocked"`.
+- `loadPlan(storage)` returns `{ plan, problem }`. With nothing saved, it returns a new plan and `problem: null`. If the saved data cannot be read, it returns a new plan and `problem: "unreadable"`, and moves the raw text to the key `runthrough:unreadable` so it is not lost. It moves the text because a copy could need too much space. If the move fails, it puts the text back, and `problem` is still `"unreadable"`. If the storage itself throws, `problem` is `"blocked"`.
+- If `loadPlan` had to give the plan a new `id`, it saves the plan at once, so every tab uses the same `id`. Otherwise it does not write a readable plan.
 - `savePlan(storage, plan)` returns `true`, or `false` if the storage throws. The key is `runthrough:plan`.
