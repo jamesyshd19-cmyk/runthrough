@@ -3,7 +3,15 @@ import { createPlan } from "./plan.js";
 import { fromFile } from "./share.js";
 
 export const PLAN_KEY = "runthrough:plan";
-const UNREADABLE_KEY = "runthrough:unreadable";
+// The same length as PLAN_KEY, so moving a plan here never needs more space.
+export const LOST_KEY = "runthrough:lost";
+
+/** Reads saved text. Throws a PlanError if the text is not a plan. */
+export function readSaved(text) {
+  const plan = fromFile(text);
+  // Plans from the first beta have no id. A fixed one lets every tab agree without saving anything.
+  return JSON.parse(text).id === plan.id ? plan : { ...plan, id: "first-beta-plan" };
+}
 
 export function loadPlan(storage) {
   let saved;
@@ -15,27 +23,25 @@ export function loadPlan(storage) {
   if (saved === null) return { plan: createPlan(), problem: null };
 
   try {
-    const plan = fromFile(saved);
-    // An old plan has no id. Save its new one now, so every tab uses the same id.
-    if (JSON.parse(saved).id !== plan.id) savePlan(storage, plan);
-    return { plan, problem: null };
+    return { plan: readSaved(saved), problem: null };
   } catch {
-    keepUnreadable(storage, saved);
-    return { plan: createPlan(), problem: "unreadable" };
+    return { plan: createPlan(), problem: moveUnreadable(storage, saved) ? "unreadable" : "stuck" };
   }
 }
 
-/** Moves data we cannot read to another key. A copy could need more space than the browser allows. */
-function keepUnreadable(storage, saved) {
+/** Moves text we cannot read to another key, so the next save does not replace it. */
+function moveUnreadable(storage, saved) {
   try {
     storage.removeItem(PLAN_KEY);
-    storage.setItem(UNREADABLE_KEY, saved);
+    storage.setItem(LOST_KEY, saved);
+    return true;
   } catch {
     try {
       storage.setItem(PLAN_KEY, saved); // Put it back.
     } catch {
       // The storage refuses every change, so there is nothing more we can do.
     }
+    return false;
   }
 }
 

@@ -156,6 +156,21 @@ export function addRun(plan, run, practised = plan) {
   return { ...plan, runs: [...plan.runs, saved].slice(-LIMITS.runs) };
 }
 
+/**
+ * Adds the runs that only `other` has. Use it for two copies of the same project.
+ * Returns the same `plan` object if there is nothing to add.
+ */
+export function mergeRuns(plan, other) {
+  const known = new Set(plan.runs.map((run) => run.id));
+  const missing = other.runs.filter((run) => !known.has(run.id));
+  // Sort by time, then by id, so every tab gets the same order.
+  const sortKey = (run) => `${run.at} ${run.id}`;
+  const runs = [...plan.runs, ...missing]
+    .sort((one, next) => (sortKey(one) < sortKey(next) ? -1 : 1))
+    .slice(-LIMITS.runs);
+  return runs.some((run) => !known.has(run.id)) ? { ...plan, runs } : plan;
+}
+
 /** 75 becomes "1:15". Negative times start with a minus sign. */
 export function formatTime(seconds) {
   const rounded = Number.isFinite(seconds) ? Math.round(seconds) : 0;

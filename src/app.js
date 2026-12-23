@@ -1,10 +1,10 @@
 // The screen. It reads the page, calls the rule modules, and draws the result.
 // The rules live in the other files in this folder, so they can be tested without a browser.
-import { LIMITS, addRun, createPlan, createStep, fingerprint, formatTime, totalSeconds } from "./plan.js";
+import { LIMITS, addRun, createPlan, createStep, fingerprint, formatTime, mergeRuns, totalSeconds } from "./plan.js";
 import { goTo, markBroken, pause, readTimes, resume, startSession } from "./session.js";
 import { checkReadiness } from "./readiness.js";
 import { fromFile, toFile, toText } from "./share.js";
-import { PLAN_KEY, loadPlan, savePlan } from "./storage.js";
+import { PLAN_KEY, loadPlan, readSaved, savePlan } from "./storage.js";
 
 const $ = (id) => document.getElementById(id);
 const OWNER_COLOURS = 6;
@@ -19,7 +19,10 @@ try {
 
 const loaded = loadPlan(storage);
 let plan = loaded.plan;
+// We could not read the saved plan or move it. Do not save, because that would erase it.
+if (loaded.problem === "stuck") storage = null;
 let undoPlan = null;
+let planWithUnsavedRun = null; // A run that finished after another tab opened a different project.
 let session = null;
 let changedElsewhere = false; // Another tab saved the plan during this run.
 let outcomeChosen = false;    // The user picked an answer in the finish form.
@@ -323,7 +326,7 @@ $("import-file").addEventListener("change", async (event) => {
 /** Returns the plan another tab saved, or null if there is nothing we can read. */
 function planFromOtherTab() {
   try {
-    return fromFile(storage.getItem(PLAN_KEY));
+    return readSaved(storage.getItem(PLAN_KEY));
   } catch {
     return null;
   }
@@ -331,16 +334,25 @@ function planFromOtherTab() {
 
 /** Shows the plan another tab saved. If it is a different project, Undo brings the old one back. */
 function showOtherTab() {
-  const latest = planFromOtherTab();
-  if (!latest) return;
+  const saved = planFromOtherTab();
+  if (!saved) return;
+  // This tab may hold runs of the same project that the other tab has not seen. Never drop them.
+  const withMyRuns = (target) => [plan, undoPlan]
+    .filter((mine) => mine?.id === target.id)
+    .reduce(mergeRuns, target);
+  const latest = withMyRuns(saved);
   const sameProject = latest.id === plan.id;
-  // Keep an Undo that is waiting, unless it would only bring back the plan we are about to show.
-  if (!sameProject && (!undoPlan || undoPlan.id === latest.id)) undoPlan = plan;
+  if (!sameProject) {
+    // Undo goes back to the plan we show now. But if Undo holds the only copy of a run, leave it alone.
+    const holdsOnlyCopy = undoPlan && undoPlan === planWithUnsavedRun && undoPlan.id !== latest.id;
+    if (!holdsOnlyCopy) undoPlan = withMyRuns(plan);
+  }
   plan = latest;
   drawAll();
   // Keep the message that explains a waiting Undo.
   if (!sameProject) say("Another tab opened a different plan. To go back, press Undo before you edit.");
   else if (!undoPlan) say("Updated from another tab.");
+  if (latest !== saved) save(); // Give the other tab the runs it did not have.
 }
 
 // Another tab saved the plan. Show the newest one. During a run, wait until the run ends.
@@ -496,7 +508,8 @@ $("finish-dialog").addEventListener("close", () => {
     const sameProject = latest.id === plan.id;
     // Keep edits from another tab, but mark the run with the version the team really practised.
     // Never add a run to a different project. Undo brings back the old project, with this run.
-    undoPlan = sameProject ? null : addRun(plan, run);
+    planWithUnsavedRun = sameProject ? null : addRun(plan, run);
+    undoPlan = planWithUnsavedRun;
     plan = sameProject ? addRun(latest, run, plan) : latest;
     leaveStage();
     say(sameProject ? "Run saved." : "Another tab opened a different plan. To go back to the plan you practised, with this run, press Undo before you edit.");
@@ -567,6 +580,8 @@ window.addEventListener("beforeunload", (event) => {
 drawAll();
 if (loaded.problem === "unreadable") {
   say("The saved plan could not be read, so this is a new one. The old data is still in this browser.");
+} else if (loaded.problem === "stuck") {
+  say("The saved plan could not be read or moved, so this page cannot save. Use “Save file” before you close it.");
 } else if (loaded.problem === "blocked") {
   say("This browser cannot save your plan. Use “Save file” before you close the page.");
 }

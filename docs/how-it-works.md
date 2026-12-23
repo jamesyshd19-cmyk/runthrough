@@ -46,6 +46,7 @@ Exports:
 - `totalSeconds(plan)` returns the sum of the planned step times.
 - `fingerprint(plan)` returns a short string. It changes if the moment, time limit, backup, or any step's title, owner, seconds or order changes. It does not change if the project name, step ids or runs change. Spaces at the ends of text do not count, so saving and reloading never makes a run look old.
 - `addRun(plan, run, practised = plan)` returns a new plan with the run at the end. It gives the run a unique `id` and the `fingerprint` of the `practised` plan, and keeps the newest `LIMITS.runs` runs. `practised` is the version the team ran. It differs from `plan` only if another tab changed the plan during the run.
+- `mergeRuns(plan, other)` returns `plan` with the runs that only `other` has. Runs are matched by `id`, sorted by time, and cut to the newest `LIMITS.runs`. It returns the same object if there is nothing to add.
 - `formatTime(seconds)` returns `m:ss`. It rounds to the nearest second. Negative times start with `-`, for example `-0:05`. It never returns `-0:00`. A value that is not a finite number returns `0:00`.
 
 ## A practice run in progress (`src/session.js`)
@@ -95,10 +96,14 @@ When another tab saves the plan, this tab shows it. During a run, it waits until
 
 - Same `id`: this tab shows the other tab's edits. A finished run is added to them.
 - Different `id`: another project is open now. This tab shows that project, and Undo brings back the old one. A finished run is never added to a different project. Undo brings back the old project with the run.
+- If two tabs have different runs of the same project, the runs are combined. No run is dropped, except the oldest ones above `LIMITS.runs`.
 - If the other tab cleared the storage or saved something we cannot read, this tab keeps its own plan.
 
 ## Saving (`src/storage.js`)
 
-- `loadPlan(storage)` returns `{ plan, problem }`. With nothing saved, it returns a new plan and `problem: null`. If the saved data cannot be read, it returns a new plan and `problem: "unreadable"`, and moves the raw text to the key `runthrough:unreadable` so it is not lost. It moves the text because a copy could need too much space. If the move fails, it puts the text back, and `problem` is still `"unreadable"`. If the storage itself throws, `problem` is `"blocked"`.
-- If `loadPlan` had to give the plan a new `id`, it saves the plan at once, so every tab uses the same `id`. Otherwise it does not write a readable plan.
+- `readSaved(text)` returns the plan in saved text, or throws `PlanError`. A plan without a usable `id` comes from the first beta. It always gets the same fixed `id`, so every tab agrees on it.
+- `loadPlan(storage)` returns `{ plan, problem }`. It never changes a plan it can read. With nothing saved, it returns a new plan and `problem: null`. Other problems return a new plan and:
+  - `"unreadable"`: the saved text is not a plan. The text moves to the key `runthrough:lost`, so the next save does not erase it. This key is as long as `runthrough:plan`, so the move needs no extra space.
+  - `"stuck"`: the text is not a plan, and moving it failed. The text goes back where it was, and the page does not save anything.
+  - `"blocked"`: the storage itself throws.
 - `savePlan(storage, plan)` returns `true`, or `false` if the storage throws. The key is `runthrough:plan`.

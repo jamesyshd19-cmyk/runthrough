@@ -55,10 +55,11 @@ test("loadPlan reports unreadable and returns a new plan when the saved data is 
   }
 });
 
-test("loadPlan copies unreadable text to runthrough:unreadable", () => {
+test("loadPlan moves unreadable text to runthrough:lost", () => {
   const storage = fakeStorage({ "runthrough:plan": "{broken" });
   loadPlan(storage);
-  assert.equal(storage.getItem("runthrough:unreadable"), "{broken");
+  assert.equal(storage.getItem("runthrough:lost"), "{broken");
+  assert.equal(storage.getItem("runthrough:plan"), null);
 });
 
 test("loadPlan reports blocked and returns a new plan when the storage throws", () => {

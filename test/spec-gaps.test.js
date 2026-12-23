@@ -1,10 +1,10 @@
 // Rules we added after the first tests were written, because the first spec did not answer these questions.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { addRun, createPlan, createStep, fingerprint, formatTime, normalizePlan } from "../src/plan.js";
+import { addRun, createPlan, createStep, fingerprint, formatTime, mergeRuns, normalizePlan } from "../src/plan.js";
 import { checkReadiness } from "../src/readiness.js";
 import { toText } from "../src/share.js";
-import { PLAN_KEY, loadPlan } from "../src/storage.js";
+import { LOST_KEY, PLAN_KEY, loadPlan } from "../src/storage.js";
 
 const findCheck = (plan, id) => checkReadiness(plan).checks.find((check) => check.id === id);
 
@@ -46,10 +46,6 @@ test("line breaks in a field stay on one line in the shared text", () => {
   assert.match(text, /First # Second/);
 });
 
-test("unreadable data stays marked unreadable when the safety copy fails", () => {
-  const storage = { getItem: () => "{broken", setItem: () => { throw new Error("full"); } };
-  assert.equal(loadPlan(storage).problem, "unreadable");
-});
 
 test("a run keeps the fingerprint of the version that was practised", () => {
   const practised = { ...createPlan(), moment: "Before" };
@@ -76,8 +72,8 @@ test("ids that are too long are replaced", () => {
 
 test("an old saved plan without an id gets one id that stays the same", () => {
   const { id, ...oldPlan } = createPlan();
-  const saved = new Map([[PLAN_KEY, JSON.stringify(oldPlan)]]);
-  const storage = { getItem: (key) => saved.get(key) ?? null, setItem: (key, value) => saved.set(key, value) };
+  // It must work even when the browser has no space left to save the id.
+  const storage = { getItem: () => JSON.stringify(oldPlan), setItem: () => { throw new Error("full"); } };
   assert.equal(loadPlan(storage).plan.id, loadPlan(storage).plan.id);
 });
 
@@ -93,6 +89,28 @@ test("unreadable data is put back when it cannot be moved", () => {
     setItem: (key, value) => { if (key !== PLAN_KEY) throw new Error("full"); saved.set(key, value); },
     removeItem: (key) => saved.delete(key),
   };
-  assert.equal(loadPlan(storage).problem, "unreadable");
+  assert.equal(loadPlan(storage).problem, "stuck");
   assert.equal(saved.get(PLAN_KEY), "{broken");
+});
+
+test("both keys have the same length, so moving a plan needs no extra space", () => {
+  assert.equal(LOST_KEY.length, PLAN_KEY.length);
+});
+
+const runAt = (id, minute) => ({ id, at: `2026-01-01T10:${String(minute).padStart(2, "0")}:00.000Z`, outcome: "worked" });
+const idsOf = (plan) => plan.runs.map((run) => run.id);
+
+test("mergeRuns adds missing runs in time order and keeps the rest of the plan", () => {
+  const plan = { ...createPlan(), name: "Latest", runs: [runAt("a", 1), runAt("c", 3)] };
+  const merged = mergeRuns(plan, { ...plan, name: "Old", runs: [runAt("b", 2), runAt("c", 3)] });
+  assert.deepEqual(idsOf(merged), ["a", "b", "c"]);
+  assert.equal(merged.name, "Latest");
+  assert.deepEqual(idsOf(plan), ["a", "c"]);
+});
+
+test("mergeRuns returns the same plan when nothing is new", () => {
+  const full = { ...createPlan(), runs: Array.from({ length: 50 }, (_, index) => runAt(`r${index}`, index + 1)) };
+  assert.equal(mergeRuns(full, { ...full, runs: [runAt("r3", 4)] }), full);
+  // This run is older than all 50, so it would be cut again. It does not count as new.
+  assert.equal(mergeRuns(full, { ...full, runs: [runAt("older", 0)] }), full);
 });
