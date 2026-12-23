@@ -286,7 +286,7 @@ $("new-plan").addEventListener("click", () => replacePlan(createPlan(), "Started
 $("undo").addEventListener("click", () => {
   if (!undoPlan) return;
   // Undo changes the plan, but it never removes a practice run.
-  if (undoPlan.id === plan.id) undoPlan = mergeRuns(undoPlan, plan);
+  undoPlan = withMyRuns(undoPlan);
   // Swap the two plans, so pressing Undo again goes back.
   [plan, undoPlan] = [undoPlan, plan];
   drawAll();
@@ -334,14 +334,15 @@ function planFromOtherTab() {
   }
 }
 
+/** Adds the runs of the same project that only this tab has, so no run is dropped. */
+function withMyRuns(target) {
+  return [plan, undoPlan].filter((mine) => mine?.id === target.id).reduce((all, mine) => mergeRuns(all, mine), target);
+}
+
 /** Shows the plan another tab saved. If it is a different project, Undo brings the old one back. */
 function showOtherTab() {
   const saved = planFromOtherTab();
   if (!saved) return;
-  // This tab may hold runs of the same project that the other tab has not seen. Never drop them.
-  const withMyRuns = (target) => [plan, undoPlan]
-    .filter((mine) => mine?.id === target.id)
-    .reduce(mergeRuns, target);
   const latest = withMyRuns(saved);
   const sameProject = latest.id === plan.id;
   if (!sameProject) {
@@ -506,11 +507,12 @@ $("finish-dialog").addEventListener("close", () => {
       })),
       note: $("note").value.trim(),
     };
-    const latest = (changedElsewhere && planFromOtherTab()) || plan;
+    const saved = (changedElsewhere && planFromOtherTab()) || plan;
+    const latest = withMyRuns(saved);
     let message = "Run saved.";
     if (latest.id === plan.id) {
       // Keep edits from another tab, but mark the run with the version the team really practised.
-      plan = addRun(mergeRuns(latest, plan), run, plan);
+      plan = addRun(latest, run, plan);
       if (undoPlan && undoPlan === planWithUnsavedRun) message = "Run saved. Undo still brings back your other plan, with its run.";
       else undoPlan = null;
     } else {
@@ -522,7 +524,7 @@ $("finish-dialog").addEventListener("close", () => {
     }
     leaveStage();
     say(message);
-    if (plan !== latest) save(); // The other tab already saved `latest`.
+    if (plan !== saved) save(); // If they are the same, the other tab already saved it.
   } else if (choice === "discard") {
     leaveWithoutSaving();
   } else {
