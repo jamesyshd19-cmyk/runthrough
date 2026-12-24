@@ -83,7 +83,7 @@ export function nextThing(view, now) {
   if (!team.tasks.length && isAlone && repositoryName(view.repository)) return { title: "Bring your team", hint: "The others are not here yet. Send them the invitation. When everyone is here, one person gives the plan to their AI.", act: "invite", button: "Copy the invitation" };
   if (!team.tasks.length) return { title: "Make the plan together", hint: `${isAlone ? "The others are not here yet. " : ""}When everyone is here, one person gives the plan to their AI.`, act: "plan", button: "Paste your plan" };
   const task = team.tasks.find((item) => item.id === next);
-  if (task?.state === "doing") return { title: `${task.id}: ${task.title}`, hint: `Your AI has this task. ${stateOf(view, task, now).text}.` };
+  if (task?.state === "doing") return { title: `${task.id}: ${task.title}`, hint: `Your AI has this task. ${stateOf(view, task, now).text}.`, act: "stopped", button: "My AI stopped" };
   if (task) return { title: `Next: ${task.id}, ${task.title}`, hint: "It is ready. Copy the words, and give them to your AI.", act: "next", button: "Copy “Do my next task”" };
   if (isAllMerged(team, view.merged)) return { title: "Everything is in the main branch", hint: `Get it with “git switch ${view.main || "main"}” and “git pull”. Try the whole project, then practise the demo.`, act: "demo", button: "Go to the demo" };
   if (team.tasks.every((item) => item.state === "done")) return { title: "All tasks are done", hint: "Merge the branches on GitHub. Then practise the demo.", act: "demo", button: "Go to the demo" };
@@ -92,7 +92,7 @@ export function nextThing(view, now) {
   if (mine.length) return { title: "Your tasks are done", hint: `${count(team.tasks.filter((item) => item.state !== "done").length, "task")} of the team ${team.tasks.filter((item) => item.state !== "done").length === 1 ? "is" : "are"} still open.` };
   const [spare] = spareTasks(team, me, view.merged);
   return { title: "You have no task yet", hint: spare
-    ? `Nobody has started ${spare.id}. ${spare.owner} can press “Change” at ${spare.id} on the board and give it to ${me}. Or ask your AI to add a task.`
+    ? `Nobody works on ${spare.id} now. ${spare.owner} can press “Change” at ${spare.id} on the board and give it to ${me}. Or ask your AI to add a task.`
     : "No open task can move to you now. Ask your AI to add a task." };
 }
 
@@ -103,5 +103,30 @@ export function aloneNote({ team, me }) {
   return `The others are not here yet, so every task is yours. When they join, ${team.tasks.some((task) => task.state !== "todo")
     ? "give them tasks that nobody started, or add new ones." : "the work needs a new division: use “Give another plan” before anyone starts."}`;
 }
+
+/** Is the work on a task safe? For the person who can have it in this folder. `lines` has what to type in a terminal. `work` is null before the first answer. */
+export function savedWords(work, id) {
+  if (!work) return { title: "Looking at your work…", about: "", lines: "" };
+  if (!work.ok) return { title: "Runthrough cannot see if your work is on GitHub", about: work.problem, lines: "" };
+  const { isThere, isSafe, here, folder = "", conflicts = [], elsewhere = [], commands } = work;
+  if (conflicts.length) return {
+    title: "Repair these files first", lines: "", place: conflicts.join("\n"),
+    about: "They have two versions that do not fit together. Open each file. Keep the lines that you want, and remove the lines that start with <<<<<<<, ======= or >>>>>>>. Then run “git add -A” in the folder of your project. After that, this window shows the next lines.",
+  };
+  if (isSafe) return isThere
+    ? { title: "Your work is on GitHub", about: "The work in this folder is there. The next person can go on from it.", lines: "" }
+    : { title: "There is nothing to save", about: "This folder has no new work for this task.", lines: "" };
+  const others = elsewhere.length ? `${elsewhere.map((name) => `“${name}”`).join(", ")} ${elsewhere.length === 1 ? "is a branch" : "are branches"} in this folder with changes in the files of ${id} that the next person does not get. If you need them, merge them into the branch of ${id} and push it.` : "";
+  if (!commands.length) return { title: "Look at your other branches first", about: others, lines: "" };
+  return {
+    title: "Save your work first", lines: commands.join("\n"), place: folder,
+    about: `You need no AI for this. First take passwords and keys out of the files, because everyone who can read the repository can read the branch. Then open a new terminal window${folder ? ", and go to the folder of your project. Its name is below. Run these lines only in that folder" : " and run these lines"}. Press Enter after the last one. They put your work on GitHub, on the branch of ${id}.${here ? ` Now this folder is on “${here}”.` : ""}${others && ` ${others}`}`,
+  };
+}
+
+/** The same for a task of somebody else. */
+export const theirWork = ({ isThere }, { id, owner }) => (isThere
+  ? `GitHub has a branch for this task. The next person goes on from it. Newer work can still be only on the computer of ${owner}.`
+  : `GitHub has no branch for this task yet. Ask ${owner} first to open their Build page and press “Change” at ${id}. It shows how to save the work without an AI. If that is not possible, the next person begins again.`);
 
 export const unread = ({ team, me }) => (team && me ? inbox(team, me) : []);

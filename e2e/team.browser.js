@@ -12,11 +12,11 @@ const root = new URL("../", import.meta.url);
 
 /** The page as the server on a person's computer gives it, and /api/team with the real rules but without Git. `website` gives the public page. */
 function teamServer({ team = null, me = "", merged = [], empty = false, website = false, repository = "team/garden" } = {}) {
-  const state = { team, me, merged, empty, repository, problem: "", gets: 0, posts: [] };
+  const state = { team, me, merged, empty, repository, problem: "", gets: 0, posts: [], work: { isMine: false, isThere: true, isSafe: true, here: "", commands: [] } };
   const actions = {
     join: ({ name, agent, again }) => { checkName(state.team ?? emptyTeam(), name, { before: state.me, again }); state.team = join(state.team ?? emptyTeam("Garden"), { name, agent }); state.me = name; },
     say: (values) => { state.team = say(state.team, { from: state.me, ...values }, Date.now()); },
-    hand: ({ task, to }) => { state.team = hand(state.team, task, to); },
+    hand: ({ task, to, note, stopped }) => { state.team = hand(stopped ? release(state.team, task, note) : state.team, task, to, [], note); },
     release: ({ task, note }) => { state.team = release(state.team, task, note); },
     reopen: ({ task, note }) => { state.team = reopen(state.team, task, note); },
     remove: ({ task }) => { state.team = removeTask(state.team, task); },
@@ -30,6 +30,7 @@ function teamServer({ team = null, me = "", merged = [], empty = false, website 
     const server = createServer(async (request, response) => {
       const path = request.url.split("?")[0];
       const send = (type, body) => response.writeHead(200, { "Content-Type": type, "Cache-Control": "no-store" }).end(body);
+      if (path === "/api/work") return send("application/json", JSON.stringify(state.work instanceof Error ? { ok: false, problem: state.work.message } : { ok: true, ...state.work }));
       if (path === "/api/team") {
         if (request.method === "GET") {
           state.gets++;
@@ -520,7 +521,7 @@ scenario("a team of one and a repository without files hear it early, and a late
   single.state.me = "Ben";
   await p.click("#team-check");
   await see(p, "#team-verdict", /You have no task yet/);
-  assert.match(await p.text("#team-hint"), /Nobody has started T2\. Ana can press “Change” at T2 on the board and give it to Ben/);
+  assert.match(await p.text("#team-hint"), /Nobody works on T2 now\. Ana can press “Change” at T2 on the board and give it to Ben/);
   assert.equal(await text(p, ".person .no-tasks"), "No task yet.");
 }, single.serve);
 
@@ -672,3 +673,126 @@ scenario("the left column shows what each person does now, and a phone leaves it
   await p.click('.views a[href="#demo"]');
   assert.equal(await p.visible("#rail-team"), false);
 }, column.serve);
+
+const lines = ['cd "/home/ana/plant-pal"', "git add -A", 'git commit -m "Unfinished work on T2"', "git push -u origin t2-send-a-message-when-the-soil-is-dry"];
+const stopped = teamServer({ team: exampleTeam(Date.now()), me: "Ana", merged: ["T1"] });
+stopped.state.work = { isMine: true, isThere: false, isSafe: false, here: "", commands: lines };
+scenario("when an AI stops in the middle, the page shows how to save the work, then gives the task to a teammate", async open => {
+  const p = controls(await open(goodClipboard));
+  await p.go(p.url);
+  await see(p, "#team-act", /^My AI stopped$/);
+  // Without an answer about the files, the page never says that the work is safe, and still shows the ways.
+  const { work } = stopped.state;
+  stopped.state.work = Error("GitHub cannot be reached.");
+  await p.evaluate('document.querySelector("#team-act").focus()');
+  await p.key("Enter");
+  await see(p, "#save-title", /^Runthrough cannot see if your work is on GitHub$/);
+  assert.equal(await p.text("#save-about"), "GitHub cannot be reached.");
+  assert.equal(await p.visible("#task-ways"), true);
+  assert.equal(await p.visible("#save-box"), false);
+  await p.key("Escape");
+  await until(async () => !await p.visible("#task-dialog"), "The dialog stayed open");
+  assert.equal(await p.evaluate("document.activeElement.id"), "team-act");
+  // Files with two versions come first, and no line would put them on GitHub.
+  stopped.state.work = { isMine: true, isThere: true, isSafe: false, here: "", conflicts: ["web/a.js", markup], commands: [] };
+  await p.click("#team-act");
+  await see(p, "#save-title", /^Repair these files first$/);
+  assert.equal(await text(p, "#save-place"), "web/a.js\n" + markup);
+  assert.equal(await p.visible("#save-box"), false);
+  assert.equal(await p.evaluate('document.querySelector("#save-title").closest("[role=status]").id'), "save-words"); // A screen reader says the result.
+  // A folder that no line can name is shown apart.
+  stopped.state.work = { ...work, folder: "/home/ana/cash $5", commands: lines.slice(1) };
+  await p.evaluate('document.dispatchEvent(new Event("visibilitychange"))');
+  await see(p, "#save-place", /^\/home\/ana\/cash \$5$/);
+  assert.match(await p.text("#save-about"), /and go to the folder of your project\. Its name is below\. Run these lines only in that folder\./);
+  assert.equal(await p.text("#save-lines"), lines.slice(1).join("\n"));
+  await p.key("Escape");
+  await until(async () => !await p.visible("#task-dialog"), "The dialog stayed open");
+  stopped.state.work = work;
+  assert.equal(await p.evaluate('document.querySelector("#team-act").classList.contains("strong")'), false); // Work that goes well needs no button.
+  await p.click("#team-act");
+  await see(p, "#save-title", /^Save your work first$/);
+  assert.equal(await p.text("#save-lines"), lines.join("\n"));
+  assert.match(await p.text("#save-about"), /^You need no AI for this\. First take passwords and keys out.*Then open a new terminal window and run these lines\. .*branch of T2\.$/);
+  assert.match(await p.text("#save-about"), /Press Enter after the last one\./);
+  assert.match(await p.text("#task-ways"), /^How to go on\s+Wait\..*Do my next Runthrough task[^]*Use another AI on this computer[^]*Give the task to a teammate/);
+  await p.click("#copy-save");
+  await see(p, "#save-status", /^Copied\.$/);
+  assert.equal(await p.evaluate("window.copied"), lines.join("\n"));
+  await sizes(p, async width => {
+    assert.ok(await p.evaluate('(box => box.scrollWidth <= box.clientWidth)(document.querySelector("#task-dialog"))'), width);
+    if (width < 960) assert.ok(await p.evaluate('document.querySelector("#copy-save").offsetHeight') >= 44, width);
+  });
+
+  // The work would be lost for the next person, so the page asks. "Go back" changes nothing.
+  await p.fill("#task-to", "Ben");
+  await p.click(/^Give it$/);
+  await see(p, "#ask-text", /^Work in this folder is not on GitHub\./);
+  await p.click(/^Go back$/);
+  await until(async () => !await p.visible("#ask-dialog"), "The question stayed open");
+  assert.equal(stopped.state.posts.length, 0);
+
+  // An old answer that comes late does not replace a newer one.
+  const real = stopped.state.work;
+  await p.evaluate(`{
+    const ask = window.fetch;
+    window.fetch = async (path, more) => {
+      const answer = await ask(path, more);
+      if (String(path).startsWith("/api/work")) { window.fetch = ask; await new Promise(done => { window.letGo = done; }); window.late = true; }
+      return answer;
+    };
+    document.dispatchEvent(new Event("visibilitychange"));
+  }`);
+  await until(() => p.evaluate("Boolean(window.letGo)"), "The page did not look again");
+  stopped.state.work = { ...real, here: "main" };
+  await p.evaluate('document.dispatchEvent(new Event("visibilitychange"))');
+  await see(p, "#save-about", /on “main”/);
+  await p.evaluate("window.letGo(); new Promise(done => setTimeout(done, 200))");
+  assert.equal(await p.evaluate("window.late"), true);
+  assert.match(await p.text("#save-about"), /on “main”/);
+
+  // Back from the terminal: the page sees that the work is safe, and asks no more.
+  stopped.state.work = { isMine: true, isThere: true, isSafe: true, here: "", commands: [] };
+  await p.evaluate('document.dispatchEvent(new Event("visibilitychange"))');
+  await see(p, "#save-title", /^Your work is on GitHub$/);
+  assert.equal(await p.visible("#save-box"), false);
+  await p.fill("#task-to", "Ben");
+  await p.fill("#task-note", "No usage left");
+  await p.click(/^Give it$/);
+  await until(() => stopped.state.team.tasks[1].owner === "Ben", "The task was not given");
+  assert.deepEqual(stopped.state.posts.at(-1).body, { do: "hand", task: "T2", to: "Ben", stopped: true, note: "No usage left" });
+  await until(async () => !await p.visible("#task-dialog"), "The dialog stayed open");
+  await until(async () => /Ready.*No usage left/.test(await task(p, "T2")), "The board did not change");
+}, stopped.serve);
+
+const absent = teamServer({ team: exampleTeam(Date.now()), me: "Ben", merged: ["T1"] });
+scenario("a teammate sees if the stopped work is on GitHub, and the page is fine when it cannot know", async open => {
+  const p = controls(await open());
+  await p.go(p.url);
+  absent.state.work = { isMine: false, isThere: false, isSafe: true, here: "", commands: [] };
+  await p.click("#change-T2");
+  await see(p, "#task-there", /^GitHub has no branch for this task yet\. Ask Ana first to open their Build page and press “Change” at T2\./);
+  assert.match(await p.text("#task-about"), /an AI has no usage left, give it to another person or put it back/);
+  assert.equal(await p.visible("#task-save"), false);
+  assert.equal(await p.visible("#task-ways"), false);
+  absent.state.work = { isMine: false, isThere: true, isSafe: true, here: "", commands: [] };
+  await p.evaluate('document.querySelector("#team-check").click()');
+  await see(p, "#task-there", /^GitHub has a branch for this task\. .*Newer work can still be only on the computer of Ana\.$/);
+  absent.state.work = Error("Git could not do this");
+  await p.evaluate('document.querySelector("#team-check").click()');
+  await see(p, "#task-there", /^$/);
+  assert.equal(await p.visible("#task-problem"), false);
+  await p.fill("#task-to", "Ben");
+  await p.click(/^Give it$/); // Nobody knows if the work is safe, so the page asks.
+  await see(p, "#ask-text", /^Runthrough does not know if the work is on GitHub\./);
+  assert.equal(absent.state.posts.length, 0);
+  await p.click(/^Go on$/);
+  await until(() => absent.state.team.tasks[1].owner === "Ben", "The task was not given");
+
+  // Work on another branch, for a task that nobody works on now.
+  absent.state.work = { isMine: true, isThere: true, isSafe: false, here: "main", commands: ["git push -u origin t2"] };
+  await until(async () => !await p.visible("#task-dialog"), "The dialog stayed open");
+  await p.click("#change-T2");
+  await see(p, "#save-about", /Now this folder is on “main”\./);
+  assert.equal(await p.visible("#task-ways"), false);
+}, absent.serve);

@@ -56,10 +56,14 @@ function serveTeam(folder) {
   const pageActions = ["join", "say", "hand", "release", "reopen", "remove"];
   return async function answer(request, response) {
     const send = (status, value) => response.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }).end(JSON.stringify(value));
+    const [path, words] = request.url.split("?");
+    const isWork = path === "/api/work", query = new URLSearchParams(words);
     try {
       session ??= openSession(folder);
+      // Apart from the board, so that a slow look at the files of a person never holds it up.
+      if (request.method === "GET" && isWork) return send(200, { ok: true, ...await session.work(query.get("task")) });
       if (request.method === "GET") return send(200, { ok: true, ...await session.view(undefined, { maxAge: 20_000 }) });
-      if (request.method !== "POST") return send(405, { ok: false, problem: "Use GET or POST." });
+      if (request.method !== "POST" || isWork) return send(405, { ok: false, problem: "Use GET or POST." });
       // Another website can make a browser send a simple request to this address, but not with this header.
       if (request.headers["x-runthrough"] !== "1" || !/^application\/json\b/.test(request.headers["content-type"] ?? "")) return send(403, { ok: false, problem: "Only the Runthrough page can do this." });
       const { do: action, ...values } = await readBody(request) ?? {};
@@ -80,7 +84,7 @@ export async function serve(port = 0, folder = process.cwd()) {
     // Only this address. A foreign name that points to this computer must not read the team's plan.
     const own = request.socket.localPort; // The server itself has no address any more while it stops.
     if (![`127.0.0.1:${own}`, `localhost:${own}`].includes(request.headers.host)) return response.writeHead(403).end("Forbidden");
-    return request.url.split("?")[0] === "/api/team" ? answerTeam(request, response) : serveFile(request, response);
+    return ["/api/team", "/api/work"].includes(request.url.split("?")[0]) ? answerTeam(request, response) : serveFile(request, response);
   });
   while (true) {
     try {

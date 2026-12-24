@@ -161,6 +161,56 @@ test("a person who joins after the plan hears how to get a task, and the assista
   assert.doesNotMatch((await ben.call("team_status")).text, /T\d Part \w: in progress/);
 });
 
+test("the assistant that takes over half-finished work looks at it first, or asks for it when GitHub has none", async (t) => {
+  git("", "init", "-q", "--bare", "stop.git");
+  git("", "clone", "-q", "stop.git", "stop ana");
+  writeFileSync(join(root, "stop ana", "README.md"), "Meals\n");
+  git("stop ana", "add", "-A");
+  git("stop ana", "commit", "-qm", "First");
+  git("stop ana", "push", "-q", "origin", "HEAD:main");
+  git("", "clone", "-q", "stop.git", "stop ben");
+  const [ana, ben] = await Promise.all([assistant(t, "stop ana"), assistant(t, "stop ben")]);
+  await ana.call("join_team", { name: "Ana", agent: "Claude Code" });
+  await ben.call("join_team", { name: "Ben", agent: "Codex" });
+  const division = /division: "(\w+)"/.exec((await ana.call("plan_work", plan)).text)[1];
+  await ana.call("plan_work", { ...plan, division });
+
+  const first = (await ben.call("start_task")).text;
+  assert.match(first, /After each part that works, commit and push with: git push -u origin t2-meal-page\n[^]*only the pushed work is safe\. At the end, do the check, push the last commit, and call finish_task/);
+  assert.doesNotMatch(first, /before you/);
+  assert.match((await ben.call("start_task")).text, /^You are already on T2 Meal page\.[^]*stopped in the middle, go on with its work\.[^]*it can be from the last session on this task\. Do not remove it/);
+
+  // The page of Ben gives the lines, and a look at them never changes the board.
+  mkdirSync(join(root, "stop ben", "web"));
+  writeFileSync(join(root, "stop ben", "web", "index.html"), "half\n");
+  const { server, url } = await serve(0, join(root, "stop ben"));
+  t.after(() => server.close());
+  const look = async () => (await fetch(`${url}api/work?task=T2`)).json();
+  assert.deepEqual((await look()).commands, [...(process.platform === "win32" ? [root.slice(0, 2)] : []), `cd "${join(root, "stop ben")}"`, "git switch -c t2-meal-page", "git add -A", 'git commit -m "Unfinished work on T2"', "git push -u origin t2-meal-page"]);
+  assert.deepEqual(await (await fetch(`${url}api/work?task=T9`)).json(), { ok: false, problem: "There is no task T9. The tasks are T1 and T2." });
+  assert.equal((await fetch(`${url}api/work?task=T2`, { method: "POST" })).status, 405);
+
+  // Ana takes it over before Ben saved anything.
+  await ana.call("change_task", { change: "put_back", task: "T2" });
+  await ana.call("change_task", { change: "give", task: "T2", to: "Ana" });
+  const none = (await ana.call("start_task", { task: "T2" })).text;
+  assert.match(none, /Stop before you run the commands\. Ben worked on this task before you, but GitHub has no branch for it\.[^]*ask Ben to open the Build page and to press “Change” at T2\.[^]*When the work is on GitHub, call start_task again/);
+  // A second start still says it, until GitHub has the branch.
+  assert.match((await ana.call("start_task")).text, /^You are already on T2[^]*Stop before you run the commands\. Ben worked on this task before you[^]*If the user has decided this already, go on with your work\./);
+
+  // Ben saves it, and Ana puts the task back and starts again.
+  git("stop ben", "switch", "-q", "-c", "t2-meal-page");
+  git("stop ben", "add", "-A");
+  git("stop ben", "commit", "-qm", "Half");
+  git("stop ben", "push", "-q", "origin", "t2-meal-page");
+  assert.match((await ana.call("start_task")).text, /Ben worked on this task before you\. The branch has the work that was pushed\. Newer work can still be on the computer of Ben\./);
+  await ben.call("change_task", { change: "put_back", task: "T2" });
+  await ben.call("change_task", { change: "give", task: "T2", to: "Ben" });
+  const there = (await ben.call("start_task")).text;
+  assert.match(there, /Ana worked on this task before you\. The branch has the work that was pushed\.[^]*look at the branch before you change anything: git log --stat origin\/main\.\.HEAD\n[^]*Do not begin again\./);
+  assert.doesNotMatch(there, /Stop before you run/);
+});
+
 test("wrong arguments give a clear sentence", async (t) => {
   const ana = await assistant(t, "ana");
   assert.match((await ana.call("send_message", {})).text, /Include arguments\.text/);
