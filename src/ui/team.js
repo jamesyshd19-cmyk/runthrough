@@ -345,7 +345,7 @@ function drawTaskDialog() {
   }
   const { state } = task;
   const canChange = isLive && Boolean(view.me);
-  $("task-title").textContent = `${task.id}: ${task.title}`;
+  setText("task-title", `${task.id}: ${task.title}`);
   $("task-face").replaceChildren(marble(everyone(view).colours.get(task.owner)));
   // Not on every check: a person can have a name of a file selected here.
   const facts = JSON.stringify([task, view.team.tasks.map(({ id, title, owner }) => [id, title, owner])]);
@@ -356,7 +356,7 @@ function drawTaskDialog() {
     doing: task.owner === view.me ? "" : "If the work stopped, for example because an AI has no usage left, give it to another person or put it back. The branch does not change.",
     done: "Open it again when its check failed.",
   }[state];
-  $("task-about").textContent = `${task.owner}. ${stateOf(view, task, Date.now()).text}. ${canChange ? why : ""}`.trim();
+  setText("task-about", `${task.owner}. ${stateOf(view, task, Date.now()).text}. ${canChange ? why : ""}`.trim());
   $("task-form").hidden = !canChange;
   if (!canChange) return;
   const others = view.team.people.filter(({ name }) => name !== task.owner).map(({ name }) => [name, name]);

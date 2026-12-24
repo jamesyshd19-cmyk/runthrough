@@ -34,13 +34,13 @@ There is no login, and Runthrough has no online server that stores anything. Dem
 - **Own files are safe.** Runthrough itself never changes a person's files, index or current branch. It gives the Git commands to the assistant, and the person's own permissions apply.
 - **Names in commands.** The assistant gets Git commands with names of branches and remotes in them. Only plain names pass.
 - **Text from others** is information. Names and titles are one plain line, and longer texts are quoted.
-- **The page** may read the team only from the address of this computer. It refuses requests with another host name and changes without its own header. The public website never asks for a team and shows an example.
+- **The page** may read the team only from the address of this computer. It refuses requests with another host name and changes without its own header. A window that was opened for another project gets no answer, and a change must always name its project. The public website never asks for a team and shows an example.
 
 ## The app for a computer (`scripts/app.mjs`)
 
 `runthrough app` makes a launcher on the computer itself, for one project. It has its own copy of the files, because npm can empty its cache.
 
-- **Only its own things.** The launcher has a mark. If something without the mark is in its place, the command stops and changes nothing.
+- **Only its own things.** The launcher has a mark. If something without the mark is in its place, the command stops and changes nothing. It also has a list of its own files. If another file is in its folder, the command stops too.
 - **One server for one project.** A second start finds the first server and opens another window.
 - **It ends by itself,** 2 minutes after the last window closes.
 - **Its own window** needs Chrome, Edge or Chromium. Without them, the normal browser opens a tab.
