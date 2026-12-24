@@ -48,6 +48,8 @@ export function openRepository(folder) {
   return git;
 }
 
+const UNKNOWN = "Git could not do this:";
+
 function explain(error, stderr) {
   if (error.killed) return "GitHub did not answer in 30 seconds. Check the connection, then try again.";
   if (/not a git repository/i.test(stderr)) return "This folder is not a Git repository. Open your assistant in the team's repository.";
@@ -55,7 +57,7 @@ function explain(error, stderr) {
     return "GitHub refused the access. Check that you can push to this repository: run `git push` once in a terminal.";
   }
   if (/could not resolve|unable to access|connection|network/i.test(stderr)) return "GitHub cannot be reached. Check the connection, then try again.";
-  return `Git could not do this: ${stderr.trim().split("\n").at(-1)?.slice(0, 200) || "no reason given"}`;
+  return `${UNKNOWN} ${stderr.trim().split("\n").at(-1)?.slice(0, 200) || "no reason given"}`;
 }
 
 export async function findRemote(git) {
@@ -128,7 +130,8 @@ export function openBranches(git) {
       try {
         return await git(["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", ...(isShort ? ["--unshallow"] : []), remote, `+refs/heads/*:refs/remotes/${remote}/*`]);
       } catch (error) {
-        if (left <= 1 || !/cannot lock ref|\.lock'|shallow file has changed|--unshallow/i.test(error.git ?? "")) throw error;
+        // Each version of Git has other words for it. Only a problem with the access or the connection is no reason to try again.
+        if (left <= 1 || !error.message.startsWith(UNKNOWN)) throw error;
       }
       await new Promise((resolve) => setTimeout(resolve, 50 + Math.random() * 200));
     }
