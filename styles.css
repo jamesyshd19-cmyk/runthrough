@@ -24,6 +24,7 @@
   --up: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 16V4M5 9l5-5 5 5'/%3E%3C/svg%3E");
   --down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 4v12M5 11l5 5 5-5'/%3E%3C/svg%3E");
   --cross: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M5 5l10 10M15 5L5 15'/%3E%3C/svg%3E");
+  --open: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%231b1430' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 8l5 5 5-5'/%3E%3C/svg%3E");
   --check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.5 10.5l4 4 7.5-8.5'/%3E%3C/svg%3E");
 }
 
@@ -60,6 +61,7 @@ label:has(+ :is(input, textarea, select)) { display: inline-block; margin-bottom
 input, textarea, select { width: 100%; min-height: var(--control); padding: .5rem .9rem; background: #fff; border: 2px solid var(--edge); border-radius: 14px; }
 :is(input, textarea, select):hover { border-color: var(--ink); }
 input:is([type="radio"], [type="checkbox"]) { flex: none; width: 1.35rem; height: 1.35rem; min-height: 0; accent-color: var(--ink); }
+select { appearance: none; padding-right: 2.4rem; background: #fff var(--open) right .8rem center / 1.1rem no-repeat; } /* The browser puts its arrow on the border. */
 textarea { display: block; resize: vertical; }
 .grow { field-sizing: content; resize: none; }
 @supports not (field-sizing: content) { .grow { resize: vertical; } }
@@ -74,6 +76,7 @@ button:disabled { opacity: .5; cursor: not-allowed; transform: none; }
 .link { min-height: 1.5rem; padding: 0; background: none; text-decoration: underline 2px; text-underline-offset: .2em; border-radius: 4px; }
 .link:hover { background: none; }
 :focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
+:is(.views, .parts) a:focus-visible { outline-offset: 0; } /* The bar cuts what is outside it. */
 
 .hint { color: var(--muted); font-size: .9375rem; }
 .actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1.25rem; }
@@ -177,19 +180,19 @@ p.notice { display: block; }
 .big, .part-title { font-size: clamp(1.75rem, 3.2vw, 2.6rem); font-weight: 900; line-height: 1.05; }
 .part-title label { font-weight: inherit; }
 .big { max-width: 24em; }
-footer { display: flex; flex-wrap: wrap; gap: .5rem 2rem; justify-content: space-between; margin-top: 3rem; color: var(--muted); font-size: .9375rem; }
+footer { display: flex; flex-wrap: wrap; gap: .5rem 2rem; align-items: baseline; justify-content: space-between; margin-top: 3rem; color: var(--muted); font-size: .9375rem; }
 
 /* ---------- Build: the lanes ---------- */
 
 /* Each person is a marble at the start of a lane. The lanes end in the tube, and that is the main branch. */
 .board { display: grid; grid-template-columns: minmax(0, 1fr) 6rem; }
 .lanes { display: grid; gap: 1.1rem; }
-.person { display: grid; grid-template-columns: 13rem minmax(0, 1fr); align-items: center; }
+.person { display: grid; grid-template-columns: 13.75rem minmax(0, 1fr); align-items: center; }
 .person-name { display: flex; gap: .75rem; align-items: center; justify-content: space-between; line-height: 1.3; }
 .person-name > div { min-width: 0; overflow-wrap: anywhere; }
 .person-name h3 { font-size: 1.375rem; }
 .person-name p { font-size: .9375rem; }
-.you { display: inline-block; padding: 0 .5rem; color: #fff; background: var(--ink); border-radius: 99px; font-size: .8125rem; font-weight: 700; line-height: 1.35rem; letter-spacing: 0; vertical-align: .2em; }
+.you { display: inline-block; padding: 0 .5rem; color: #fff; background: var(--ink); border-radius: 99px; font-size: .8125rem; font-weight: 700; line-height: 1.35rem; letter-spacing: 0; vertical-align: .2em; margin-left: .15rem; }
 /* A thin ring, because the marble has the colour of its own lane. */
 .person .person-face { order: 1; z-index: 1; margin-right: -1.9rem; padding: 4px; background: var(--cream); border-radius: 50%; }
 .person .person-face .marble { width: 5rem; }
@@ -201,6 +204,7 @@ footer { display: flex; flex-wrap: wrap; gap: .5rem 2rem; justify-content: space
 .task button:hover { transform: translateY(-3px); }
 .task button:focus-visible { outline-color: var(--ink); outline-offset: -7px; } /* On the button, because blue does not show on a blue lane. */
 .task button::before { grid-area: mark; align-self: center; width: 1.9rem; height: 1.9rem; content: ""; border: 3px solid var(--ink); border-radius: 50%; }
+.task :is(.task-title, .task-number) { align-self: baseline; }
 .task-title { grid-area: title; font-weight: 800; overflow-wrap: anywhere; }
 .task-number { grid-area: number; color: var(--muted); font-size: .875rem; font-weight: 700; }
 .task-state { grid-area: state; color: var(--muted); font-size: .9375rem; font-weight: 600; }
@@ -222,7 +226,7 @@ footer { display: flex; flex-wrap: wrap; gap: .5rem 2rem; justify-content: space
 #team-alone { margin-top: 1.5rem; }
 #team-alone:empty { display: none; }
 
-.team-line { display: flex; gap: .5rem; margin-top: -1.25rem; color: var(--muted); font-size: .9375rem; font-variant-numeric: tabular-nums; }
+.team-line { display: flex; gap: .5rem; align-items: baseline; margin-top: -1.25rem; color: var(--muted); font-size: .9375rem; font-variant-numeric: tabular-nums; }
 .merge-list { display: grid; gap: .6rem; margin-top: 1rem; counter-reset: merge; }
 .merge-list li { display: flex; flex-wrap: wrap; gap: .5rem .9rem; align-items: center; padding: .75rem .9rem; background: #fff; border-radius: 1.9rem; counter-increment: merge; }
 .merge-list li::before { min-width: 1.2em; font-size: 1.375rem; font-weight: 900; text-align: center; content: counter(merge); }
@@ -236,8 +240,8 @@ footer { display: flex; flex-wrap: wrap; gap: .5rem 2rem; justify-content: space
 .plan-people .person-name .marble { width: 3.5rem; }
 .plan-time { margin: .75rem 0; font-weight: 700; }
 .plan-people ul { display: grid; gap: .6rem; }
-.plan-people ul li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .2rem 1rem; padding: 1rem 1.25rem; background: #fff; border-radius: 22px; overflow-wrap: anywhere; }
-.plan-people li .link { min-height: 1.75rem; justify-content: start; text-align: left; text-decoration-color: var(--owner); }
+.plan-people ul li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .2rem 1rem; align-items: baseline; padding: 1rem 1.25rem; background: #fff; border-radius: 22px; overflow-wrap: anywhere; }
+.plan-people li .link { min-height: 1.75rem; padding-block: .2rem; justify-content: start; text-align: left; text-decoration-color: var(--owner); }
 .plan-people li p { grid-column: 1 / -1; color: var(--muted); }
 .plan-people li > span { font-weight: 700; font-variant-numeric: tabular-nums; }
 .facts { display: grid; gap: .45rem; margin-top: .6rem; overflow-wrap: anywhere; }
@@ -264,7 +268,7 @@ summary { width: fit-content; min-height: var(--control); padding-block: calc((v
 .team-steps .is-later > .hint { display: none; }
 .team-steps .is-finished::before { color: transparent; background: var(--check) center / 1.2rem no-repeat, var(--mint); }
 /* The first friends, large, and an empty place for the next one. */
-#invite-place .team-joined { gap: 1.25rem; margin-bottom: 1.25rem; }
+#invite-place .team-joined { gap: 1.25rem; margin-block: 1rem 1.25rem; }
 #invite-place .team-joined li { flex-direction: column; gap: .1rem; padding: 0; background: none; text-align: center; }
 #invite-place .team-joined .marble { margin-bottom: .1rem; }
 #invite-place .team-joined .marble { width: 5rem; }
@@ -276,7 +280,7 @@ summary { width: fit-content; min-height: var(--control); padding-block: calc((v
 .team-joined span { color: var(--muted); font-size: .9375rem; }
 .invite > * + *:not(:empty) { margin-top: .75rem; }
 .invite-actions { display: flex; flex-wrap: wrap; gap: .5rem .75rem; align-items: center; }
-.outside { display: inline-flex; align-items: center; min-height: var(--control); font-weight: 700; }
+.outside { display: inline-flex; align-items: center; min-height: var(--control); font-weight: 700; text-wrap: balance; }
 #setup-repository-problem:not(:empty) { margin-top: .3rem; }
 .give-plan { display: grid; justify-items: start; }
 #plan-text { min-height: 7rem; max-height: min(24rem, 50vh); } /* A long plan scrolls, so that the button stays near. */
@@ -329,6 +333,7 @@ summary { width: fit-content; min-height: var(--control); padding-block: calc((v
 /* Steps, questions and submission items share one kind of row. */
 .rows { display: grid; gap: .6rem; }
 .rows:not(:empty) { margin-bottom: 1rem; }
+.rows:empty { display: none; }
 .row { display: grid; gap: .5rem .75rem; align-items: start; padding: .75rem; background: #fff; border-radius: 26px; }
 .row :is(input:not([type="checkbox"]), textarea) { border-color: transparent; background: var(--softer); }
 .row :is(input, textarea):is(:hover, :focus) { border-color: var(--edge); }
@@ -359,7 +364,7 @@ summary { width: fit-content; min-height: var(--control); padding-block: calc((v
 .countdown.none { color: var(--muted); font-size: 1rem; font-weight: 500; line-height: var(--control); letter-spacing: 0; }
 
 .empty { display: grid; gap: 1rem; justify-items: start; margin-top: 1.25rem; }
-.first-run { display: grid; width: 100%; grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); gap: .75rem; counter-reset: run; }
+.first-run { display: grid; width: 100%; grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr)); gap: .75rem; counter-reset: run; }
 .first-run li { padding: 1.25rem; background: #fff; border-radius: 26px; counter-increment: run; }
 .first-run li::before { display: block; margin-bottom: .4rem; font-size: 2rem; font-weight: 900; line-height: 1; content: counter(run); }
 .lesson { margin: .75rem 0 .25rem; font-size: 1.1875rem; font-weight: 700; }
@@ -411,6 +416,7 @@ dialog::backdrop { background: rgb(27 20 48 / .55); }
 #finish-dialog::backdrop { background: var(--ink); } /* The run is over, so the clock goes away. */
 dialog form { display: grid; gap: .75rem; }
 dialog form label:has(+ :is(input, textarea)) { margin-bottom: -.45rem; }
+#task-form label:has(+ :is(input, select)) { margin-bottom: .3rem; }
 /* The buttons stay in view when the window is longer than the screen. */
 dialog .actions { position: sticky; bottom: calc(-1 * var(--pad)); z-index: 1; margin: 0 calc(-1 * var(--pad)) calc(-1 * var(--pad)); padding: 1.5rem var(--pad) var(--pad); background: linear-gradient(transparent, var(--cream) 1.25rem); }
 .dialog-top { display: flex; gap: 1rem; align-items: start; justify-content: space-between; margin-bottom: 1rem; }
@@ -437,7 +443,7 @@ legend { font-weight: 800; }
 .task-save.is-unsaved { background: var(--sun); }
 #save-words { display: grid; align-items: center; min-height: 2.7rem; }
 /* A long window goes on below its edge, and the last line fades there. */
-dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after { position: sticky; bottom: calc(-1 * var(--pad)); display: block; height: 2.25rem; margin: 0 calc(-1 * var(--pad)) calc(-1 * var(--pad)); background: linear-gradient(transparent, var(--cream)); content: ""; pointer-events: none; }
+dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after { position: sticky; bottom: calc(-1 * var(--pad)); display: block; height: var(--pad); margin: 0 calc(-1 * var(--pad)) calc(-1 * var(--pad)); background: linear-gradient(transparent, var(--cream)); content: ""; pointer-events: none; }
 #task-form .actions { position: static; margin: 0; padding: 0; background: none; } /* Above these buttons is the choice of the person, so nothing may cover it. */
 :is(.task-ways, #save-more) > * + *:not(:empty) { margin-top: .5rem; }
 .task-hand { display: grid; gap: .6rem; }
@@ -503,7 +509,7 @@ dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after {
 .stage-who .marble { width: clamp(3.5rem, min(8vw, 12vh), 6.5rem); }
 .stage-owner { font-size: clamp(2rem, min(5.5vw, 9vh), 4.25rem); font-weight: 900; line-height: 1.05; letter-spacing: -.045em; }
 .stage-title { max-width: 32ch; margin-top: .3rem; font-size: clamp(1.25rem, min(2.6vw, 4.5vh), 2.25rem); font-weight: 700; line-height: 1.2; }
-.stage-time { font-size: clamp(4.5rem, min(20vw, 30vh), 16rem); font-weight: 900; line-height: 1; letter-spacing: -.06em; font-variant-numeric: tabular-nums; }
+.stage-time { font-size: clamp(4.5rem, min(20vw, 30vh), 16rem); font-weight: 900; line-height: 1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
 .stage-state { min-height: 1.1em; margin-top: .5rem; font-size: clamp(1.5rem, min(4vw, 6.5vh), 3.5rem); font-weight: 900; line-height: 1.1; letter-spacing: -.03em; }
 .stage-side { display: grid; gap: 1.5rem; }
 .stage-side h2 { margin-bottom: .4rem; font-size: 1.125rem; letter-spacing: 0; }
@@ -593,7 +599,7 @@ dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after {
   .facts div { grid-template-columns: minmax(0, 1fr); gap: 0; }
 
   .block, .block:first-child { padding-inline: .45rem; }
-  .block:first-child { padding-left: .9rem; }
+  .block:first-child { padding-left: .7rem; }
   dialog :is(th, td):not(:first-child) { width: 4.25rem; }
   .command { flex-wrap: wrap; justify-content: end; padding: .75rem .3rem .3rem 1.2rem; }
   .command :is(span, code) { flex-basis: 100%; }
@@ -710,6 +716,7 @@ dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after {
 
 /* The last rules for the screen, because they must win: with a contrast theme, the browser takes the colours away. So a button gets a line, and the choice gets the colours of the theme. */
 @media (forced-colors: active) {
+  select { appearance: auto; padding-right: .9rem; background-image: none; }
   .icon::before, .mark::before { forced-color-adjust: none; background: CanvasText; }
   :is(button, .button):not(.link, .icon, [data-act="stopped"]) { border: 1px solid ButtonText; }
   :is(.views, .parts) a[aria-current], .ai-ways label:has(:checked) { forced-color-adjust: none; color: HighlightText; background: Highlight; }
