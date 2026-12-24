@@ -609,6 +609,7 @@ legend { font-weight: 800; }
   .stage-next { display: -webkit-box; overflow: hidden; font-size: 1rem; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
   .stage-trigger { margin-bottom: .4rem; }
   /* Next and Back, then the other four. Two rows leave the most space for the notes. */
+  .stage-actions { gap: .4rem; }
   .stage-actions #full-screen { flex-basis: 28%; margin-left: 0; }
   .stage-actions button { flex: 1 1 18%; padding: .25rem; }
   .stage-actions .stage-primary { flex-basis: 64%; min-height: 4rem; font-size: 1.25rem; }
@@ -649,7 +650,7 @@ legend { font-weight: 800; }
   .stage-notes, .stage-backup { font-size: 1.125rem; }
   .stage-backup { padding: .75rem 1rem; }
   .stage-next { margin-bottom: .4rem; font-size: 1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .stage-actions button, .stage-actions .stage-primary { flex: none; min-height: 2.75rem; min-width: 0; padding: .4rem 1rem; font-size: 1rem; }
+  .stage-actions :is(button, .stage-primary, #full-screen) { flex: none; min-height: 2.75rem; min-width: 0; padding: .4rem .75rem; font-size: 1rem; }
   .keys { display: none; }
 }
 

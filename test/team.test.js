@@ -7,7 +7,7 @@ import {
   join, leave, markSeen, minutesOf, nextTask, openToMerge, packagesOfOthers, placesMeet, readPlace, readTeam, release, removeTask, reopen, say, seenTask, setPlan,
   isAllMerged, spareTasks, start, strayFiles, under, waitsFor, weakPoints,
 } from "../src/team.js";
-import { nextThing } from "../src/ui/team-words.js";
+import { nextThing, taskIn } from "../src/ui/team-words.js";
 
 const NOW = 1_000_000;
 
@@ -41,6 +41,11 @@ test("a person who waits for their own task reads which friend must finish first
   const { title, hint } = nextThing({ team, me: "Ben", waits }, NOW);
   assert.equal(title, "You wait for Ana");
   assert.match(hint, /^“Server” must be done first/);
+});
+
+test("a message belongs to the first task that it names", () => {
+  const tasks = [{ id: "T1" }, { id: "T2" }, { id: "API1" }, { id: "UI" }];
+  for (const [text, id] of [["API1 needs T2", "API1"], ["is t2 ready? T1 is.", "T2"], ["(UI)", "UI"], ["the ui, T10 and hello", undefined], ["", undefined]]) assert.equal(taskIn(text, tasks), id, text);
 });
 
 // ---------- People ----------
