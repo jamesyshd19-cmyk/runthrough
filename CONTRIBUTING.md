@@ -60,7 +60,7 @@ Describe the change and your checks in the pull request. Use fictional demo data
 | `scripts/cli.mjs`, `scripts/mcp/` | The command, and the tools for Claude Code and Codex |
 | `scripts/app.mjs` | The app for a computer: its icon, its launcher and its window |
 | `scripts/mcp.mjs` | The demo tools for Claude Desktop |
-| `site/`, `site/join/` | Project website, and the page behind the link of an invitation. It uses `src/invite.js`, so look at it after `npm run build` |
+| `site/`, `site/join/` | Project website, and the page behind the link of an invitation. It uses `src/invite.js`, so look at it after `npm run build`. `site/marbles.svg` is the one source of the drawings of the website |
 | `scripts/` | Local server and build |
 
 ## Tests and build
@@ -81,6 +81,8 @@ Describe the change and your checks in the pull request. Use fictional demo data
 - Add a second example plan for a software demo.
 - Add a button to copy only the unfinished submission tasks.
 - Add a test that opens a plan with right-to-left text and checks the saved file.
+
+These need a person with the right computer or team: [a first real team](https://github.com/jamesyshd19-cmyk/runthrough/issues/7), [a Windows laptop](https://github.com/jamesyshd19-cmyk/runthrough/issues/8), [a screen reader](https://github.com/jamesyshd19-cmyk/runthrough/issues/9), [Firefox and Safari](https://github.com/jamesyshd19-cmyk/runthrough/issues/10) and [more AIs](https://github.com/jamesyshd19-cmyk/runthrough/issues/11).
 
 Check open issues first. For a new feature, open an idea before you start coding.
 

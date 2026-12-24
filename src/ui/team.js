@@ -21,6 +21,7 @@ const PLAN_LETTERS = 20_000;
 const GIVE = "Paste it into your AI, in the folder of your project. It shows you the division before it saves it.";
 const NEXT = "Do my next Runthrough task.";
 const TEST = "Show the Runthrough team status.";
+const BLOCKED = "This browser blocked the copy. The text is selected. Copy it with Ctrl+C or ⌘C.";
 
 let view = null;      // The last answer of the server, or the example.
 let problem = "";     // Why the last check failed. The board stays as it was.
@@ -208,7 +209,7 @@ function drawInvite(hasTasks, isMember) {
   $("invite-access").hidden = !isLive;
   if (repository) $("invite-access").href = accessPage(repository);
   $("invite-note").hidden = !isMember;
-  $("invite-note").textContent = !isLive ? "Everyone opens the link in it, also you. The page shows each step."
+  $("invite-note").textContent = !isLive ? "Your friends open the link in it. The page shows them each step."
     : canInvite
     ? "The invitation gives no access by itself: the owner of the repository does that on GitHub."
     : "Runthrough cannot make an invitation, because this project has no address on GitHub.";
@@ -317,6 +318,7 @@ function openTaskDialog(id) {
   $("task-all").checked = false;
   $("task-problem").hidden = true;
   $("save-status").textContent = "";
+  showSave(false);
   drawTaskDialog();
   $("task-dialog").showModal();
 }
@@ -338,16 +340,29 @@ function drawWork() {
   const isOpen = task && task.state !== "done";
   const isMyTurn = Boolean(isOpen && task.state === "doing" && task.owner === view.me);
   const isMine = Boolean(isOpen && work?.isMine) || isMyTurn;
-  $("task-save").hidden = !isMine;
+  // Known before the answer, so that the answer moves nothing.
+  const hasWork = Boolean(isOpen && (task.state === "doing" || task.branch));
+  if (!hasWork) showSave(false);
+  $("task-save").hidden = !hasWork;
   $("task-ways").hidden = !isMyTurn;
-  const { title, about, lines, place = "" } = isMine ? savedWords(work, task.id) : { title: "", about: "", lines: "" };
+  const { title, about, lines = "", place = "" } = !hasWork ? { title: "", about: "" } : isMine ? savedWords(work, task.id) : theirWork(work, task);
+  const isUnsaved = Boolean(work?.ok && !(isMine ? work.isSafe : work.isThere));
+  $("task-save").classList.toggle("is-unsaved", isUnsaved);
+  $("save-show").classList.toggle("primary", isUnsaved && $("save-more").hidden);
+  $("save-show").disabled = !work;
+  setText("save-show", $("save-more").hidden ? isUnsaved || !work ? "Show how" : "Read more" : "Back");
   if ($("save-lines").textContent !== lines) $("save-status").textContent = "";
   setText("save-title", title);
   setText("save-about", about);
   setText("save-lines", lines);
   setText("save-place", place);
   $("save-box").hidden = !lines;
-  setText("task-there", isOpen && work?.ok && !isMine && task.state === "doing" ? theirWork(work, task) : "");
+}
+
+/** The rest of the window goes away in the meantime: a later answer can then move no button under a finger. */
+function showSave(isShown) {
+  $("save-more").hidden = !isShown;
+  for (const id of ["task-facts", "task-ways", "task-form"]) $(id).classList.toggle("is-away", isShown);
 }
 
 /** The other open tasks of the same person. A person who leaves can give them all in one step. */
@@ -380,6 +395,7 @@ function drawTaskDialog() {
   const others = view.team.people.filter(({ name }) => name !== task.owner).map(({ name }) => [name, name]);
   fillSelect($("task-to"), others);
   $("task-hand").hidden = state === "done" || !others.length;
+  $("way-give").hidden = !others.length;
   const rest = restOf(task);
   // The tick is a yes for exactly the tasks that the person sees. If they change on the board, the person decides again.
   const all = $("task-all"), seen = `${task.owner}: ${[task, ...rest].map((item) => `${item.id} ${item.state} ${item.startedAt}`).join()}`;
@@ -413,7 +429,14 @@ async function changeTask(event) {
   if (["hand", "release"].includes(action) && (isOpen || others)
     && !await ask({ title: "Go on without saving?", text: !isOpen ? others.trim() : work?.ok ? `Work in this folder is not on GitHub. The next person does not get it.${others}` : "Runthrough does not know if the work is on GitHub. The next person gets only the work that is there.", yes: "Go on", no: "Go back" })) return;
   if (openTask !== task) return;
-  if ((await send($("task-form"), "task-problem", { do: action, task, seen, ...more })).ok && openTask === task) $("task-dialog").close();
+  const { ok } = await send($("task-form"), "task-problem", { do: action, task, seen, ...more });
+  if (openTask !== task) return;
+  if (ok) return $("task-dialog").close();
+  if ($("save-more").hidden) return;
+  // The person opened the steps in the meantime, and the problem is in the part that went away.
+  showSave(false);
+  drawWork();
+  $("task-problem").scrollIntoView({ block: "nearest" });
 }
 
 // ---------- Buttons and forms ----------
@@ -426,14 +449,26 @@ async function copy(text, status, source) {
     status.textContent = source ? "Copied." : `Copied: “${text}”`;
   } catch {
     if (source) getSelection().selectAllChildren(source);
-    status.textContent = source
-      ? "This browser blocked the copy. The text is selected. Copy it with Ctrl+C or ⌘C."
+    status.textContent = source ? BLOCKED
       : `This browser blocked the copy. Write this to your AI: “${text}”`;
   }
 }
 
+/** The same for a text that is not on the page: `box` shows it when the browser blocks the copy. `next` is what to do with it. */
+async function copyHidden(text, status, box, next) {
+  try {
+    await navigator.clipboard.writeText(text);
+    status.textContent = `Copied. ${next}`;
+  } catch {
+    box.value = text;
+    box.hidden = false;
+    box.select();
+    status.textContent = `${BLOCKED} ${next}`;
+  }
+}
+
 /** The page has no AI, so it gives the plan to the person as one text. It sends and keeps nothing. */
-async function copyPlan(event) {
+function copyPlan(event) {
   event.preventDefault();
   clearPlanStatus();
   const plan = $("plan-text").value.trim();
@@ -446,15 +481,7 @@ async function copyPlan(event) {
     return;
   }
   const words = planWords(plan, isLive ? (view?.team?.people ?? []).map(({ name }) => name) : []); // The example team is not the visitor's team.
-  try {
-    await navigator.clipboard.writeText(words);
-    $("plan-status").textContent = `Copied. ${GIVE}`;
-  } catch {
-    $("plan-copy").value = words;
-    $("plan-copy").hidden = false;
-    $("plan-copy").select();
-    $("plan-status").textContent = `This browser blocked the copy. The text is selected. Copy it with Ctrl+C or ⌘C. ${GIVE}`;
-  }
+  copyHidden(words, $("plan-status"), $("plan-copy"), GIVE);
 }
 
 // ---------- The invitation ----------
@@ -496,20 +523,10 @@ function repositoryToCopy() {
 const copyInvitation = () => copyWords((repository) => invitation({ repository, from: isLive ? view.me : "" })); // The visitor is not Ana of the example.
 
 /** The whole message, or only its link. */
-async function copyWords(make) {
+function copyWords(make) {
   clearInvite();
   const repository = repositoryToCopy();
-  if (!repository) return;
-  const words = make(repository);
-  try {
-    await navigator.clipboard.writeText(words);
-    $("invite-status").textContent = "Copied. Send it to your team chat.";
-  } catch {
-    $("invite-copy").value = words;
-    $("invite-copy").hidden = false;
-    $("invite-copy").select();
-    $("invite-status").textContent = "This browser blocked the copy. The text is selected. Copy it with Ctrl+C or ⌘C. Send it to your team chat.";
-  }
+  if (repository) copyHidden(make(repository), $("invite-status"), $("invite-copy"), "Send it to your team chat.");
 }
 
 function copyJoin() {
@@ -613,7 +630,7 @@ async function joinTeam({ again = false } = {}) {
 }
 
 function connectForms() {
-  $("join-form").addEventListener("submit", async (event) => {
+  $("join-form").addEventListener("submit", (event) => {
     event.preventDefault();
     joinTeam();
   });
@@ -638,6 +655,12 @@ function connectForms() {
     $("task-problem").hidden = true; // It was about the other choice.
     drawTaskDialog();
   });
+  $("save-show").addEventListener("click", () => {
+    showSave($("save-more").hidden);
+    drawWork();
+    $("task-dialog").scrollTop = 0;
+    if (!$("save-more").hidden) $("save-about").focus(); // A screen reader reads it, and the next Tab goes to “Copy”.
+  });
   $("copy-save").addEventListener("click", () => copy($("save-lines").textContent, $("save-status"), $("save-lines")));
   $("task-dialog").addEventListener("close", () => { if (!$("task-dialog").open) openTask = ""; });
 }
@@ -655,7 +678,6 @@ export function connectTeam() {
   for (const id of ["team-use", "team-connect", "start-connect"]) $(id).addEventListener("click", openSetup);
   for (const id of ["setup-dialog", "app-dialog"]) $(id).addEventListener("close", () => { if (!$(id).open) leaveStart(); });
   $("get-app").addEventListener("click", openApp);
-  $("app-remove").textContent = "--remove";
   $("team-act").addEventListener("click", act);
   $("team-check").addEventListener("click", () => check(true));
   $("team-to-demo").addEventListener("click", () => {
@@ -669,7 +691,6 @@ export function connectTeam() {
   $("messages-older").addEventListener("click", () => { showAll = true; draw(); });
 
   if (!isLive) {
-    $("planner").classList.add("is-example");
     $("wordmark").replaceChildren(make("a", { href: "../" }, [...$("wordmark").childNodes])); // The app is one folder below the website.
     const now = Date.now();
     const team = exampleTeam(now);

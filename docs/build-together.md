@@ -38,7 +38,7 @@ The command shows what it will do and asks you first. It asks again before it ch
 2. It copies the project into a new folder, or uses your copy if you have one.
 3. It adds your first name to the team. A team has at most 8 people.
 4. It connects Runthrough to your Claude Code or Codex. For a different AI, it shows you the command and [the guide](other-ais.md).
-5. It offers to start Claude Code or Codex in the project. You open a different AI yourself.
+5. Before there is a plan, it offers to open the page of your team. When the team has a plan, it offers to start Claude Code or Codex in the project. You open a different AI yourself.
 
 If Git does not know your name and your email address yet, the command shows the two lines that set them. Everyone who can see the project sees both. GitHub gives you [a private address](https://github.com/settings/emails) for this.
 
@@ -144,7 +144,7 @@ When a merge conflicts, repair the files, commit, and go on. Often two people ad
 
 An AI can stop at once, for example when a subscription has no usage left. Then it cannot save its work or tell anyone. Runthrough tells each AI to push after each part that works, so that little is lost.
 
-**1. Save what is only in your folder.** You need no AI for this. Open the page of your team and press **My AI stopped** at the top. If work is not on GitHub yet, the page shows the lines for your terminal, with the right branch:
+**1. Save what is only in your folder.** You need no AI for this. Open the page of your team and press **My AI stopped** at the top. If work is not on GitHub yet, the window says **Save your work first**. Press **Show how** for the lines for your terminal, with the right branch:
 
 ```sh
 cd "/home/ben/plant-pal"

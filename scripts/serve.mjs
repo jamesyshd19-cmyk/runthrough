@@ -6,6 +6,8 @@ import { createHash } from "node:crypto";
 import { realpathSync } from "node:fs";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { TeamError } from "../src/team.js";
 import { isPublic } from "./team/github.mjs";
@@ -149,18 +151,19 @@ export async function serve(port = 0, folder = process.cwd()) {
 /** Tests and other programs do not want a window. */
 export const wantsNoWindow = (env = process.env) => Boolean(env.NO_OPEN || env.CI || env.NODE_TEST_CONTEXT || env.NODE_ENV === "test");
 
-/** Starts the app in this folder. `show` also opens the browser. */
-export async function open({ show = false } = {}) {
+/** Starts the app for this folder. `show` also opens the browser. */
+export async function open({ show = false, folder } = {}) {
   const wanted = firstPort();
-  const { url } = await serve(wanted);
+  const { url } = await serve(wanted, folder);
   console.log(`Open Runthrough at ${url}`);
   if (!url.includes(`:${wanted}/`)) {
     // A browser keeps separate storage for each address, so saved plans can seem to be gone.
     console.log(`Plans that you saved at port ${wanted} do not show here. To see them, close the program that uses that port and start again.`);
   }
   if (!show || !process.stdout.isTTY || wantsNoWindow()) return;
-  const command = { darwin: "open", win32: "explorer.exe" }[process.platform] ?? "xdg-open";
-  const browser = spawn(command, [url], { stdio: "ignore" });
+  // Windows looks for a program in the current folder first, and that can be the repository of a stranger.
+  const command = { darwin: "open", win32: join(process.env.SystemRoot ?? "C:\\Windows", "explorer.exe") }[process.platform] ?? "xdg-open";
+  const browser = spawn(command, [url], { cwd: homedir(), stdio: "ignore" });
   browser.on("error", () => console.warn("Open the address above in your browser."));
   browser.unref();
 }

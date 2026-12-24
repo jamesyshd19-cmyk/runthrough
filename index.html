@@ -53,7 +53,7 @@
         <div class="now for-team">
           <h2 id="team-verdict" tabindex="-1"></h2>
           <p id="team-hint" class="lead"></p>
-          <div id="team-buttons" class="actions">
+          <div class="actions">
             <button type="button" id="team-act" hidden></button>
             <button type="button" id="team-use" class="primary" hidden>Use it with your team</button>
             <button type="button" id="team-unread" hidden></button>
@@ -71,7 +71,7 @@
         </div>
         <div id="team-face" class="face for-team" aria-hidden="true"></div>
         <div id="demo-face" class="face for-demo" aria-hidden="true"></div>
-        <details id="check-list" class="check-list for-demo">
+        <details class="check-list for-demo">
           <summary id="next-count"></summary>
           <ul id="checks" class="checks"></ul>
         </details>
@@ -179,6 +179,7 @@
         <div id="view-build" class="view">
           <section id="team-merge" aria-labelledby="merge-heading" hidden>
             <h2 id="merge-heading">Merge in this order</h2>
+            <p class="hint">On GitHub, choose “Create a merge commit”. After “Squash and merge”, the next branch can conflict.</p>
             <ol id="merge-list" class="merge-list"></ol>
           </section>
           <section id="team-build" aria-label="Who does what" hidden>
@@ -372,15 +373,15 @@
         <p id="setup-new" class="hint">No repository yet? <a href="https://github.com/new" target="_blank" rel="noopener">Make one on GitHub<span class="visually-hidden"> (opens a new tab)</span></a> and select “Add a README”.</p>
       </li>
       <li class="on-website">
+        <h3>Join your own team</h3>
+        <p class="hint">Run this in a terminal (on Windows, Command Prompt). You need Node.js 22 or newer, Git and your AI. The command copies the project. It connects your AI, or shows you how.</p>
+        <div class="command"><code id="setup-join"></code><button type="button" id="copy-join" aria-label="Copy the command that joins the team">Copy</button></div>
+        <p id="join-status" class="plan-status" role="status"></p>
+      </li>
+      <li class="on-website">
         <h3>Send the invitation to your team</h3>
         <p class="hint">First, ask your friends for their GitHub user names. The owner of the repository adds them on GitHub, under Settings, Collaborators. A friend cannot join before this. <a id="setup-access" target="_blank" rel="noopener" hidden>Add friends on GitHub<span class="visually-hidden"> (opens a new tab)</span></a></p>
         <div id="setup-invite"></div>
-        <details>
-          <summary>Join with one command</summary>
-          <p class="hint">If you have Node.js 22 or newer, Git, your AI and access on GitHub, run this in a terminal (on Windows, Command Prompt):</p>
-          <div class="command"><code id="setup-join"></code><button type="button" id="copy-join" aria-label="Copy the command that joins the team">Copy</button></div>
-          <p id="join-status" class="plan-status" role="status"></p>
-        </details>
       </li>
       <li class="on-website">
         <h3>Build when everyone has joined</h3>
@@ -432,7 +433,7 @@
     <p>Runthrough gets its own icon and its own window on your Mac, Windows or Linux computer. Open a terminal in your project and run this:</p>
     <div class="command"><code id="app-command"></code><button type="button" id="copy-app" aria-label="Copy the command that makes the app">Copy</button></div>
     <p id="app-status" class="plan-status" role="status"></p>
-    <p class="hint">You need Node.js 22 or newer, and Git. The app opens this one project. For a new version or a different project, run the command again there. With <code id="app-remove"></code> at the end, it takes the app away.</p>
+    <p class="hint">You need Node.js 22 or newer, and Git. The app opens this one project. For a new version or a different project, run the command again there. With <code class="whole">--remove</code> at the end, it takes the app away.</p>
   </dialog>
 
   <!-- The invitation is in the first step until there is a plan, and then here -->
@@ -451,26 +452,26 @@
       <button type="button" class="close icon icon-close" aria-label="Close"></button>
     </div>
     <p id="task-about" class="hint"></p>
-    <dl id="task-facts" class="facts"></dl>
-    <!-- Only for work that can be on this computer: the lines that put it on GitHub -->
+    <!-- Is the work on GitHub? The answer comes late, so this line has its place from the start, and what it opens takes the place of the rest. -->
     <section id="task-save" class="task-save" aria-labelledby="save-title" hidden>
-      <div id="save-words" role="status">
-        <h3 id="save-title"></h3>
-        <p id="save-about" class="hint"></p>
-      </div>
+      <div id="save-words" role="status"><h3 id="save-title"></h3></div>
+      <button type="button" id="save-show">Show how</button>
+    </section>
+    <div id="save-more" hidden>
+      <p id="save-about" class="hint" role="status" tabindex="-1"></p>
       <p id="save-place"></p>
       <div id="save-box" class="command" hidden><code id="save-lines"></code><button type="button" id="copy-save" class="primary" aria-label="Copy the lines that save your work">Copy</button></div>
       <p id="save-status" class="plan-status" role="status"></p>
-    </section>
-    <section id="task-ways" class="task-save" aria-labelledby="ways-title" hidden>
+    </div>
+    <dl id="task-facts" class="facts"></dl>
+    <section id="task-ways" class="task-ways" aria-labelledby="ways-title" hidden>
       <h3 id="ways-title">How to go on</h3>
       <ul class="ways">
         <li><b>Wait.</b> Later, say “Do my next Runthrough task.” Your AI goes on with this one.</li>
         <li><b>Use another AI</b> on this computer. Connect it, start it in the same folder, and say the same words.</li>
-        <li><b>Give it to a teammate</b> here. Their AI goes on from the work on GitHub.</li>
+        <li id="way-give"><b>Give it to a teammate</b> here. Their AI goes on from the work on GitHub.</li>
       </ul>
     </section>
-    <p id="task-there" class="hint" role="status"></p>
     <form id="task-form">
       <div id="task-hand" class="task-hand">
         <div><label for="task-to">Give it to</label><select id="task-to"></select></div>
@@ -548,8 +549,8 @@
           <label id="ai-notes-box" class="tick"><input type="checkbox" id="ai-notes"> Include my speaker notes</label>
           <div class="actions">
             <button type="button" id="ai-copy" class="primary">Copy the prompt</button>
-            <a id="ai-open-claude" class="button" href="https://claude.ai/new" target="_blank" rel="noopener noreferrer">Open Claude</a>
-            <a id="ai-open-chatgpt" class="button" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">Open ChatGPT</a>
+            <a class="button" href="https://claude.ai/new" target="_blank" rel="noopener noreferrer">Open Claude</a>
+            <a class="button" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">Open ChatGPT</a>
           </div>
           <details id="ai-see">
             <summary>See exactly what you will send</summary>

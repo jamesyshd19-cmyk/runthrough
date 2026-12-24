@@ -11,6 +11,9 @@ A new look:
 - **Build** also shows before there is a plan. A person who waits can write to the right friend with one press. When all tasks are done, the order to merge is at the top.
 - The first visit to an empty **Demo** fills in the goal and the people of the team’s plan. You can undo it.
 - A team can write messages before there is a plan.
+- The join command offers to open the page of your team when there is no plan yet.
+- In the window of a task, the line about the saved work has its own place, and nothing moves when the answer comes.
+- The app does not jump any more while it starts.
 - The page says if GitHub shows your repository to everyone, and so who can read the plan. The guide has a new part, [At a hackathon, on the same Wi-Fi](docs/build-together.md#at-a-hackathon-on-the-same-wi-fi).
 - When you come back to the page after a merge, it shows the merge at once.
 - The page and an AI that read the project in the same second no longer say that the project cannot be read.
