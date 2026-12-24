@@ -182,12 +182,13 @@ const pointer = { x: -1e4, y: 0 }, stop = document.getElementById("stop");
 let isStopped = false;
 const isStill = () => isStopped || calm.matches;
 
-let people = Number(document.getElementById("people").textContent), width = 0.6, way = { length: 1, frames: [] }, fall = { far: 1, deep: 1, wait: 1 }, rolling = [], resting = [], drawn = 0;
+let people = Number(document.getElementById("people").textContent), width = 0.6, way = { length: 1, frames: [] }, fall = { far: 1, deep: 1, wait: 1 }, rolling = [], resting = [], drawn = 0, high = 1;
 let sharp = 2, slow = 0; // Two pixels for each pixel of the page, also on a simple screen, so that the edges are smooth.
 const laneAt = (lane) => (lane - (people - 1) / 2) * width;
 
 function build() {
-  const wide = innerWidth, high = innerHeight;
+  const wide = innerWidth;
+  high = canvas.clientHeight; // Not of the window, because that one changes when a phone hides its address bar.
   renderer.setDrawingBufferSize(wide, high, sharp);
   camera.aspect = wide / high;
   camera.updateProjectionMatrix();
@@ -261,10 +262,10 @@ function draw(now) {
   push += (Math.min(6, Math.abs(scrollY - seen) / 60) - push) * 0.1; // The run goes faster while the visitor scrolls.
   seen = scrollY;
   if (!isStill()) clock += dt * (SPEED + push);
-  camera.position.y = -(scrollY + innerHeight / 2) / UNIT;
+  camera.position.y = -(scrollY + high / 2) / UNIT;
   sun.target.position.set(camera.position.x, camera.position.y, 0);
   sun.position.set(camera.position.x - 3, camera.position.y + 5, 17); // Nearly from the front, so that the shadow stays near the track.
-  const mouse = { x: pointer.x / UNIT, y: -(pointer.y + scrollY) / UNIT }, reach = innerHeight / UNIT * 0.6;
+  const mouse = { x: pointer.x / UNIT, y: -(pointer.y + scrollY) / UNIT }, reach = high / UNIT * 0.6;
 
   // At the start the ribbon runs into the page.
   if (drawn < 1) {
@@ -319,9 +320,9 @@ addEventListener("team", (event) => { people = event.detail; build(); drawStill(
 
 await document.fonts.ready; // The words decide how long the page is.
 build();
-const size = () => [innerWidth, innerHeight, document.body.offsetHeight].join();
+const size = () => [innerWidth, canvas.clientHeight, document.body.offsetHeight].join();
 let wait, built = size();
-new ResizeObserver(() => {
+const observer = new ResizeObserver(() => {
   clearTimeout(wait);
   wait = setTimeout(() => {
     if (built === size()) return; // The observer also reports the first size, and that run is there.
@@ -329,7 +330,8 @@ new ResizeObserver(() => {
     build();
     drawStill();
   }, 150);
-}).observe(document.body);
+});
+for (const part of [document.body, canvas]) observer.observe(part); // A lower window does not always change the page.
 
 function go() {
   last = performance.now(); // The time that the run stood still is not a slow picture.

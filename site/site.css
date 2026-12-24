@@ -17,13 +17,16 @@ ul, ol { list-style: none; padding: 0; }
 a { color: inherit; }
 p { text-wrap: pretty; }
 :focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; border-radius: 6px; }
+.ink :focus-visible { outline-color: #ffc83a; }
+#stop:focus-visible { box-shadow: 0 0 0 8px var(--cream); } /* It is above each colour of the page, also the dark one. */
 
 h1, h2 { font-weight: 900; letter-spacing: -.03em; line-height: 1; text-wrap: balance; }
 h1 { font-size: clamp(3.3rem, 7.9vw, 7.5rem); }
 h2 { font-size: clamp(2.9rem, 6.2vw, 5.8rem); }
 
 /* The run is between the colour of a part and its words. */
-#run { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; }
+/* The large height of a phone, so that the picture keeps its size when the address bar goes away. */
+#run { position: fixed; top: 0; left: 0; width: 100%; height: 100vh; height: 100lvh; z-index: 1; pointer-events: none; }
 .part { position: relative; min-height: 100svh; }
 .in { position: relative; z-index: 2; width: min(80rem, 100% - 2 * var(--edge)); margin-inline: auto; }
 .sun { background: #ffc83a; }
@@ -60,9 +63,11 @@ header nav a:not(.button):hover, footer a:hover { text-decoration: underline; te
 .button.small { min-height: 2.75rem; padding: 0 min(1.2rem, 4vw); font-size: min(1rem, 4.1vw); }
 
 /* ---------- Parts ---------- */
-.part:not(.last, #top) .in { display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(1.75rem, 4.5svh, 3.5rem); align-content: center; min-height: 100svh; padding-block: clamp(2.5rem, 8svh, 5rem); justify-items: start; }
-.part:not(.last, #top) .in.right { padding-left: 46%; }
-.words { width: min(36rem, 100%); }
+/* The width of the window decides how wide the lanes are. So a low window gets parts with the same form as on a screen of 1440 to 900, and the words stay next to the lanes. */
+.part:not(.last, #top) .in { display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(1.75rem, 4.5svh, 3.5rem); align-content: center; min-height: max(100svh, clamp(48rem, 25rem + 34.75vw, 56.25rem)); padding-block: clamp(2.5rem, max(8svh, 3rem + 1.65vw), 5rem); justify-items: start; }
+.sky:not(#top) .in { padding-bottom: 5.75rem; }
+.part:not(.last, #top) .in.right { padding-left: min(46%, 41.8rem); } /* It counts from the window, but the words stop at 80rem. */
+.words { width: min(38rem, 100%); }
 .words p { max-width: 25em; margin-top: 1.4rem; font-size: clamp(1.1rem, 1.5vw, 1.3rem); }
 
 .marble { display: block; width: 2.5rem; aspect-ratio: 1; flex: none; }
@@ -75,7 +80,7 @@ header nav a:not(.button):hover, footer a:hover { text-decoration: underline; te
 .split button { width: 2.75rem; height: 2.75rem; border: 0; border-radius: 50%; background: var(--ink); color: #fff; font: 800 1.4rem/1 Figtree, sans-serif; cursor: pointer; transition: transform .25s var(--spring); }
 .split button:hover { transform: scale(1.1); }
 .split button:active { transform: scale(.92); }
-.split button:disabled { opacity: .3; transform: none; cursor: default; }
+.split button[aria-disabled="true"] { opacity: .3; transform: none; cursor: default; }
 .plan ul { display: grid; gap: .5rem; }
 .plan li { display: flex; align-items: center; gap: .7rem; padding: .55rem 1rem .55rem .55rem; border-radius: 99px; background: color-mix(in oklab, var(--c) 18%, #fff); }
 .plan li span span { display: inline-block; }
@@ -106,20 +111,20 @@ code { font: 600 .92em ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
 .broke { margin-top: 1.4rem; background: var(--red); color: var(--ink); }
 
 /* ---------- End ---------- */
-.last { min-height: 118svh; }
-.last .in { padding-top: 21svh; }
+.last { min-height: max(118svh, min(73.75vw, 66.4rem)); }
+.last .in { padding-top: max(21svh, min(13.1vw, 11.8rem)); }
 .last h2 { font-size: clamp(3.6rem, 10vw, 9.5rem); }
 .need { max-width: 27em; margin-top: 1.4rem; }
 .last footer { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem 2rem; padding-bottom: 1.6rem; font-size: 1rem; font-weight: 600; }
 footer nav { display: flex; flex-wrap: wrap; gap: .5rem 1.6rem; }
-footer a { text-decoration: none; }
+footer a { margin-block: -.25rem; padding-block: .25rem; text-decoration: none; } /* Easier to press, and the lines stay in their place. */
 
 /* ---------- The way of the run on a wide screen ---------- */
 #top .w1 { --x: 114; --y: 25 } #top .w2 { --x: 72; --y: 34 } #top .w3 { --x: 71; --y: 77 } #top .w4 { --x: 112; --y: 77 } #top .w5 { --x: 109; --y: 31 } #top .w6 { --x: 62; --y: 70 } #top .w7 { --x: 58; --y: 108 }
-.sky .w1 { --x: 74; --y: 24 } .sky .w2 { --x: 92; --y: 46 } .sky .w3 { --x: 79; --y: 98 }
-.cream .w1 { --x: 15; --y: 11.5 } .cream .w2 { --x: 14; --y: 90 }
-.rose .w1 { --x: 74; --y: 4 } .rose .w2 { --x: 92; --y: 44 } .rose .w3 { --x: 80; --y: 95.5 }
-.ink .w1 { --x: 15; --y: -2.5 } .ink .w2 { --x: 13; --y: 50 } .ink .w3 { --x: 15; --y: 104 }
+.sky .w1 { --x: 74; --y: 24 } .sky .w2 { --x: 92; --y: 46 } .sky .w3 { --x: 79; --y: 96.5 }
+.cream .w1 { --x: 15; --y: 10.3 } .cream .w2 { --x: 14; --y: 90 }
+.rose .w1 { --x: 74; --y: 4 } .rose .w2 { --x: 92; --y: 44 } .rose .w3 { --x: 80; --y: 94.5 }
+.ink .w1 { --x: 15; --y: -2 } .ink .w2 { --x: 13; --y: 50 } .ink .w3 { --x: 15; --y: 104 }
 .last .w1 { --x: 74; --y: 3 } .last .w2 { --x: 91; --y: 24 } .last .w3 { --x: 88; --y: 46 } .last .w4 { --x: 78; --y: 62 }
 
 .skip { position: absolute; z-index: 9; left: 1rem; top: -5rem; padding: .8rem 1.2rem; border-radius: 12px; background: var(--ink); color: #fff; }
@@ -127,12 +132,13 @@ footer a { text-decoration: none; }
 
 /* ---------- A wrong address ---------- */
 .lost { display: flex; flex-direction: column; min-height: 100svh; }
-.lost main { padding-top: clamp(1.5rem, 9svh, 6rem); }
+.lost main { padding-block: clamp(1.5rem, 9svh, 6rem) 3rem; }
 .lost main p:not(.actions) { margin-top: 1.4rem; font-size: 1.3rem; font-weight: 600; }
-.fall { width: min(56rem, 100%); max-height: 46svh; margin: auto auto 0; padding-top: 3rem; overflow: visible; }
+/* It takes the space that is left. */
+.fall { flex: 1 1 0; width: min(56rem, 100%); min-height: 11rem; max-height: 46svh; margin: auto auto 0; padding-top: 3rem; overflow: visible; }
 
-/* On a phone, the run has its own space under the words of each part. */
-@media (max-width: 52rem) {
+/* On a phone, also on its side, the run has its own space under the words of each part. */
+@media (max-width: 60rem) {
   header { padding-block: 1rem; }
   header nav a:not(.button) { display: none; }
   .part:not(.last) { min-height: 0; }
@@ -169,6 +175,13 @@ footer a { text-decoration: none; }
   .actions .button { flex: 1 1 auto; justify-content: center; padding: 0 1rem; }
   .plan li { padding-right: .9rem; }
   .plan li span { font-size: 1rem; }
+}
+
+/* Windows can take all colours away. Then a line shows what a button is. */
+@media (forced-colors: active) {
+  .button, .split button { border: 1px solid ButtonText; }
+  #stop::before { forced-color-adjust: none; border-color: ButtonText; }
+  #stop[aria-pressed="true"]::before { border-color: transparent transparent transparent ButtonText; }
 }
 
 @media (prefers-reduced-motion: reduce) {
