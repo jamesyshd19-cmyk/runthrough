@@ -43,11 +43,12 @@ export const showTime = (seconds, unit = 1) => (unit === 60 && seconds % 60 ? fo
  * Connects a text field to a time in seconds. It reads "90", "2.5" and "1:20", so it is not a number field:
  * browsers drop the ":" there, and 2:30 became 230. `unit` is the size of a number without a unit.
  * It saves when the user leaves the field, and never a half typed time: "2" can be the start of "2:30".
- * `onProblem` gets a sentence when the field cannot use what the user wrote.
+ * `onTyping` runs at each letter. `onProblem` gets a sentence when the field cannot use what the user wrote.
  */
-export function connectTime(input, { min, max, unit = 1, step, read, write, onProblem }) {
+export function connectTime(input, { min, max, unit = 1, step, read, write, onTyping, onProblem }) {
   const fit = (seconds) => Math.min(max, Math.max(min, seconds));
   input.value = showTime(read(), unit);
+  input.addEventListener("input", onTyping);
   input.addEventListener("change", () => {
     const text = input.value.trim();
     const seconds = parseTime(text, unit);
@@ -68,8 +69,10 @@ export function connectTime(input, { min, max, unit = 1, step, read, write, onPr
   });
 }
 
-// A reload or a closed tab does not leave the field first, so finish the edit here.
-window.addEventListener("pagehide", () => document.activeElement?.dispatchEvent(new Event("change", { bubbles: true })));
+// A reload, a closed tab and printing do not leave the field first, so finish the edit here.
+for (const event of ["pagehide", "beforeprint"]) {
+  window.addEventListener(event, () => document.activeElement?.dispatchEvent(new Event("change", { bubbles: true })));
+}
 
 /** Runs `draw`, then puts the cursor back where it was if the same field is still on the page. */
 export function keepFocus(draw) {

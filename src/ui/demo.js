@@ -2,7 +2,7 @@
 import { LIMITS, createStep, formatTime, totalSeconds } from "../plan.js";
 import { examplePlan } from "../starters.js";
 import { $, connectTime, field, lineBox, make, makeButton, showTime } from "./dom.js";
-import { app, changed, onDraw, readyToLeave, replacePlan, replaceWithUndo, say, switchTo } from "./state.js";
+import { app, changed, forgetUndo, onDraw, readyToLeave, replacePlan, replaceWithUndo, say, switchTo } from "./state.js";
 import { paint, people } from "./people.js";
 import { EXAMPLE_MESSAGE, showExample } from "./sharing.js";
 
@@ -52,6 +52,7 @@ function drawStep(step, index, steps) {
     min: LIMITS.minStepSeconds,
     max: LIMITS.maxStepSeconds,
     step: 5,
+    onTyping: forgetUndo,
     onProblem: say,
     read: () => step.seconds,
     write: (value) => { step.seconds = value; changed(); },
@@ -160,6 +161,7 @@ export function connectDemo() {
     max: LIMITS.maxLimitSeconds,
     unit: 60,
     step: 30,
+    onTyping: forgetUndo,
     onProblem: say,
     read: () => app.plan.limitSeconds,
     write: (value) => { app.plan.limitSeconds = value; changed(); },

@@ -157,10 +157,15 @@ export async function readyToLeave() {
 
 // ---------- Changing the plan ----------
 
-/** Call this after any edit to `app.plan`. */
-export function changed() {
+/** Undo goes away at the first letter, also in a field that saves later. Else a click on it would come after that save. */
+export function forgetUndo() {
   undo = null;
   say("");
+}
+
+/** Call this after any edit to `app.plan`. */
+export function changed() {
+  forgetUndo();
   drawResults();
   save();
 }

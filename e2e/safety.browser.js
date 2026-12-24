@@ -280,3 +280,17 @@ scenario("a half typed time never takes the place of a time from another tab", a
   await a.go();
   assert.equal(await a.value("#limit"), "4:30");
 });
+
+scenario("typing a time hides Undo, and printing uses the new time", async open => {
+  const p = controls(await open());
+  await p.click(/example/i);
+  await p.click('[aria-label="Delete step 2"]');
+  await p.wait("#undo");
+  const start = () => p.evaluate(`{ const field = document.querySelector("#limit"); field.focus(); field.select(); }`);
+  await start();
+  await type(p, "4");
+  assert.equal(await p.visible("#undo"), false);
+  await type(p, ":30");
+  await p.evaluate('window.dispatchEvent(new Event("beforeprint"))');
+  assert.match(await p.evaluate('document.querySelector("#print-sheet").textContent'), /4:30/);
+});
