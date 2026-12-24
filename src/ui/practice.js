@@ -30,9 +30,10 @@ export function whyTooShort(plan, run) {
 /** What the answer in the finish form means for the checks, and the class for its colour. */
 export function whatItMeans(plan, run) {
   const tooShort = whyTooShort(plan, run);
+  // A live run that broke ends the row of good runs, also when it is too short for backup practice.
+  if (run.outcome === "broke") return { text: `${tooShort || "This counts as backup practice."} Your two good runs in a row start again.`, colour: tooShort && "too-short" };
   if (tooShort) return { text: tooShort, colour: "too-short" };
   if (run.outcome === "drill") return { text: "This counts as backup practice.", colour: "good" };
-  if (run.outcome === "broke") return { text: "This counts as backup practice. Your two good runs in a row start again.", colour: "" };
   const over = run.seconds - plan.limitSeconds;
   return over > 0 ? { text: `Not a good run yet: ${formatTime(over)} over the limit.`, colour: "too-short" }
     : { text: `This is a good run, with ${formatTime(-over)} to spare.`, colour: "good" };
