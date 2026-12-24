@@ -65,6 +65,15 @@ test("a name in use is refused, unless this copy had it or the person says that 
   });
 });
 
+test("a task goes only to another person, and keeps its reason until there is a new one", () => {
+  let team = setPlan(teamOf("Ana", "Ben"), { tasks: [{ title: "One", owner: "Ana", files: ["a/"], done: "It runs." }] });
+  refused(() => hand(team, "T1", "ana"), /T1 is Ana's task already/);
+  team = hand(team, "T1", "Ben", [], "Ana is ill");
+  team = release(start(team, "Ben", "T1", 1), "T1");
+  assert.equal(findTask(team, "T1").note, "Ana is ill");
+  assert.equal(findTask(release(start(team, "Ben", "T1", 2), "T1", "Lunch"), "T1").note, "Lunch");
+});
+
 test("the end: every task is done, and the main branch has all the code", () => {
   const task = (id) => ({ id, title: id, owner: "Ana", files: [id + "/"], done: "It runs." });
   let team = setPlan(teamOf("Ana"), { tasks: [task("T1"), task("T2")] });

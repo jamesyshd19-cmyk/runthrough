@@ -344,11 +344,11 @@ export function reopen(team, id, note = "", merged = []) {
   return next;
 }
 
-/** Puts a started task back, for example when a laptop is gone. */
+/** Puts a started task back, for example when a laptop is gone. Without a new note, the old one stays. */
 export function release(team, id, note = "") {
   const task = findTask(team, id);
   if (task.state !== "doing") refuse(`${task.id} is not in progress.`);
-  return change(team, task.id, { state: "todo", startedAt: 0, note: block(note) });
+  return change(team, task.id, { state: "todo", startedAt: 0, note: block(note) || task.note });
 }
 
 /** Another person takes a task that nobody has started. The new split may not cross. Without a new note, the old one stays. */
@@ -356,6 +356,7 @@ export function hand(team, id, name, merged = [], note = "") {
   const task = findTask(team, id);
   const person = findPerson(team, name);
   if (task.state !== "todo") refuse(`${task.id} is ${task.state === "done" ? "done" : "in progress"}, so it stays with ${task.owner}.`);
+  if (same(task.owner, person.name)) refuse(`${task.id} is ${person.name}'s task already.`);
   const next = change(team, task.id, { owner: person.name, note: block(note) || task.note });
   refuseCrossing(next.tasks, task.id, merged);
   return next;
