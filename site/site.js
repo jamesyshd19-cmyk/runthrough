@@ -17,8 +17,9 @@ let people = 4;
 function split(count) {
   people = count;
   document.getElementById("people").textContent = people;
-  document.getElementById("fewer").disabled = people === 2;
-  document.getElementById("more").disabled = people === TEAM.length;
+  // Not "disabled", because then the keyboard loses its place on the page.
+  document.getElementById("fewer").setAttribute("aria-disabled", people === 2);
+  document.getElementById("more").setAttribute("aria-disabled", people === TEAM.length);
   const team = TEAM.slice(0, people).map(([name, colour]) => ({ name, colour, tasks: [], minutes: 0 }));
   for (const [task, minutes] of TASKS) {
     const friend = team.reduce((least, one) => (one.minutes < least.minutes ? one : least)); // Who has the least time gets the next task.
@@ -41,7 +42,8 @@ function split(count) {
   }));
 }
 for (const [id, step] of [["fewer", -1], ["more", 1]]) {
-  document.getElementById(id).addEventListener("click", () => {
+  document.getElementById(id).addEventListener("click", ({ currentTarget }) => {
+    if (currentTarget.getAttribute("aria-disabled") === "true") return;
     split(people + step);
     dispatchEvent(new CustomEvent("team", { detail: people })); // The run gets one lane for each friend.
   });

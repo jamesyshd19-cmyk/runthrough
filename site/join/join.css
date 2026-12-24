@@ -20,8 +20,8 @@ kbd { white-space: nowrap; }
 .join-page main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 34rem); gap: clamp(2rem, 5vw, 5rem); align-content: start; align-items: start; min-height: calc(100svh - 5.75rem); padding-block: 4.5rem 4rem; }
 .welcome { container-type: inline-size; }
 h1:focus { outline: 0; }
-/* The name of the project is as large as the space lets it be. The script counts its letters. */
-.join-page h1 { font-size: clamp(2.6rem, 100cqi / (var(--letters, 9) * .56), 7.9rem); text-wrap: wrap; }
+/* The name of the project is as large as the space lets it be. The script counts the letters of a line. */
+.join-page h1 { font-size: clamp(1.5rem, 100cqi / (var(--letters, 9) * .56), 7.9rem); text-wrap: wrap; }
 #name { display: block; }
 #name:empty { display: none; }
 .lead { max-width: 21em; margin-top: 1.5rem; font-size: clamp(1.15rem, 1.7vw, 1.45rem); line-height: 1.35; font-weight: 600; text-wrap: balance; }
@@ -61,7 +61,8 @@ h1:focus { outline: 0; }
 /* Not "display: none": a screen reader must know the place before the words arrive. */
 .status:empty { height: 0; margin-block: 0; }
 
-.command { display: block; padding: 1rem 1.2rem; border-radius: 18px; color: var(--cream); background: var(--ink); line-height: 1.5; }
+.command { display: block; font-size: min(.92em, 4.4vw); padding: 1rem 1.2rem; border-radius: 18px; color: var(--cream); background: var(--ink); line-height: 1.5; }
+.command span { display: inline-block; } /* A line ends only between two parts. A hyphen at the end of a line looks like a divided word. */
 .say { font-size: 1.5rem; font-weight: 900; line-height: 1.15; letter-spacing: -.03em; }
 
 details { font-size: 1rem; }

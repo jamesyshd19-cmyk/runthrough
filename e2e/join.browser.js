@@ -1,6 +1,6 @@
 // The page behind the link of an invitation, as "npm run build" makes it and as the website gives it.
 import assert from "node:assert/strict";
-import { OTHER_AIS, invitation, joinCommand, joinPage } from "../src/invite.js";
+import { OTHER_AIS, RUNTHROUGH, invitation, joinCommand, joinPage } from "../src/invite.js";
 import { scenario, until } from "./browser.js";
 import { controls } from "./controls.js";
 import { asked, website } from "./website.js";
@@ -125,6 +125,39 @@ page("one button copies the command, and a blocked copy selects it", async (open
   await other.click("#copy");
   await see(other, "#copy-status", /blocked the copy.*selected/);
   assert.equal(await other.evaluate("getSelection().toString()"), joinCommand("ana/plant-pal"));
+  await goTo(p, 4); // The command that opens the page of the team has its own button.
+  await p.click("#copy-open");
+  await see(p, "#open-status", /^Copied\. Now paste it in the terminal\.$/);
+  assert.equal(await p.evaluate("window.copied"), `npx -y ${RUNTHROUGH}`);
+});
+
+/** The text of an element, one piece for each line on the screen. */
+const linesOf = (p, selector) => p.evaluate(`(() => {
+  const walk = document.createTreeWalker(document.querySelector(${JSON.stringify(selector)}), NodeFilter.SHOW_TEXT), lines = [];
+  for (let node, last; (node = walk.nextNode());) for (let i = 0; i < node.length; i++) {
+    const letter = document.createRange();
+    letter.setStart(node, i);
+    letter.setEnd(node, i + 1);
+    const { bottom, width } = letter.getBoundingClientRect();
+    if (width && Math.abs(bottom - last) > 2 || !lines.length) lines.push("");
+    if (width) last = bottom;
+    lines[lines.length - 1] += node.data[i];
+  }
+  return lines.map((line) => line.trim());
+})()`);
+
+page("a long name of a project and a command do not break inside a word", async (open) => {
+  for (const [name, lines] of [["smart_plant_monitoring_app", ["smart_plant_", "monitoring_app"]], ["SmartPlantMonitor", ["SmartPlant", "Monitor"]], ["plant-pal", ["plant-pal"]]]) {
+    const p = await visit(open, `#hackathon-2026/${name}`);
+    for (const width of [320, 390, 1280]) {
+      await p.send("Emulation.setDeviceMetricsOverride", { width, height: 800, deviceScaleFactor: 1, mobile: false });
+      assert.deepEqual(await linesOf(p, "#name"), lines, width);
+      for (const [step, place] of [[3, "#command"], [4, "#open-command"]]) {
+        await goTo(p, step);
+        for (const line of await linesOf(p, place)) assert.doesNotMatch(line, /-$/, `${place} at ${width}`);
+      }
+    }
+  }
 });
 
 page("the words for the terminal and the programs fit the computer of the visitor, who can choose another one", async (open) => {
@@ -239,6 +272,10 @@ page("one step is open at a time, and the marble moves with it", async (open) =>
   const isAtStep = (step) => until(() => p.evaluate(`(() => { const middle = (part) => { const { top, height } = part.getBoundingClientRect(); return top + height / 2; };
     return Math.abs(middle(document.querySelector(".you")) - middle(document.querySelector(".step:nth-child(${step}) h2"))) < 2; })()`), `The marble is not at step ${step}`);
   assert.deepEqual(await state(), [",true", ",false", ",false", ",false"]);
+  await goTo(p, 4); // To look ahead does not say that the steps before are done.
+  assert.deepEqual(await state(), [",false", ",false", ",false", ",true"]);
+  assert.deepEqual(await main(), ["copy-say"]);
+  await goTo(p, 1);
   await isAtStep(1);
   assert.deepEqual(await main(), ["accept"]);
   await p.click(/^I have access$/);
@@ -252,6 +289,7 @@ page("one step is open at a time, and the marble moves with it", async (open) =>
 
   await p.send("Page.reload"); // The person comes back later, or the browser loads the page again.
   await until(async () => (await isOpen(p).catch(() => []))[0] === 3, "The page forgot the step");
+  assert.deepEqual(await state(), ["Done,false", "Done,false", ",true", ",false"]);
   await p.click(/^I am in the team$/);
   await p.click("#copy-say");
   await see(p, "#say-status", /^Copied/);
