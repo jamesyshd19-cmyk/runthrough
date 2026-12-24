@@ -6,11 +6,13 @@ Runthrough is a free, open-source tool for hackathon teams. Plan who shows what,
 
 ![A practice run. The whole screen is the timer: Ben has 37 seconds left, and his colour drains as the time runs out.](docs/practice-run.png)
 
+**[Try it in your browser](https://runthrough-app.vercel.app/app/)** or see the [website](https://runthrough-app.vercel.app/). There is no login.
+
 **Early beta.** No hackathon team has tested it yet. [Tell us what is wrong or missing](https://github.com/jamesyshd19-cmyk/runthrough/issues).
 
-## Quick start
+## Run it on your computer
 
-You need [Node.js](https://nodejs.org/) 22 or newer and a browser. There are no packages to install and no account.
+This also works without internet. You need [Node.js](https://nodejs.org/) 22 or newer and a browser. There are no packages to install and no account.
 
 ```sh
 git clone https://github.com/jamesyshd19-cmyk/runthrough.git
@@ -76,8 +78,8 @@ Runthrough relies on your report of what worked. It cannot test your demo or rec
 
 - `npm test` runs the rule tests in `test/`.
 - `npm run test:browser` runs the app tests in `e2e/` with an installed Chrome, Chromium or Edge. It skips them if it finds none. Set `CHROME_PATH` to the browser executable if needed.
-- `npm run build` replaces `dist/` with the website and the app in `dist/app/`. The output is ready for static hosting such as GitHub Pages. The command does not publish it.
-- The **Publish the website** workflow puts that build on GitHub Pages. It runs only when a maintainer starts it.
+- `npm run build` replaces `dist/` with the website and the app in `dist/app/`. The command does not publish it.
+- The website runs on Vercel. `vercel.json` has the settings. A maintainer publishes it with `vercel --prod`.
 
 See [How it works](docs/how-it-works.md), [Contributing](CONTRIBUTING.md) and [Changes](CHANGELOG.md).
 

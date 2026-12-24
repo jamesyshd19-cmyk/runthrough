@@ -13,7 +13,7 @@
 - Optional sounds with 10 seconds left and at zero.
 - Stricter checks: a run that is too short or skips a step does not count, and an empty plan passes nothing.
 - A new design for computers and phones, with a dark theme.
-- A website.
+- A website, with the app to try online: https://runthrough-app.vercel.app/
 
 Plans from 0.1.0 move to the new format when you open the app.
 

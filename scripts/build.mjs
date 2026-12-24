@@ -1,4 +1,4 @@
-// Keep the site's relative links intact, even under a GitHub Pages project path.
+// Puts the website and the app in one folder. All links are relative, so it works at any address.
 import { access, cp, rm } from "node:fs/promises";
 
 const root = new URL("../", import.meta.url);
