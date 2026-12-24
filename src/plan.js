@@ -312,99 +312,238 @@ export function mergeRuns(plan, other) {
 }
 
 // ---------- Two copies of one plan ----------
-// Two tabs can edit the same project. Each part keeps the time of its last edit, and the newest edit
-// wins. So two copies join in the same way in every tab, and it does not matter which tab saved first.
+// Two tabs can edit the same project, and a save can reach the other tab late. So a tab can write over an
+// edit that it never saw. To join any two copies, `marks` says when each field was edited last, and the
+// newest edit of a field wins. Every tab that joins the same copies gets the same plan, in any order.
+// `marks` is only in the browser storage and in the memory of a tab. A plan in a file has only `edited`.
 
 /** Names the parts that differ. Spaces at the ends of text do not count. */
 export function changedParts(plan, other) {
   const [one, two] = [normalizePlan(plan), normalizePlan(other)];
-  return PARTS.filter((part) => JSON.stringify(one[part]) !== JSON.stringify(two[part]));
+  return PARTS.filter((part) => !isEqual(one[part], two[part]));
 }
+
+const isEqual = (one, other) => JSON.stringify(one) === JSON.stringify(other);
 
 const pick = (values, parts) => Object.fromEntries(parts.map((part) => [part, values[part]]));
 
 /** Returns `plan` with some parts from `other`. */
 export const takeParts = (plan, other, parts) => ({ ...plan, ...pick(other, parts) });
 
-/** Sets the edit time of each part that changed since `before`, an older copy of the same plan. */
-export function stampEdits(plan, before, now = Date.now()) {
+/** The fields that are there once, with the part that each one belongs to. */
+const FIELDS = { name: "name", moment: "moment", limitSeconds: "limitSeconds", trigger: "backup", action: "backup", dueAt: "submission" };
+const LISTS = {
+  steps: { part: "steps", limit: LIMITS.steps, fields: ["title", "owner", "seconds", "notes"] },
+  items: { part: "submission", limit: LIMITS.items, fields: ["text", "owner", "done"] },
+  questions: { part: "questions", limit: LIMITS.questions, fields: ["text", "answer", "owner"] },
+};
+const MAX_GONE = 100; // Old deletions go away, or the saved plan would grow forever.
+
+const fieldsOf = ({ name, moment, limitSeconds, backup, submission }) =>
+  ({ name, moment, limitSeconds, trigger: backup.trigger, action: backup.action, dueAt: submission.dueAt });
+const listsOf = ({ steps, submission, questions }) => ({ steps, items: submission.items, questions });
+const contentOf = ({ name, moment, limitSeconds, trigger, action, dueAt }, { steps, items, questions }) =>
+  ({ name, moment, limitSeconds, backup: { trigger, action }, steps, submission: { dueAt, items }, questions });
+
+// A field has the key "name" or "steps/<id>/title". An entry has "steps/<id>", and "steps" is the order of the list.
+const entryKey = (list, id) => `${list}/${id}`;
+const entryKeys = (list, id) => LISTS[list].fields.map((field) => `${entryKey(list, id)}/${field}`);
+const partOf = (key) => FIELDS[key] ?? LISTS[key.split("/")[0]].part;
+
+/**
+ * - `times`: the last edit of each field that somebody edited after `base`.
+ * - `base`: for each part, the time for all other fields. A copy without marks is from a file or an older version.
+ *   It only says when a part was edited, so there each field of the part counts as edited at that time.
+ * - `gone`: for each deleted entry, when it was deleted, and the time of each field that the user saw then.
+ *   So we can tell a text that the user deleted from a text that the user did not see yet.
+ */
+function makeMarks(plan, base, timeOf, gone) {
+  const lists = Object.entries(listsOf(plan));
+  const keys = [...Object.keys(FIELDS), ...lists.flatMap(([list, entries]) => [list, ...entries.flatMap(({ id }) => entryKeys(list, id))])];
+  const times = keys.map((key) => [key, timeOf(key)]).filter(([key, time]) => time > (base[partOf(key)] ?? 0));
+  const newestFirst = Object.entries(gone).sort(([one, [a]], [next, [b]]) => b - a || (one < next ? -1 : 1));
+  return { base, times: Object.fromEntries(times), gone: Object.fromEntries(newestFirst.slice(0, MAX_GONE)) };
+}
+
+const marksOf = (plan) => plan.marks ?? { base: cleanEdited(plan.edited), times: {}, gone: {} };
+
+/** Cleans saved marks. `plan` is the clean plan that they belong to. */
+export function cleanMarks(value, plan) {
+  if (!isObject(value)) return marksOf(plan);
+  const [times, gone] = [value.times, value.gone].map((entry) => (isObject(entry) ? entry : {}));
+  const isUsable = ([key, seen]) => {
+    const [list, ...id] = key.split("/");
+    return Object.hasOwn(LISTS, list) && isUsableId(id.join("/")) && Array.isArray(seen)
+      && seen.length === LISTS[list].fields.length + 1 && seen.every((time) => time === 0 || isEditTime(time));
+  };
+  const timeOf = (key) => (isEditTime(times[key]) ? times[key] : 0);
+  return makeMarks(plan, cleanEdited(value.base), timeOf, Object.fromEntries(Object.entries(gone).filter(isUsable)));
+}
+
+/** What the functions below need to know about one copy. */
+function lookAt(plan) {
+  const { base, times, gone } = marksOf(plan);
+  const clean = normalizePlan(plan);
+  const baseOf = (part) => base[part] ?? 0;
+  const timeOf = (key) => times[key] ?? baseOf(partOf(key));
+  return { plan, clean, fields: fieldsOf(clean), lists: listsOf(clean), base, gone, baseOf, timeOf };
+}
+
+const find = (list, id) => list.find((entry) => entry.id === id);
+const idsOf = (list) => list.map(({ id }) => id);
+
+/** Adds the ids that only `other` has. Each one keeps its place before the next id that both have. At the end of `other`, it goes to the end. */
+function addMissing(ids, other) {
+  const isExtra = (id) => !ids.includes(id);
+  /** The extra ids of `other` that come just before `id`. Without an id, those at its end. */
+  const extrasBefore = (id) => {
+    const before = id === undefined ? other : other.slice(0, Math.max(0, other.indexOf(id)));
+    return before.slice(before.findLastIndex((entry) => !isExtra(entry)) + 1);
+  };
+  return [...ids.flatMap((id) => [...extrasBefore(id), id]), ...extrasBefore()];
+}
+
+/** Returns `plan` with marks. Each field that differs from `before`, an older copy, gets the time from `newTime`. */
+export function markEdits(plan, before, newTime = (key) => plan.edited[partOf(key)] ?? 0) {
+  const [ours, old] = [lookAt(plan), lookAt(before)];
+  const times = {};
+  const mark = (key, isEdit) => { times[key] = isEdit ? Math.max(newTime(key), old.timeOf(key) + 1) : old.timeOf(key); };
+  const gone = { ...old.gone };
+  for (const key of Object.keys(FIELDS)) mark(key, !isEqual(ours.fields[key], old.fields[key]));
+
+  for (const [list, { fields }] of Object.entries(LISTS)) {
+    const [entries, oldEntries] = [ours.lists[list], old.lists[list]];
+    for (const entry of entries) {
+      const oldEntry = find(oldEntries, entry.id);
+      const seen = gone[entryKey(list, entry.id)]; // Undo brings back an entry that was deleted.
+      entryKeys(list, entry.id).forEach((key, index) => {
+        if (oldEntry) mark(key, !isEqual(entry[fields[index]], oldEntry[fields[index]]));
+        else times[key] = Math.max(newTime(key), (seen?.[index + 1] ?? 0) + 1);
+      });
+    }
+    for (const { id } of oldEntries.filter(({ id }) => !find(entries, id))) {
+      const key = entryKey(list, id);
+      const seen = [newTime(list), ...entryKeys(list, id).map(old.timeOf)];
+      gone[key] = seen.map((time, index) => Math.max(time, gone[key]?.[index] ?? 0));
+    }
+    // New entries come at the end, and that is no new order. An entry that Undo puts back in its old place is one.
+    const [ids, oldIds] = [idsOf(entries), idsOf(oldEntries)];
+    const usual = [...oldIds.filter((id) => ids.includes(id)), ...ids.filter((id) => !oldIds.includes(id))];
+    mark(list, !isEqual(ids, usual));
+  }
+  return { ...plan, marks: makeMarks(ours.clean, old.base, (key) => times[key], gone) };
+}
+
+/**
+ * Sets the time of each part and each field that changed since `before`, an older copy of the same plan.
+ * `newest` can hold later edits that the user did not see yet. The edit of the user counts as newer than those.
+ */
+export function stampEdits(plan, before, now = Date.now(), newest = before) {
   const edited = { ...before.edited };
   for (const part of changedParts(plan, before)) {
     edited[part] = Math.max(now, (edited[part] ?? 0) + 1); // the clock can go back
   }
-  return { ...plan, edited };
-}
-
-const isEqual = (one, other) => JSON.stringify(one) === JSON.stringify(other);
-
-/** Puts the change from `before` to `ours` on top of `theirs`. If both changed the same text, ours wins. */
-function mergeValue(before, ours, theirs) {
-  if (isEqual(ours, before)) return theirs;
-  if (isEqual(theirs, before)) return ours;
-  if (Array.isArray(ours)) return mergeList(before, ours, theirs);
-  if (!isObject(ours)) return ours;
-  return Object.fromEntries(Object.keys(ours).map((key) => [key, mergeValue(before[key], ours[key], theirs[key])]));
-}
-
-/** True if the entries that both lists have are in another order. */
-function isMoved(before, ours) {
-  const idsAlsoIn = (list, other) => list.map(({ id }) => id).filter((id) => other.some((entry) => entry.id === id));
-  return !isSameList(idsAlsoIn(before, ours), idsAlsoIn(ours, before));
+  const { timeOf } = lookAt(newest);
+  return markEdits({ ...plan, edited }, before, (key) => Math.max(now, timeOf(key) + 1));
 }
 
 /**
- * Matches the entries by id. An entry that one side deleted and the other side changed stays, so no text is lost.
- * The order is theirs, unless we moved an entry. New entries go to the end.
+ * Combines two copies of the same project. For each field, the newest edit wins. An entry that one side
+ * deleted stays if the other side has an edit of it that the user did not see. New entries go to the end.
+ * Returns the same `plan` object if `other` has nothing new.
  */
-function mergeList(before, ours, theirs) {
-  const find = (list, id) => list.find((entry) => entry.id === id);
-  const merged = theirs
-    .filter(({ id }) => find(ours, id) || !isEqual(find(before, id), find(theirs, id)))
-    .map((entry) => {
-      const [old, our] = [find(before, entry.id), find(ours, entry.id)];
-      return old && our ? mergeValue(old, our, entry) : entry;
-    });
-  const onlyOurs = ours.filter((entry) => !find(theirs, entry.id) && !isEqual(find(before, entry.id), entry));
-  const all = [...merged, ...onlyOurs];
-  if (!isMoved(before, ours)) return all;
-  const moved = ours.map(({ id }) => find(all, id)).filter(Boolean);
-  return [...moved, ...all.filter((entry) => !moved.includes(entry))];
-}
-
-/**
- * Like `stampEdits`, for a tab that has not shown the newest copy yet, because the user is typing.
- * If `newest` has another edit of the same part, it joins the two field by field.
- */
-export function addEdits(plan, before, newest, now = Date.now()) {
-  const stamped = stampEdits(plan, before, now);
-  // Saved text has no space at the end, so compare clean copies. Or a space would look like an edit.
-  const [cleanPlan, cleanBefore] = [normalizePlan(plan), normalizePlan(before)];
-  const shared = changedParts(plan, before).filter((part) => (newest.edited[part] ?? 0) > (before.edited[part] ?? 0));
-  for (const part of shared) {
-    stamped[part] = mergeValue(cleanBefore[part], cleanPlan[part], newest[part]);
-    stamped.edited[part] = Math.max(stamped.edited[part], newest.edited[part]) + 1;
-  }
-  // Each side can delete the steps that the other side kept. A plan always has a step.
-  if (stamped.steps.length === 0) stamped.steps = plan.steps;
-  return stamped;
-}
-
-/** Combines two copies of the same project. Returns the same `plan` object if `other` has nothing new. */
 export function mergePlans(plan, other) {
-  // A part can have the same text and still differ by a space at the end. The user may be typing the
-  // next word, so only parts with other text count.
-  const different = changedParts(plan, other);
-  const isNewer = (part) => {
-    const [ours, theirs] = [plan.edited[part] ?? 0, other.edited[part] ?? 0];
-    if (ours !== theirs) return theirs > ours;
-    // Two edits in the same millisecond. Every tab must choose the same one, so compare the text.
-    return ours > 0 && different.includes(part) && JSON.stringify(other[part]) > JSON.stringify(plan[part]);
-  };
+  const [ours, theirs] = [lookAt(plan), lookAt(other)];
+  const times = {}; // The time of each field in the joined plan.
+  const gone = { ...ours.gone };
+  for (const [key, their] of Object.entries(theirs.gone)) {
+    gone[key] = gone[key]?.map((time, index) => Math.max(time, their[index])) ?? their;
+  }
+
+  /** Nobody edited this part in either copy. Then it stays ours. */
+  const isUntouched = (part) => [ours, theirs].every(({ clean }) => !clean.edited[part]);
+
+  /** Two edits can have the same time. Every tab must choose the same one, so compare the text. */
+  function isTheirs(key, one, two) {
+    const [our, their] = [ours.timeOf(key), theirs.timeOf(key)];
+    times[key] = Math.max(our, their);
+    if (isUntouched(partOf(key))) return false;
+    return our === their ? JSON.stringify(two) > JSON.stringify(one) : their > our;
+  }
+
+  /** A text stays ours if only a space at the end differs. The user may be typing the next word. */
+  const choose = (key, mine, one, two) => (isTheirs(key, one, two) && !isEqual(one, two) ? two : mine);
+
+  /** Returns null for a deleted entry. It is deleted if the people who deleted it saw the last edit of each field. */
+  function mergeEntry(list, id, mine, our, their) {
+    const { part } = LISTS[list];
+    if (!our && isUntouched(part)) return null;
+    const keys = entryKeys(list, id);
+    const values = LISTS[list].fields.map((field, index) => {
+      if (our && their) return [field, choose(keys[index], mine[field], our[field], their[field])];
+      times[keys[index]] = (our ? ours : theirs).timeOf(keys[index]);
+      return [field, (mine ?? their)[field]];
+    });
+    const seen = gone[entryKey(list, id)]?.slice(1);
+    // A file or an older version cannot say what was deleted. So an older entry that it does not have counts as deleted.
+    const oldest = our && their ? 0 : (our ? theirs : ours).baseOf(part);
+    const isNews = keys.some((key, index) => times[key] >= oldest && times[key] > (seen?.[index] ?? -1));
+    return isNews ? { ...(mine ?? their), ...Object.fromEntries(values) } : null;
+  }
+
+  /** Each side can delete the steps that the other side kept. A plan always has a step, so the steps of the newest edit stay. */
+  function keepSomeSteps() {
+    const [our, their] = [ours, theirs].map(({ clean }) => clean.edited.steps ?? 0);
+    const isOurs = our === their ? JSON.stringify(ours.lists.steps) >= JSON.stringify(theirs.lists.steps) : our > their;
+    const side = isOurs ? ours : theirs;
+    for (const { id } of side.lists.steps) {
+      const keys = entryKeys("steps", id);
+      keys.forEach((key) => { times[key] = side.timeOf(key); });
+      // Now it must be newer than its own deletion, or the next join would delete it again.
+      const deletion = gone[entryKey("steps", id)]?.[1] ?? 0;
+      times[keys[0]] = Math.max(times[keys[0]], deletion, ours.baseOf("steps"), theirs.baseOf("steps")) + 1;
+    }
+    return isOurs ? plan.steps : theirs.lists.steps;
+  }
+
+  function mergeList(list) {
+    const [one, two, raw] = [ours.lists[list], theirs.lists[list], listsOf(plan)[list]];
+    const entries = new Map();
+    for (const id of new Set([...idsOf(one), ...idsOf(two)])) {
+      const our = find(one, id);
+      const entry = mergeEntry(list, id, our && (find(raw, id) ?? our), our, find(two, id));
+      if (entry) entries.set(id, entry);
+    }
+    const [our, their] = [one, two].map((side) => idsOf(side).filter((id) => entries.has(id)));
+    const order = isTheirs(list, our, their) ? addMissing(their, our) : addMissing(our, their);
+    const joined = order.slice(0, LISTS[list].limit * EXTRA_ROOM).map((id) => entries.get(id));
+    return list === "steps" && joined.length === 0 ? keepSomeSteps() : joined;
+  }
+
+  const raw = fieldsOf(plan);
+  const fields = Object.fromEntries(Object.keys(FIELDS).map((key) => [key, choose(key, raw[key], ours.fields[key], theirs.fields[key])]));
+  const lists = Object.fromEntries(Object.keys(LISTS).map((list) => [list, mergeList(list)]));
+  const joined = contentOf(fields, lists);
+  const clean = normalizePlan({ ...plan, ...joined });
+
+  /** A file or an older version only sees this time. So a part that is not the same as the newest copy of it is newer than both. */
+  function editedTime(part) {
+    const [our, their] = [ours, theirs].map((side) => side.clean.edited[part] ?? 0);
+    const newest = [our >= their && ours, their >= our && theirs].filter(Boolean);
+    const isSame = newest.every((side) => isEqual(side.clean[part], clean[part]));
+    return Math.max(our, their) + (isSame || Math.max(our, their) === 0 ? 0 : 1);
+  }
+  const timesOf = (timeOf) => cleanEdited(Object.fromEntries(PARTS.map((part) => [part, timeOf(part)])));
+  const edited = timesOf(editedTime);
+  const base = timesOf((part) => Math.max(ours.baseOf(part), theirs.baseOf(part)));
+
+  const marks = makeMarks(clean, base, (key) => times[key] ?? 0, gone);
+
   const merged = mergeRuns(plan, other);
-  const newer = PARTS.filter(isNewer);
-  if (newer.length === 0) return merged;
-  const parts = newer.filter((part) => different.includes(part));
-  return { ...takeParts(merged, other, parts), edited: { ...plan.edited, ...pick(other.edited, newer) } };
+  const changed = PARTS.filter((part) => !isEqual(ours.clean[part], clean[part]));
+  if (changed.length === 0 && isEqual(ours.clean.edited, edited) && isEqual(marksOf(plan), marks)) return merged;
+  const result = { ...takeParts(merged, joined, changed), edited };
+  return plan.marks || other.marks ? { ...result, marks } : result;
 }
 
 // ---------- Planned and actual times ----------
