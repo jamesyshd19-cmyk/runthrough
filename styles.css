@@ -660,7 +660,7 @@ dialog:not(:has(.actions))::after, #task-dialog::after { position: sticky; botto
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation: none !important; transition: none !important; }
+  :not(.not-started), ::before, ::after { animation: none !important; transition: none !important; }
   .pupils { transform: none !important; }
 }
 

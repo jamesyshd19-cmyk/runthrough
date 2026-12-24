@@ -289,7 +289,7 @@ function drawDemoLink() {
   $("team-demo").hidden = !isEmpty || currentView() !== "demo";
   if (!isDemo || demoWasOpen) return;
   demoWasOpen = true;
-  if (isEmpty && $("undo").hidden) fillDemo();
+  if (isEmpty && $("message").hidden) fillDemo(); // The message can be a problem, or an “Undo” that somebody needs.
 }
 
 /** Nobody changed anything in this demo, also no time, no date and no answer. */
@@ -302,7 +302,6 @@ function fillDemo() {
   const steps = team.people.slice(0, LIMITS.steps).map(({ name }) => createStep({ owner: name }));
   replaceWithUndo({ ...app.plan, name: team.name.slice(0, LIMITS.shortText), moment: team.goal.slice(0, LIMITS.longText), steps }, "The demo has the goal and the people of the team.");
 }
-
 
 // ---------- One task ----------
 
@@ -595,7 +594,7 @@ async function joinTeam({ again = false } = {}) {
   const { ok, code } = await send($("join-form"), "join-problem", { do: "join", name, agent: $("join-agent").value.trim(), ...(again && { again }) });
   if (ok) {
     clearTaken();
-    $(view.team.tasks.length ? "team-check" : "start-connect").focus(); // The form goes away, so the keyboard needs another place.
+    $(currentView() === "plan" ? "start-connect" : "team-check").focus(); // The form goes away, so the keyboard needs another place.
   } else if (again) {
     $("join-again").focus(); // Another problem, for example with the connection. The person can try again.
   } else if (code === NAME_TAKEN && $("join-name").value.trim() === name) { // The person may have written another name in the meantime.
