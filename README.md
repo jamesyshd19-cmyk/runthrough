@@ -6,7 +6,9 @@ One person pastes the plan. Runthrough divides the work evenly, gives each task 
 
 **[See an example team](https://runthrough-app.vercel.app/app/#build)** · [Practise a demo](https://runthrough-app.vercel.app/app/#example) · [Website](https://runthrough-app.vercel.app/)
 
-![The Build page with an example team. Ben has finished the soil sensor. Ana and Chloe work on their tasks. The task that connects the parts waits for Ana.](site/images/build-1040.webp)
+![Two pages of one project, side by side. Ana and Ben each have their own tasks. Ben's task T3 waits for Ana's task T1. When T1 is done, T3 becomes ready on Ben's page.](docs/images/two-laptops.gif)
+
+*The real app, with two copies of one project on one computer. A script did the tasks here in place of the AIs.*
 
 > **Early beta.** One Claude Code and one Codex built a small test project from one pasted plan, in two copies on one computer, with a shared folder in place of GitHub. The rule and Git tests run on Linux, Windows and macOS. Nobody has used it with a shared repository on GitHub, on a Windows laptop or in a real team yet. [Tell us what is wrong or missing](https://github.com/jamesyshd19-cmyk/runthrough/issues).
 
@@ -24,6 +26,8 @@ npx -y github:jamesyshd19-cmyk/runthrough join ana/plant-pal
 
 The command copies the project, adds you to the team and connects your AI. It shows you what it will do and asks you first. This downloads and runs code from this repository, and you can [use one fixed version](docs/connect-your-ai.md#terminal-setup-for-claude-code-or-codex).
 
+To bring friends in, join first. Then open the page and select **Copy the invitation**. It is a message with this command for your team chat.
+
 **2. One person gives the plan.** Wait until everyone has joined. Then open the page in the folder of the project:
 
 ```sh
@@ -35,6 +39,10 @@ Paste the plan, select **Copy it for your AI**, and paste it into your AI. The A
 **3. Each person builds.** Tell your AI:
 
 > Do my next Runthrough task.
+
+The page shows who does what, what waits, and the messages of the AIs:
+
+![The Build page with an example team. Ben has finished the soil sensor. Ana and Chloe work on their tasks. The task that connects the parts waits for Ana.](site/images/build-1040.webp)
 
 The [guide for teams](docs/build-together.md) has the rest: what to do when the plan changes, and help with problems.
 
