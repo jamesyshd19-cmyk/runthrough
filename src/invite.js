@@ -27,11 +27,12 @@ export const folderCommand = (word, repository) => `npx -y ${RUNTHROUGH} ${word}
 /**
  * The page that shows a friend each step. A browser does not send the part after "#", so no server learns the
  * name of the project. The link has no name of a person, because anyone could write any name there.
+ * `encodeURI` changes no name that `readRepository` accepts. It is the second guard of a link that a person writes.
  */
-export const joinPage = (repository) => `${JOIN}#${readRepository(repository).full}`;
+export const joinPage = (repository) => encodeURI(`${JOIN}#${readRepository(repository).full}`);
 
 /** Where the owner lets friends push. Each friend must accept on GitHub. */
-export const accessPage = (repository) => `https://github.com/${readRepository(repository).full}/settings/access`;
+export const accessPage = (repository) => encodeURI(`https://github.com/${readRepository(repository).full}/settings/access`);
 
 /** One short message for the team chat. It gives no access: only GitHub does that. */
 export function invitation({ repository, from = "" }) {
