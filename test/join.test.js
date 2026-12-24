@@ -80,7 +80,7 @@ test("only the name of a repository on GitHub is accepted", () => {
 test("an invitation has everything that a friend needs, and only plain names", () => {
   const text = invitation({ repository: "https://github.com/ana/plant-pal", from: "Ana" });
   assert.match(text, /^Ana invites you to build ana\/plant-pal together\./);
-  for (const part of ["https://github.com/ana/plant-pal/invitations", "Node.js 22", "npx -y github:jamesyshd19-cmyk/runthrough join ana/plant-pal\n"]) assert.ok(text.includes(part), part);
+  for (const part of ["https://github.com/ana/plant-pal/invitations", "Node.js 22", "https://git-scm.com", "https://code.claude.com", "npx -y github:jamesyshd19-cmyk/runthrough join ana/plant-pal\n"]) assert.ok(text.includes(part), part);
   assert.match(invitation({ repository: "ana/plant-pal" }), /^You are invited to build/);
   assert.equal(accessPage("ana/plant-pal"), "https://github.com/ana/plant-pal/settings/access");
   for (const make of [invitation, ({ repository }) => joinCommand(repository), ({ repository }) => accessPage(repository)]) assert.throws(() => make({ repository: "ana/x; rm -rf ~" }), /owner\/name/);
@@ -118,6 +118,14 @@ describe("runthrough join", { concurrency: 1 }, () => {
     assert.equal(existsSync(join(root, "cleo", "plant-pal")), false);
     assert.deepEqual([people("plant-pal"), calls], [["Ben, Codex"], []]);
     assert.equal((await run("cleo", ["join", "ana/plant-pal"], ["Cleo"])).code, 1); // The terminal closed.
+  });
+
+  test("a person without an AI hears it before anything changes", async () => {
+    const { text, code } = await run("eve", ["join", "ana/plant-pal"], ["Eve", "y"], { PATH: env.PATH.split(delimiter).slice(1).join(delimiter) });
+    assert.equal(code, 1);
+    assert.match(text, /Claude Code and Codex are not on this computer\. .*Nothing changed\.[\s\S]*https:\/\/code\.claude\.com/);
+    assert.equal(existsSync(join(root, "eve", "plant-pal")), false);
+    assert.equal(people("plant-pal").length, 1);
   });
 
   test("nobody becomes another person by mistake", async () => {
@@ -187,7 +195,7 @@ describe("runthrough join", { concurrency: 1 }, () => {
     program("claude", { fails: 1 });
     const { text } = await run("ben", ["join", "ana/plant-pal"], ["Ben", "1", "y", "y", "y"]);
     program("claude");
-    assert.match(text, /Start your AI any time:\n {2}cd ".*plant-pal"/);
+    assert.match(text, /two commands:\n {2}cd ".*plant-pal"\n {2}npx -y github:[\s\S]*Start your AI in the same folder at any time:\n {2}claude "/);
   });
 });
 
