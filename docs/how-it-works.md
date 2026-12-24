@@ -66,6 +66,7 @@ Exports:
 - `stepTimes(plan)` returns one entry per step: `{ planned, actual, runs }`. It uses the last two runs of the current version that worked and are full runs (see `isFullRun` below). `runs` is how many there are. `actual` is the average whole seconds, or `null` with no runs.
 - `useActualTimes(plan)` returns a new plan where each step's `seconds` is its `actual`, rounded up to the next 5 seconds and held inside the limits. Steps with `null` stay the same. With no runs, it returns the same plan object.
 - `formatTime(seconds)` returns `m:ss`. It rounds to the nearest second. Negative times start with `-`, for example `-0:05`. It never returns `-0:00`. A value that is not a finite number returns `0:00`.
+- `parseTime(value, unit = 1)` returns whole seconds, or `NaN`. It reads `90`, `"90 s"`, `"2 min"`, `"2.5"` and `"1:30"`. `unit` is the number of seconds in a number without a unit.
 
 ## A practice run in progress (`src/session.js`)
 
@@ -140,7 +141,7 @@ Each plan has its own key, `runthrough:plan:<id>`, so two projects can never ove
   - It returns `false` if the storage throws. It also returns `false`, and leaves the saved text as it is, if it cannot read that text.
 - `readSaved(text)` returns the plan in saved text, or throws `PlanError`.
 - `openPlan(storage, id)` returns `{ plan, problem }`. `problem` is `null`, or `plan` is `null` and `problem` is `"missing"`, `"unreadable"` or `"blocked"` (the storage throws). The plan always gets the `id` from its key, even if the saved text says something else.
-- `listPlans(storage)` returns `[{ id, name, savedAt, readable }]`, newest first. Text we cannot read has `readable: false`, an empty name and `savedAt: null`, and comes last. It never throws. Blocked storage returns `[]`.
+- `listPlans(storage)` returns `[{ id, name, moment, savedAt, readable }]`, newest first. Text we cannot read has `readable: false`, an empty name and moment, and `savedAt: null`, and comes last. It never throws. Blocked storage returns `[]`.
 - `removePlan(storage, id)` returns `true`, or `false` if the storage throws.
 - `startPlan(storage, wantedId = null)` returns `{ plan, problem }` for a page that opens. It never returns a `null` plan.
   1. It first moves a plan from the first beta. That version used the single key `runthrough:plan`. The plan is saved under its own key, and the old key is removed only after that worked. If its key already exists, the runs are merged. A plan without an `id` gets the fixed id `first-beta-plan`. Text it cannot read stays where it is. If the text under its own key is unreadable, the beta plan gets a new `id` instead. If the browser blocks the read of its own key, the move stops and both texts stay as they are. This step does not change which plan was opened last.

@@ -33,13 +33,19 @@ function drawEntry(entry) {
     $("plans-dialog").close();
     run();
   }, { "aria-label": `${text}: ${name}` });
+  // The goal helps to find a plan that has no name yet.
+  const goal = entry.readable && !entry.name.trim() ? entry.moment.trim() : "";
   const buttons = entry.readable
     ? [...(isOpen ? [] : [action("Open", () => openSaved(entry.id))]), action("Duplicate", () => duplicate(entry.id))]
     : [action("Save its data", () => download(storage.getItem(planKey(entry.id)), "unreadable-runthrough.json"))];
   buttons.push(action("Delete", () => deletePlan(entry.id, name)));
 
   return make("li", { className: isOpen ? "is-open" : "" }, [
-    make("div", {}, [make("b", { text: name }), make("p", { className: "hint", text: hint })]),
+    make("div", {}, [
+      make("b", { text: name }),
+      ...(goal ? [make("p", { className: "plan-goal", text: goal })] : []),
+      make("p", { className: "hint", text: hint }),
+    ]),
     make("div", { className: "plan-buttons" }, buttons),
   ]);
 }

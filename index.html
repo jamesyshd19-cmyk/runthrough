@@ -84,7 +84,7 @@
             <div class="heading-row">
               <h2 id="steps-heading">Who does what</h2>
               <label class="limit">Time limit
-                <input id="limit" type="number" min="0.5" max="60" step="0.5" inputmode="decimal"> minutes
+                <input id="limit" maxlength="12" autocomplete="off" inputmode="decimal"> minutes
               </label>
             </div>
             <div id="timeline" class="timeline" aria-hidden="true"></div>
@@ -153,7 +153,7 @@
               <button type="button" id="quiz-start" class="primary">Practise the questions</button>
             </div>
             <p id="no-questions" class="empty">No questions yet. Add the common ones, then decide who answers each.</p>
-            <ol id="questions" class="rows questions"></ol>
+            <ol id="questions-list" class="rows questions"></ol>
             <div class="actions">
               <button type="button" id="add-common-questions">Add common questions</button>
               <button type="button" id="questions-ai">Ask your AI for questions</button>

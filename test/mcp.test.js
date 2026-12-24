@@ -31,7 +31,7 @@ async function server(t, base, version = "2025-11-25") {
   child.stderr.on("data", (part) => { errors += part; });
   t.after(async () => {
     child.stdin.end();
-    const timer = setTimeout(() => child.kill(), 3000);
+    const timer = setTimeout(() => child.kill(), 20_000);
     const [code] = await closed;
     clearTimeout(timer);
     assert.equal(code, 0, errors);

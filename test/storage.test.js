@@ -183,11 +183,11 @@ test("listPlans returns the newest plan first and unreadable text last", () => {
   savePlan(storage, planNamed("Old", "old"), NOON);
   savePlan(storage, planNamed("New", "new"), NOON + HOUR);
   assert.deepEqual(listPlans(storage), [
-    { id: "new", name: "New", savedAt: "2026-01-10T13:00:00.000Z", readable: true },
-    { id: "old", name: "Old", savedAt: "2026-01-10T12:00:00.000Z", readable: true },
-    { id: "bad-date", name: "Bad date", savedAt: null, readable: true },
-    { id: "no-date", name: "No date", savedAt: null, readable: true },
-    { id: "broken", name: "", savedAt: null, readable: false },
+    { id: "new", name: "New", moment: "", savedAt: "2026-01-10T13:00:00.000Z", readable: true },
+    { id: "old", name: "Old", moment: "", savedAt: "2026-01-10T12:00:00.000Z", readable: true },
+    { id: "bad-date", name: "Bad date", moment: "", savedAt: null, readable: true },
+    { id: "no-date", name: "No date", moment: "", savedAt: null, readable: true },
+    { id: "broken", name: "", moment: "", savedAt: null, readable: false },
   ]);
 });
 

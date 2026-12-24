@@ -19,6 +19,7 @@ import {
   mergePlans,
   mergeRuns,
   normalizePlan,
+  parseTime,
   stampEdits,
   stepTimes,
   totalSeconds,
@@ -883,4 +884,16 @@ test("useActualTimes keeps the plan when there is nothing to use", () => {
   const half = practise(plan, [41, 45]);
   half.runs[0].steps.pop();
   assert.equal(useActualTimes(half), half);
+});
+
+test("parseTime reads times the way people write them", () => {
+  for (const [text, seconds] of [["45", 45], ["1:20", 80], [" 90 s ", 90], ["2 min", 120], ["1m 30s", 90], [75, 75]]) {
+    assert.equal(parseTime(text), seconds, String(text));
+  }
+  for (const [text, seconds] of [["3", 180], ["2:30", 150], ["2.5", 150], ["2,5", 150], ["150 s", 150], ["0:45", 45]]) {
+    assert.equal(parseTime(text, 60), seconds, text);
+  }
+  for (const text of ["", "2:", "2:3", "1:75", "soon", "-5", "1e3", null, undefined, {}]) {
+    assert.ok(Number.isNaN(parseTime(text)), String(text));
+  }
 });

@@ -462,3 +462,20 @@ export function formatTime(seconds) {
   const sign = rounded < 0 ? "-" : "";
   return `${sign}${Math.floor(size / 60)}:${String(size % 60).padStart(2, "0")}`;
 }
+
+/**
+ * Reads a time that a person wrote, and returns whole seconds, or NaN. `unit` is the number of seconds
+ * in a number without a unit. Reads 90, "90", "90 s", "2 min", "1 min 30 s", "2.5", "2,5" and "1:30".
+ */
+export function parseTime(value, unit = 1) {
+  if (typeof value === "number") return Math.round(value * unit);
+  if (typeof value !== "string") return NaN;
+  const text = value.trim();
+  const clock = /^(\d{1,4}):([0-5]\d)$/.exec(text);
+  if (clock) return Number(clock[1]) * 60 + Number(clock[2]);
+  const both = /^(\d{1,4}) ?(?:m|mins?|minutes?) ?([0-5]?\d) ?(?:s|secs?|seconds?)$/i.exec(text);
+  if (both) return Number(both[1]) * 60 + Number(both[2]);
+  const amount = /^(\d{1,6}(?:[.,]\d{1,6})?) ?(?:(s|secs?|seconds?)|(m|mins?|minutes?))?$/i.exec(text);
+  if (!amount) return NaN;
+  return Math.round(Number(amount[1].replace(",", ".")) * (amount[2] ? 1 : amount[3] ? 60 : unit));
+}

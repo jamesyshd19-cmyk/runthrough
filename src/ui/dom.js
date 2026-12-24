@@ -1,4 +1,5 @@
-// Small helpers for the page. They know nothing about plans.
+// Small helpers for the page.
+import { formatTime, parseTime } from "../plan.js";
 
 export const $ = (id) => document.getElementById(id);
 
@@ -35,19 +36,40 @@ export function lineBox(properties) {
   return box;
 }
 
-/** Connects a number input. `unit` changes what the user types into what the plan saves. */
-export function connectNumber(input, { min, max, unit = 1, read, write }) {
+/** 180 seconds is "3" in a field for minutes, and 150 is "2:30". */
+export const showTime = (seconds, unit = 1) => (unit === 60 && seconds % 60 ? formatTime(seconds) : String(seconds / unit));
+
+/**
+ * Connects a text field to a time in seconds. It reads "90", "2.5" and "1:20", so it is not a number field:
+ * browsers drop the ":" there, and 2:30 became 230. `unit` is the size of a number without a unit.
+ * `onProblem` gets a sentence when the field cannot use what the user wrote.
+ */
+export function connectTime(input, { min, max, unit = 1, step, read, write, onProblem }) {
+  const show = (seconds) => showTime(seconds, unit);
+  const fit = (seconds) => Math.min(max, Math.max(min, seconds));
+  input.value = show(read());
   input.addEventListener("input", () => {
-    const value = Math.round(input.valueAsNumber * unit);
-    if (value >= min && value <= max) write(value);
+    const seconds = parseTime(input.value, unit);
+    if (seconds >= min && seconds <= max) write(seconds);
   });
   // When the user leaves the field, show the value that the plan really uses.
   input.addEventListener("change", () => {
-    if (Number.isFinite(input.valueAsNumber)) {
-      const value = Math.min(max, Math.max(min, Math.round(input.valueAsNumber * unit)));
-      if (value !== read()) write(value);
+    const seconds = parseTime(input.value, unit);
+    if (!Number.isFinite(seconds)) {
+      if (input.value.trim()) onProblem(`“${input.value.trim()}” is not a time. Write ${unit === 60 ? "minutes, such as 3 or 2:30" : "seconds, such as 45 or 1:20"}.`);
+    } else {
+      const used = fit(seconds);
+      if (used !== read()) write(used); // An edit closes the last message, so the new one comes after it.
+      if (used !== seconds) onProblem(`The time must be from ${formatTime(min)} to ${formatTime(max)}.`);
     }
-    input.value = Number((read() / unit).toFixed(2));
+    input.value = show(read());
+  });
+  input.addEventListener("keydown", (event) => {
+    const change = { ArrowUp: step, ArrowDown: -step }[event.key];
+    if (!change) return;
+    event.preventDefault();
+    write(fit(read() + change));
+    input.value = show(read());
   });
 }
 

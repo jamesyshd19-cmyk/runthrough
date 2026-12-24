@@ -1,8 +1,8 @@
 // The Demo part: the one thing to see, the steps, the timeline and the backup.
 import { LIMITS, createStep, formatTime, totalSeconds } from "../plan.js";
 import { examplePlan } from "../starters.js";
-import { $, connectNumber, field, lineBox, make, makeButton } from "./dom.js";
-import { app, changed, onDraw, readyToLeave, replacePlan, replaceWithUndo, switchTo } from "./state.js";
+import { $, connectTime, field, lineBox, make, makeButton, showTime } from "./dom.js";
+import { app, changed, onDraw, readyToLeave, replacePlan, replaceWithUndo, say, switchTo } from "./state.js";
 import { paint, people } from "./people.js";
 import { EXAMPLE_MESSAGE, showExample } from "./sharing.js";
 
@@ -12,7 +12,7 @@ function drawInputs() {
   const { plan } = app;
   $("name").value = plan.name;
   $("moment").value = plan.moment;
-  $("limit").value = Number((plan.limitSeconds / 60).toFixed(2));
+  $("limit").value = showTime(plan.limitSeconds, 60);
   $("backup-trigger").value = plan.backup.trigger;
   $("backup-action").value = plan.backup.action;
   $("steps").replaceChildren(...plan.steps.map(drawStep));
@@ -44,14 +44,15 @@ function drawStep(step, index, steps) {
     id: `owner-${step.id}`, value: step.owner, maxLength: LIMITS.shortText, autocomplete: "off", list: "people",
   });
   const seconds = make("input", {
-    id: `seconds-${step.id}`, type: "number", value: step.seconds, step: 5, inputMode: "numeric",
-    min: LIMITS.minStepSeconds, max: LIMITS.maxStepSeconds,
+    id: `seconds-${step.id}`, maxLength: 12, autocomplete: "off", inputMode: "numeric",
   });
   title.addEventListener("input", () => { step.title = title.value; changed(); });
   owner.addEventListener("input", () => { step.owner = owner.value; changed(); });
-  connectNumber(seconds, {
+  connectTime(seconds, {
     min: LIMITS.minStepSeconds,
     max: LIMITS.maxStepSeconds,
+    step: 5,
+    onProblem: say,
     read: () => step.seconds,
     write: (value) => { step.seconds = value; changed(); },
   });
@@ -154,10 +155,12 @@ export function connectDemo() {
   connectText("moment", (plan, value) => { plan.moment = value; });
   connectText("backup-trigger", (plan, value) => { plan.backup.trigger = value; });
   connectText("backup-action", (plan, value) => { plan.backup.action = value; });
-  connectNumber($("limit"), {
+  connectTime($("limit"), {
     min: LIMITS.minLimitSeconds,
     max: LIMITS.maxLimitSeconds,
     unit: 60,
+    step: 30,
+    onProblem: say,
     read: () => app.plan.limitSeconds,
     write: (value) => { app.plan.limitSeconds = value; changed(); },
   });

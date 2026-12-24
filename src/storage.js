@@ -79,12 +79,12 @@ function savedIds(storage) {
 
 function describePlan(id, text) {
   try {
-    const { name } = readSaved(text);
+    const { name, moment } = readSaved(text);
     const time = Date.parse(JSON.parse(text).savedAt);
     const savedAt = Number.isFinite(time) ? new Date(time).toISOString() : null;
-    return { id, name, savedAt, readable: true };
+    return { id, name, moment, savedAt, readable: true };
   } catch {
-    return { id, name: "", savedAt: null, readable: false };
+    return { id, name: "", moment: "", savedAt: null, readable: false };
   }
 }
 

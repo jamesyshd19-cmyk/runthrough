@@ -51,10 +51,10 @@ function nextThing(check) {
         hint: `${check.stale ? "The demo changed since the last time. " : ""}Start a run, then press “It broke”.`,
       };
     case "runs": {
-      const again = goodRunStreak(app.plan) === 1;
+      const again = isHalfWay(check.id);
       return {
         title: again ? "One more good run" : "Do two good runs in a row",
-        hint: `${check.stale ? "The demo changed since your good runs. " : ""}A good run works, and ends in ${formatTime(limitSeconds)} or less.`,
+        hint: `${check.stale && !again ? "The demo changed since your good runs. " : ""}A good run works, and ends in ${formatTime(limitSeconds)} or less.`,
       };
     }
     default:
@@ -62,12 +62,15 @@ function nextThing(check) {
   }
 }
 
+const isHalfWay = (id) => id === "runs" && goodRunStreak(app.plan) === 1;
+
 function drawCheck({ id, ok, stale }) {
   const label = make("span", {}, [
     make("span", { className: "visually-hidden", text: ok ? "Done: " : "To do: " }),
     CHECK_TEXT[id],
   ]);
-  if (stale) label.append(make("small", { text: "The demo changed. Do this again." }));
+  if (!ok && isHalfWay(id)) label.append(make("small", { text: "1 of 2 good runs. Do one more." }));
+  else if (stale) label.append(make("small", { text: "The demo changed. Do this again." }));
   const button = makeButton("", () => goToCheck(id), { className: ok ? "check done" : "check" });
   button.append(make("span", { className: "mark", "aria-hidden": "true" }), label);
   return make("li", {}, [button]);

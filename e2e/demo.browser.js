@@ -34,6 +34,7 @@ scenario("plan, rehearse the backup by keyboard, get ready and change the demo",
     await p.start();
     await p.evaluate("window.elapsed += 30000");
     await p.save(note);
+    if (note === "First") assert.match(await p.evaluate('document.getElementById("checks-practice").textContent'), /1 of 2 good runs/);
   }
   assert.match(await p.text("#verdict"), /^ready/i);
   await p.fill("#moment", "Show the watering history");
@@ -103,4 +104,26 @@ scenario("a reload during practice offers to continue on the same step", async o
   assert.equal(await p.text("#stage-title"), title);
   await p.save("Resumed");
   assert.equal(await p.evaluate('sessionStorage.getItem("runthrough:run")'), null);
+});
+
+scenario("times read as people write them, and a wrong time says why", async open => {
+  const p = controls(await open());
+  const leave = () => p.evaluate("document.activeElement.blur()");
+  const write = async (selector, text) => {
+    await p.fill(selector, text);
+    await leave();
+  };
+  const SECONDS = '[id^="seconds-"]';
+  await write("#limit", "2:30");
+  assert.equal(await p.value("#limit"), "2:30");
+  await write(SECONDS, "1:20");
+  assert.equal(await p.value(SECONDS), "80");
+  assert.match(await p.text("#timeline-text"), /1:20 planned of 2:30/);
+  await write("#limit", "90");
+  assert.equal(await p.value("#limit"), "60");
+  await until(() => p.visible("#message"), "There was no message");
+  assert.match(await p.text("#message-text"), /from 0:30 to 60:00/);
+  await write("#limit", "soon");
+  assert.equal(await p.value("#limit"), "60");
+  assert.match(await p.text("#message-text"), /“soon” is not a time/);
 });

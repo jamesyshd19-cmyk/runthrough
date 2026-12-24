@@ -9,7 +9,7 @@ const written = () => app.plan.questions.filter((question) => question.text.trim
 
 function drawQuestions() {
   const { questions } = app.plan;
-  $("questions").replaceChildren(...questions.map(drawQuestion));
+  $("questions-list").replaceChildren(...questions.map(drawQuestion));
   const full = questions.length >= LIMITS.questions;
   $("add-question").disabled = full;
   $("add-question").textContent = full ? `${LIMITS.questions} questions is the most` : "Add a question";
@@ -17,7 +17,7 @@ function drawQuestions() {
 
 function drawResults() {
   const { questions } = app.plan;
-  document.querySelectorAll("#questions > li").forEach((row, index) => paint(row, questions[index].owner));
+  document.querySelectorAll("#questions-list > li").forEach((row, index) => paint(row, questions[index].owner));
   $("no-questions").hidden = questions.length > 0;
   $("questions-count").textContent = written().length || "";
   $("quiz-start").hidden = written().length === 0;
@@ -62,9 +62,14 @@ const addCommon = () =>
 
 // ---------- Practising the questions ----------
 
+// These are ids, not questions, because another tab can replace the plan at any time.
 let toAsk = [];     // Questions still to come, in random order.
 let current = null;
+let isAnswered = false;
 let asked = 0;
+
+const DELETED = "This question was deleted in another tab.";
+const findQuestion = (id) => app.plan.questions.find((question) => question.id === id);
 
 function shuffled(list) {
   const result = [...list];
@@ -76,26 +81,62 @@ function shuffled(list) {
 }
 
 function askNext() {
+  toAsk = toAsk.filter(findQuestion);
   if (toAsk.length === 0) {
-    toAsk = shuffled(written());
+    toAsk = shuffled(written().map((question) => question.id));
     asked = 0;
   }
+  if (toAsk.length === 0) { // Another tab deleted them all.
+    $("quiz-dialog").close();
+    return;
+  }
   current = toAsk.pop();
+  isAnswered = false;
   asked += 1;
-  paint($("quiz-dialog"), current.owner);
+  const { owner, text } = findQuestion(current);
+  paint($("quiz-dialog"), owner);
   $("quiz-count").textContent = `Question ${asked} of ${asked + toAsk.length}`;
-  $("quiz-owner").textContent = current.owner.trim() ? `${current.owner.trim()} answers` : "Anyone answers";
-  $("quiz-question").textContent = current.text;
+  $("quiz-owner").textContent = owner.trim() ? `${owner.trim()} answers` : "Anyone answers";
+  $("quiz-question").textContent = text;
   $("quiz-answer").replaceChildren();
+  $("quiz-change").hidden = true;
   $("quiz-next").textContent = "Show the answer";
 }
 
 function showAnswer() {
-  $("quiz-answer").replaceChildren(make("p", {
-    text: current.answer.trim() || "No answer written yet. Decide now, then write it down.",
-  }));
+  isAnswered = true;
   $("quiz-next").textContent = toAsk.length ? "Next question" : "Start again";
-  current = null;
+  const question = findQuestion(current);
+  if (question && !question.answer.trim()) {
+    writeAnswer("No answer yet. Decide now, then write it here.");
+    return;
+  }
+  $("quiz-answer").replaceChildren(make("p", { text: question ? question.answer.trim() : DELETED }));
+  $("quiz-change").hidden = !question;
+}
+
+/** Shows a box for the answer. It saves each letter, so no button and no key can lose the text. */
+function writeAnswer(text = "") {
+  const id = current;
+  const note = make("p", { text });
+  const box = make("textarea", {
+    id: "quiz-box", className: "grow stage-backup", rows: 2, value: findQuestion(id)?.answer ?? "", maxLength: LIMITS.longText,
+  });
+  box.addEventListener("input", () => {
+    const question = findQuestion(id);
+    if (!question) {
+      note.textContent = `${DELETED} Copy your text if you need it.`;
+      return;
+    }
+    question.answer = box.value;
+    const inList = $(`answer-${id}`); // The same field in the list, behind this screen.
+    if (inList) inList.value = box.value;
+    changed();
+  });
+  $("quiz-answer").replaceChildren(note, field("", "Write your answer", box));
+  $("quiz-change").hidden = true;
+  box.focus();
+  box.setSelectionRange(box.value.length, box.value.length);
 }
 
 export function connectQuestions() {
@@ -112,6 +153,9 @@ export function connectQuestions() {
     $(`answer-${app.plan.questions[first].id}`).focus();
   });
 
+  $("quiz-answer").after(make("div", { id: "quiz-change", hidden: true }, [
+    makeButton("Change it", () => writeAnswer(), { className: "link" }),
+  ]));
   $("quiz-start").addEventListener("click", () => {
     toAsk = [];
     askNext();
@@ -119,7 +163,7 @@ export function connectQuestions() {
     $("quiz-next").focus();
   });
   $("quiz-next").addEventListener("click", () => {
-    if (current) {
+    if (!isAnswered) {
       showAnswer();
     } else {
       askNext();

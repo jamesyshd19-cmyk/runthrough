@@ -1,6 +1,6 @@
 // Help from the user's own AI assistant. This file writes the prompts and reads the answers.
 // It sends nothing. An answer is untrusted data, so only the fields named here can reach a plan.
-import { LIMITS, PlanError, createPlan, createQuestion, createStep, formatTime, normalizePlan, totalSeconds } from "./plan.js";
+import { LIMITS, PlanError, createPlan, createQuestion, createStep, formatTime, normalizePlan, parseTime, totalSeconds } from "./plan.js";
 
 const SOURCE = "github:jamesyshd19-cmyk/runthrough";
 /** What the user types in a terminal to connect an assistant to Runthrough, and then what to ask it. */
@@ -50,26 +50,13 @@ function readText(source, key, where, { limit = LIMITS.longText, lines = false }
   return text;
 }
 
-/** Reads 90, "90", "90 s", "2 min", "1 min 30 s" and "1:30". `unit` is the number of seconds in a number without a unit. */
-function toSeconds(value, unit) {
-  if (typeof value === "number") return value * unit;
-  if (typeof value !== "string") return NaN;
-  const clock = /^(\d{1,4}):([0-5]\d)$/.exec(value.trim());
-  if (clock) return Number(clock[1]) * 60 + Number(clock[2]);
-  const both = /^(\d{1,4}) ?(?:m|mins?|minutes?) ?([0-5]?\d) ?(?:s|secs?|seconds?)$/i.exec(value.trim());
-  if (both) return Number(both[1]) * 60 + Number(both[2]);
-  const amount = /^(\d{1,6}(?:\.\d{1,6})?) ?(?:(s|secs?|seconds?)|(m|mins?|minutes?))?$/i.exec(value.trim());
-  if (!amount) return NaN;
-  return Number(amount[1]) * (amount[2] ? 1 : amount[3] ? 60 : unit);
-}
-
 function readTime(source, key, where, { unit, min, max, missing }) {
   const value = get(source, key);
   if (value === undefined || value === "") {
     if (missing === undefined) throw new PlanError(`${where} has no "${key}".`);
     return missing;
   }
-  const seconds = Math.round(toSeconds(value, unit));
+  const seconds = parseTime(value, unit);
   if (!Number.isFinite(seconds)) throw new PlanError(`${where}: "${key}" must be a number.`);
   if (seconds < min || seconds > max) {
     const inUnit = (limit) => (unit === 60 ? `${limit / 60} minutes` : `${limit} seconds`);
@@ -365,7 +352,7 @@ function draftPrompt(plan, about, includeNotes) {
       `- Each "title" is an action that a judge can see, such as "Reserve the last meal, and show zero left on a second phone". Never write only "Intro", "Features" or "Tech stack".`,
       `- "owner" is one person from my team. If you do not know a name, use "".`,
       `- "notes" is what the owner says during the step, in simple spoken words. Not more than two words for each second of the step.`,
-      `- The backup must be real. "when" is a sign that everyone can see, with a number of seconds. "then" says who does what, and it must work without the part that broke. For example, a recorded video or a second device. If we must prepare it first, say so.`,
+      `- The backup must be real. "when" is a sign that everyone can see, with a number of seconds. "then" says who does what on stage, in 25 words or fewer, because the team reads it in the middle of the demo. It must work without the part that broke. For example, a recorded video or a second device. If we must prepare it, start the "notes" of step 1 with "Before the demo:".`,
       `- Add 3 to 5 difficult questions that a judge may ask about this project.`,
       `- ${ONLY_FACTS}`,
       `- "name" and "owner" have at most ${LIMITS.shortText} characters. All other text has at most ${LIMITS.longText}.`,

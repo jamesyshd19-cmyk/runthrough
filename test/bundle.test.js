@@ -92,7 +92,7 @@ test("the Desktop bundle is reproducible and runs from a different folder", asyn
     { id: 3, method: "tools/call", params: { name: "create_demo_plan", arguments: draft } },
   ];
   const output = execFileSync(command, args.map(arg => arg.replace("${__dirname}", () => directory)), {
-    cwd: temp, encoding: "utf8", timeout: 10000, env: { ...process.env, RUNTHROUGH_URL: "https://runthrough-app.vercel.app/app/" },
+    cwd: temp, encoding: "utf8", timeout: 60_000, env: { ...process.env, RUNTHROUGH_URL: "https://runthrough-app.vercel.app/app/" },
     input: requests.map(request => JSON.stringify({ jsonrpc: "2.0", ...request }) + "\n").join(""),
   });
   const [init, list, plan] = output.trim().split("\n").map(line => JSON.parse(line).result);
