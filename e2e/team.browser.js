@@ -11,8 +11,8 @@ import { controls } from "./controls.js";
 const root = new URL("../", import.meta.url);
 
 /** The page as the server on a person's computer gives it, and /api/team with the real rules but without Git. `website` gives the public page. */
-function teamServer({ team = null, me = "", merged = [], empty = false, website = false, repository = "team/garden" } = {}) {
-  const state = { team, me, merged, empty, repository, problem: "", gets: 0, posts: [], work: { isMine: false, isThere: true, isSafe: true, here: "", commands: [] } };
+function teamServer({ team = null, me = "", merged = [], empty = false, website = false, repository = "team/garden", folder = "garden" } = {}) {
+  const state = { team, me, merged, empty, repository, folder, problem: "", gets: 0, posts: [], work: { isMine: false, isThere: true, isSafe: true, here: "", commands: [] } };
   const actions = {
     join: ({ name, agent, again }) => { checkName(state.team ?? emptyTeam(), name, { before: state.me, again }); state.team = join(state.team ?? emptyTeam("Garden"), { name, agent }); state.me = name; },
     say: (values) => { state.team = say(state.team, { from: state.me, ...values }, Date.now()); },
@@ -22,7 +22,7 @@ function teamServer({ team = null, me = "", merged = [], empty = false, website 
     remove: ({ task }) => { state.team = removeTask(state.team, task); },
   };
   const answer = () => state.problem ? { ok: false, problem: state.problem } : {
-    ok: true, me: state.me, repository: state.repository, team: state.team, merged: state.merged, empty: state.empty, isPublic: state.isPublic, checkedAt: Date.now(),
+    ok: true, me: state.me, repository: state.repository, folder: state.folder, team: state.team, merged: state.merged, empty: state.empty, isPublic: state.isPublic, checkedAt: Date.now(),
     waits: Object.fromEntries((state.team?.tasks ?? []).map(task => [task.id, waitsFor(state.team, task)]).filter(([, needs]) => needs.length)),
     next: state.me ? nextTask(state.team, state.me)?.id ?? "" : "",
   };
@@ -114,12 +114,12 @@ scenario("the public website opens on an example team, asks no server and shows 
   await p.fill("#plan-text", "Build a garden app");
   await p.click("#copy-plan");
   await see(p, "#plan-status", /^Copied\. Paste it into your AI, in the folder of your project\. It shows you the division before it saves it\.$/);
-  assert.match(await p.evaluate("window.copied"), /Divide it for the team with Runthrough\.\nGive each person[^]*\nBuild a garden app\n/);
+  assert.match(await p.evaluate("window.copied"), /Divide it for the team with Runthrough\.\nLook at the team first\. Give each person[^]*\nBuild a garden app\n/);
   assert.doesNotMatch(await p.evaluate("window.copied"), /Ana|Chloe/); // The people of the example are not the visitor's team.
   assert.equal(await p.evaluate('JSON.stringify([{ ...localStorage }, { ...sessionStorage }]).includes("garden app")'), false);
   await p.click(/^Open the board of your team$/);
   await p.click("#copy-board");
-  await until(() => p.evaluate('window.copied === "npx -y github:jamesyshd19-cmyk/runthrough"'), "The command for the board was not copied");
+  await until(() => p.evaluate('window.copied === "npx -y github:jamesyshd19-cmyk/runthrough open plant-pal"'), "The command for the board was not copied");
   await p.key("Escape");
   await p.click('.views a[href="#demo"]');
   assert.equal(await p.visible("#verdict"), true);
@@ -179,6 +179,24 @@ scenario("the address #start opens the setup on the website, and reload and Back
   await p.go(`${p.url}?d#nothing`); // An address that nobody knows still shows the demo.
   assert.equal(await p.visible("#view-demo"), true);
   assert.equal(await p.visible("#setup-dialog"), false);
+
+  // From the window of the app to this one: each window clears only its own address.
+  await p.go(`${p.url}?e#install`);
+  await p.wait("#app-dialog");
+  await p.click("#app-first a");
+  await p.wait("#setup-dialog");
+  await p.evaluate("new Promise(done => setTimeout(done, 100))"); // The window from before says later that it closed.
+  assert.equal(await hash(), "#start");
+  assert.equal(await p.visible("#app-dialog"), false);
+  await p.evaluate("window.old = true; location.reload()");
+  await until(() => p.evaluate("!window.old").catch(() => false), "The page did not reload");
+  await p.wait("#setup-dialog");
+  await p.evaluate("history.back()");
+  await p.wait("#app-dialog");
+  await closed("Back did not close the setup");
+  assert.equal(await hash(), "#install");
+  await p.key("Escape");
+  await until(async () => await hash() === "#build", "The address kept #install");
   assert.equal(await p.evaluate("window.requests"), 0);
 }, starting.serve);
 
@@ -187,9 +205,9 @@ scenario("the address #install shows how to get the app, and closing it shows th
   const p = controls(await open(watchFetch));
   await p.go(`${p.url}?a#install`);
   await p.wait("#app-dialog");
-  assert.equal(await p.text("#app-command"), "npx -y github:jamesyshd19-cmyk/runthrough app");
+  assert.equal(await p.text("#app-command"), "npx -y github:jamesyshd19-cmyk/runthrough app plant-pal");
   await p.click("#copy-app");
-  await until(() => p.evaluate('window.copied === "npx -y github:jamesyshd19-cmyk/runthrough app"'), "The command was not copied");
+  await until(() => p.evaluate('window.copied === "npx -y github:jamesyshd19-cmyk/runthrough app plant-pal"'), "The command was not copied");
   await p.key("Escape");
   await until(async () => await p.evaluate("location.hash") === "#build", "The address kept #install");
   assert.equal(await p.visible("#view-build"), true);
@@ -301,8 +319,7 @@ scenario("a new team: join, see the steps, then the plan arrives", async open =>
   await p.click("#copy-plan");
   await see(p, "#plan-status", /^Copied\. Paste it into/);
   assert.equal(await p.evaluate("window.copied"), `Here is our plan. Divide it for the team with Runthrough.
-The people in the team: Maya and Ben.
-Give each person one or two tasks and about the same time.
+Look at the team first. Give each person one or two tasks and about the same time.
 
 --- Our plan starts here ---
 ${plan}
@@ -752,7 +769,7 @@ scenario("the website makes the link for the team, the invitation and the join c
   const p = controls(await open(watchFetch));
   await p.go(p.url);
   await p.click("#team-use");
-  assert.equal(await p.visible("#setup-access"), false);
+  for (const link of ["#setup-access", "#setup-steps"]) assert.equal(await p.visible(link), false, link);
   // The friends need access before the invitation helps them, so the words are there from the start and before the buttons.
   assert.match(await p.text("#setup-dialog"), /Join your own team.*Send the invitation to your team.*GitHub user names.*Settings, Collaborators.*cannot join before this.*Copy the invitation/s);
   assert.equal(await p.visible("#setup-new"), true);
@@ -777,6 +794,8 @@ scenario("the website makes the link for the team, the invitation and the join c
   assert.equal(await p.text("#setup-join"), joinCommand("maya/garden"));
   assert.deepEqual(await p.evaluate('(({ href, target, rel }) => [href, target, rel])(document.querySelector("#setup-access"))'), ["https://github.com/maya/garden/settings/access", "_blank", "noopener"]);
   assert.equal(await p.visible("#setup-access"), true);
+  assert.equal(await p.visible("#setup-steps"), true);
+  assert.equal(await p.evaluate('document.querySelector("#setup-steps").href'), joinPage("maya/garden"));
   assert.equal(await p.visible("#setup-new"), false);
   await p.click("#copy-invite-link");
   await see(p, "#invite-status", /^Copied\. Send it to your team chat\.$/);
@@ -795,7 +814,36 @@ scenario("the website makes the link for the team, the invitation and the join c
   assert.equal(await p.evaluate("window.requests"), 0);
 }, visitor.serve);
 
-const inviting = teamServer();
+scenario("on a phone, the setup of the website sends its link to a computer first", async open => {
+  const agent = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
+  const visit = async init => {
+    const p = controls(await open(init, "about:blank"));
+    await p.send("Emulation.setUserAgentOverride", { userAgent: agent });
+    await p.go(`${p.url}?phone#start`);
+    await p.wait("#setup-phone");
+    return p;
+  };
+  const sharing = await visit(() => { navigator.share = async words => { window.shared = words; }; });
+  assert.match(await sharing.text("#setup-phone"), /^You need a computer to start.*Send me the link$/s);
+  await sharing.click("#send-setup");
+  assert.equal(await sharing.evaluate("window.shared.url"), `${sharing.url}#start`);
+  assert.equal(await sharing.visible("#send-setup-link"), false);
+  // Without the menu of the phone and without a clipboard, the link shows.
+  const nothing = await visit(() => { delete Navigator.prototype.share; Object.defineProperty(navigator, "clipboard", { value: undefined }); });
+  assert.equal(await nothing.text("#send-setup"), "Copy the link");
+  await nothing.click("#send-setup");
+  await see(nothing, "#send-setup-status", /blocked the copy/);
+  assert.equal(await nothing.evaluate("getSelection().toString()"), `${nothing.url}#start`);
+  await nothing.key("Escape");
+  await nothing.click("#team-use");
+  assert.equal(await nothing.visible("#send-setup-link"), false);
+  const copying = await visit(() => { delete Navigator.prototype.share; Object.defineProperty(navigator, "clipboard", { value: { writeText: async words => { window.copied = words; } } }); });
+  await copying.click("#send-setup");
+  await see(copying, "#send-setup-status", /^Copied\. Send it to yourself, for example in an email\.$/);
+  assert.equal(await copying.evaluate("window.copied"), `${copying.url}#start`);
+}, visitor.serve);
+
+const inviting = teamServer({ folder: "my-copy" });
 scenario("the first step invites friends, and after the plan a button opens the same invitation", async open => {
   const p = controls(await open(goodClipboard));
   await p.go(p.url);
@@ -845,7 +893,8 @@ scenario("the first step invites friends, and after the plan a button opens the 
   // The team's page keeps the commands that connect an AI by hand.
   await p.click("#team-connect");
   assert.equal(await p.visible("#setup-repository"), false);
-  assert.match(await p.text("#setup-run"), /^npx -y github:/);
+  assert.equal(await p.text("#setup-run"), "npx -y github:jamesyshd19-cmyk/runthrough open my-copy"); // The real folder: not the example, and not the name on GitHub.
+  assert.equal(await p.evaluate('document.querySelector("#app-command").textContent'), "npx -y github:jamesyshd19-cmyk/runthrough app my-copy");
   await p.click("#copy-codex");
   await until(() => p.evaluate('/^codex mcp add runthrough/.test(window.copied)'), "The command was not copied");
 }, inviting.serve);
@@ -1095,7 +1144,7 @@ scenario("a demo from another project never looks like the demo of this team", a
   await p.click("#team-to-demo");
   assert.deepEqual(await p.evaluate("[...document.querySelectorAll('[id^=owner-]')].map(({ value }) => value)"), ["Ana", "Ben", "Chloe"]);
   assert.equal(await p.visible("#team-demo"), false);
-  assert.match(await p.text("#message-text"), /only on this computer: one person writes it/);
+  assert.match(await p.text("#message-text"), /only on this computer\. One person writes it/);
 
   // The other demo is still there, and a yes counts for later visits. Back closes the window that is open.
   await p.click("#plans");
@@ -1258,7 +1307,7 @@ scenario("a person who leaves gives all open tasks in one step, and a person who
   await p.fill("#task-to", "Ana");
   assert.equal(await p.visible("#task-note"), false);
   await p.click(/^Give it$/);
-  await see(p, "#task-problem", /T2 and T3 both change web\/\. These tasks can move together\. Give T2 and T3 to Ana in one step\./);
+  await see(p, "#task-problem", /T2 and T3 both change “web\/”\. These tasks can move together\. Give T2 and T3 to Ana in one step\./);
   assert.equal(await p.text("#task-rest"), "Also give the other open task of Ben: T2");
   await p.click("#task-all");
   assert.equal(await p.visible("#task-problem"), false);

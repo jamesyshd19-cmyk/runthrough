@@ -1,6 +1,6 @@
 // How the board says things: times, states, the next thing for one person, and the words for an AI. No page and no clock here.
 import { repositoryName } from "../invite.js";
-import { helpTasks, inbox, isAllMerged, list, nobodyStarted, openToMerge, spareTasks } from "../team.js";
+import { fileName, helpTasks, inbox, isAllMerged, list, nobodyStarted, openToMerge, spareTasks } from "../team.js";
 
 export const count = (number, one, many = `${one}s`) => `${number} ${number === 1 ? one : many}`;
 
@@ -25,10 +25,9 @@ export function checked(at, now) {
 }
 
 /** What a person gives to their AI. The tool in the AI divides the plan, and the page does not. */
-export const planWords = (plan, names) => [
+export const planWords = (plan) => [
   "Here is our plan. Divide it for the team with Runthrough.",
-  ...(names.length ? [`The people in the team: ${list(names)}.`] : []),
-  "Give each person one or two tasks and about the same time.",
+  "Look at the team first. Give each person one or two tasks and about the same time.",
   "", "--- Our plan starts here ---", plan, "--- Our plan ends here ---",
 ].join("\n");
 
@@ -111,17 +110,17 @@ export function savedWords(work, id) {
   if (!work.ok) return { title: "Runthrough cannot see if your work is on GitHub", about: work.problem, lines: "" };
   const { isThere, isSafe, here, folder = "", conflicts = [], elsewhere = [], others: foreign = [], left = [], isStuck = false, aside = "", back = "", apart = [], commands } = work;
   if (conflicts.length) return {
-    title: "Repair these files first", lines: "", place: conflicts.join("\n"),
+    title: "Repair these files first", lines: "", place: conflicts.map(fileName).join("\n"),
     about: "They have two versions that do not fit together. Open each file. Keep the lines that you want, and remove the lines that start with <<<<<<<, ======= or >>>>>>>. Then run “git add” with the names of only these files, in the folder of your project. After that, this window shows the next lines.",
   };
   const names = (items) => `${items.slice(0, 5).join(", ")}${items.length > 5 ? " and more" : ""}`;
-  const openOnes = foreign.length ? ` This folder also has open files of other tasks: ${names(foreign.map(({ file, id: other, owner }) => `${file} (${other}, ${owner})`))}. ${isStuck ? "" : "They are not saved with this task. "}If such a task is not yours, send the files to that person, and then undo your changes to them here.${aside && commands.some((line) => /^git (switch|merge)/.test(line)) ? ` If Git refuses a line because of these files, run ${aside} in the folder of your project. Git then keeps them apart. Open this window again: it shows how to go on, and how to get the files back.` : ""}` : "";
-  const theirs = `${openOnes}${back ? ` Git keeps files of ${apart.length ? `${id}` : "other tasks"} apart in this folder${apart.length ? `: ${names(apart)}. The next person does not get them` : ""}. When your ${apart.length ? "other " : ""}work is saved, run ${back} there to bring them back. If that fails, Git still has them. Do not remove the stash, and ask your team or an AI for help.` : ""}`;
+  const openOnes = foreign.length ? ` This folder also has open files of other tasks: ${names(foreign.map(({ file, id: other, owner }) => `${fileName(file)} (${other}, ${owner})`))}. ${isStuck ? "" : "They are not saved with this task. "}If such a task is not yours, send the files to that person, and then undo your changes to them here.${aside && commands.some((line) => /^git (switch|merge)/.test(line)) ? ` If Git refuses a line because of these files, run ${aside} in the folder of your project. Git then keeps them apart. Open this window again: it shows how to go on, and how to get the files back.` : ""}` : "";
+  const theirs = `${openOnes}${back ? ` Git keeps files of ${apart.length ? `${id}` : "other tasks"} apart in this folder${apart.length ? `: ${names(apart.map(fileName))}. The next person does not get them` : ""}. When your ${apart.length ? "other " : ""}work is saved, run ${back} there to bring them back. If that fails, Git still has them. Do not remove the stash, and ask your team or an AI for help.` : ""}`;
   if (isStuck) return { title: "Move the files of other tasks first", about: `${theirs.trim()} After that, this window shows the lines that save your own work.`, lines: "" };
   if (isSafe) return isThere
     ? { title: "Your work is on GitHub", about: `The work in this folder is there. The next person can go on from it.${theirs}`, lines: "" }
     : { title: "There is nothing to save", about: `This folder has no new work for this task.${theirs}`, lines: "" };
-  const leftOver = left.length ? `You work on another task now, but this folder still has open files of ${id}: ${names(left)}. The next person on ${id} does not get them. Send the files to that person, and then undo your changes to them here.` : "";
+  const leftOver = left.length ? `You work on another task now, but this folder still has open files of ${id}: ${names(left.map(fileName))}. The next person on ${id} does not get them. Send the files to that person, and then undo your changes to them here.` : "";
   const branchesToo = elsewhere.length ? `${elsewhere.map((name) => `“${name}”`).join(", ")} ${elsewhere.length === 1 ? "is a branch" : "are branches"} in this folder with changes in the files of ${id} that the next person does not get. If you need them, merge them into the branch of ${id} and push it.` : "";
   const others = [branchesToo, leftOver].filter(Boolean).join(" ");
   if (!commands.length) return { title: elsewhere.length ? "Look at your other branches first" : `Files of ${id} are only in this folder`, about: `${others}${theirs}`.trim(), lines: "" };

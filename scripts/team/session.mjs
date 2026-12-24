@@ -1,9 +1,11 @@
 // One person, in one repository: joins the rules in src/team.js to Git.
 // The assistant's tools and the page on this computer both use it, so they always agree.
 import { createHash } from "node:crypto";
+import { basename } from "node:path";
 import {
   TeamError, addTask, checkBranch, checkName, checkSeen, findPerson, findTask, finish, hand, isAllMerged, isFileOf, join, leave, list, nextTask, isPackageFile, numbersOf, packagesOfOthers, release, removeTask, reopen, say, setPlan, start, startersOf, strayFiles, under, waitsFor,
 } from "../../src/team.js";
+import { folderWord, linesTo } from "./connect.mjs";
 import { findRemote, openBranches, openProject, openRepository, repositoryOf } from "./git.mjs";
 
 const ME = "runthrough.me";
@@ -20,6 +22,8 @@ export function openSession(folder = process.cwd()) {
     if (!name) throw new TeamError("Join the team first. Say who you are, for example Maya.");
     return name;
   }
+  let folderName;
+  const nameOfFolder = async () => folderName ??= folderWord(basename(await git(["rev-parse", "--show-toplevel"])));
   const theTeam = (team) => team ?? (() => { throw new TeamError("This repository has no team yet. The first person joins, then the others."); })();
 
   /**
@@ -50,15 +54,15 @@ export function openSession(folder = process.cwd()) {
   let hasFinished = false;
   const readAll = async () => (hasFinished ? both() : { team: await project.read() });
 
-  /** All that the board needs. `maxAge` allows an older answer about merges. `merged` has the finished tasks whose work is in the main branch, and `newer` the ones that would be there too, but with newer work on the branch. `inside` has the open ones that come with the branch of another open task. `empty` is true when nobody can start yet. */
+  /** All that the board needs. `maxAge` allows an older answer about merges. `merged` has the finished tasks whose work is in the main branch, and `newer` the ones that would be there too, but with newer work on the branch. `inside` has the open ones that come with the branch of another open task. `empty` is true when nobody can start yet. `folder` is the name of this copy for a command, and it can be different from the name on GitHub. */
   async function view(known, { maxAge = 0 } = {}) {
     const { team, look } = known || maxAge ? { team: known ?? await project.read() } : await readAll();
     const name = await who();
     const remote = await findRemote(git), address = await git(["remote", "get-url", remote]);
     const isMember = Boolean(team?.people.some((person) => person.name === name));
-    const [{ merged, newer, inside }, empty] = await Promise.all([mergedTasks(team, { maxAge, found: look }), isEmpty()]);
+    const [{ merged, newer, inside }, empty, inThisFolder] = await Promise.all([mergedTasks(team, { maxAge, found: look }), isEmpty(), nameOfFolder()]);
     return {
-      me: isMember ? name : "", repository: repositoryOf(address), team,
+      me: isMember ? name : "", repository: repositoryOf(address), folder: inThisFolder, team,
       merged, newer, inside, empty, main: team && isAllMerged(team, merged) ? await branches.mainName() : "",
       waits: Object.fromEntries((team?.tasks ?? []).map((task) => [task.id, waitsFor(team, task)]).filter(([, needs]) => needs.length)),
       next: team && isMember ? nextTask(team, name)?.id ?? "" : "",
@@ -149,7 +153,14 @@ export function openSession(folder = process.cwd()) {
         return tell(next, from, [owner], id, `You have a new task, ${id}: ${title}.`, at);
       }, "Add a task");
     },
-    remove: async ({ task, seen }) => { await me(); return project.update((team) => { checkSeen(theTeam(team), seen); return removeTask(team, task); }, "Remove a task"); },
+    async remove({ task, seen }) {
+      const from = await me(), at = Date.now();
+      return project.update((old) => {
+        checkSeen(theTeam(old), seen);
+        const { id, title, owner } = findTask(theTeam(old), task);
+        return tell(removeTask(old, id), from, [owner], "", `I removed your task ${id}: ${title}.`, at); // No number with it, because the task is gone.
+      }, "Remove a task");
+    },
     /**
      * `task` is one number, or a list of tasks that move in one step. `stopped` is true only when a person says that the work on a
      * started task stopped, for example because an AI has no usage left. In a list, `stopped` has the numbers of these tasks.
@@ -169,7 +180,13 @@ export function openSession(folder = process.cwd()) {
         return tell(told, from, [now], about, `You have ${list(ids)} now${isOne ? `: ${tasks[0].title}` : ""}. ${halted.map(({ id, owner }) => `${owner} started ${isOne ? "it" : id}. `).join("")}${note}`, at);
       }, "Hand a task over");
     },
-    leave: async ({ name }) => { await me(); return project.update((team) => leave(theTeam(team), name), "Take a person out"); },
+    async leave({ name }) {
+      const from = await me(), at = Date.now();
+      return project.update((old) => {
+        const gone = findPerson(theTeam(old), name).name, next = leave(old, gone);
+        return gone === from ? next : say(next, { from, text: `I took ${gone} out of the team.` }, at); // For everyone, because a person who is out gets no message.
+      }, "Take a person out");
+    },
     async release({ task, note = "", seen }) {
       const from = await me(), at = Date.now();
       return project.update((old) => {
@@ -272,11 +289,8 @@ export function openSession(folder = process.cwd()) {
       left: (files) => (isBusy && task.starters.includes(name) ? files.filter((file) => isFileOf(task, file) && !isFileOf(now, file)) : []),
     });
     if (!found.commands.length) return found;
-    // The terminal of the person is mostly in another folder. A folder with a character that a terminal reads as a command
-    // gets no line. Then the page shows its name, and the person goes there first.
-    const isPlain = !(process.platform === "win32" ? /["%$`\n]/ : /["$`\\!\n]/).test(folder);
-    const drive = process.platform === "win32" ? /^[a-z]:/i.exec(folder) ?? [] : []; // In the Command Prompt, "cd" stays on its drive.
-    return { ...found, folder: isPlain ? "" : folder, commands: [...(isPlain ? [...drive, `cd "${folder}"`] : []), ...found.commands] };
+    const way = linesTo(folder); // The terminal of the person is mostly in another folder.
+    return { ...found, folder: way.length ? "" : folder, commands: [...way, ...found.commands] };
   }
 
   return {

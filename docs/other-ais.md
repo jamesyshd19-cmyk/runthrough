@@ -126,7 +126,7 @@ So first trust the project and ask for the team status. If that works, you do no
 | You see | Do this |
 | --- | --- |
 | "This folder is not a Git repository", or a different team | Your AI starts Runthrough in a different folder. Add an environment variable to the server: `RUNTHROUGH_REPOSITORY`, with the full path of your project folder |
-| The server does not start on Windows | Use the command `cmd`, with the arguments `/c`, `npx`, `-y` and `github:jamesyshd19-cmyk/runthrough`. Claude Code needs this on Windows. The pages of the other tools do not say it |
+| The server does not start on Windows | On Windows, the join command uses `cmd /c npx`. Try that if `npx` does not start: the command is `cmd`, and the arguments are `/c`, `npx`, `-y` and `github:jamesyshd19-cmyk/runthrough` |
 | Your AI answers without a tool | Say the name: "Use the tool team_status of Runthrough" |
 | "Join the team first" | Run the join command first, or say "Join the Runthrough team as" and your name |
 

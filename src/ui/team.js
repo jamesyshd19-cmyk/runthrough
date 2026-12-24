@@ -2,7 +2,8 @@
 // On a person's own computer it asks the small server in their repository, and nothing else.
 // On the public website it asks nobody: there it shows an example.
 import { CONNECT_COMMANDS } from "../assist.js";
-import { accessPage, invitation, joinCommand, joinPage, readRepository, repositoryName } from "../invite.js";
+import { accessPage, folderCommand, invitation, joinCommand, joinPage, readRepository, repositoryName } from "../invite.js";
+import { hasNoKeys, sendLink } from "../phone.js";
 import { LIMITS, createStep, isUntouched } from "../plan.js";
 import { exampleTeam } from "../team-example.js";
 import { NAME_TAKEN, isAllMerged, list, nobodyStarted, seenTask, waitsFor } from "../team.js";
@@ -16,7 +17,6 @@ import { currentView, nameProject, onView, openView, setTasks, stayOnPlan } from
 const CHECK_MS = 15_000;
 const WAIT_MS = 60_000; // The server asks GitHub, and the internet at a hackathon can be slow.
 const NO_ANSWER = "Runthrough does not answer. Look at the terminal where you started it, and start it again if it stopped.";
-const RUN = CONNECT_COMMANDS.claude.split(" -- ")[1]; // The command that the assistants run also opens this page.
 const PLAN_LETTERS = 20_000;
 const GIVE = "Paste it into your AI, in the folder of your project. It shows you the division before it saves it.";
 const NEXT = "Do my next Runthrough task.";
@@ -140,6 +140,7 @@ function draw() {
   $("team-problem").hidden = !problem;
   $("team-problem").textContent = problem && view ? `The last check failed, so this board can be old. ${problem}` : problem;
   $("team-empty").hidden = !view?.empty;
+  if (isLive) drawFolder(view?.repository, view?.folder);
   const name = team?.name || view?.repository?.split("/").at(-1) || "";
   $("team-name").textContent = name || "Your team";
   nameProject("team", name);
@@ -401,7 +402,7 @@ function fillDemo() {
   const seconds = Math.min(30, Math.floor(app.plan.limitSeconds / team.people.length / 5) * 5); // Also a large team starts within the time.
   const steps = team.people.slice(0, LIMITS.steps).map(({ name }) => createStep({ owner: name, seconds }));
   keepDemo();
-  replaceWithUndo({ ...app.plan, name: team.name.slice(0, LIMITS.shortText), moment: team.goal.slice(0, LIMITS.longText), steps }, "The demo has the goal and the people of the team. It is only on this computer: one person writes it, and sends it to the others with “Share or save”.");
+  replaceWithUndo({ ...app.plan, name: team.name.slice(0, LIMITS.shortText), moment: team.goal.slice(0, LIMITS.longText), steps }, "The demo is only on this computer. One person writes it, and sends it to the others with “Share or save”.");
 }
 
 // ---------- One task ----------
@@ -543,11 +544,11 @@ async function changeTask(event) {
 // ---------- Buttons and forms ----------
 
 /** Copies text, and says so. If the browser blocks it, the text is selected or shown. */
-async function copy(text, status, source) {
+async function copy(text, status, source, done = "Copied.") {
   status.textContent = "";
   try {
     await navigator.clipboard.writeText(text);
-    status.textContent = source ? "Copied." : `Copied: “${text}”`;
+    status.textContent = source ? done : `Copied: “${text}”`;
   } catch {
     if (source) getSelection().selectAllChildren(source);
     status.textContent = source ? BLOCKED
@@ -584,7 +585,7 @@ async function copyPlan(event) {
     $("plan-text").focus();
     return;
   }
-  const words = planWords(plan, isLive ? (view?.team?.people ?? []).map(({ name }) => name) : []); // The example team is not the visitor's team.
+  const words = planWords(plan);
   const isCopied = await copyHidden(words, $("plan-status"), $("plan-copy"), GIVE);
   if (isLive && isCopied && $("plan-text").value.trim() === plan) writeText(tabStorage, draftKey("copied"), planNumber());
 }
@@ -595,9 +596,13 @@ async function copyPlan(event) {
 function drawRepository() {
   const repository = repositoryName($("setup-repository").value);
   $("setup-join").textContent = joinCommand(repository || "owner/name");
+  if (!isLive) drawFolder(repository);
   $("setup-new").hidden = Boolean(repository);
   $("setup-access").hidden = !repository;
-  if (repository) $("setup-access").href = accessPage(repository);
+  $("setup-steps").hidden = !repository; // Without a name, that page says that the link is not complete.
+  if (!repository) return;
+  $("setup-access").href = accessPage(repository);
+  $("setup-steps").href = joinPage(repository);
 }
 
 function showRepositoryProblem(text) {
@@ -659,9 +664,21 @@ function connectInvite() {
   $("setup-repository").addEventListener("change", () => { if ($("setup-repository").value.trim()) checkRepository(); });
 }
 
-function connectCopy(buttonId, sourceId, text, statusId) {
-  $(sourceId).replaceChildren(...text.split(/( )/).map((word) => (word.length > 1 && word.length < 12 ? make("span", { className: "whole", text: word }) : word))); // “-y” never breaks into two lines.
-  $(buttonId).addEventListener("click", () => copy(text, $(statusId), $(sourceId)));
+/** Without `text`, the page fills in the words later. */
+function connectCopy(buttonId, sourceId, statusId, text) {
+  if (text) writeCommand(sourceId, text);
+  $(buttonId).addEventListener("click", () => copy($(sourceId).textContent, $(statusId), $(sourceId)));
+}
+
+function writeCommand(id, text) {
+  if ($(id).textContent === text) return; // The person can have it selected.
+  $(id).replaceChildren(...text.split(/( )/).map((word) => (word.length > 1 && word.length < 12 ? make("span", { className: "whole", text: word }) : word))); // “-y” never breaks into two lines.
+}
+
+/** These commands end with the folder of the project. Without a name, it is the one of the example. */
+function drawFolder(repository, folder) {
+  const known = repositoryName(repository) || "ana/plant-pal";
+  for (const [id, word] of [["setup-run", "open"], ["setup-board", "open"], ["app-command", "app"]]) writeCommand(id, folderCommand(word, known, folder));
 }
 
 function openSetup() {
@@ -669,13 +686,27 @@ function openSetup() {
   $("setup-status").textContent = "";
   document.querySelectorAll("#setup-dialog .on-website").forEach((step) => { step.hidden = isLive; }); // The page of a team has its own field for the plan.
   document.querySelectorAll("#setup-dialog .on-team").forEach((step) => { step.hidden = !isLive; });
+  $("setup-phone").hidden = isLive || !hasNoKeys;
+  $("send-setup-status").textContent = "";
+  $("send-setup-link").hidden = true;
   drawRepository(); // A browser can put back the text of the field after a reload.
   $("setup-dialog").showModal();
 }
 
+/** A phone has no terminal, so the person opens this window on a computer. */
+function connectSend() {
+  const link = $("send-setup-link");
+  link.textContent = `${location.origin}${location.pathname}#start`;
+  if (!navigator.share) $("send-setup").textContent = "Copy the link";
+  $("send-setup").addEventListener("click", () => sendLink("Start a team · Runthrough", link.textContent, () => {
+    link.hidden = false; // If the browser blocks the copy, the person takes it from here.
+    return copy(link.textContent, $("send-setup-status"), link, "Copied. Send it to yourself, for example in an email.");
+  }));
+}
+
 /** The address "#start". On the website it opens the setup at once. A team that has its page already sees only its board. */
 export function openStart() {
-  if (isLive) leaveStart();
+  if (isLive) leaveAddress("#start");
   else if (!$("setup-dialog").open) {
     $("team-use").focus({ preventScroll: true }); // The keyboard comes back here when the setup closes.
     openSetup();
@@ -685,12 +716,13 @@ export function openStart() {
 /** The address "#install", and the button at the end of the page. */
 export function openApp() {
   $("app-status").textContent = "";
+  $("app-first").hidden = isLive; // The page of a team has its team.
   if (!$("app-dialog").open) $("app-dialog").showModal();
 }
 
-/** After the setup, a reload shows the board. It is not a new step in the history, so Back leaves the page. */
-function leaveStart() {
-  if (["#start", "#install"].includes(location.hash)) history.replaceState(null, "", `${location.pathname}${location.search}${view?.team?.tasks.length ? "#build" : ""}`);
+/** After a window with its own address, a reload shows the board. It is not a new step in the history, so Back leaves the page. Another window can be open by then, and its address stays. */
+function leaveAddress(hash) {
+  if (location.hash === hash) history.replaceState(null, "", `${location.pathname}${location.search}${view?.team?.tasks.length ? "#build" : ""}`);
 }
 
 function act() {
@@ -780,15 +812,17 @@ function connectForms() {
 export function connectTeam() {
   connectForms();
   connectInvite();
-  connectCopy("copy-run", "setup-run", RUN, "setup-status");
-  connectCopy("copy-app", "app-command", `${RUN} app`, "app-status");
-  connectCopy("copy-claude", "setup-claude", CONNECT_COMMANDS.claude, "setup-status");
-  connectCopy("copy-codex", "setup-codex", CONNECT_COMMANDS.codex, "setup-status");
-  connectCopy("copy-board", "setup-board", RUN, "setup-status");
-  connectCopy("copy-test", "setup-test", TEST, "setup-status");
-  connectCopy("copy-setup-next", "setup-next", NEXT, "setup-status");
+  connectSend();
+  drawFolder("");
+  connectCopy("copy-run", "setup-run", "setup-status");
+  connectCopy("copy-board", "setup-board", "setup-status");
+  connectCopy("copy-app", "app-command", "app-status");
+  connectCopy("copy-claude", "setup-claude", "setup-status", CONNECT_COMMANDS.claude);
+  connectCopy("copy-codex", "setup-codex", "setup-status", CONNECT_COMMANDS.codex);
+  connectCopy("copy-test", "setup-test", "setup-status", TEST);
+  connectCopy("copy-setup-next", "setup-next", "setup-status", NEXT);
   for (const id of ["team-use", "team-connect", "start-connect"]) $(id).addEventListener("click", openSetup);
-  for (const id of ["setup-dialog", "app-dialog"]) $(id).addEventListener("close", () => { if (!$(id).open) leaveStart(); });
+  for (const [id, hash] of [["setup-dialog", "#start"], ["app-dialog", "#install"]]) $(id).addEventListener("close", () => { if (!$(id).open) leaveAddress(hash); });
   $("get-app").addEventListener("click", openApp);
   $("team-act").addEventListener("click", act);
   $("team-check").addEventListener("click", checkNow);

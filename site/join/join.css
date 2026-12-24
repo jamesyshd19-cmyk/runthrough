@@ -25,13 +25,16 @@ h1:focus { outline: 0; }
 #name { display: block; }
 #name:empty { display: none; }
 .lead { max-width: 21em; margin-top: 1.5rem; font-size: clamp(1.15rem, 1.7vw, 1.45rem); line-height: 1.35; font-weight: 600; text-wrap: balance; }
+.whole { white-space: nowrap; }
 .care { max-width: 31rem; margin-top: 2rem; }
 .care > h2 + p, .phone p { margin-top: .5rem; }
 .project, .programs a { display: inline-flex; align-items: center; min-height: 2.75rem; font-weight: 800; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.project { padding-block: .5rem; } /* A long name can need more lines. */
 
 #incomplete { margin-top: 2rem; }
 #incomplete input { display: block; width: 100%; min-height: 3.6rem; margin-top: .75rem; padding-inline: 1.4rem; border: 0; border-radius: 99px; color: var(--ink); background: var(--cream); font: inherit; font-weight: 600; }
 #incomplete input::placeholder { color: #6b6480; opacity: 1; }
+.problem:empty { margin-top: 0; }
 .problem:not(:empty) { margin-top: .75rem; color: #b3200a; font-weight: 700; }
 
 .phone { position: relative; z-index: 2; margin-bottom: 1.5rem; }
@@ -114,6 +117,7 @@ details ul { display: grid; gap: .5rem; padding-left: 1.1rem; list-style: disc; 
   .step > .card { margin-left: 0; }
 }
 @media (max-width: 23rem) {
+  .programs td { padding-block: .3rem; }
   .programs td:last-child { width: 6.5rem; }
   .programs code { white-space: normal; }
   .programs code span { white-space: nowrap; }

@@ -132,7 +132,7 @@ footer a { margin-block: -.25rem; padding-block: .25rem; text-decoration: none; 
 
 /* ---------- A wrong address ---------- */
 .lost { display: flex; flex-direction: column; min-height: 100svh; }
-.lost main { padding-block: clamp(1.5rem, 9svh, 6rem) 3rem; }
+.lost main { padding-block: clamp(1.5rem, 14svh - 3rem, 6rem) 3rem; }
 .lost main p:not(.actions) { margin-top: 1.4rem; font-size: 1.3rem; font-weight: 600; }
 /* It takes the space that is left. */
 .fall { flex: 1 1 0; width: min(56rem, 100%); min-height: 11rem; max-height: 46svh; margin: auto auto 0; padding-top: 3rem; overflow: visible; }

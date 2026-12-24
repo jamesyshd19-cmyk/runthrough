@@ -3,18 +3,30 @@
 import { once } from "node:events";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { realpathSync } from "node:fs";
+import { realpathSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { TeamError } from "../src/team.js";
 import { isPublic } from "./team/github.mjs";
 import { openSession } from "./team/session.mjs";
 
 /** The first address to try. `PORT` can choose a different one. */
-export const firstPort = () => Number(process.env.PORT ?? 4173);
+export function firstPort() {
+  const port = Number(process.env.PORT || 4173);
+  if (!Number.isInteger(port) || port < 0 || port > 65535) throw new TeamError(`PORT is "${process.env.PORT}". Use a number from 1024 to 65535.`);
+  return port;
+}
+
+/** The folder of a project, as the person writes it in a command. So npx can start outside of it, where no file of a teammate has a say in what runs. */
+export function folderOf(name = ".", ...more) {
+  if (more.length) throw new TeamError(`Write only one folder. A name with a space needs quotation marks: "${[name, ...more].join(" ")}"`);
+  const folder = resolve(name);
+  if (!statSync(folder, { throwIfNoEntry: false })?.isDirectory()) throw new TeamError(`There is no folder ${folder}. Write the name of your project's folder, or go to the place where it is.`);
+  return realpathSync.native(folder);
+}
 const root = new URL("../", import.meta.url);
 const allowed = /^\/(index\.html|styles\.css|src\/(?:ui\/)?[a-z][a-z0-9-]*\.js|assets\/[a-z][a-z0-9-]*\.(?:woff2|svg|png|webmanifest))$/;
 const TEXT = "; charset=utf-8";
@@ -81,8 +93,6 @@ function serveTeam(folder, project) {
     const [path, words] = request.url.split("?");
     const isWork = path === "/api/work", query = new URLSearchParams(words);
     if (!["GET", isWork ? "GET" : "POST"].includes(request.method)) return send(405, { ok: false, problem: "Use GET or POST." });
-    // Each browser of today says where a request comes from. Another website could not read the answer, but it could keep Git busy.
-    if (["cross-site", "same-site"].includes(request.headers["sec-fetch-site"])) return send(403, { ok: false, problem: "Only the Runthrough page can do this." });
     // This address can belong to another project now, and an old window can still be open. A change must always say its project.
     const asked = request.headers["x-runthrough-project"] ?? (request.method === "POST" ? "" : project);
     if (asked !== project) return send(409, { ok: false, problem: "This window is from another project. Close it, and open Runthrough again." });
@@ -120,7 +130,10 @@ export function createPage(folder, { more = {}, head = "" } = {}) {
     const own = request.socket.localPort; // The server itself has no address any more while it stops.
     if (![`127.0.0.1:${own}`, `localhost:${own}`].includes(request.headers.host)) return response.writeHead(403).end("Forbidden");
     const path = request.url.split("?")[0];
-    return Object.hasOwn(answers, path) ? answers[path](request, response) : serveFile(path, response, project, head);
+    if (!Object.hasOwn(answers, path)) return serveFile(path, response, project, head);
+    // Each browser of today says where a request comes from. Another website could not read the answer, but it could keep Git busy, and this server running.
+    if (["cross-site", "same-site"].includes(request.headers["sec-fetch-site"])) return response.writeHead(403).end("Forbidden");
+    return answers[path](request, response);
   });
 }
 
@@ -133,6 +146,7 @@ export async function listen(server, port) {
   } catch (error) {
     // Windows keeps some ports for itself, and then the answer is EACCES.
     const isTaken = error.code === "EADDRINUSE" || (error.code === "EACCES" && port >= 1024);
+    if (error.code === "EACCES" && !isTaken) throw new TeamError(`This computer does not let you use the port ${port}. Use a number from 1024 to 65535.`);
     if (!isTaken || port >= 65535) throw error;
     return false;
   }
@@ -164,9 +178,11 @@ export async function open({ show = false, folder } = {}) {
   // Windows looks for a program in the current folder first, and that can be the repository of a stranger.
   const command = { darwin: "open", win32: join(process.env.SystemRoot ?? "C:\\Windows", "explorer.exe") }[process.platform] ?? "xdg-open";
   const browser = spawn(command, [url], { cwd: homedir(), stdio: "ignore" });
-  browser.on("error", () => console.warn("Open the address above in your browser."));
+  const failed = () => console.warn("No browser started. Open the address above in your browser.");
+  browser.on("error", failed);
+  browser.on("exit", (code) => { if (code && process.platform !== "win32") failed(); }); // On Windows, the code is 1 also when the browser opens.
   browser.unref();
 }
 
 // Node gives the real path of this file, but the path in the command can go through a link.
-if (realpathSync(process.argv[1] ?? "") === fileURLToPath(import.meta.url)) await open({ show: process.env.npm_lifecycle_event === "start" });
+if (realpathSync(process.argv[1] ?? "") === fileURLToPath(import.meta.url)) await open();

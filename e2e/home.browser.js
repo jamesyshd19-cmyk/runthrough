@@ -77,7 +77,7 @@ page("every link of the page goes to a place that is there", async (open) => {
     assert.equal((await fetch(link)).status, 200, link);
     if (new URL(link).pathname === "/" && hash) assert.equal(await p.evaluate(`Boolean(document.querySelector(${JSON.stringify(hash)}))`), true, link);
   }
-  for (const path of ["", "join/"]) { // The picture that a chat shows next to a link.
+  for (const path of ["", "join/", "app/"]) { // The picture that a chat shows next to a link.
     const [, picture] = (await (await fetch(p.url + path)).text()).match(/og:image" content="https:\/\/[^/]+\/([^"]+)"/);
     const answer = await fetch(p.url + picture);
     assert.deepEqual([answer.status, answer.headers.get("content-type")?.split(";")[0]], [200, "image/jpeg"], picture);

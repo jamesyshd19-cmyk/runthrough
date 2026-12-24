@@ -118,6 +118,9 @@ test("tasks for a person who joins late: not started, without a crossing, and th
 test("a person needs a name that is not the word for the whole team", () => {
   for (const name of ["", "  ", "\u200b\n", null, {}, ["Ana"], undefined]) refused(() => join(emptyTeam(), { name }), /who you are/);
   for (const name of ["everyone", " EVERYONE\n"]) refused(() => join(emptyTeam(), { name }), /another name/);
+  // An AI would take a message from these for the words of its own user, or of Runthrough.
+  for (const name of ["The user", "USER", "User:", "your user", "you", "System", "Run\u034Fthrough", "Runthrough team"]) refused(() => join(emptyTeam(), { name }), /for somebody else/);
+  for (const name of ["\u3164", "\u2800"]) refused(() => join(emptyTeam(), { name }), /Say who you are/);
 });
 
 test("a full team takes no new person, but a member can still join again", () => {
@@ -247,6 +250,11 @@ test("a second plan replaces the first only when nobody works", () => {
 });
 
 // ---------- Places ----------
+
+test("a place in the private folder of Git is refused, but a name that looks like it is fine", () => {
+  for (const place of [".git", ".git/hooks/", "web/.GIT/config", "./.git/*", "web\\.git\\config"]) refused(() => readPlace(place), /in the private folder of Git/);
+  for (const place of [".gitignore", ".github/", "my.git/", "src/.gitkeep"]) assert.equal(readPlace(place), place);
+});
 
 test("a pattern is refused, but a star for a whole folder is the folder", () => {
   for (const place of ["*.js", "src/*.js", "**/test.js", "a?.js", "{a,b}/x"]) refused(() => readPlace(place), /not the pattern/);
@@ -494,13 +502,13 @@ test("only a task that nobody has started goes to another person", () => {
 
 test("a hand over that makes the work cross is refused", () => {
   const team = plan([task({ owner: "Ana", files: ["server/"] }), task({ owner: "Ana", files: ["server/x.js"] })]);
-  refused(() => hand(team, "T2", "Ben"), /T1 and T2 both change server/);
+  refused(() => hand(team, "T2", "Ben"), /T1 and T2 both change “server/);
 });
 
 test("a hand over looks at finished work until it is merged", () => {
   let team = plan([task({ owner: "Ana", files: ["server/"] }), task({ owner: "Ana", files: ["server/x.js"] })]);
   team = finish(start(team, "Ana", "T1", NOW), "Ana", "T1", { commit: "c1" }, NOW);
-  refused(() => hand(team, "T2", "Ben"), /T1 and T2 both change server/);
+  refused(() => hand(team, "T2", "Ben"), /T1 and T2 both change “server/);
   assert.equal(findTask(hand(team, "T2", "Ben", ["c1"]), "T2").owner, "Ben");
 });
 
@@ -515,7 +523,7 @@ test("a finished task opens again only if no started task builds on it", () => {
 test("a finished task cannot open again in the place of new work", () => {
   let team = finish(start(working(), "Cleo", "T3", NOW), "Cleo", "T3", { commit: "c3" }, NOW);
   team = addTask(team, task({ owner: "Ben", files: ["slides.md"] }), ["c3"]);
-  refused(() => reopen(team, "T3", "", ["c3"]), /T3 and T5 both change slides\.md/);
+  refused(() => reopen(team, "T3", "", ["c3"]), /T3 and T5 both change “slides\.md”/);
 });
 
 test("a new task joins a started plan with a free number and does not cross", () => {
@@ -523,7 +531,7 @@ test("a new task joins a started plan with a free number and does not cross", ()
   const added = addTask(team, task({ id: "T1", files: ["new/"], needs: ["t1"] }));
   assert.deepEqual([added.tasks.length, added.tasks[4].id, added.tasks[4].needs[0]], [5, "T5", "T1"]);
   assert.deepEqual(added.tasks.slice(0, 4), team.tasks); // the others stay as they are
-  refused(() => addTask(team, task({ owner: "Ben", files: ["server/x"] })), /T1 and T5 both change server/);
+  refused(() => addTask(team, task({ owner: "Ben", files: ["server/x"] })), /T1 and T5 both change “server/);
   refused(() => addTask(team, task({ needs: ["T5"] })), /cannot need itself/);
   assert.equal(addTask(removeTask(team, "T2"), task()).tasks.filter(({ id }) => id === "T5").length, 1); // T2 is not used again
 });
@@ -798,11 +806,11 @@ test("a new task may not cross with finished work that is not merged, unless it 
   team = setPlan(team, { tasks: [task] });
   team = finish(start(team, "Ana", "T1", 1), "Ana", "T1", { changed: ["x"], commit: "c1" }, 2);
   const next = { ...task, title: "Two", owner: "Ben" };
-  assert.throws(() => addTask(team, next), /T1 and T2 both change x/);
+  assert.throws(() => addTask(team, next), /T1 and T2 both change “x”/);
   assert.equal(addTask(team, { ...next, needs: ["T1"] }).tasks.length, 2);
   assert.equal(addTask(team, next, ["c1"]).tasks.length, 2);
   // Somebody opened T1 again after the look at GitHub, so it counts again.
-  assert.throws(() => addTask(reopen(team, "T1", "", ["c1"]), next, ["c1"]), /T1 and T2 both change x/);
+  assert.throws(() => addTask(reopen(team, "T1", "", ["c1"]), next, ["c1"]), /T1 and T2 both change “x”/);
 });
 
 test("a new task never gets the number of a removed task", () => {
@@ -818,7 +826,8 @@ test("a name cannot be an option of Git", () => {
 
 test("only a person without tasks can go", () => {
   const team = plan([task({ owner: "Ana" })]);
-  assert.throws(() => leave(team, "Ana"), /Ana has T1/);
+  assert.throws(() => leave(team, "Ana"), /Ana has T1\. Give this task to other people first/);
+  assert.throws(() => leave({ ...team, tasks: team.tasks.map((task) => (task.id === "T1" ? { ...task, state: "done" } : task)) }, "Ana"), /Ana finished T1, so this name stays in the team/);
   assert.deepEqual(leave(team, "ben").people.map(({ name }) => name), ["Ana", "Cleo"]);
 });
 
@@ -887,7 +896,7 @@ const samePlace = () => plan([
 
 test("tasks of one person in the same place move together, and the refusal of one names them all", () => {
   const team = samePlace();
-  refused(() => hand(team, "T3", "Ana"), /^The work crosses\. T2 and T3 both change web\/\. T3 and T4 both change web\/chart\.js\. These tasks can move together\. Give T2, T3 and T4 to Ana in one step\.$/);
+  refused(() => hand(team, "T3", "Ana"), /^The work crosses\. T2 and T3 both change “web\/”\. T3 and T4 both change “web\/chart\.js”\. These tasks can move together\. Give T2, T3 and T4 to Ana in one step\.$/);
   const next = hand(team, ["T2", "t3", "T4", "T3"], "ana", [], "Ben left");
   assert.deepEqual(next.tasks.map(({ owner }) => owner), ["Ana", "Ana", "Ana", "Ana", "Cleo", "Ben"]);
   assert.deepEqual(next.tasks.map(({ note }) => note), ["", "Ben left", "Ben left", "Ben left", "", ""]);
