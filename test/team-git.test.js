@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
-import { explain } from "../scripts/team/git.mjs";
+import { explain, openBranches, openRepository } from "../scripts/team/git.mjs";
 import { openSession } from "../scripts/team/session.mjs";
 import { TeamError } from "../src/team.js";
 
@@ -290,6 +290,149 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     await a.commit("base", "original");
     await a.git("push", "origin", branch);
     assert.equal((await a.finishTask({})).task.state, "done");
+  });
+
+  test("a task may put back what an earlier task changed, also when the main branch moved on", async () => {
+    const { a, clone } = await repo();
+    const [b, c] = [await clone("Ben"), await clone("Cleo")];
+    await b.act("join", { name: "Ben" });
+    const first = await begin(a, [task("Ana", "base"), task("Ben", "base", ["T1"])]);
+    await a.commit("base", "Ana's version");
+    await a.git("push", "origin", first);
+    await a.finishTask({});
+    const second = await b.startTask();
+    await b.follow(second.commands);
+    await b.git("commit", "-q", "--allow-empty", "-m", "Nothing yet");
+    await b.git("push", "origin", second.task.branch);
+    await refused(b.finishTask({}), /no new work/);
+    await b.commit("base", "original");
+    await b.git("push", "origin", second.task.branch);
+    await c.commit("other", "more work");
+    await c.git("push", "origin", "main");
+    assert.equal((await b.finishTask({ note: "Back to the first version" })).task.state, "done");
+  });
+
+  test("three tasks in a row can change one file there and back", async () => {
+    const { a, clone } = await repo();
+    const [b, c] = [await clone("Ben"), await clone("Cleo")];
+    await b.act("join", { name: "Ben" });
+    await c.act("join", { name: "Cleo" });
+    await begin(a, [task("Ana", "base"), task("Ben", "base", ["T1"]), task("Cleo", "base", ["T2"])]);
+    for (const [person, text] of [[a, "A"], [b, "B"], [c, "A"]]) {
+      const { task: own, commands } = await person.startTask();
+      if (person !== a) await person.follow(commands);
+      await person.commit("base", text);
+      await person.git("push", "origin", own.branch);
+      assert.equal((await person.finishTask({})).task.state, "done");
+    }
+  });
+
+  test("a file that is put back stays out of the way when its owner changes it in the main branch", async () => {
+    const { a, clone } = await repo();
+    const b = await clone("Ben");
+    await b.act("join", { name: "Ben" });
+    const branch = await begin(a, [task("Ana", "a"), task("Ben", "base")]);
+    await a.commit("a");
+    await a.commit("base", "Ana was here");
+    await a.commit("base", "original");
+    await a.git("push", "origin", branch);
+    await b.commit("base", "Ben's new version");
+    await b.git("push", "origin", "main");
+    assert.equal((await a.finishTask({})).task.state, "done");
+  });
+
+  for (const isSquashed of [true, false]) test(`an old copy of another person's file is refused, also if the earlier task is ${isSquashed ? "" : "not "}in the main branch`, async () => {
+    const { a, clone } = await repo();
+    const b = await clone("Ben");
+    await b.act("join", { name: "Ben" });
+    const first = await begin(a, [task("Ana", "a"), task("Ana", "b", ["T1"]), task("Ben", "base")]);
+    await a.commit("a");
+    await a.git("push", "origin", first);
+    await a.finishTask({});
+    if (isSquashed) {
+      await b.git("fetch", "-q");
+      await b.git("merge", "--squash", "origin/" + first);
+      await b.git("commit", "-qm", "Squash");
+    }
+    await b.commit("base", "Ben's new version");
+    await b.git("push", "origin", "main");
+    const second = await a.startTask();
+    await a.follow(second.commands);
+    await a.commit("b");
+    await a.commit("base", "original");
+    await a.git("push", "origin", second.task.branch);
+    await assert.rejects(a.finishTask({}), /files of other people: base \(T3, Ben\)/);
+  });
+
+  test("to merge the earlier work is no work of this task, and a hand-made merge counts only if it is new", async () => {
+    const { a } = await repo();
+    const lines = (one, five, three = "3") => `${one}\n2\n${three}\n4\n${five}\n`;
+    await a.commit("base", lines("1", "5"));
+    const work = (branch, ...earlier) => openBranches(openRepository(a.folder)).pushedWork({ branch }, earlier.map((commit) => ({ commit })));
+    const from = async (branch, start, ...changes) => {
+      await a.git("switch", "-qc", branch, start);
+      let commit = "";
+      for (const text of changes) commit = await a.commit("base", text);
+      return commit;
+    };
+    const one = await from("t1", "main", lines("Ana", "5"));
+    const two = await from("t2", "main", lines("1", "5", "Ben"));
+    await a.git("switch", "-q", "main");
+    await a.commit("base", lines("1", "Cleo"));
+
+    // Three changes of one file come together without a conflict.
+    await a.git("switch", "-qc", "t3", "main");
+    await a.git("merge", "-q", "--no-edit", "t1");
+    await a.git("merge", "-q", "--no-edit", "t2");
+    assert.equal(await a.git("show", "HEAD:base"), lines("Ana", "Cleo", "Ben").trimEnd());
+    await a.git("push", "-q", "origin", "main", "t1", "t2", "t3");
+    await refused(work("t3", one, two), /no new work/);
+    await a.commit("c");
+    await a.git("push", "-q", "origin", "t3");
+    assert.deepEqual((await work("t3", one, two)).files, ["c"]);
+
+    // Main changes the line of Ana, and the person decides by hand.
+    await a.git("switch", "-q", "main");
+    await a.commit("base", lines("Main", "Cleo"));
+    for (const [branch, line, files] of [["hers", "Ana", ["d"]], ["both", "Ana and Main", ["base", "d"]]]) {
+      await a.git("switch", "-qc", branch, "main");
+      await assert.rejects(a.git("merge", "-q", "--no-edit", "t1"));
+      a.write("base", line === "Ana" ? await a.git("show", "t1:base") + "\n" : lines(line, "Cleo"));
+      await a.git("commit", "-qam", "Merge");
+      await a.commit("d");
+      await a.git("push", "-q", "origin", "main", branch);
+      assert.deepEqual((await work(branch, one)).files, files);
+    }
+
+    // There, back, and there again. To put it back a second time is no work.
+    const put = await from("p1", "t1", lines("Put", "5"));
+    const back = await from("p2", "p1", lines("1", "5"));
+    await from("p3", "p2", lines("Put", "5"));
+    await from("p4", "p2", "oops", lines("1", "5"));
+    await a.git("push", "-q", "origin", "p1", "p2", "p3", "p4");
+    assert.deepEqual((await work("p3", one, put, back)).files, ["base"]);
+    await refused(work("p4", one, put, back), /no new work/);
+
+    // Git before 2.38 cannot make a version for a look. It decides for each file, and says so when it cannot.
+    const git = openRepository(a.folder);
+    const old = (args, options) => args[0] === "merge-tree" ? Promise.reject(new TeamError("usage: git merge-tree")) : git(args, options);
+    const oldWork = (branch, ...earlier) => openBranches(old).pushedWork({ branch }, earlier.map((commit) => ({ commit })));
+    assert.deepEqual((await oldWork("hers", one)).files, ["d"]);
+    await refused(oldWork("both", one), /too old to check base.*Git 2\.38/);
+    assert.deepEqual((await oldWork("p3", one, put, back)).files, ["base"]);
+    await refused(oldWork("p4", one, put, back), /no new work/);
+    // Main has other work, and only the earlier task changed this file.
+    await a.git("switch", "-qc", "one-side", "main~3");
+    const three = await a.commit("e", "Ana");
+    await a.git("switch", "-qc", "two-sides", "main");
+    await a.git("merge", "-q", "--no-edit", "one-side");
+    await a.git("push", "-q", "origin", "one-side", "two-sides");
+    await refused(oldWork("two-sides", three), /no new work/);
+    await a.git("rm", "-q", "e");
+    await a.git("commit", "-qm", "Put back");
+    await a.git("push", "-q", "origin", "two-sides");
+    assert.deepEqual((await oldWork("two-sides", three)).files, ["e"]);
+    assert.deepEqual((await work("two-sides", three)).files, ["e"]);
   });
 
   test("a task that changes hands or opens again takes its reason and its code along", async () => {

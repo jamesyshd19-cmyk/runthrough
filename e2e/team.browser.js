@@ -39,6 +39,7 @@ function teamServer({ team = null, me = "", merged = [], empty = false, website 
         for await (const part of request) text += part;
         const body = JSON.parse(text);
         state.posts.push({ body, header: request.headers["x-runthrough"], type: request.headers["content-type"] });
+        await state.hold;
         try {
           if (state.problem) throw Error(state.problem);
           actions[body.do](body);
@@ -387,6 +388,30 @@ scenario("a failed check keeps the last board and says so, and the page asks aga
   await see(p, ".message-words", /I am back/);
   assert.equal(await p.visible("#team-problem"), false);
 }, weak.serve);
+
+const slow = teamServer();
+scenario("a check during a slow save does not hide the answer of the save", async open => {
+  const p = controls(await open());
+  await p.go(p.url);
+  await see(p, "#team-verdict", /Join the team/);
+  let release;
+  slow.state.hold = new Promise(done => { release = done; });
+  await p.evaluate('window.addEventListener("unhandledrejection", () => { window.failed = true; })');
+  await p.fill("#join-name", "Maya");
+  await p.fill("#join-agent", "Codex");
+  await p.click(/^Join the team$/);
+  await until(() => slow.state.posts.length === 1, "The page did not send the name");
+  // The person looks at another window and comes back. An answer of now would be from before the save.
+  const gets = slow.state.gets;
+  await p.evaluate('document.dispatchEvent(new Event("visibilitychange"))');
+  await p.evaluate("new Promise(done => setTimeout(done, 200))");
+  assert.equal(await p.evaluate('document.querySelector("#team-check").disabled'), true);
+  release();
+  await see(p, "#team-joined", /Maya \(you\), with Codex/);
+  assert.equal(slow.state.gets, gets);
+  assert.equal(await p.evaluate('document.querySelector("#team-check").disabled'), false);
+  assert.equal(await p.evaluate("Boolean(window.failed)"), false);
+}, slow.serve);
 
 const eight = teamServer({ me: "Person 1" });
 eight.state.team = Array.from({ length: 8 }, (_, n) => n + 1).reduce((team, n) => join(team, { name: `Person ${n}`, agent: "Claude Code" }), emptyTeam("Big"));

@@ -221,14 +221,17 @@ button:disabled:hover { background: var(--page); }
 .view { display: grid; gap: 2.5rem; }
 .view[hidden] { display: none; }
 .view > section { min-width: 0; }
-#moment-label { margin: 0; font-size: clamp(1.5rem, 2.4vw, 2rem); line-height: 1.2; }
+/* Each part starts with the same large line, and then says what it is for. */
+.part-title { font-size: clamp(1.5rem, 2.4vw, 2rem); line-height: 1.2; }
+.part-title label { margin: 0; }
+.part-top { flex: 1 1 20rem; }
+.lead { max-width: 76ch; margin-top: 0.5rem; }
 .moment { margin: 0.75rem 0 0.5rem; padding: 0.7rem 0.9rem; font-size: 1.1875rem; line-height: 1.4; }
 .starters { gap: 0.5rem; margin-top: 0.75rem; }
-.first-run { display: grid; gap: 1.25rem; justify-items: start; }
-.first-run ol { display: grid; gap: 0.5rem; padding: 0; counter-reset: first-run; list-style: none; }
+.first-run { display: grid; gap: 0.5rem; counter-reset: first-run; }
 .first-run li { display: grid; grid-template-columns: 1.625rem 1fr; gap: 0.75rem; counter-increment: first-run; }
 .first-run li::before { width: 1.625rem; height: 1.625rem; background: var(--panel); border-radius: 50%; font-size: 0.875rem; font-weight: 600; line-height: 1.625rem; text-align: center; content: counter(first-run); }
-.empty { display: grid; gap: 1rem; justify-items: start; max-width: 64ch; margin-top: 0.5rem; text-wrap: balance; }
+.empty { display: grid; gap: 1rem; justify-items: start; max-width: 76ch; margin-top: 0.5rem; }
 
 .heading-row { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; align-items: center; justify-content: space-between; }
 .limit { display: flex; gap: 0.5rem; align-items: center; font-size: 0.9375rem; }
@@ -266,12 +269,10 @@ button:disabled:hover { background: var(--page); }
 }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: 0.75rem; }
 
-/* The first line of these rows has labels, so the tile and the button start one label lower. */
-.question { grid-template-columns: var(--control) minmax(0, 1fr) 10rem var(--control); }
-.question .tile, .question .row-buttons { margin-top: 1.5rem; }
+.question, .question-head { grid-template-columns: var(--control) minmax(0, 1fr) 10rem var(--control); }
 .question-answer { grid-column: 2 / 4; }
 .question-text textarea { font-weight: 600; }
-.questions { margin-top: 1rem; }
+.question-head { margin-top: 1rem; }
 
 .item, .item-head { grid-template-columns: var(--control) minmax(0, 1fr) 10rem var(--control); }
 .item .item-done { width: 1.5rem; height: 1.5rem; margin: calc((var(--control) - 1.5rem) / 2); cursor: pointer; }
@@ -286,7 +287,7 @@ button:disabled:hover { background: var(--page); }
 
 /* On a wide screen one line of headings is enough. */
 @media (min-width: 60.01rem) {
-  .step > :is(.step-title, .step-owner, .step-seconds) label, .item > :is(.item-text, .item-owner) label {
+  .step > :is(.step-title, .step-owner, .step-seconds) label, .item > :is(.item-text, .item-owner) label, .question > :is(.question-text, .question-owner) label {
     position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
   }
 }
@@ -315,6 +316,9 @@ button:disabled:hover { background: var(--page); }
 .run summary { display: list-item; width: fit-content; min-height: var(--control); padding: calc((var(--control) - 1.375rem) / 2) 0; font-size: 0.9375rem; line-height: 1.375rem; cursor: pointer; }
 .run-steps { padding-bottom: 0.5rem; font-size: 0.9375rem; font-variant-numeric: tabular-nums; }
 .too-short { color: var(--alert); font-weight: 600; }
+.finish-result { font-weight: 600; }
+#finish-steps tr:last-child td { border: 0; } /* The line above the buttons is just below. */
+.finish-result.good { color: var(--pass); }
 
 footer { margin-top: 3rem; padding-top: 1rem; color: var(--muted); font-size: 0.875rem; border-top: 1px solid var(--line); }
 .notice { padding: 0.75rem 1rem; background: var(--panel); border-radius: var(--radius); }
@@ -427,6 +431,7 @@ footer { margin-top: 3rem; padding-top: 1rem; color: var(--muted); font-size: 0.
 
 dialog { width: min(36rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); padding: var(--pad); color: var(--text); background: var(--page); border: 1px solid var(--soft-edge); border-radius: 12px; overflow: auto; --pad: 1.5rem; scroll-padding-bottom: 9rem; }
 dialog::backdrop { background: rgb(12 19 16 / 0.6); }
+#finish-dialog::backdrop { background: var(--ink); } /* The run is over, so the clock goes away. */
 dialog form { display: grid; gap: 0.75rem; }
 dialog form label:has(+ :is(input, textarea)) { margin-bottom: -0.5rem; }
 /* The buttons stay in view when the dialog is longer than the screen. */
@@ -530,6 +535,7 @@ dialog th { color: var(--muted); font-size: 0.875rem; font-weight: 500; }
 .stage-actions button { min-height: 3rem; font-size: 1rem; color: var(--front); background: var(--back); border-color: var(--front); }
 .stage-actions button:hover { background: color-mix(in srgb, var(--back) 88%, var(--front)); }
 .stage-actions button:disabled { color: color-mix(in srgb, var(--front) 70%, var(--back)); border-color: currentcolor; background: var(--back); }
+.stage-actions #full-screen { margin-left: auto; } /* What the team needs in the run is on the left. */
 .stage-actions .stage-primary { min-width: 9rem; color: var(--back); background: var(--front); }
 .stage-actions .stage-primary:hover { background: color-mix(in srgb, var(--front) 85%, var(--back)); }
 .stage :focus-visible, .quiz :focus-visible { outline-color: var(--front); outline-offset: 3px; }
@@ -540,6 +546,7 @@ dialog th { color: var(--muted); font-size: 0.875rem; font-weight: 500; }
 .quiz-main { display: grid; gap: 2rem; align-content: safe center; overflow: auto; overflow-wrap: anywhere; }
 .quiz-question { max-width: 22ch; font-size: clamp(1.875rem, 5vw, 4rem); font-weight: 600; line-height: 1.15; text-wrap: balance; }
 .quiz-question:focus-visible { outline: none; }
+#quiz-hint { font-size: 1.25rem; }
 .quiz-answer { max-width: 46ch; min-height: 5rem; font-size: clamp(1.25rem, 2.2vw, 1.875rem); line-height: 1.35; white-space: pre-line; }
 .quiz-main { margin: -0.5rem; padding: 0.5rem; } /* Room for the focus ring. */
 .quiz-answer label { margin-top: 0.75rem; }
@@ -558,7 +565,8 @@ dialog th { color: var(--muted); font-size: 0.875rem; font-weight: 500; }
   .planner { grid-template-columns: minmax(0, 1fr); }
   /* Each box has its own label here, so the tile and the buttons start one label lower. */
   .step-head { display: none; }
-  .step :is(.tile, .row-buttons), .item .row-buttons { margin-top: 1.5rem; }
+  .questions { margin-top: 1rem; }
+  .step :is(.tile, .row-buttons), .question :is(.tile, .row-buttons), .item .row-buttons { margin-top: 1.5rem; }
   .item .item-done { margin-top: calc(1.5rem + (var(--control) - 1.5rem) / 2); }
 
   /* One line for the state, one for the next thing to do. */
@@ -658,6 +666,10 @@ dialog th { color: var(--muted); font-size: 0.875rem; font-weight: 500; }
   .item { grid-template-columns: var(--control) minmax(0, 1fr) var(--control); }
   .deadline div { flex-grow: 1; }
   .item-text { grid-column: 2 / -1; }
+  /* The number or the box already shows what these fields are. A screen reader still reads the labels. */
+  :is(.item-text, .question-text) label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .question .tile { margin-top: 0; }
+  .item .item-done { margin-top: calc((var(--control) - 1.5rem) / 2); }
   .item-owner { grid-column: 2; }
 
   .compare thead { display: none; }
@@ -682,6 +694,7 @@ dialog th { color: var(--muted); font-size: 0.875rem; font-weight: 500; }
   .stage-trigger { display: -webkit-box; margin-bottom: 0.4rem; font-size: 1rem; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
   .stage-trigger[hidden] { display: none; }
   /* Next and Back, then the other four. Two rows leave the most space for the notes. */
+  .stage-actions #full-screen { margin-left: 0; }
   .stage-actions button { flex: 1 1 20%; padding: 0.25rem; line-height: 1.2; }
   .stage-actions .stage-primary { flex-basis: 70%; min-height: 4rem; font-size: 1.25rem; }
   /* Two buttons need the whole bar. The top of the page has the state too. */

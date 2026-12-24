@@ -217,7 +217,7 @@
         <!-- Demo -->
         <div id="view-demo" class="view" hidden>
           <section aria-labelledby="moment-label">
-            <h2><label id="moment-label" for="moment">What is the one thing judges must see?</label></h2>
+            <h2 class="part-title"><label id="moment-label" for="moment">What is the one thing judges must see?</label></h2>
             <textarea id="moment" class="moment grow" rows="2" maxlength="400" aria-describedby="moment-hint"></textarea>
             <p id="moment-hint" class="hint">Write something a judge can check with their own eyes. For example: “I reserve the last meal, and a second phone shows zero left.”</p>
             <div class="actions starters">
@@ -257,6 +257,20 @@
 
         <!-- Practice -->
         <div id="view-practice" class="view" hidden>
+          <section aria-labelledby="runs-heading">
+            <h2 id="runs-heading" class="part-title" tabindex="-1">Practise the whole demo</h2>
+            <p class="lead">Do it out loud, with the real product. Mistakes are normal, and now is the time to find them.</p>
+            <div id="no-runs" class="empty">
+              <ol class="first-run">
+                <li>The screen shows who speaks, what to say and the time left.</li>
+                <li>Press “It broke” if something fails, or on purpose. Your backup plan appears.</li>
+                <li>At the end, say what happened. Runthrough tells you what to do next.</li>
+              </ol>
+              <button type="button" id="start-first" class="primary">Start a run</button>
+              <p id="no-steps">Each step of the demo needs a title before you can start.</p>
+              <button type="button" id="write-step" class="primary"></button>
+            </div>
+          </section>
           <section id="compare" aria-labelledby="compare-heading">
             <h2 id="compare-heading">Planned and actual times</h2>
             <p id="lesson" class="lesson"></p>
@@ -273,20 +287,8 @@
               <p id="use-actual-over" class="hint" hidden></p>
             </div>
           </section>
-          <section aria-labelledby="runs-heading">
-            <h2 id="runs-heading" tabindex="-1">Practice runs</h2>
-            <div id="no-runs" class="empty">
-              <p id="no-runs-text"></p>
-              <div id="first-run" class="first-run">
-                <ol>
-                  <li>The screen shows who speaks, what to say and the time left.</li>
-                  <li>Press “It broke” if something fails, or on purpose. Your backup plan appears.</li>
-                  <li>At the end, say what happened. Runthrough tells you what to do next.</li>
-                </ol>
-                <button type="button" id="start-first" class="primary">Start a run</button>
-              </div>
-              <button type="button" id="write-step"></button>
-            </div>
+          <section id="all-runs" aria-labelledby="all-runs-heading">
+            <h2 id="all-runs-heading" tabindex="-1">Your runs</h2>
             <ol id="runs" class="rows runs"></ol>
           </section>
         </div>
@@ -295,10 +297,12 @@
         <div id="view-questions" class="view" hidden>
           <section aria-labelledby="questions-heading">
             <div class="heading-row">
-              <h2 id="questions-heading">Questions judges may ask</h2>
+              <div class="part-top">
+                <h2 id="questions-heading" class="part-title">Questions judges may ask</h2>
+                <p id="questions-text" class="lead"></p>
+              </div>
               <button type="button" id="quiz-start" class="primary">Practise the questions</button>
             </div>
-            <p id="no-questions" class="empty">No questions yet. Add the common ones, then decide who answers each.</p>
             <ol id="questions-list" class="rows questions"></ol>
             <div class="actions">
               <button type="button" id="add-common-questions">Add common questions</button>
@@ -311,7 +315,8 @@
         <!-- Submission -->
         <div id="view-submission" class="view" hidden>
           <section aria-labelledby="submission-heading">
-            <h2 id="submission-heading">Before you submit</h2>
+            <h2 id="submission-heading" class="part-title">Before you submit</h2>
+            <p class="lead">Everything the event asks for, with one person for each item. Check the event’s rules.</p>
             <div class="deadline">
               <div>
                 <label for="due">Deadline, in your local time</label>
@@ -319,7 +324,6 @@
               </div>
               <p id="countdown" class="countdown"></p>
             </div>
-            <p id="no-items" class="empty">Nothing on the list yet. Check the event’s rules, and add everything they ask for.</p>
             <ul id="items" class="rows items"></ul>
             <div class="actions">
               <button type="button" id="add-common-items">Add the usual items</button>
@@ -586,22 +590,22 @@
     </form>
   </dialog>
 
-  <dialog id="finish-dialog" aria-labelledby="finish-title">
+  <dialog id="finish-dialog" aria-labelledby="finish-title" aria-describedby="finish-result">
     <form method="dialog">
       <h2 id="finish-title"></h2>
-      <table>
-        <thead><tr><th scope="col">Step</th><th scope="col">Planned</th><th scope="col">Actual</th></tr></thead>
-        <tbody id="finish-steps"></tbody>
-      </table>
-      <p id="too-short" class="too-short" hidden></p>
       <fieldset>
         <legend>What happened?</legend>
         <label class="tick"><input type="radio" name="outcome" value="worked"> The live demo worked</label>
         <label class="tick"><input type="radio" name="outcome" value="broke"> It broke and we used the backup</label>
         <label class="tick"><input type="radio" name="outcome" value="drill"> We practised the backup on purpose</label>
       </fieldset>
+      <p id="finish-result" class="finish-result" role="status"></p>
       <label for="note">What will you fix before the next run?</label>
       <textarea id="note" rows="2" maxlength="400"></textarea>
+      <table>
+        <thead><tr><th scope="col">Step</th><th scope="col">Planned</th><th scope="col">Actual</th></tr></thead>
+        <tbody id="finish-steps"></tbody>
+      </table>
       <div class="actions">
         <button type="submit" value="save" class="primary">Save this run</button>
         <button type="submit" value="discard">Do not save</button>
@@ -614,6 +618,7 @@
     <div class="stage-top"><p id="quiz-count"></p><p id="quiz-owner"></p></div>
     <div class="quiz-main">
       <p id="quiz-question" class="quiz-question" tabindex="-1"></p>
+      <p id="quiz-hint">Say the answer out loud first.</p>
       <div id="quiz-answer" class="quiz-answer" role="status"></div>
     </div>
     <div class="stage-actions">
@@ -652,12 +657,12 @@
         <div class="stage-actions">
           <button type="button" id="next" class="stage-primary">Next</button>
           <button type="button" id="back">Back</button>
-          <button type="button" id="pause">Pause</button>
           <button type="button" id="broke">It broke</button>
-          <button type="button" id="stop">Stop</button>
+          <button type="button" id="pause">Pause</button>
           <button type="button" id="full-screen">Full screen</button>
+          <button type="button" id="stop">Stop</button>
         </div>
-        <p class="keys">Keys: → next, ← back, P pause, B it broke, F full screen</p>
+        <p class="keys">Keys: → next, ← back, B it broke, P pause, F full screen</p>
       </div>
     </div>
     <p id="stage-announce" class="visually-hidden" aria-live="assertive"></p>
