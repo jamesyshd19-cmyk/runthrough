@@ -1,6 +1,6 @@
 // "runthrough join owner/repository": the one command in an invitation. It copies the project,
 // adds the person to the team and connects their own AI. "runthrough setup" does the part for the whole team.
-// It says what it will do and asks first, never overwrites a folder, and starts no program from the repository.
+// It says what it will do and asks first, never overwrites a folder, and looks for Git and the AI outside of the repository.
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, resolve } from "node:path";
