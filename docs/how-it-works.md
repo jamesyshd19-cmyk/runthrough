@@ -79,7 +79,7 @@ A session is `{ index, spent: [ms per step], since: ms or null, broke: boolean }
 
 1. `moment`: the moment is written.
 2. `steps`: every step has a title and an owner.
-3. `time`: the planned total is not longer than the time limit.
+3. `time`: every step has a title, and the planned total is not longer than the time limit. An empty plan does not pass.
 4. `backup`: both the trigger and the action are written.
 5. `drill`: the team has used the backup (`"broke"` or `"drill"`) in the current version of the demo, in a run of at least `MIN_BACKUP_SECONDS` (10).
 6. `runs`: the last two live runs of the current version are both good.

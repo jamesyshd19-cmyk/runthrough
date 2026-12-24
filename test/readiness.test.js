@@ -1,7 +1,7 @@
 // These tests check the rules for src/readiness.js in docs/how-it-works.md.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addRun } from "../src/plan.js";
+import { addRun, createPlan } from "../src/plan.js";
 import { MIN_BACKUP_SECONDS, checkReadiness, goodRunStreak, isFullRun } from "../src/readiness.js";
 
 // A complete plan with no practice runs yet. The planned total is 90 seconds.
@@ -71,6 +71,13 @@ test("the steps check fails when one step has no title or no owner", () => {
   assert.equal(getCheck(samplePlan(), "steps").ok, true);
   assert.equal(getCheck(noTitle, "steps").ok, false);
   assert.equal(getCheck(noOwner, "steps").ok, false);
+});
+
+test("the time check fails until every step has a title", () => {
+  const plan = samplePlan();
+  const steps = [{ ...plan.steps[0], title: " " }, ...plan.steps.slice(1)];
+  assert.equal(getCheck({ ...plan, steps }, "time").ok, false);
+  assert.equal(getCheck(createPlan(), "time").ok, false);
 });
 
 test("the time check passes at the time limit and fails above it", () => {

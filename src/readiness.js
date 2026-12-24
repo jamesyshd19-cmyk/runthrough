@@ -39,10 +39,12 @@ export function checkReadiness(plan) {
     return { id, ok, stale: !ok && passes(plan.runs) };
   };
 
+  const allTitled = plan.steps.every((step) => isWritten(step.title));
+  const allOwned = plan.steps.every((step) => isWritten(step.owner));
   const checks = [
     planCheck("moment", isWritten(plan.moment)),
-    planCheck("steps", plan.steps.every((step) => isWritten(step.title) && isWritten(step.owner))),
-    planCheck("time", totalSeconds(plan) <= plan.limitSeconds),
+    planCheck("steps", allTitled && allOwned),
+    planCheck("time", allTitled && totalSeconds(plan) <= plan.limitSeconds),
     planCheck("backup", isWritten(plan.backup.trigger) && isWritten(plan.backup.action)),
     runCheck("drill", practisedBackup),
     runCheck("runs", ranWell),
