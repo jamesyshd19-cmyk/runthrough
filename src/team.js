@@ -30,7 +30,11 @@ const block = (value, limit = TEAM_LIMITS.text) => (typeof value === "string" ? 
   .replace(/\r\n?|[\u2028\u2029]/g, "\n").replace(/[^\P{Cc}\n\t]|\p{Cf}/gu, "").trim().slice(0, limit).trim();
 /** A list or an object where a name belongs is a mistake. An empty name would mean "nobody" or "everyone". */
 const nameOf = (value) => value !== null && typeof value === "object" ? refuse("Write each name as plain text.") : line(value, TEAM_LIMITS.name);
-const same = (a, b) => a.toLowerCase() === b.toLowerCase();
+/** A name without its capital letters, its wide letters, and the letters that nobody can see. They make no new name. */
+const plain = (name) => name.normalize("NFKC").replace(/[\p{Default_Ignorable_Code_Point}\u2800]/gu, "").trim().toLowerCase();
+const same = (a, b) => plain(a) === plain(b);
+/** An AI could take a message from one of these for the words of its own user, or of Runthrough. */
+const NO_NAME = /^(?:(?:the |your |my )?user|you|system|assistant|runthrough.*)$/;
 export const list = (names) => names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 
 /**
@@ -45,6 +49,7 @@ export function readPlace(value) {
   // Square brackets are fine: some frameworks have files such as app/[id]/page.js.
   if (/[*?{}]/.test(raw)) refuse(`Use a file or a folder such as "server/" and not the pattern "${raw}".`);
   if (raw.startsWith("/") || /^[a-z]:/i.test(raw) || raw.split("/").includes("..")) refuse(`"${raw}" is not inside the repository. Start from its main folder.`);
+  if (raw.toLowerCase().split("/").includes(".git")) refuse(`"${raw}" is in the private folder of Git. Name the files or folders of your own work.`);
   return raw;
 }
 
@@ -75,10 +80,11 @@ export function findTask(team, id) {
 export function join(team, value) {
   const { name, agent = "" } = value ?? {};
   const clean = line(name, TEAM_LIMITS.name);
-  if (!clean) refuse("Say who you are, for example Maya.");
+  if (!plain(clean)) refuse("Say who you are, for example Maya.");
   // The name goes into the Git settings, where "-e" is a command.
   if (clean.startsWith("-")) refuse(`Start the name with a letter, and not with "-".`);
   if (same(clean, "everyone")) refuse(`"Everyone" is the word for the whole team. Use another name.`);
+  if (NO_NAME.test(plain(clean).replace(/[^\p{L}\p{N}]+/gu, " ").trim())) refuse(`An AI could take "${clean}" for somebody else. Use your own name, for example Maya.`);
   const known = team.people.some((person) => same(person.name, clean));
   if (!known && team.people.length >= TEAM_LIMITS.people) refuse(`A team has at most ${TEAM_LIMITS.people} people.`);
   const kind = line(agent, TEAM_LIMITS.name);
@@ -105,8 +111,9 @@ export function checkName(team, name, { before = "", again = false } = {}) {
 /** Takes out a person who has no tasks, for example a name with a typing mistake. */
 export function leave(team, name) {
   const person = findPerson(team, name);
-  const theirs = team.tasks.filter((task) => same(task.owner, person.name));
-  if (theirs.length) refuse(`${person.name} has ${list(theirs.map((task) => task.id))}. Give the tasks to other people first. A person with finished work stays.`);
+  const [open, done] = [false, true].map((isDone) => team.tasks.filter((task) => same(task.owner, person.name) && (task.state === "done") === isDone).map((task) => task.id));
+  if (done.length) refuse(`${person.name} finished ${list(done)}, so this name stays in the team.${open.length ? ` You can give ${list(open)} to other people.` : ""}`);
+  if (open.length) refuse(`${person.name} has ${list(open)}. Give ${open.length === 1 ? "this task" : "these tasks"} to other people first.`);
   return { ...team, people: team.people.filter((other) => other !== person) };
 }
 
@@ -142,10 +149,11 @@ export function before(tasks, id, seen = new Set()) {
   return seen;
 }
 
-/** Two tasks that can run at the same time, by different people, in the same place. */
-export function crossings(tasks) {
+/** Two tasks that can run at the same time, by different people, in the same place. With `ids`, only the pairs with one of these tasks. */
+export function crossings(tasks, ids = []) {
   const found = [];
   tasks.forEach((a, index) => tasks.slice(index + 1).forEach((b) => {
+    if (ids.length && !ids.includes(a.id) && !ids.includes(b.id)) return;
     if (same(a.owner, b.owner)) return;
     const place = a.files.find((x) => b.files.some((y) => placesMeet(x, y)));
     if (place && !before(tasks, a.id).has(b.id) && !before(tasks, b.id).has(a.id)) found.push({ a: a.id, b: b.id, place });
@@ -250,10 +258,10 @@ const isIn = (merged, task) => task.state === "done" && (!task.commit || merged.
 function crossedWork(tasks, ids = [], merged = []) {
   // The search needs all tasks, because a merged task can be the link between two others.
   const free = new Set(tasks.filter((task) => isIn(merged, task)).map((task) => task.id));
-  return crossings(tasks).filter(({ a, b }) => !free.has(a) && !free.has(b) && (!ids.length || ids.includes(a) || ids.includes(b)));
+  return crossings(tasks, ids).filter(({ a, b }) => !free.has(a) && !free.has(b));
 }
 
-const crossWords = (crossed) => `The work crosses. ${crossed.slice(0, 5).map(({ a, b, place }) => `${a} and ${b} both change ${place}.`).join(" ")}`;
+const crossWords = (crossed) => `The work crosses. ${crossed.slice(0, 5).map(({ a, b, place }) => `${a} and ${b} both change “${place.replace(/[“”]/g, '"')}”.`).join(" ")}`;
 
 function refuseCrossing(tasks, ids, merged, more = "") {
   const crossed = crossedWork(tasks, ids, merged);

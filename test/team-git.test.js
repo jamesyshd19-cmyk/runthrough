@@ -690,7 +690,7 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     await b.commit("a", "Ben was here");
     await b.git("push", "-q", "origin", second.task.branch);
     await refused(b.finishTask({}), /files of other people: a \(T1, Ana\)/);
-    await refused(b.act("hand", { task: "T3", to: "Ben" }), /T1 and T3 both change a\. T1 is finished but not in the main branch\. Merge T1 first, or: /);
+    await refused(b.act("hand", { task: "T3", to: "Ben" }), /T1 and T3 both change “a”\. T1 is finished but not in the main branch\. Merge T1 first, or: /);
   });
 
   test("a completely new plan waits for the people who work, keeps their branches, and tells everyone", async () => {
@@ -1721,6 +1721,24 @@ test("a Git error gets the right sentence, whatever the names and numbers in it"
     "error: cannot lock ref 'refs/remotes/origin/ben's-network': is at a40 but expected 1234567",
     "error: fetching ref refs/remotes/origin/feature/network failed: incorrect old value provided",
     "error: cannot lock ref 'refs/remotes/origin/main': is at ea7b403fe5db but expected 56915");
+});
+
+test("a person hears that their task is gone, and the team hears who took somebody out", async () => {
+  const { a, clone } = await repo();
+  const b = await clone("Ben");
+  await a.act("join", { name: "Ana" });
+  await b.act("join", { name: "Ben" });
+  await a.act("join", { name: "Cleo", again: true }); // Ana wrote a second name by mistake.
+  await a.act("join", { name: "Ana", again: true });
+  await a.plan({ tasks: [task("Ana", "a"), task("Ben", "b"), task("Ana", "c")] });
+  await b.act("remove", { task: "T1" });
+  await a.act("remove", { task: "T3" }); // Your own task and your own name need no message.
+  await b.act("leave", { name: "cleo" });
+  const words = async () => (await a.read()).messages.map(({ from, to, text }) => [from, to, text]);
+  const all = [["Ben", "Ana", `I removed your task T1: ${task("Ana", "a").title}.`], ["Ben", "", "I took Cleo out of the team."]];
+  assert.deepEqual(await words(), all);
+  await a.act("leave", { name: "Ana" });
+  assert.deepEqual((await b.read()).messages.length, all.length);
 });
 
 test("the tasks of a person who leaves move in one step, with one message for each person", async () => {
