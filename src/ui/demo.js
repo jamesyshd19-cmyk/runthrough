@@ -1,10 +1,12 @@
 // The Demo part: the one thing to see, the steps, the timeline and the backup.
 import { LIMITS, createStep, formatTime, totalSeconds } from "../plan.js";
+import { hasContent } from "../assist.js";
 import { examplePlan } from "../starters.js";
-import { $, connectTime, field, lineBox, make, makeButton, showTime } from "./dom.js";
+import { $, connectTime, field, isLive, lineBox, make, makeButton, showTime } from "./dom.js";
 import { app, changed, forgetUndo, onDraw, readyToLeave, replacePlan, replaceWithUndo, say, switchTo } from "./state.js";
 import { paint, people } from "./people.js";
 import { EXAMPLE_MESSAGE, showExample } from "./sharing.js";
+import { currentView, nameProject, onView } from "./views.js";
 
 // ---------- Drawing ----------
 
@@ -25,11 +27,19 @@ function drawResults() {
   drawTimeline();
   document.querySelectorAll("#steps > li").forEach((row, index) => paint(row, app.plan.steps[index].owner));
   $("people").replaceChildren(...people().map((name) => make("option", { value: name })));
-  document.title = app.plan.name.trim() ? `${app.plan.name.trim()} - Runthrough` : "Runthrough";
+  nameProject("demo", app.plan.name);
   const empty = isEmpty();
   $("planner").classList.toggle("is-empty", empty);
   $("draft-ai").hidden = !empty;
   $("example").classList.toggle("link", !empty); // A real button for a new visitor, and a quiet link later.
+  drawExampleBar();
+}
+
+/** The visitor of the website comes from the example on Build, and this plan is their own. One button goes on with the example. */
+function drawExampleBar() {
+  const isNew = !isLive && isEmpty() && !hasContent(app.plan) && app.plan.submission.items.length === 0;
+  $("demo-example").hidden = !isNew || !["demo", "practice"].includes(currentView());
+  $("example").hidden = isNew; // The bar has the same button.
 }
 
 /** Nobody has written anything in this plan yet. */
@@ -150,8 +160,20 @@ function connectText(id, write) {
   $(id).addEventListener("input", () => { write(app.plan, $(id).value); changed(); });
 }
 
+/** Never writes over a plan: an empty one gives way, and any other one stays and shows a preview first. */
+async function openExample() {
+  if (!isEmpty()) {
+    showExample();
+    return;
+  }
+  if (!await readyToLeave()) return;
+  switchTo(examplePlan(), EXAMPLE_MESSAGE, { saveNow: true });
+  $(currentView() === "practice" ? "runs-heading" : "moment").focus();
+}
+
 export function connectDemo() {
   onDraw({ full: drawInputs, results: drawResults });
+  onView(drawExampleBar);
 
   connectText("name", (plan, value) => { plan.name = value; });
   connectText("moment", (plan, value) => { plan.moment = value; });
@@ -174,13 +196,5 @@ export function connectDemo() {
     $(`title-${step.id}`).focus();
   });
   new ResizeObserver(fitNames).observe($("timeline"));
-  $("example").addEventListener("click", async () => {
-    if (!isEmpty()) {
-      showExample();
-      return;
-    }
-    if (!await readyToLeave()) return;
-    switchTo(examplePlan(), EXAMPLE_MESSAGE, { saveNow: true });
-    $("moment").focus();
-  });
+  for (const id of ["example", "show-example"]) $(id).addEventListener("click", openExample);
 }

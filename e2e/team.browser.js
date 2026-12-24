@@ -79,9 +79,13 @@ const watchFetch = () => {
 const website = teamServer({ website: true });
 scenario("the public website opens on an example team, asks no server and shows the setup", async open => {
   const p = controls(await open(watchFetch));
+  await p.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 800, deviceScaleFactor: 1, mobile: false }); // The task of Ana is in the left column.
   await p.go(p.url);
   await p.wait("#team-example");
-  assert.match(await p.text("#team-example"), /This is an example team/);
+  assert.match(await p.text("#team-example"), /^This is an example\. Three friends build a plant alarm\. .*You see Ana’s page\./);
+  assert.equal(await p.evaluate("document.title"), "Build · Plant Pal (example) · Runthrough");
+  assert.equal(await p.visible("#build-count"), false); // The board says it.
+  assert.equal(await p.evaluate('document.querySelector("#wordmark a").href'), p.url); // One folder up. This test has the page at the top.
   assert.deepEqual(await people(p), ["Ana You", "Ben", "Chloe"]);
   assert.match(await p.text("#team-progress"), /1 of 5 tasks done/);
   assert.match(await task(p, "T1"), /Done and merged/);
@@ -101,8 +105,11 @@ scenario("the public website opens on an example team, asks no server and shows 
   assert.equal(await p.evaluate('JSON.stringify([{ ...localStorage }, { ...sessionStorage }]).includes("garden app")'), false);
   await p.click("#copy-setup-next");
   await until(() => p.evaluate('window.copied === "Do my next Runthrough task."'), "The words were not copied");
+  await p.click("#copy-board");
+  await until(() => p.evaluate('window.copied === "npx -y github:jamesyshd19-cmyk/runthrough"'), "The command for the board was not copied");
   await p.key("Escape");
   await p.click('.views a[href="#demo"]');
+  assert.equal(await p.visible("#build-count"), true);
   assert.equal(await p.visible("#verdict"), true);
   assert.equal(await p.visible("#team-verdict"), false);
   assert.equal(await p.evaluate("window.requests"), 0);
@@ -121,11 +128,96 @@ scenario("the addresses of the other parts, and of the example demo, work as bef
   assert.equal(await p.visible("#view-build"), false);
 });
 
+const starting = teamServer({ website: true });
+scenario("the address #start opens the setup on the website, and reload and Back behave well", async open => {
+  const p = controls(await open(watchFetch));
+  const hash = () => p.evaluate("location.hash");
+  const closed = message => until(async () => !await p.visible("#setup-dialog"), message);
+  await p.go(`${p.url}?a#demo`);
+  await p.go(`${p.url}?b#start`);
+  await p.wait("#setup-dialog");
+  assert.equal(await p.visible("#view-build"), true);
+  assert.equal(await p.evaluate(`document.querySelector('.views a[aria-current]').hash`), "#build");
+  assert.match(await p.text("#setup-dialog"), /^Use it with your team\s+Each person needs a computer with Node\.js 22 or newer/);
+  assert.deepEqual(await p.evaluate('[...document.querySelectorAll("#setup-dialog h3")].filter(title => title.checkVisibility()).map(title => title.textContent)'),
+    ["Choose your team’s repository", "Everyone runs this command", "One person gives the plan to their AI", "Each person asks for their next task", "See your own board"]);
+  assert.equal(await p.evaluate(`[...document.querySelectorAll('#setup-dialog a[href^="http"]')].every(link => link.target === "_blank" && link.rel === "noopener")`), true);
+
+  await p.evaluate("location.reload()"); // Not closed yet, so it opens again.
+  await until(() => p.evaluate("performance.getEntriesByType('navigation')[0].type === 'reload'").catch(() => false), "The page did not reload");
+  await p.wait("#setup-dialog");
+
+  const steps = await p.evaluate("history.length");
+  await p.key("Escape");
+  await closed("Escape did not close the setup");
+  await until(async () => await hash() === "#build", "The address kept #start");
+  assert.equal(await p.evaluate("history.length"), steps); // Back leaves the page, and does not open the setup again.
+  assert.equal(await p.evaluate("document.activeElement.id"), "team-use");
+  await p.go(await p.evaluate("location.href.replace('?b', '?c')"));
+  assert.equal(await p.visible("#setup-dialog"), false);
+
+  // Inside the page: Back closes the setup and shows the part from before.
+  await p.click('.views a[href="#demo"]');
+  await p.evaluate('location.hash = "#start"');
+  await p.wait("#setup-dialog");
+  await p.evaluate("history.back()");
+  await closed("Back did not close the setup");
+  assert.equal(await p.visible("#view-demo"), true);
+  assert.equal(await hash(), "#demo");
+  await p.go(`${p.url}?d#nothing`); // An address that nobody knows still shows the demo.
+  assert.equal(await p.visible("#view-demo"), true);
+  assert.equal(await p.visible("#setup-dialog"), false);
+  assert.equal(await p.evaluate("window.requests"), 0);
+}, starting.serve);
+
+const going = teamServer({ website: true });
+scenario("the example goes on in the demo, and never replaces what the visitor wrote", async open => {
+  const p = controls(await open(watchFetch));
+  await p.go(`${p.url}?a#practice`);
+  assert.equal(await p.evaluate("document.title"), "Practice · Runthrough");
+  assert.match(await p.text("#demo-example"), /^This is your own empty demo plan\./);
+  for (const [view, isThere] of [["questions", false], ["build", false], ["demo", true]]) {
+    await p.click(`.views a[href="#${view}"]`);
+    assert.equal(await p.visible("#demo-example"), isThere, view);
+  }
+  assert.equal(await p.visible("#example"), false); // One button is enough.
+  await p.fill("#moment", "A lamp turns on");
+  assert.equal(await p.visible("#demo-example"), false);
+  await p.click("#example");
+  await p.click("#shared-close"); // A plan with text gets a preview first.
+  assert.equal(await p.value("#moment"), "A lamp turns on");
+
+  await p.click("#plans");
+  await p.click("#new-plan");
+  await p.click('.views a[href="#practice"]');
+  await p.click(/^Show the Plant Pal demo$/);
+  await until(() => p.evaluate('document.title === "Practice · Plant Pal (example) · Runthrough"'), "The example did not open");
+  assert.equal(await p.visible("#demo-example"), false);
+  assert.equal(await p.evaluate("document.activeElement.id"), "runs-heading");
+  assert.equal(await p.evaluate('JSON.stringify({ ...localStorage }).includes("A lamp turns on")'), true); // The visitor's plan is still there.
+  assert.equal(await p.evaluate("window.requests"), 0);
+}, going.serve);
+
+const pocket = teamServer({ website: true });
+scenario("on a phone, the website explains the example before the task of Ana", async open => {
+  const p = controls(await open());
+  await p.go(p.url);
+  for (const width of [320, 390, 768, 1024, 1440]) {
+    await p.send("Emulation.setDeviceMetricsOverride", { width, height: 800, deviceScaleFactor: 1, mobile: false });
+    assert.equal(await p.evaluate("document.documentElement.scrollWidth"), width);
+    assert.equal(await p.visible("#team-verdict"), width > 960, width);
+    assert.ok(await p.evaluate('document.querySelector("#team-example").getBoundingClientRect().top < 400'), width);
+    if (width < 960) assert.ok(await p.evaluate('document.querySelector("#wordmark a").getBoundingClientRect().height') >= 44, width);
+  }
+}, pocket.serve);
+
 const empty = teamServer();
 scenario("a new team: join, see the steps, then the plan arrives", async open => {
   const p = controls(await open(goodClipboard));
   await p.go(p.url);
   await see(p, "#team-verdict", /Join the team/);
+  assert.equal(await p.evaluate("document.title"), "Build · garden · Runthrough");
+  assert.equal(await p.evaluate('Boolean(document.querySelector("#wordmark a"))'), false); // There is no website next to this page.
   assert.equal(await p.visible("#team-build"), false);
   assert.equal(await p.visible("#team-example"), false);
   await p.fill("#join-name", "Everyone");
@@ -194,6 +286,13 @@ ${plan}
   empty.state.team = planned;
   await p.click("#team-check");
   await p.wait("#team-again");
+
+  // The address of the website's setup shows only the board here, and the demo has no bar of the website.
+  await p.evaluate('location.hash = "#start"');
+  await until(async () => await p.evaluate("location.hash") === "#build", "The address kept #start");
+  assert.equal(await p.visible("#setup-dialog"), false);
+  assert.equal(await p.visible("#team-build"), true);
+  assert.equal(await p.evaluate('document.querySelector("#demo-example").hidden'), true);
 
   // The demo is empty, so it can start with this team. The board does not change.
   await p.click("#team-to-demo");

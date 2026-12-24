@@ -23,6 +23,6 @@ export function exampleTeam(now) {
   team = finish(team, "Ben", "T1", { note: "Values come as JSON lines: {\"soil\": 42}.", changed: ["sensor/read.py"] }, at(40));
   team = start(team, "Ana", "T2", at(70));
   team = start(team, "Chloe", "T3", at(65));
-  team = say(team, { from: "Ben", to: "Ana", task: "T2", text: "The sensor sends {\"soil\": 42}, and not {\"moisture\": 42}." }, at(38));
+  team = say(team, { from: "Ben", to: "Ana", task: "T2", text: "The sensor calls its value “soil”. Use that name in your code." }, at(38));
   return say(team, { from: "Chloe", to: "Ana", task: "T3", text: "Which address gives the last value? I use /api/last for now." }, at(12));
 }

@@ -6,15 +6,13 @@ import { accessPage, invitation, joinCommand, readRepository } from "../invite.j
 import { LIMITS, createStep } from "../plan.js";
 import { exampleTeam } from "../team-example.js";
 import { NAME_TAKEN, waitsFor } from "../team.js";
-import { $, ask, keepFocus, make } from "./dom.js";
+import { $, ask, isLive, keepFocus, make } from "./dom.js";
 import { app, onDraw, replaceWithUndo } from "./state.js";
 import { drawBoard, drawMessages, drawPeople, tick } from "./team-board.js";
 import { aloneNote, checked, count, nextThing, planWords, progress, stateOf, unread } from "./team-words.js";
-import { currentView, onView, openView } from "./views.js";
+import { currentView, nameProject, onView, openView } from "./views.js";
 
-const isLive = document.querySelector('meta[name="runthrough-team"]')?.content === "on";
 const CHECK_MS = 15_000;
-const LONG_GOAL = 80; // Letters. A longer goal is smaller, so that the board stays on the first screen.
 const WAIT_MS = 60_000; // The server asks GitHub, and the internet at a hackathon can be slow.
 const NO_ANSWER = "Runthrough does not answer. Look at the terminal where you started it, and start it again if it stopped.";
 const RUN = CONNECT_COMMANDS.claude.split(" -- ")[1]; // The command that the assistants run also opens this page.
@@ -101,7 +99,9 @@ function draw() {
   $("team-problem").textContent = problem && view ? `The last check failed, so this board can be old. ${problem}` : problem;
   $("team-empty").hidden = !view?.empty;
   $("team-place").textContent = view?.repository ? `Project in ${view.repository}` : "Project";
-  $("team-name").textContent = team?.name || view?.repository?.split("/").at(-1) || "Your team";
+  const name = team?.name || view?.repository?.split("/").at(-1) || "";
+  $("team-name").textContent = name || "Your team";
+  nameProject("build", name);
   $("team-footer").textContent = isLive
     ? "The board is kept in your team’s Git repository. Everyone who can read the repository can read it."
     : "This is an example. The page sends nothing.";
@@ -193,7 +193,6 @@ function drawTeam(team, hasTasks, isMember) {
   drawn = now;
   const { text, rest: others, done, total } = progress(view);
   $("team-goal").textContent = team.goal || "What we build";
-  $("team-goal").classList.toggle("is-long", team.goal.length > LONG_GOAL);
   $("team-progress").replaceChildren(make("b", { text }), ...(others ? [` ${others}.`] : []));
   $("build-count").textContent = hasTasks ? `${done} of ${total}` : "";
   drawBoard(view, isLive && isMember ? openTaskDialog : null);
@@ -440,6 +439,20 @@ function openSetup() {
   $("setup-dialog").showModal();
 }
 
+/** The address "#start". On the website it opens the setup at once. A team that has its page already sees only its board. */
+export function openStart() {
+  if (isLive) leaveStart();
+  else if (!$("setup-dialog").open) {
+    $("team-use").focus({ preventScroll: true }); // The keyboard comes back here when the setup closes.
+    openSetup();
+  }
+}
+
+/** After the setup, a reload shows the board. It is not a new step in the history, so Back leaves the page. */
+function leaveStart() {
+  if (location.hash === "#start") history.replaceState(null, "", `${location.pathname}${location.search}#build`);
+}
+
 function act() {
   switch ($("team-act").dataset.act) {
     case "plan": $("plan-text").focus(); break;
@@ -505,8 +518,10 @@ export function connectTeam() {
   connectCopy("copy-run", "setup-run", RUN, "setup-status");
   connectCopy("copy-claude", "setup-claude", CONNECT_COMMANDS.claude, "setup-status");
   connectCopy("copy-codex", "setup-codex", CONNECT_COMMANDS.codex, "setup-status");
+  connectCopy("copy-board", "setup-board", RUN, "setup-status");
   connectCopy("copy-setup-next", "setup-next", NEXT, "setup-status");
   for (const id of ["team-use", "team-connect", "start-connect"]) $(id).addEventListener("click", openSetup);
+  $("setup-dialog").addEventListener("close", () => { if (!$("setup-dialog").open) leaveStart(); });
   $("team-act").addEventListener("click", act);
   $("team-check").addEventListener("click", check);
   $("team-to-demo").addEventListener("click", planDemo);
@@ -514,6 +529,8 @@ export function connectTeam() {
   $("messages-older").addEventListener("click", () => { showAll = true; draw(); });
 
   if (!isLive) {
+    $("planner").classList.add("is-example");
+    $("wordmark").replaceChildren(make("a", { href: "../", text: "Runthrough" })); // The app is one folder below the website.
     const now = Date.now();
     const team = exampleTeam(now);
     const waits = Object.fromEntries(team.tasks.map((task) => [task.id, waitsFor(team, task)]));
