@@ -39,6 +39,13 @@ export function lineBox(properties) {
   return box;
 }
 
+/** In an empty list, the ready-made entries are the strong button. Later, one new entry is the usual next thing, so that button comes first. */
+export function orderAddButtons(readyMade, one, isEmpty) {
+  readyMade.classList.toggle("primary", isEmpty);
+  const first = isEmpty ? readyMade : one;
+  if (first.parentElement.firstElementChild !== first) first.parentElement.prepend(first);
+}
+
 /** 180 seconds is "3" in a field for minutes, and 150 is "2:30". */
 export const showTime = (seconds, unit = 1) => (unit === 60 && seconds % 60 ? formatTime(seconds) : String(seconds / unit));
 

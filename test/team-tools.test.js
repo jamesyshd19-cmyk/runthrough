@@ -3,7 +3,7 @@ import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { request, Server } from "node:http";
 import { tmpdir } from "node:os";
@@ -229,6 +229,70 @@ test("a person can take out their own name, and work without code does not wait 
   assert.match((await zed.call("start_task")).text, /Slides/);
   assert.match((await zed.call("finish_task", { note: "In the shared folder", withoutCode: true })).text, /is done/);
   assert.match((await zed.call("team_status")).text, /Slides: done, without code on a branch\. Files/);
+});
+
+test("a saved change counts, also when GitHub does not answer right after it", async (t) => {
+  const folder = join(root, "quiet.git");
+  git("", "init", "-q", "--bare", "quiet.git");
+  git("", "clone", "-q", "quiet.git", "quiet");
+  writeFileSync(join(root, "quiet", "README.md"), "Meals\n");
+  git("quiet", "add", "-A");
+  git("quiet", "commit", "-qm", "First");
+  git("quiet", "push", "-q", "origin", "HEAD:main");
+  const ana = await assistant(t, "quiet");
+  // After each push, the repository refuses every read, as if GitHub went away.
+  const hook = join(folder, "hooks", "post-receive");
+  const goAway = () => writeFileSync(hook, "#!/bin/sh\ngit config core.repositoryformatversion 99\n", { mode: 0o755 });
+  const comeBack = () => {
+    unlinkSync(hook);
+    const config = join(folder, "config");
+    writeFileSync(config, readFileSync(config, "utf8").replace(/repositoryformatversion = 99/, "repositoryformatversion = 0"));
+  };
+
+  goAway();
+  const joined = await ana.call("join_team", { name: "Ana", agent: "Claude" });
+  assert.equal(joined.isError, false, joined.text);
+  assert.match(joined.text, /Ana is in the team/);
+  comeBack();
+
+  const one = { name: "Meals", goal: "Try it", tasks: [
+    { title: "Data", owner: "Ana", done: "It stores a meal", files: ["data/"], minutes: 30 },
+    { title: "Page", owner: "Ana", done: "It shows a meal", files: ["page/"], minutes: 30 },
+  ] };
+  const { text } = await ana.call("plan_work", one);
+  const division = text.match(/division: "([^"]+)"/)?.[1];
+  assert.ok(division, text);
+  await ana.call("plan_work", { ...one, division });
+  await ana.call("start_task", { task: "T1" });
+  git("quiet", "switch", "-q", "-c", "t1-data", "origin/main");
+  mkdirSync(join(root, "quiet", "data"));
+  writeFileSync(join(root, "quiet", "data", "meals.js"), "meals\n");
+  git("quiet", "add", "-A");
+  git("quiet", "commit", "-qm", "Data");
+  git("quiet", "push", "-q", "-u", "origin", "HEAD");
+
+  goAway();
+  const finished = await ana.call("finish_task", { task: "T1", note: "Meals are in data/meals.js" });
+  assert.equal(finished.isError, false, finished.text);
+  assert.match(finished.text, /T1 is done/);
+  comeBack();
+  goAway();
+  const added = await ana.call("change_task", { change: "add", new_task: { title: "Map", owner: "Ana", done: "It shows a map", files: ["map/"], minutes: 20 } });
+  assert.equal(added.isError, false, added.text);
+  assert.match(added.text, /T1 Data: done, on branch t1-data\. GitHub did not say if it is merged/);
+  assert.doesNotMatch(added.text, /not merged yet/);
+  comeBack();
+  assert.match((await ana.call("team_status")).text, /T1 Data: done, on branch t1-data, not merged yet/);
+
+  // After the last task, the assistant does not send the people to a merge that may be done already.
+  const finish = async (task) => (await ana.call("finish_task", { task, note: "Nothing to build", withoutCode: true })).text;
+  await ana.call("start_task", { task: "T2" });
+  await finish("T2");
+  await ana.call("start_task", { task: "T3" });
+  goAway();
+  assert.match(await finish("T3"), /All 3 tasks are done\. GitHub did not say if the branches are merged/);
+  comeBack();
+  assert.match((await ana.call("team_status")).text, /All 3 tasks are done\. The people merge the branches/);
 });
 
 test("a person who joins a finished project hears the real name of the main branch", async (t) => {
