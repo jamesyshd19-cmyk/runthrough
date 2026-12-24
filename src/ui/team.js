@@ -91,14 +91,12 @@ async function send(form, problemId, body) {
   const answer = await request(body);
   sending--;
   drawChecked();
-  plan();
   buttons.forEach((button) => { button.disabled = false; });
   if (!answer.ok) {
     $(problemId).textContent = answer.problem;
     $(problemId).hidden = false;
-    return answer;
-  }
-  if (mine === turn) use(answer);
+  } else if (mine === turn) use(answer);
+  plan(); // Last, because a new check would make this answer an old one.
   return answer;
 }
 
