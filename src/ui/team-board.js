@@ -156,7 +156,7 @@ export function drawPlan(view, onOpen) {
 // ---------- Messages ----------
 
 function drawMessage(message, { me, colours, news }) {
-  return paint(make("li", { className: `message-row${message.from === me ? " is-mine" : ""}`, "data-number": message.number }, [
+  return paint(make("li", { className: `message-row${message.from === me ? " is-mine" : ""}` }, [
     marble(colours.get(message.from)),
     make("div", {}, [
       make("p", { className: "message-top" }, [
@@ -167,6 +167,7 @@ function drawMessage(message, { me, colours, news }) {
         ...(news.has(message.number) ? [make("span", { className: "new", text: "New" })] : []),
       ]),
       make("p", { className: "message-words", text: message.text }),
+      make("i", { "data-number": message.number }), // The end of the message. When it was on the screen, the person saw the message.
     ]),
   ]), message.from, colours.get(message.from));
 }
