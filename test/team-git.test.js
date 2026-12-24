@@ -292,6 +292,26 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     assert.equal((await a.finishTask({})).task.state, "done");
   });
 
+  test("a task may put back what an earlier task changed, also when the main branch moved on", async () => {
+    const { a, clone } = await repo();
+    const [b, c] = [await clone("Ben"), await clone("Cleo")];
+    await b.act("join", { name: "Ben" });
+    const first = await begin(a, [task("Ana", "base"), task("Ben", "base", ["T1"])]);
+    await a.commit("base", "Ana's version");
+    await a.git("push", "origin", first);
+    await a.finishTask({});
+    const second = await b.startTask();
+    await b.follow(second.commands);
+    await b.git("commit", "-q", "--allow-empty", "-m", "Nothing yet");
+    await b.git("push", "origin", second.task.branch);
+    await refused(b.finishTask({}), /no new work/);
+    await b.commit("base", "original");
+    await b.git("push", "origin", second.task.branch);
+    await c.commit("other", "more work");
+    await c.git("push", "origin", "main");
+    assert.equal((await b.finishTask({ note: "Back to the first version" })).task.state, "done");
+  });
+
   test("a task that changes hands or opens again takes its reason and its code along", async () => {
     const { a, clone } = await repo();
     const b = await clone("Ben");
