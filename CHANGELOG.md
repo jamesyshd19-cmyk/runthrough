@@ -1,5 +1,10 @@
 # Changes
 
+## Not released yet
+
+- `runthrough join owner/name` brings a friend into the team with one command: it copies the project, adds the name and connects their Claude Code or Codex. It asks before each change.
+- `runthrough setup` writes two files for the team's repository that connect the AI of each teammate.
+
 ## 0.3.0
 
 Build together, each person with their own AI:
