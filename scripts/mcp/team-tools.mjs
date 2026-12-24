@@ -133,6 +133,7 @@ function headline(team, me, merged = [], main = "") {
   const mine = team.tasks.filter((task) => task.owner === me);
   const done = team.tasks.filter((task) => task.state === "done").length;
   if (main && isAllMerged(team, merged)) return `All ${done} tasks are done, and the main branch has all the code. Tell the user to get it with: git switch ${main} and then git pull. Then try the whole project, plan the demo with create_demo_plan and practise it in the app.`;
+  if (done === team.tasks.length && !merged) return `All ${done} tasks are done. GitHub did not say if the branches are merged. Call team_status in a minute to see it.`;
   if (done === team.tasks.length) return `All ${done} tasks are done. The people merge the branches on GitHub and try the whole project. Then plan the demo with create_demo_plan and practise it in the app.`;
   const now = next ? `${next.state === "doing" ? "You work on" : "Next for you:"} ${next.id} ${next.title}.`
     : !mine.length ? noTask(team, me, merged)
@@ -175,9 +176,9 @@ const calls = {
       throw new TeamError(`${error.message}\nAsk the user which one is true. Then call join_team with again: true, or with the other name.`, error.code);
     });
     const me = await session.me();
-    const { repository, empty, merged } = await look(session, team);
+    const { repository, empty, merged, main } = await look(session, team);
     return [`${me} is in the team of ${repository || "this repository"}. The team: ${team.people.map((item) => `${item.name} (${item.agent})`).join(", ")}.`,
-      "Everyone who can read this repository can read the plan and the messages.", empty && NO_FILES, headline(team, me, merged), await news(session, team, me)];
+      "Everyone who can read this repository can read the plan and the messages.", empty && NO_FILES, headline(team, me, merged, main), await news(session, team, me)];
   },
   async plan_work(session, { division, ...plan }) {
     if (!division) {

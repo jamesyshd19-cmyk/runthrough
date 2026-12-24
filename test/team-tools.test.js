@@ -283,4 +283,32 @@ test("a saved change counts, also when GitHub does not answer right after it", a
   assert.doesNotMatch(added.text, /not merged yet/);
   comeBack();
   assert.match((await ana.call("team_status")).text, /T1 Data: done, on branch t1-data, not merged yet/);
+
+  // After the last task, the assistant does not send the people to a merge that may be done already.
+  const finish = async (task) => (await ana.call("finish_task", { task, note: "Nothing to build", withoutCode: true })).text;
+  await ana.call("start_task", { task: "T2" });
+  await finish("T2");
+  await ana.call("start_task", { task: "T3" });
+  goAway();
+  assert.match(await finish("T3"), /All 3 tasks are done\. GitHub did not say if the branches are merged/);
+  comeBack();
+  assert.match((await ana.call("team_status")).text, /All 3 tasks are done\. The people merge the branches/);
+});
+
+test("a person who joins a finished project hears the real name of the main branch", async (t) => {
+  git("", "init", "-q", "--bare", "-b", "trunk", "trunk.git");
+  git("", "clone", "-q", "trunk.git", "trunk");
+  writeFileSync(join(root, "trunk", "README.md"), "Meals\n");
+  git("trunk", "add", "-A");
+  git("trunk", "commit", "-qm", "First");
+  git("trunk", "push", "-q", "origin", "HEAD:trunk");
+  git("", "clone", "-q", "trunk.git", "trunk-ben");
+  const [ana, ben] = await Promise.all([assistant(t, "trunk"), assistant(t, "trunk-ben")]);
+  await ana.call("join_team", { name: "Ana", agent: "Claude Code" });
+  const one = { ...plan, tasks: [plan.tasks[0]] };
+  const division = /division: "(\w+)"/.exec((await ana.call("plan_work", one)).text)[1];
+  await ana.call("plan_work", { ...one, division });
+  await ana.call("start_task");
+  await ana.call("finish_task", { note: "Nothing to build", withoutCode: true });
+  assert.match((await ben.call("join_team", { name: "Ben", agent: "Codex" })).text, /git switch trunk and then git pull/);
 });

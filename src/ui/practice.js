@@ -1,5 +1,5 @@
 // The Practice part: planned times against actual times, and every run so far.
-import { deleteRun, fingerprint, formatTime, stepTimes, totalSeconds, useActualTimes } from "../plan.js";
+import { MIN_STEP_PRACTICE, deleteRun, fingerprint, formatTime, stepTimes, totalSeconds, useActualTimes } from "../plan.js";
 import { MIN_BACKUP_SECONDS, isFullRun } from "../readiness.js";
 import { $, ask, make, makeButton } from "./dom.js";
 import { app, onDraw, replacePlan, replaceWithUndo } from "./state.js";
@@ -21,7 +21,7 @@ function difference(planned, actual) {
 /** Says why a run is too short for the checks, or returns "". */
 export function whyTooShort(plan, run) {
   if (run.outcome === "worked") {
-    return isFullRun(plan, run) ? "" : "Too short to count: a good run takes at least half of the planned time, and skips no step.";
+    return isFullRun(plan, run) ? "" : `Too short to count: a good run takes at least half of the planned time, and at least ${MIN_STEP_PRACTICE} seconds in each step.`;
   }
   return run.seconds >= MIN_BACKUP_SECONDS ? ""
     : `Too short to count: backup practice takes at least ${MIN_BACKUP_SECONDS} seconds.`;
