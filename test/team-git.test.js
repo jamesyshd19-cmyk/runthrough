@@ -371,6 +371,78 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     assert.deepEqual((await b.startTask("T1")).before, ["another person", "Ana"]);
   });
 
+  test("open files of another task stay out of the lines, and both windows name them", async () => {
+    const { a, clone } = await repo();
+    const b = await clone("Ben");
+    await b.act("join", { name: "Ben" });
+    await begin(a, [task("Ana", "a"), task("Ana", "c"), task("Ben", "b")]);
+    a.write("a", "half");
+    await b.act("hand", { task: "T1", to: "Ben", stopped: true });
+    const second = await a.startTask("T2");
+    await a.follow(second.commands);
+
+    // Nothing of T2 yet. The open file of T1 went along to the branch of T2.
+    const empty = await a.work("T2"), first = await a.work("T1");
+    assert.deepEqual([empty.isSafe, empty.commands, empty.others], [true, [], [{ file: "a", id: "T1", owner: "Ben" }]]);
+    assert.match(savedWords({ ok: true, ...empty }, "T2").about, /open files of other tasks: a \(T1, Ben\)\. They are not saved with this task\. If such a task is not yours, send the files to that person/);
+    assert.deepEqual([first.isMine, first.isSafe, first.left, first.commands], [true, false, ["a"], []]);
+    assert.match(savedWords({ ok: true, ...first }, "T1").title, /^Files of T1 are only in this folder$/);
+    assert.deepEqual((await b.work("T1")).left, []);
+
+    a.write("c", "work on T2");
+    a.write("new file", "of T2");
+    a.write(".gitignore", "*.log");
+    a.write("own.log", "of T2"); // Git ignores this name, but the person wants the file.
+    await a.git("add", "-f", "own.log");
+    a.write("a", "half, and ready for a commit");
+    await a.git("add", "a"); // A file that waits for the commit stays out too, with the content that waits.
+    a.write("a", "half, and newer");
+    const { commands } = await a.work("T2");
+    assert.ok(commands.includes('git add -A -- ":(top)" ":(top,literal,exclude)a"'), commands.join("\n"));
+    await type(a, commands);
+    assert.equal(await a.git("show", "--name-only", "--format=", `origin/${second.task.branch}`), ".gitignore\nc\nnew file\nown.log");
+    assert.deepEqual([await a.git("status", "--porcelain"), await a.git("show", ":a")], ["AM a", "half, and ready for a commit"]);
+    assert.deepEqual((({ isSafe, commands: lines }) => [isSafe, lines])(await a.work("T2")), [true, []]);
+
+    // Ben pushed to this branch too, and the prepared file of T1 stops the merge. The page says what to do.
+    await b.git("fetch", "-q");
+    await b.git("switch", "-q", second.task.branch);
+    await b.commit("more of Ben", "x");
+    await b.git("push", "-q", "origin", second.task.branch);
+    a.write("c", "newer work on T2");
+    const behind = await a.work("T2");
+    assert.ok(behind.commands.some((line) => line.startsWith("git merge")));
+    await assert.rejects(type(a, behind.commands));
+    const again = await a.work("T2");
+    const [, aside, back] = /run (git stash push .+) in the folder of your project\. Git then keeps them apart\. Open this window again and save your work\. At the end, (git stash pop --index) brings the files back/.exec(savedWords({ ok: true, ...again }, "T2").about);
+    await type(a, [aside]);
+    await type(a, (await a.work("T2")).commands);
+    assert.equal((await a.work("T2")).isSafe, true);
+    await type(a, [back]); // Both versions are still there.
+    assert.deepEqual([await a.git("show", ":a"), readFileSync(join(a.folder, "a"), "utf8")], ["half, and ready for a commit", "half, and newer"]);
+    await a.git("rm", "-q", "--cached", "-f", "a");
+    await b.git("switch", "-q", "main");
+
+    // The merge brings files of other tasks, and they belong in its commit. An open file does not.
+    await b.commit("b", "finished work of Ben");
+    await b.git("push", "-q", "origin", "HEAD:refs/heads/of-ben");
+    await a.git("fetch", "-q");
+    await a.git("merge", "-q", "--no-commit", "--no-ff", "origin/of-ben");
+    const merging = await a.work("T2");
+    assert.deepEqual(merging.others.map(({ file }) => file), ["a"]);
+    await type(a, merging.commands);
+    assert.deepEqual([await a.git("status", "--porcelain"), await a.git("show", `origin/${second.task.branch}:b`), (await a.work("T2")).isSafe], ["?? a", "finished work of Ben", true]);
+
+    // A name that a terminal can read as a command gets no lines.
+    await a.update((team) => ({ ...team, tasks: team.tasks.map((item) => (item.id === "T3" ? { ...item, files: ["b", "docs"] } : item)) }));
+    mkdirSync(join(a.folder, "docs"));
+    a.write("docs/$(it)", "");
+    a.write("c", "more of T2");
+    const stuck = await a.work("T2");
+    assert.deepEqual([stuck.isStuck, stuck.isSafe, stuck.commands], [true, false, []]);
+    assert.equal(savedWords({ ok: true, ...stuck }, "T2").title, "Move the files of other tasks first");
+  });
+
   test("work for the task on another own branch is named, also after the person went back", async () => {
     const { a } = await repo();
     await begin(a);
@@ -401,14 +473,38 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     await bare("branch", "-D", T1);
     await a.act("hand", { task: "T1", to: "Ben", stopped: true });
     const first = await b.startTask();
-    assert.deepEqual([first.isThere, first.before], [false, ["Ana"]]);
-    await b.act("release", { task: "T1" });
+    assert.deepEqual([first.stopped, first.before, first.commands, (await b.read()).tasks[0].state], [true, ["Ana"], [], "todo"]);
     await a.update((team) => ({ ...team, tasks: team.tasks.map(({ starters, ...item }) => item) }));
-    for (let time = 0; time < 2; time += 1) assert.deepEqual((await b.startTask()).before, ["another person"]); // Until the task is done.
+    assert.deepEqual([(await b.startTask()).stopped, (await b.startTask()).before], [true, ["another person"]]);
+    // Ben decides to begin again. Nobody asks him a second time.
+    for (const options of [{ beginAgain: true }, {}]) {
+      const { stopped, before, commands } = await b.startTask("T1", options);
+      assert.deepEqual([stopped, before, commands.length > 0], [undefined, ["another person"], true]); // Until the task is done.
+    }
     // A finished task without code that opens again has no work that is missing.
     await b.finishTask({ withoutCode: true });
     await a.act("reopen", { task: "T1" });
     assert.deepEqual((await b.startTask()).before, []);
+  });
+
+  test("a task that somebody starts and gives back during the look at GitHub does not start", async () => {
+    const { a, remote, bare, clone } = await repo();
+    const b = await clone("Ben");
+    await b.act("join", { name: "Ben" });
+    await begin(a, [task("Ana", "a"), task("Ben", "b")]);
+    await a.act("release", { task: "T1" });
+    const before = await bare("rev-parse", ref);
+    // Ana starts the task of Ben and gives it back. GitHub shows this to Ben only at his push.
+    await a.act("hand", { task: "T2", to: "Ana" });
+    await a.startTask("T2");
+    await a.act("hand", { task: "T2", to: "Ben", stopped: true });
+    const after = await bare("rev-parse", ref);
+    await bare("update-ref", ref, before);
+    const script = join(home, "move").replaceAll("\\", "/");
+    writeFileSync(script, `git --git-dir='${remote.replaceAll("\\", "/")}' update-ref ${ref} ${after}\nexec git receive-pack "$@"\n`);
+    await b.git("config", "remote.origin.receivepack", `sh '${script}'`);
+    await refused(b.startTask("T2"), /Somebody worked on T2 at this moment\. Look at team_status, then try again\./);
+    assert.equal((await b.startTask("T2")).stopped, true);
   });
 
   test("a task whose branch is the main branch gets no lines", async () => {

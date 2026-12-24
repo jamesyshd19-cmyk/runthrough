@@ -708,6 +708,14 @@ scenario("when an AI stops in the middle, the page shows how to save the work, t
   assert.equal(await p.text("#save-lines"), lines.slice(1).join("\n"));
   await p.key("Escape");
   await until(async () => !await p.visible("#task-dialog"), "The dialog stayed open");
+  // Long names of files of other tasks fit on a phone too.
+  const long = "web/" + "a-very-long-name".repeat(9) + ".js";
+  stopped.state.work = { ...work, others: [{ file: long, id: "T1", owner: "Ben" }] };
+  await p.click("#team-act");
+  await see(p, "#save-about", new RegExp(`open files of other tasks: ${long} \\(T1, Ben\\)\\. They are not saved with this task\\.`));
+  await sizes(p, async width => assert.ok(await p.evaluate('(box => box.scrollWidth <= box.clientWidth)(document.querySelector("#task-dialog"))'), width));
+  await p.key("Escape");
+  await until(async () => !await p.visible("#task-dialog"), "The dialog stayed open");
   stopped.state.work = work;
   assert.equal(await p.evaluate('document.querySelector("#team-act").classList.contains("strong")'), false); // Work that goes well needs no button.
   await p.click("#team-act");
