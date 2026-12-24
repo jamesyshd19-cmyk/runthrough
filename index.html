@@ -98,6 +98,7 @@
             <button type="button" id="team-use" class="primary">Use it with your team</button>
           </div>
           <p id="team-problem" class="notice team-problem" role="status" hidden></p>
+          <p id="team-empty" class="notice" role="status" hidden><b>The repository on GitHub has no files yet.</b> One person adds a README on GitHub, or pushes a first commit. Before that, nobody can start a task.</p>
           <p id="team-loading" hidden>Reading the team’s board…</p>
 
           <section id="team-join" aria-labelledby="join-heading" hidden>
@@ -105,7 +106,7 @@
             <form id="join-form" class="join">
               <div>
                 <label for="join-name">Your name</label>
-                <input id="join-name" maxlength="40" autocomplete="off" placeholder="Maya" required>
+                <input id="join-name" maxlength="40" autocomplete="off" placeholder="Maya" aria-describedby="join-problem" required>
               </div>
               <div>
                 <label for="join-agent">Your AI</label>
@@ -113,6 +114,7 @@
               </div>
               <button type="submit" class="primary">Join the team</button>
               <p id="join-problem" class="form-problem" role="alert" hidden></p>
+              <button type="button" id="join-again" hidden></button>
             </form>
             <datalist id="agents"><option value="Claude Code"></option><option value="Codex"></option></datalist>
           </section>
@@ -154,6 +156,7 @@
           <section id="team-build" aria-labelledby="team-goal" hidden>
             <h2 id="team-goal" class="team-goal"></h2>
             <p id="team-progress" class="team-progress"></p>
+            <p id="team-alone" class="hint team-alone"></p>
             <ol id="team-people" class="team-people"></ol>
             <details id="team-again" class="team-again" hidden>
               <summary>Give another plan</summary>

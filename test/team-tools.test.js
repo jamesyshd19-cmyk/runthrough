@@ -101,6 +101,49 @@ test("two assistants join, divide a plan, work and hear from each other", async 
   assert.doesNotMatch((await ana.call("team_status")).text, /api\/meals/, "A message shows once");
 });
 
+test("a name in use is refused in the assistant and on the page, until the person says that it is them", async (t) => {
+  git("", "clone", "-q", "hub.git", "other");
+  const other = await assistant(t, "other");
+  const refusal = await other.call("join_team", { name: "Ana", agent: "Codex" });
+  assert.equal(refusal.isError, true);
+  assert.match(refusal.text, /^Ana is in the team already\..*for example Ana B\.\nAsk the user which one is true\./);
+  assert.match((await other.call("team_status")).text, /not joined on this computer/);
+
+  const { server, url } = await serve(0, join(root, "other"));
+  t.after(() => server.close());
+  const post = async (body) => (await fetch(`${url}api/team`, { method: "POST", headers: { "Content-Type": "application/json", "X-Runthrough": "1" }, body: JSON.stringify(body) })).json();
+  const answer = await post({ do: "join", name: "Ana", agent: "Codex" });
+  assert.deepEqual([answer.ok, answer.code], [false, "name-taken"]);
+  assert.equal("code" in await post({ do: "join", name: "" }), false);
+  const joined = await other.call("join_team", { name: "Ana", agent: "Claude Code", again: true });
+  assert.match(joined.text, /^Ana is in the team/);
+  assert.doesNotMatch(joined.text, /no files yet/);
+});
+
+test("a person who joins after the plan hears how to get a task, and the assistant does not take one", async (t) => {
+  git("", "init", "-q", "--bare", "late.git");
+  git("", "clone", "-q", "late.git", "late ana");
+  git("", "clone", "-q", "late.git", "late ben");
+  const [ana, ben] = await Promise.all([assistant(t, "late ana"), assistant(t, "late ben")]);
+  // The repository has no commit yet, and the team hears it before the first task.
+  assert.match((await ana.call("team_status")).text, /no team yet[^]*no files yet\. One person adds a README on GitHub/);
+  assert.match((await ana.call("join_team", { name: "Ana", agent: "Claude Code" })).text, /no files yet/);
+
+  // One person can plan, and hears that the others are missing.
+  const rows = ["a", "b", "c", "d"].map((file) => ({ title: `Part ${file}`, files: [`${file}/`], minutes: 30, done: "It runs" }));
+  const shown = (await ana.call("plan_work", { name: "Late", goal: "Win", tasks: rows })).text;
+  assert.match(shown, /others are not in the team yet[^]*needs a new division/);
+  const saved = await ana.call("plan_work", { name: "Late", goal: "Win", tasks: rows, division: /division: "(\w+)"/.exec(shown)[1] });
+  assert.equal(saved.isError, false);
+  assert.match(saved.text, /others are not in the team yet/);
+
+  const joined = (await ben.call("join_team", { name: "Ben", agent: "Codex" })).text;
+  assert.match(joined, /You have no task yet\.[^]*for example T1 Part a \(Ana\), T2 Part b \(Ana\), T3 Part c \(Ana\)\. [^]*new task[^]*divide the whole plan again/);
+  assert.doesNotMatch(joined, /All your tasks are done|T4 Part d \(Ana\)/);
+  assert.match((await ben.call("start_task")).text, /You have no task yet/);
+  assert.doesNotMatch((await ben.call("team_status")).text, /T\d Part \w: in progress/);
+});
+
 test("wrong arguments give a clear sentence", async (t) => {
   const ana = await assistant(t, "ana");
   assert.match((await ana.call("send_message", {})).text, /Include arguments\.text/);

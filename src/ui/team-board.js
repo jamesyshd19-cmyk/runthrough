@@ -1,5 +1,6 @@
 // Draws the board of a team: one row for each person with their tasks, and the messages.
 // Every word here comes from other people and their AIs, so `make` always sets it as text.
+import { spareTasks } from "../team.js";
 import { app } from "./state.js";
 import { $, keepFocus, make, makeButton } from "./dom.js";
 import { ago, duration, stateOf, unread } from "./team-words.js";
@@ -88,7 +89,7 @@ function drawPerson(view, person, colours, onChange) {
     ]),
     tasks.length
       ? make("ul", { className: "tasks" }, tasks.map((task) => drawTask(view, task, onChange)))
-      : make("p", { className: "hint no-tasks", text: "No task yet." }),
+      : make("p", { className: "hint no-tasks", text: `No task yet.${!isMe && onChange && spareTasks(view.team, person.name).length ? ` To give ${person.name} one, press “Change” at a task that nobody started.` : ""}` }),
   ]), colours, person.name);
 }
 
