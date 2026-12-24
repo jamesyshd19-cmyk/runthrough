@@ -35,7 +35,7 @@ See [Claude’s guide to local extensions](https://support.claude.com/en/article
 To build with a team, use [the join command](build-together.md#join-once-for-each-person). It does this for you. The commands here connect an AI by hand, for all your projects.
 
 Both commands below need [Node.js 22 or later](https://nodejs.org/), npm and [Git](https://git-scm.com/).
-Choose one setup below. The assistant starts a small local program using the Model Context Protocol (MCP).
+Choose one setup below. For GitHub Copilot, Cursor and others, see [Use a different AI](other-ais.md). The assistant starts a small local program using the Model Context Protocol (MCP).
 [`npx -y`](https://docs.npmjs.com/cli/v11/commands/npx/) downloads and runs code from the repository without asking. Use only code you trust.
 To [pin a version](https://docs.npmjs.com/cli/v11/configuring-npm/package-json/#git-urls-as-dependencies), append
 `#COMMIT` to `github:jamesyshd19-cmyk/runthrough` in the setup. Replace `COMMIT` with the full commit hash you reviewed.
