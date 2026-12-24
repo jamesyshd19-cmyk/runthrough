@@ -180,21 +180,21 @@ const onTrack = async (y) => {
   return [...found];
 };
 
-page("no words, names or buttons lie on the track, also in a low window", async (open) => {
-  const p = controls(await open(undefined, "about:blank"));
-  await p.send("Page.bringToFront");
-  await p.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
-  await p.go(p.url);
-  await until(() => p.evaluate('document.getElementById("stop").hasAttribute("aria-pressed")'), "The marble run did not start");
-  for (const [width, height] of [[1280, 720], [1366, 640], [1440, 789], [844, 390], [390, 844]]) {
-    await resize(p, width, height);
+// One test for each size, with its own time: a computer without a graphics card needs more than a second for each picture.
+for (const [width, height] of [[1280, 720], [1366, 640], [1440, 789], [844, 390], [390, 844]]) {
+  page(`no words, names or buttons lie on the track at ${width}x${height}`, async (open) => {
+    const p = controls(await open(undefined, "about:blank"));
+    await p.send("Page.bringToFront");
+    await p.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+    await p.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+    await p.go(p.url);
+    await until(() => p.evaluate('document.getElementById("stop").hasAttribute("aria-pressed")'), "The marble run did not start", 60_000);
     const end = await p.evaluate("document.documentElement.scrollHeight - innerHeight");
-    // One question for each place of the page: a computer without a graphics card draws slowly.
     for (let y = 1; y <= end; y = y < end ? Math.min(end, y + Math.round(height / 2)) : end + 1) {
-      assert.deepEqual(await p.evaluate(`(${onTrack})(${y})`), [], `${width}x${height} at ${y}`);
+      assert.deepEqual(await p.evaluate(`(${onTrack})(${y})`), [], `at ${y}`);
     }
-  }
-});
+  });
+}
 
 page("on a wide screen, the words keep their width", async (open) => {
   const p = await visit(open);
