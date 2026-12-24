@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   NAME_TAKEN, TEAM_LIMITS, TeamError, addTask, before, branchOf, checkName, crossings, divide, emptyTeam, findPerson, findTask, finish, hand, helpTasks, inbox,
-  join, leave, markSeen, minutesOf, nextTask, placesMeet, readPlace, readTeam, release, removeTask, reopen, say, setPlan,
+  join, leave, markSeen, minutesOf, nextTask, packagesOfOthers, placesMeet, readPlace, readTeam, release, removeTask, reopen, say, setPlan,
   isAllMerged, spareTasks, start, strayFiles, under, waitsFor,
 } from "../src/team.js";
 
@@ -213,13 +213,23 @@ test("a new plan starts clean, and nobody can send in work that is already done"
   assert.deepEqual([made.state, made.branch, made.startedAt, made.finishedAt], ["todo", "", 0, 0]);
 });
 
-test("a second plan replaces the first only before the work starts", () => {
+test("a second plan replaces the first only when nobody works", () => {
   const first = working();
   const second = setPlan(first, { goal: "Win", tasks: [task()] });
   assert.deepEqual([second.tasks.length, second.goal, second.planned], [1, "Win", 2]);
   const started = start(first, "Ana", "T1", NOW);
-  refused(() => setPlan(started, { tasks: [task()] }), /already works on this plan \(T1\)/);
-  refused(() => setPlan(finish(started, "Ana", "T1", {}, NOW), { tasks: [task()] }), /already works/);
+  refused(() => setPlan(started, { tasks: [task()] }), /works on this plan now: T1 \(Ana\)\. .*first pushes their work, and then finishes the task or puts it back\. If a person is away, ask the team/);
+  // After the first start, no number comes a second time, because an old session or branch can still have it.
+  for (const quiet of [finish(started, "Ana", "T1", {}, NOW), release(started, "T1", "")]) {
+    const third = setPlan(quiet, { tasks: [task({ id: "A1" }), task({ id: "T1", files: ["web/"], needs: ["A1"] })] });
+    const from = first.highest;
+    assert.deepEqual(third.tasks.map(({ id, needs }) => [id, needs]), [[`T${from + 1}`, []], [`T${from + 2}`, [`T${from + 1}`]]]);
+    assert.equal(third.highest, from + 2);
+    assert.ok(third.tasks.every((item) => item.state === "todo" && !item.branch));
+    // Also not when nobody started the plan in between.
+    const fourth = setPlan(third, { tasks: [task(), task({ files: ["web/"] })] });
+    assert.deepEqual(fourth.tasks.map(({ id }) => id), [`T${from + 3}`, `T${from + 4}`]);
+  }
 });
 
 // ---------- Places ----------
@@ -736,7 +746,7 @@ test("a new plan never continues on a branch of an old plan", () => {
   assert.equal(findTask(first, "T1").branch, "t1-build");
   assert.equal(findTask(start(first, "Ana", "T1", NOW), "T1").branch, "t1-build");
   const second = setPlan(first, { tasks: [task({ title: "Build", owner: "Ben" })] });
-  assert.equal(findTask(start(second, "Ben", "T1", NOW), "T1").branch, "2-t1-build");
+  assert.equal(findTask(start(second, "Ben", "T2", NOW), "T2").branch, "2-t2-build");
 });
 
 test("a plan after single tasks does not continue on their branches", () => {
@@ -744,7 +754,7 @@ test("a plan after single tasks does not continue on their branches", () => {
   const one = release(start(addTask(people, task({ title: "Build", owner: "Ana" })), "Ana", "T1", NOW), "T1");
   assert.equal(findTask(one, "T1").branch, "t1-build");
   const two = setPlan(one, { tasks: [task({ title: "Build", owner: "Ana" })] });
-  assert.equal(findTask(start(two, "Ana", "T1", NOW), "T1").branch, "2-t1-build");
+  assert.equal(findTask(start(two, "Ana", "T2", NOW), "T2").branch, "2-t2-build");
 });
 
 test("a finish never puts old work on the task of a new plan", () => {
@@ -753,8 +763,9 @@ test("a finish never puts old work on the task of a new plan", () => {
   // While the tool looks at GitHub, somebody puts T1 back, and it starts again: in this plan, and in a new one.
   const free = release(seen, "T1");
   const again = start(free, "Ana", "T1", NOW + 1);
-  const other = start(setPlan(free, { tasks: [task({ title: "Build", owner: "Ana" })] }), "Ana", "T1", NOW);
-  for (const now of [again, other]) refused(() => finish(now, "Ana", "T1", { commit: "c1", seen }, NOW + 2), /changed T1 or the plan at this moment/);
+  const other = start(setPlan(free, { tasks: [task({ title: "Build", owner: "Ana" })] }), "Ana", "T2", NOW);
+  refused(() => finish(again, "Ana", "T1", { commit: "c1", seen }, NOW + 2), /changed T1 or the plan at this moment/);
+  refused(() => finish(other, "Ana", "T1", { commit: "c1", seen }, NOW + 2), /There is no task T1\. The tasks are T2\./);
 });
 
 test("a task number is short, so the next number can always be read again", () => {
@@ -833,4 +844,29 @@ test("a person who waits or is finished can help with a ready task that is free 
 
 test("an urgent task names the way to stop the present one", () => {
   refused(() => start(start(working(), "Ana", "T1", NOW), "Ana", "T4", NOW), /^Finish T1 first\. Each person does one task at a time\. If T4 is urgent, .*ask the user\. Then push the work on T1, use put_back for T1, and start T4\.$/);
+});
+
+test("an own number such as A1 does not come back either", () => {
+  let team = release(start(plan([task({ id: "A1", owner: "Ana" })]), "Ana", "A1", NOW), "A1");
+  for (const id of ["T1", "T2"]) {
+    team = setPlan(team, { tasks: [task({ id: "A1", owner: "Ana" })] });
+    assert.deepEqual(team.tasks.map((item) => item.id), [id]);
+  }
+});
+
+test("a package file of another person: a warning before the start, and the way out at the end", () => {
+  const team = plan([task({ owner: "Ana", files: ["server/", "package.json"] }), task({ owner: "Ben", files: ["web/"] })]);
+  assert.deepEqual(packagesOfOthers(team, "T2"), [{ file: "package.json", id: "T1", owner: "Ana" }]);
+  assert.deepEqual(packagesOfOthers(team, "T1"), []);
+  const busy = start(team, "Ben", "T2", NOW);
+  refused(() => finish(busy, "Ben", "T2", { changed: ["web/a.js", "package.json"] }, NOW), /package\.json \(T1, Ana\)\. Undo those changes, and commit\. But do not finish without a package that your work needs\. Ask Ana to add it and to finish T1\. .*Then merge the finished branch that has the package into yours, .*finish T2 again\./);
+  refused(() => finish(busy, "Ben", "T2", { changed: ["server/a.js"] }, NOW), /server\/a\.js \(T1, Ana\)\. Undo those changes\. Then ask the owner to make them/);
+  // The owner of the package cannot go first if that task waits for this one.
+  const waiting = start(plan([task({ owner: "Ana", files: ["package.json"], needs: ["T2"] }), task({ owner: "Ben", files: ["web/"] })]), "Ben", "T2", NOW);
+  refused(() => finish(waiting, "Ben", "T2", { changed: ["web/a.js", "package.json"] }, NOW), /Undo those changes, commit, push, and finish T2 again\. If your work needs a package, name it in the note\. T1 waits for T2, so Ana reads the note/);
+  // Work that is in the main branch belongs to everyone.
+  const done = finish(start(team, "Ana", "T1", NOW), "Ana", "T1", { commit: "c1" }, NOW);
+  assert.deepEqual([packagesOfOthers(done, "T2").length, packagesOfOthers(done, "T2", [], ["c1"])], [1, []]);
+  // A folder can have such a file too.
+  assert.deepEqual(packagesOfOthers(team, "T1", ["web/package.json", "docs/package.json"]), [{ file: "web/package.json", id: "T2", owner: "Ben" }]);
 });
