@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // One command for people and for assistants. In a terminal it opens the page.
 // An assistant starts it without a terminal, and gets the tools.
-const [mode = process.stdin.isTTY ? "open" : "mcp"] = process.argv.slice(2);
+const [mode = process.stdin.isTTY ? "open" : "mcp", ...words] = process.argv.slice(2);
 
 if (mode === "mcp") {
   const [{ serveTools }, demo, team, { closeLinks }] = await Promise.all(
@@ -18,7 +18,10 @@ if (mode === "mcp") {
 } else if (mode === "open") {
   const { open } = await import("./serve.mjs");
   await open({ show: true });
+} else if (mode === "join" || mode === "setup") {
+  const { command, joinCommand, setupCommand } = await import("./join.mjs");
+  await command(() => (mode === "join" ? joinCommand(words[0]) : setupCommand()));
 } else {
-  console.error("Use: runthrough, runthrough open, or runthrough mcp");
+  console.error("Use one of these:\n  runthrough                    opens your team's page\n  runthrough join owner/name    joins a team\n  runthrough setup              connects the AI of each teammate\n  runthrough mcp                starts the tools for an AI");
   process.exitCode = 1;
 }
