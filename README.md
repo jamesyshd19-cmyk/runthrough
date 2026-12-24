@@ -27,7 +27,7 @@ Runthrough is free, and its code is public. It gives no AI usage: you use the AI
 npx -y github:jamesyshd19-cmyk/runthrough join ana/plant-pal
 ```
 
-It copies the project, adds you to the team and connects your AI. It asks you first. Then it shows a link for your friends. The page behind the link shows them each step.
+It copies the project, adds you to the team, and connects your AI or shows you how. It asks you first. Then it shows a link for your friends. The page behind the link shows them each step.
 
 **2. Give the plan.** When everyone is there, go to the folder of the project and open the page:
 

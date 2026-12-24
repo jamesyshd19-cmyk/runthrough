@@ -13,6 +13,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { OTHER_AIS, accessPage, invitation, joinCommand, joinPage, readRepository, repositoryName } from "../src/invite.js";
 import { findProgram, packageAddress, readProjectFiles, withoutProjectPrograms, writeProjectFiles } from "../scripts/team/connect.mjs";
 import { readAnswer } from "../scripts/team/sign-in.mjs";
+import { projectKey } from "../scripts/serve.mjs";
 
 const cli = fileURLToPath(new URL("../scripts/cli.mjs", import.meta.url));
 const isWindows = process.platform === "win32";
@@ -49,16 +50,20 @@ function project(name, files = { "README.md": "Plants\n" }) {
   git(`made/${name}`, "push", "-q", "origin", "HEAD:main");
 }
 
-/** Runs the command in a folder of this person, and gives these answers. */
-function run(folder, words, answers = [], change = {}, node = []) {
+/** Runs the command in a folder of this person, and gives these answers. `whenOpen` gets the address of a page that it opens, and then the page stops. */
+function run(folder, words, answers = [], change = {}, node = [], whenOpen) {
   mkdirSync(join(root, folder), { recursive: true });
   writeFileSync(calls, "");
   return new Promise((resolve) => {
     const child = spawn(process.execPath, [...node, cli, ...words], { cwd: join(root, folder), env: { ...env, ...change } });
-    let text = "";
-    child.stdout.on("data", (part) => { text += part; });
+    let text = "", page;
+    child.stdout.on("data", (part) => {
+      text += part;
+      const [, url] = /It stays open/.test(text) && text.match(/Open Runthrough at (\S+)/) || [];
+      if (whenOpen && url) page ??= whenOpen(url).finally(() => child.kill());
+    });
     child.stderr.on("data", (part) => { text += part; });
-    child.on("close", (code) => resolve({ text, code, calls: readFileSync(calls, "utf8").split("\n").filter(Boolean).map((row) => JSON.parse(row)) }));
+    child.on("close", async (code) => resolve({ text, code, page: await page?.catch((error) => error), calls: readFileSync(calls, "utf8").split("\n").filter(Boolean).map((row) => JSON.parse(row)) }));
     child.stdin.end(answers.map((answer) => `${answer}\n`).join(""));
   });
 }
@@ -365,8 +370,8 @@ describe("signing in to GitHub", { concurrency: 1 }, () => {
     const place = join("homes", name, "work");
     return {
       home, copy: (project) => join(root, place, project),
-      join: (project, answers = [], { isTerminal = true, more = {} } = {}) => run(place, ["join", `ana/${project}`], ["Ben", "1", "y", ...answers], { ...change, ...more },
-        isTerminal ? ["--import", "data:text/javascript,process.stdin.isTTY=process.stdout.isTTY=true"] : []),
+      join: (project, answers = [], { isTerminal = true, more = {}, whenOpen } = {}) => run(place, ["join", `ana/${project}`], ["Ben", "1", "y", ...answers], { ...change, ...more },
+        isTerminal ? ["--import", "data:text/javascript,process.stdin.isTTY=process.stdout.isTTY=true"] : [], whenOpen),
     };
   }
   const used = (result) => result.calls.filter(([name]) => name === "gh").map(([, ...words]) => words.join(" ")).filter((words) => !/^api |--help$/.test(words));
@@ -401,6 +406,14 @@ describe("signing in to GitHub", { concurrency: 1 }, () => {
     const again = await ben.join("private", ["n"], { isTerminal: false });
     assert.equal(again.code, 0, again.text);
     assert.deepEqual(used(again), []);
+  });
+
+  test("yes opens the board of the project that the person joined", { timeout: 60_000 }, async () => {
+    const whenOpen = async (url) => Object.assign(...await Promise.all(["app", "team"].map(async (path) => (await fetch(`${url}api/${path}`)).json())));
+    const ben = person("board", { gh: "ben", isConnected: true });
+    const { page, text } = await ben.join("private", ["n", "y"], { more: { PORT: "0", NO_OPEN: "1" }, whenOpen });
+    assert.ok(page?.ok, `${page}\n${text}`);
+    assert.deepEqual([page.project, page.me], [projectKey(ben.copy("private")), "Ben"]);
   });
 
   test("a public project is not copied before the person can push, and no is no", async () => {
