@@ -167,6 +167,17 @@ test("the private parts are not anywhere in the link", () => {
   assert.doesNotMatch(json, /Private Presenter|Private note"|Private answer|"r0"|"r1"/);
 });
 
+test("a file and a link never carry the marks, also if a caller gives them", () => {
+  const plan = { ...samplePlan(), marks: { base: {}, times: { name: 5 }, gone: {} } };
+  assert.equal(toFile(plan), toFile(samplePlan()));
+  assert.equal(toLink(plan, BASE), toLink(samplePlan(), BASE));
+});
+
+test("a file does not keep edit times that are more than a day in the future", () => {
+  const edited = { name: Date.now() + 3_600_000, moment: Date.now() + 2 * 86_400_000, steps: Number.MAX_SAFE_INTEGER };
+  assert.deepEqual(fromFile(toFile({ ...samplePlan(), edited })).edited, { name: edited.name });
+});
+
 test("toLink replaces an old # part and keeps the rest of the address", () => {
   const link = toLink(samplePlan(), BASE);
   assert.ok(link.startsWith(`${BASE}#plan=`));

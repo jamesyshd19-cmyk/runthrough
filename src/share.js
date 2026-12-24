@@ -35,11 +35,15 @@ export function toText(plan) {
   ].join("\n");
 }
 
+/** The marks are only for the tabs of one browser (see src/plan.js). They never go into a file or a link. */
+const withoutMarks = ({ marks, ...plan }) => plan;
+
 export function toFile(plan) {
-  return `${JSON.stringify(plan, null, 2)}\n`;
+  return `${JSON.stringify(withoutMarks(plan), null, 2)}\n`;
 }
 
-export function fromFile(text) {
+/** Reads a plan from text that this browser saved, or from a file. */
+export function fromText(text) {
   let value;
   try {
     value = JSON.parse(text);
@@ -47,6 +51,15 @@ export function fromFile(text) {
     throw new PlanError("The file is not valid JSON.");
   }
   return normalizePlan(value);
+}
+
+const DAY = 24 * 60 * 60 * 1000;
+
+/** The clock of another computer can be wrong. Edit times far in the future would win against each new edit here, so they do not count. */
+export function fromFile(text) {
+  const plan = fromText(text);
+  const times = Object.entries(plan.edited).filter(([, time]) => time <= Date.now() + DAY);
+  return { ...plan, edited: Object.fromEntries(times) };
 }
 
 // ---------- Links ----------
@@ -57,7 +70,7 @@ const MAX_LINK_DATA = 100_000;
 /** A link can reach people outside the team, so it holds no practice runs and no answers. */
 function forLink(plan) {
   const questions = plan.questions.map((question) => ({ ...question, answer: "" }));
-  return { ...plan, runs: [], deletedRuns: [], questions, edited: {} };
+  return { ...withoutMarks(plan), runs: [], deletedRuns: [], questions, edited: {} };
 }
 
 // Base64url is base64 with characters that are safe in a link. `btoa` and `atob` accept only one

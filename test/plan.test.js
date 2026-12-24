@@ -5,9 +5,9 @@ import {
   LIMITS,
   OUTCOMES,
   PlanError,
-  addEdits,
   addRun,
   changedParts,
+  cleanMarks,
   createItem,
   createPlan,
   createQuestion,
@@ -710,7 +710,12 @@ test("mergePlans keeps edits to different parts from both copies, in both direct
   }
 });
 
-test("addEdits puts our edit on top of another edit of the same part", () => {
+// A tab where the user types does not show the newest copy yet. This is what that tab does when it saves.
+const addEdits = (plan, before, newest, now) => mergePlans(stampEdits(plan, before, now, newest), newest);
+/** A copy that another tab saved from the same start. */
+const savedThere = (plan, before) => stampEdits(plan, before, 6);
+
+test("an edit goes on top of another edit of the same part", () => {
   const before = { ...samplePlan(), edited: { steps: 5, backup: 5 } };
   const step = before.steps[0];
   const ours = structuredClone(before);
@@ -720,7 +725,6 @@ test("addEdits puts our edit on top of another edit of the same part", () => {
   theirs.steps[0].notes = "Theirs";
   theirs.steps[1].title = "Theirs too";
   theirs.steps.push(createStep({ id: "new", title: "Added there" }));
-  theirs.backup.trigger = "Theirs";
   theirs.edited = { steps: 900, backup: 5 }; // only the steps are newer than what we saw
   const joined = addEdits(ours, before, theirs, 100);
   assert.deepEqual(joined.steps[0], { ...step, title: "Ours", notes: "Theirs" });
@@ -730,26 +734,30 @@ test("addEdits puts our edit on top of another edit of the same part", () => {
   assert.equal(ours.steps[0].notes, step.notes); // the plan on the screen does not change
 });
 
-test("addEdits keeps deletions, but never drops an entry that the other side changed", () => {
+test("joining keeps deletions, but never drops an entry that the other side changed", () => {
   const steps = ["a", "b", "c", "d"].map((id) => createStep({ id, title: id }));
   const before = { ...samplePlan(), steps, edited: { steps: 5 } };
   const ours = { ...before, steps: [steps[2], { ...steps[3], title: "d ours" }, createStep({ id: "e", title: "e" })] }; // a and b deleted
-  const theirs = { ...before, steps: [steps[0], { ...steps[1], title: "b theirs" }, steps[2]], edited: { steps: 6 } }; // d deleted
+  const theirs = savedThere({ ...before, steps: [steps[0], { ...steps[1], title: "b theirs" }, steps[2]] }, before); // d deleted
   assert.deepEqual(addEdits(ours, before, theirs, 100).steps.map(({ title }) => title), ["b theirs", "c", "d ours", "e"]);
 });
 
-test("addEdits never joins two copies to a plan without steps", () => {
+test("joining never gives a plan without steps", () => {
   const steps = ["a", "b"].map((id) => createStep({ id, title: id }));
   const before = { ...samplePlan(), steps, edited: { steps: 5 } };
-  const joined = addEdits({ ...before, steps: [steps[0]] }, before, { ...before, steps: [steps[1]], edited: { steps: 6 } }, 100);
-  assert.deepEqual(joined.steps.map(({ id }) => id), ["a"]);
+  const [ours, theirs] = [stampEdits({ ...before, steps: [steps[0]] }, before, 100), savedThere({ ...before, steps: [steps[1]] }, before)];
+  const joined = mergePlans(ours, theirs);
+  assert.deepEqual(joined.steps, [steps[0]]);
+  assert.deepEqual(mergePlans(theirs, ours).steps, [steps[0]]);
+  for (const old of [ours, theirs]) assert.equal(mergePlans(joined, old), joined); // a late copy does not delete it again
 });
 
-test("addEdits does not see a space at the end as an edit", () => {
+test("joining does not see a space at the end as an edit", () => {
   const typed = { ...samplePlan(), edited: { steps: 5 } };
   typed.steps[0].title += " ";
-  const newest = { ...normalizePlan(typed), edited: { steps: 6 } };
-  newest.steps[1].title = "Theirs";
+  const theirs = normalizePlan(typed);
+  theirs.steps[1].title = "Theirs";
+  const newest = savedThere(theirs, typed);
   const joined = addEdits({ ...typed, steps: typed.steps.slice(1) }, typed, newest, 100);
   assert.deepEqual(joined.steps.map(({ title }) => title), ["Theirs"]);
 });
@@ -759,23 +767,23 @@ test("stepTimes compares only the last two good runs", () => {
   assert.deepEqual(stepTimes(plan).map(({ actual, runs }) => [actual, runs]), [[41, 2], [51, 2]]);
 });
 
-test("addEdits keeps our new order, and otherwise their order", () => {
+test("joining keeps our new order, and otherwise their order", () => {
   const steps = ["a", "b", "c"].map((id) => createStep({ id, title: id }));
   const before = { ...samplePlan(), steps, edited: { steps: 5 } };
   const [a, b, c] = steps;
-  const theirs = { ...before, steps: [a, { ...b, owner: "Theirs" }, c, createStep({ id: "d", title: "d" })], edited: { steps: 6 } };
+  const theirs = savedThere({ ...before, steps: [a, { ...b, owner: "Theirs" }, c, createStep({ id: "d", title: "d" })] }, before);
   const moved = addEdits({ ...before, steps: [b, a, c] }, before, theirs, 100).steps;
   assert.deepEqual(moved.map(({ id }) => id), ["b", "a", "c", "d"]);
   assert.equal(moved[0].owner, "Theirs");
   const typed = { ...before, steps: [{ ...a, title: "Ours" }, b, c] };
-  assert.deepEqual(addEdits(typed, before, { ...theirs, steps: [c, b, a] }, 100).steps.map(({ title }) => title), ["c", "b", "Ours"]);
+  assert.deepEqual(addEdits(typed, before, savedThere({ ...before, steps: [c, b, a] }, before), 100).steps.map(({ title }) => title), ["c", "b", "Ours"]);
 });
 
 test("two full lists can join to a longer one, and nothing is cut", () => {
   const steps = Array.from({ length: LIMITS.steps }, (_, index) => createStep({ id: `s${index}`, title: `Step ${index}` }));
   const before = { ...samplePlan(), steps, edited: { steps: 5 } };
   const ours = { ...before, steps: [{ ...steps[0], title: "Ours" }, ...steps.slice(1)] };
-  const theirs = { ...before, steps: [...steps.slice(1), createStep({ id: "new", title: "Theirs" })], edited: { steps: 6 } };
+  const theirs = savedThere({ ...before, steps: [...steps.slice(1), createStep({ id: "new", title: "Theirs" })] }, before);
   const titles = normalizePlan(addEdits(ours, before, theirs, 100)).steps.map(({ title }) => title);
   assert.equal(titles.length, LIMITS.steps + 1);
   assert.ok(titles.includes("Ours") && titles.includes("Theirs"));
@@ -812,6 +820,101 @@ test("mergePlans gives the same result for any order of three copies", () => {
   const results = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]]
     .map((order) => order.map((index) => copies[index]).reduce(mergePlans));
   for (const result of results) assert.deepEqual(changedParts(result, results[0]), []);
+});
+
+test("a deleted entry stays deleted, unless the other side has an edit that the user did not see", () => {
+  const before = { ...samplePlan(), edited: { steps: 50 } };
+  const typed = stampEdits({ ...before, steps: [{ ...before.steps[0], title: "New" }, before.steps[1]] }, before, 60);
+  const unseen = stampEdits({ ...before, steps: [{ ...before.steps[0], notes: "Not seen" }, before.steps[1]] }, before, 55);
+  const deleted = stampEdits({ ...typed, steps: typed.steps.slice(1) }, typed, 70);
+  assert.deepEqual(mergePlans(deleted, typed), deleted);
+  assert.deepEqual(mergePlans(typed, deleted).steps.map(({ id }) => id), ["s2"]);
+  // The text that nobody saw is older than the title that the user saw, but it is still not lost.
+  for (const joined of [mergePlans(deleted, unseen), mergePlans(unseen, deleted)]) {
+    assert.deepEqual(joined.steps.map(({ id, notes }) => [id, notes]).sort(), [["s1", "Not seen"], ["s2", ""]]);
+  }
+  // Undo is a new edit, so an old copy does not delete the step again.
+  const back = stampEdits({ ...deleted, steps: typed.steps }, deleted, 80);
+  assert.equal(mergePlans(back, deleted), back);
+  assert.deepEqual(mergePlans(deleted, back).steps, typed.steps);
+});
+
+test("a newer copy without marks wins as a whole part, because it comes from a file or an older version", () => {
+  const before = { ...samplePlan(), edited: { steps: 50, backup: 50 } };
+  const ours = stampEdits({ ...before, steps: before.steps.slice(0, 1), backup: { trigger: "Ours", action: "" } }, before, 100);
+  const file = { ...before, name: "File", steps: [{ ...before.steps[0], owner: "File" }], edited: { name: 9, steps: 200, backup: 60 } };
+  for (const joined of [mergePlans(ours, file), mergePlans(file, ours)]) {
+    assert.deepEqual([joined.name, joined.steps, joined.backup], ["File", file.steps, ours.backup]);
+    assert.deepEqual(joined.edited, { name: 9, backup: 100, steps: 200 });
+  }
+  assert.equal("marks" in mergePlans(before, file), false);
+});
+
+test("the marks do not grow forever, and broken marks cannot harm a plan", () => {
+  let plan = stampEdits({ ...samplePlan(), questions: [] }, samplePlan(), 100);
+  for (let time = 101; time < 400; time += 2) {
+    const more = stampEdits({ ...plan, questions: [createQuestion({ text: "x" })] }, plan, time);
+    plan = stampEdits({ ...more, questions: [] }, more, time + 1);
+  }
+  assert.equal(Object.keys(plan.marks.gone).length, 100);
+  assert.deepEqual(cleanMarks(JSON.parse(JSON.stringify(plan.marks)), normalizePlan(plan)), plan.marks);
+
+  // Two tabs with other deletions still agree, so they do not save forever.
+  const [step, ...rest] = samplePlan().steps;
+  const other = stampEdits({ ...samplePlan(), steps: rest }, samplePlan(), 250);
+  const [one, two] = [mergePlans(plan, other), mergePlans(other, plan)];
+  assert.ok(one.marks.gone[`steps/${step.id}`] && Object.keys(one.marks.gone).length === 100);
+  assert.deepEqual([mergePlans(one, two), mergePlans(two, one)], [one, two]);
+  assert.deepEqual(one.marks, two.marks);
+
+  const clean = normalizePlan(samplePlan());
+  const none = { base: { name: 5 }, times: {}, gone: {} };
+  for (const bad of [undefined, null, [], "text"]) assert.deepEqual(cleanMarks(bad, clean), none);
+  const bad = JSON.parse(`{ "base": { "name": 5, "other": 5 }, "times": { "moment": "7", "steps/s1/title": -1, "steps/other/title": 9, "__proto__": 9 },
+    "gone": { "steps/s9": [1, 2], "other/s9": [1, 1, 1, 1, 1], "steps/": [1, 1, 1, 1, 1], "steps/s8": [1, "1", 1, 1, 1], "__proto__": [1, 1, 1, 1, 1] } }`);
+  assert.deepEqual(cleanMarks(bad, clean), none);
+});
+
+// A longer test: JOIN_CASES=5000 node --test test/plan.test.js
+test("three copies with random edits join to the same steps in each order, and then come to rest", () => {
+  let state = 77;
+  const random = (count) => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return Math.floor(state / 2 ** 32 * count);
+  };
+  for (let round = 0; round < Number(process.env.JOIN_CASES ?? 50); round += 1) {
+    const steps = ["a", "b", "c"].slice(0, 2 + random(2)).map((id) => createStep({ id, title: id }));
+    const start = { ...samplePlan(), steps };
+    const copies = [1, 2, 3].map((name) => {
+      let copy = start;
+      for (let count = 1 + random(2); count > 0; count -= 1) {
+        const index = random(copy.steps.length);
+        const others = copy.steps.filter((_, other) => other !== index);
+        const next = [
+          () => (others.length > 0 ? others : copy.steps),
+          () => [...copy.steps, createStep({ id: `new${name}${count}` })],
+          () => copy.steps.with(index, { ...copy.steps[index], [["title", "owner", "notes"][random(3)]]: `Text ${name}${count}` }),
+          () => [copy.steps[index], ...others],
+        ][random(4)]();
+        copy = stampEdits({ ...copy, steps: next }, copy, 100 + random(6));
+      }
+      return copy;
+    });
+    const orders = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+    const joined = orders.map((order) => order.map((index) => copies[index]).reduce(mergePlans));
+    const message = `Round ${round}: ${JSON.stringify(copies.map((copy) => copy.steps.map(({ id }) => id)))}`;
+    const idsIn = (plan) => plan.steps.map(({ id }) => id).sort().join();
+    // If all steps were deleted, one of them stays, and that can be another one until the next exchange.
+    const isOnlyOne = joined.every((plan) => plan.steps.length === 1);
+    for (const plan of joined) assert.ok(isOnlyOne || idsIn(plan) === idsIn(joined[0]), message);
+    // The order of new steps, and an old text in a step that came back, can still differ. After one exchange the
+    // steps are the same everywhere. The time of the whole part can need one more.
+    const exchange = (plans) => plans.map((plan) => plans.reduce(mergePlans, plan));
+    const once = exchange(joined);
+    for (const plan of once) assert.deepEqual(plan.steps, once[0].steps, message);
+    const last = exchange(once);
+    for (const plan of last) for (const other of last) assert.equal(mergePlans(plan, other), plan, message);
+  }
 });
 
 test("normalizePlan keeps only real edit times", () => {
