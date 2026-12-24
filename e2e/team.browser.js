@@ -307,7 +307,6 @@ scenario("the board has your row first, and only a person can hand over or put b
   await p.wait("#team-build");
   assert.deepEqual(await people(p), ["Chloe You", "Ana", "Ben"]);
   assert.equal(await p.visible("#team-again"), false); // Work has started, so there is no new plan.
-  assert.equal(await p.visible("#change-T1"), false); // Merged work stays.
   assert.equal(await p.visible("#more-T1 dl"), false); // Finished work is short. The rest is under "More".
   await p.click("#change-T4");
   await p.fill("#task-to", "Chloe");
@@ -324,6 +323,21 @@ scenario("the board has your row first, and only a person can hand over or put b
   await p.click(/^Remove it$/);
   await until(async () => !await task(p, "T5"), "The task was not removed");
   assert.match(await p.text("#team-progress"), /1 of 4 tasks done/);
+  // People often find a fault only after the merge.
+  await p.click("#change-T1");
+  await p.fill("#task-note", "The value is wrong");
+  await p.click(/^Open it again$/);
+  await until(async () => /Ready.*The value is wrong/.test(await task(p, "T1")), "The merged task did not open again");
+
+  // The end: the page says how to get the finished project.
+  busy.state.team.tasks = busy.state.team.tasks.map((item) => ({ ...item, state: "done", finishedAt: 1, commit: "abc1234" }));
+  busy.state.merged = ["T1", "T2", "T3"];
+  await p.click("#team-check");
+  await see(p, "#team-hint", /Merge the branches on GitHub/);
+  busy.state.merged = ["T1", "T2", "T3", "T4"];
+  await p.click("#team-check");
+  await see(p, "#team-verdict", /Everything is in the main branch/);
+  assert.match(await p.text("#team-hint"), /git switch main.*git pull/);
 }, busy.serve);
 
 const hostile = teamServer({ me: "Ana" });
