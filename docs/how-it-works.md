@@ -118,6 +118,8 @@ A good run worked, finished inside the time limit and is a full run. "Inside the
 
 `stale` is true on `drill` or `runs` when the check fails now, but would pass if runs from every version counted. This means the team was ready and then changed the demo. It is always false on the other checks.
 
+The form at the end of a run says at once if the run counts, with the same rules. An actual step time is red only if it is 5 seconds or more over its planned time.
+
 `goodRunStreak(plan)` returns how many of the most recent live runs of the current version, counting back from the newest, are good. It skips the same runs as check 6.
 
 ## The submission list (`src/submission.js`)
