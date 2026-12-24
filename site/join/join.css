@@ -2,7 +2,6 @@
 .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .join-page { overflow-wrap: anywhere; }
 .join-page header { z-index: 3; }
-.join-page header a, .join-page header nav a:not(.button) { display: inline-flex; align-items: center; min-height: 2.75rem; }
 .join-page .card { background: #fff; }
 .join-page .card, .care { font-size: 1.0625rem; line-height: 1.45; }
 .join-page h2, .join-page h3, #incomplete label { font-size: 1.25rem; font-weight: 800; line-height: 1.2; letter-spacing: -.02em; }
@@ -11,10 +10,17 @@ main > div { min-width: 0; }
 kbd, b { font: inherit; font-weight: 800; }
 kbd { white-space: nowrap; }
 
+/* ---------- The lanes of the friends ----------
+   Four lanes come from the top. Three go to the side, and the lane of the visitor goes on to the steps. */
+.join-page { position: relative; }
+.friends { position: absolute; top: 0; right: 0; width: calc((100% - min(80rem, 100% - 2 * var(--edge))) / 2 + 34rem); height: 10rem; }
+.friends path { fill: none; stroke: var(--cream); stroke-width: 56; }
+.friends .floor path { stroke: var(--c); stroke-width: 44; }
+.friends .ring { fill: var(--cream); }
+
 /* ---------- The invitation ---------- */
-.join-page main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 34rem); gap: clamp(2rem, 5vw, 5rem); align-content: start; align-items: start; min-height: calc(100svh - 5.75rem); padding-bottom: 4rem; }
-.welcome { container-type: inline-size; padding-top: clamp(1rem, 5svh, 3.5rem); }
-.welcome > .marble { width: 6.5rem; margin-bottom: 1.5rem; }
+.join-page main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 34rem); gap: clamp(2rem, 5vw, 5rem); align-content: start; align-items: start; min-height: calc(100svh - 5.75rem); padding-block: 4.5rem 4rem; }
+.welcome { container-type: inline-size; }
 h1:focus { outline: 0; }
 /* The name of the project is as large as the space lets it be. The script counts its letters. */
 .join-page h1 { font-size: clamp(2.6rem, 100cqi / (var(--letters, 9) * .56), 7.9rem); text-wrap: wrap; }
@@ -39,18 +45,18 @@ button.button { border: 0; font-family: inherit; cursor: pointer; }
 .quiet { display: block; min-height: 2.75rem; margin: .5rem auto 0; padding: 0 1rem; border: 0; color: inherit; background: none; font: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
 
 /* ---------- The steps: a lane, and a marble next to the open one ---------- */
-.steps { --row: 4.75rem; --lane: 4rem; position: relative; padding-bottom: 1rem; }
-.steps::before { content: ""; box-sizing: border-box; position: absolute; inset: -30rem auto 0 0; width: var(--lane); border: .5rem solid var(--cream); border-radius: 99px; background: var(--blue); }
+.steps { --row: 4.75rem; --lane: 3.5rem; position: relative; padding-bottom: 1rem; }
+.steps::before { content: ""; box-sizing: border-box; position: absolute; inset: -30rem auto 0 0; width: var(--lane); border: .375rem solid var(--cream); border-radius: 99px; background: var(--blue); }
 .step { position: relative; }
 .steps h2 { font-size: clamp(1.35rem, 2.4vw, 1.75rem); font-weight: 900; letter-spacing: -.035em; }
 .steps h2 button { display: flex; align-items: center; width: 100%; height: var(--row); padding: 0; border: 0; color: inherit; background: none; font: inherit; letter-spacing: inherit; text-align: left; cursor: pointer; }
 .steps h2 button:disabled { cursor: default; }
-.number { display: grid; place-items: center; flex: none; width: 2.25rem; height: 2.25rem; margin: 0 1.75rem 0 .875rem; border-radius: 50%; background: var(--cream); font-size: 1.1rem; letter-spacing: 0; transition: transform .25s var(--spring); }
+.number { display: grid; place-items: center; flex: none; width: 2.25rem; height: 2.25rem; margin: 0 1.625rem 0 .625rem; border-radius: 50%; background: var(--cream); font-size: 1.1rem; letter-spacing: 0; transition: transform .25s var(--spring); }
 .steps h2 button:enabled:hover .number { transform: scale(1.15); }
 .state { margin-left: auto; padding-left: 1rem; font-size: 1rem; font-weight: 700; letter-spacing: 0; }
 .is-done .number { background: #8ce9c0; }
 .step > .card { width: auto; margin: 0 0 1rem calc(var(--lane) + 1.25rem); }
-.you { position: absolute; z-index: 1; top: calc((var(--row) - 3.25rem) / 2); left: calc((var(--lane) - 3.25rem) / 2); width: 3.25rem; pointer-events: none; transform: translateY(calc(var(--at, 0) * var(--row))) rotate(calc(var(--at, 0) * 360deg)); transition: transform .7s cubic-bezier(.3, 0, .2, 1); }
+.you { position: absolute; z-index: 1; top: calc((var(--row) - 2.75rem) / 2); left: calc((var(--lane) - 2.75rem) / 2); width: 2.75rem; padding: .1875rem; border-radius: 50%; background: var(--cream); pointer-events: none; transform: translateY(calc(var(--at, 0) * var(--row))) rotate(calc(var(--at, 0) * 360deg)); transition: transform .7s cubic-bezier(.3, 0, .2, 1); }
 
 .card > * + * { margin-top: 1rem; }
 .on-phone .onward { display: none; }
@@ -101,15 +107,16 @@ details ul { display: grid; gap: .5rem; padding-left: 1.1rem; list-style: disc; 
 .join-page footer a { text-decoration: underline; text-underline-offset: 3px; }
 
 @media (max-width: 62rem) {
-  .join-page main { grid-template-columns: minmax(0, 1fr); gap: 2rem; }
+  .join-page main { grid-template-columns: minmax(0, 1fr); gap: 2rem; padding-top: 1.5rem; }
+  .friends { width: min(24rem, 200vw - 26rem); transform: scale(.5); transform-origin: top right; }
   .steps { max-width: 40rem; }
   .steps::before { top: 0; }
 }
 /* On a phone, the lane goes behind the open step. */
 @media (max-width: 40rem) {
-  .welcome { padding-top: 0; }
-  .welcome > .marble { width: 5.5rem; margin-bottom: 1rem; }
-  .number { margin-right: 1.5rem; }
+  .join-page main { gap: 1.25rem; padding-top: .75rem; }
+  .lead { margin-top: 1rem; }
+  .care { margin-top: 1.25rem; }
   .step > .card { margin-left: 0; }
 }
 @media (max-width: 23rem) {

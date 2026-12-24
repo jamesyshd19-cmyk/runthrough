@@ -31,8 +31,9 @@ h2 { font-size: clamp(2.9rem, 6.2vw, 5.8rem); }
 .rose { background: #ffb3d1; }
 .ink { background: var(--ink); color: var(--cream); }
 
-#still { position: absolute; right: 0; bottom: 2rem; width: min(26rem, 60vw); }
-#stop { position: fixed; right: 1rem; bottom: 1rem; z-index: 3; width: 2.75rem; height: 2.75rem; border: 0; border-radius: 50%; background: var(--ink); cursor: pointer; }
+#still { position: absolute; right: 0; bottom: 0; width: min(26rem, 30vw); }
+/* In the empty edge of the page, so that it covers nothing. */
+#stop { position: fixed; right: calc((var(--edge) - 2.75rem) / 2); bottom: 1rem; z-index: 3; width: 2.75rem; height: 2.75rem; padding: 0; border: 2px solid var(--cream); border-radius: 50%; background: var(--ink); cursor: pointer; }
 #stop::before { display: block; width: .8rem; height: .9rem; margin: auto; content: ""; border: solid #fff; border-width: 0 .25rem; }
 #stop[aria-pressed="true"]::before { width: 0; border-width: .5rem 0 .5rem .8rem; border-color: transparent transparent transparent #fff; transform: translateX(2px); }
 
@@ -57,7 +58,7 @@ header nav a:not(.button):hover, footer a:hover { text-decoration: underline; te
 .button.small { min-height: 2.75rem; padding: 0 1.2rem; font-size: 1rem; }
 
 /* ---------- Parts ---------- */
-.part:not(.last, #top) .in { display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(2rem, 6svh, 3.5rem); align-content: center; min-height: 100svh; padding-block: 5rem; justify-items: start; }
+.part:not(.last, #top) .in { display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(1.75rem, 4.5svh, 3.5rem); align-content: center; min-height: 100svh; padding-block: 5rem; justify-items: start; }
 .part:not(.last, #top) .in.right { padding-left: 46%; }
 .words { width: min(36rem, 100%); }
 .words p { max-width: 25em; margin-top: 1.4rem; font-size: clamp(1.1rem, 1.5vw, 1.3rem); }
@@ -75,18 +76,18 @@ header nav a:not(.button):hover, footer a:hover { text-decoration: underline; te
 .split button:disabled { opacity: .3; transform: none; cursor: default; }
 .plan ul { display: grid; gap: .5rem; }
 .plan li { display: flex; align-items: center; gap: .7rem; padding: .55rem 1rem .55rem .55rem; border-radius: 99px; color: var(--ink); background: color-mix(in oklab, var(--c) 18%, #fff); }
-.plan li i { margin-left: auto; font-style: normal; font-weight: 700; font-variant-numeric: tabular-nums; }
+.plan li i { margin-left: auto; white-space: nowrap; font-style: normal; font-weight: 700; font-variant-numeric: tabular-nums; }
 .red { --c: #ff4b2b; } .blue { --c: #2b3bff; } .green { --c: #00a86b; } .pink { --c: #ff6fbf; } .amber { --c: #ff9f0a; } .teal { --c: #12b5cb; }
 
-.crew { display: flex; gap: clamp(.5rem, 2.4vw, 2.2rem); }
-.crew li { display: grid; justify-items: center; line-height: 1.3; }
-.crew .marble { width: clamp(4rem, 9vw, 7.5rem); margin-bottom: .8rem; transition: transform .45s var(--spring); }
+.crew { display: flex; gap: clamp(.5rem, 1.6vw, 2.2rem); }
+.crew li { display: grid; justify-items: center; line-height: 1.3; white-space: nowrap; }
+.crew .marble { width: clamp(3.4rem, 8vw, 7.5rem); margin-bottom: .8rem; transition: transform .45s var(--spring); }
 .crew li:hover .marble { transform: translateY(-16px) rotate(-10deg); }
 .crew b { font-size: 1.25rem; font-weight: 800; }
 
 .chat { display: grid; gap: .8rem; width: min(35rem, 100%); }
 .chat li { display: flex; gap: .7rem; align-items: end; }
-.chat p { padding: .85rem 1.15rem; border-radius: 22px 22px 22px 6px; background: #fff; line-height: 1.4; }
+.chat p { padding: .75rem 1.15rem; border-radius: 22px 22px 22px 6px; background: #fff; line-height: 1.4; }
 .chat b { display: block; font-size: .95rem; font-weight: 800; }
 .chat .me { flex-direction: row-reverse; }
 .chat .me p { border-radius: 22px 22px 6px 22px; background: var(--ink); color: #fff; }
@@ -95,15 +96,15 @@ code { font: 600 .92em ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
 .stage { display: grid; justify-items: start; width: min(38rem, 100%); font-weight: 600; }
 .who { display: flex; align-items: center; gap: .7rem; font-size: 1.3rem; font-weight: 800; }
 .line { margin-top: .8rem; font-size: clamp(1.4rem, 2.4vw, 2rem); line-height: 1.2; }
-.clock { font-size: clamp(6.5rem, 15vw, 13rem); font-weight: 900; letter-spacing: -.06em; line-height: 1; color: #ffc83a; }
+.clock { font-size: clamp(6.5rem, 12.5vw, 11.5rem); font-weight: 900; letter-spacing: -.06em; line-height: 1; color: #ffc83a; }
 .next { opacity: .75; }
 .broke { margin-top: 1.4rem; background: var(--red); color: var(--ink); }
 
 /* ---------- End ---------- */
-.last { min-height: 125svh; }
-.last .in { padding-top: 18svh; }
+.last { min-height: 118svh; }
+.last .in { padding-top: 21svh; }
 .last h2 { font-size: clamp(3.6rem, 10vw, 9.5rem); }
-.command { display: inline-flex; align-items: center; gap: .5rem; max-width: 100%; margin-top: 1.4rem; padding: .4rem .4rem .4rem 1.2rem; border-radius: 99px; background: rgb(27 20 48 / .1); }
+.command { display: inline-flex; align-items: center; gap: .5rem; max-width: 100%; padding: .4rem .4rem .4rem 1.2rem; border-radius: 99px; background: rgb(27 20 48 / .1); }
 .command code { overflow-x: auto; white-space: nowrap; }
 .command button { min-height: 2.75rem; padding: 0 1.1rem; border: 0; border-radius: 99px; background: var(--ink); color: #fff; font: 800 1rem Figtree, sans-serif; cursor: pointer; }
 .need { max-width: 27em; margin-top: 1.4rem; }
@@ -112,45 +113,56 @@ footer nav { display: flex; flex-wrap: wrap; gap: .5rem 1.6rem; }
 footer a { text-decoration: none; }
 
 /* ---------- The way of the run on a wide screen ---------- */
-#top .w1 { --x: 112; --y: 12 } #top .w2 { --x: 72; --y: 26 } #top .w3 { --x: 72; --y: 76 } #top .w4 { --x: 102; --y: 76 } #top .w5 { --x: 99; --y: 38 } #top .w6 { --x: 64; --y: 70 } #top .w7 { --x: 58; --y: 102 }
-.sky .w1 { --x: 66; --y: 22 } .sky .w2 { --x: 93; --y: 40 } .sky .w3 { --x: 72; --y: 96 }
-.cream .w1 { --x: 17; --y: 16 } .cream .w2 { --x: 15; --y: 86 }
-.rose .w1 { --x: 66; --y: 14 } .rose .w2 { --x: 89; --y: 44 } .rose .w3 { --x: 74; --y: 92 }
-.ink .w1 { --x: 18; --y: 14 } .ink .w2 { --x: 16; --y: 86 }
-.last .w1 { --x: 62; --y: 6 } .last .w2 { --x: 90; --y: 24 } .last .w3 { --x: 79; --y: 62 }
+#top .w1 { --x: 114; --y: 21 } #top .w2 { --x: 71; --y: 30 } #top .w3 { --x: 71; --y: 77 } #top .w4 { --x: 112; --y: 77 } #top .w5 { --x: 109; --y: 28 } #top .w6 { --x: 62; --y: 70 } #top .w7 { --x: 58; --y: 108 }
+.sky .w1 { --x: 74; --y: 24 } .sky .w2 { --x: 92; --y: 46 } .sky .w3 { --x: 79; --y: 98 }
+.cream .w1 { --x: 15; --y: 11.5 } .cream .w2 { --x: 14; --y: 90 }
+.rose .w1 { --x: 74; --y: 4 } .rose .w2 { --x: 92; --y: 44 } .rose .w3 { --x: 80; --y: 95.5 }
+.ink .w1 { --x: 15; --y: -2.5 } .ink .w2 { --x: 13; --y: 50 } .ink .w3 { --x: 15; --y: 104 }
+.last .w1 { --x: 74; --y: 3 } .last .w2 { --x: 91; --y: 24 } .last .w3 { --x: 88; --y: 46 } .last .w4 { --x: 78; --y: 62 }
 
 .skip { position: absolute; z-index: 9; left: 1rem; top: -5rem; padding: .8rem 1.2rem; border-radius: 12px; background: var(--ink); color: #fff; }
 .skip:focus { top: 1rem; }
+
+/* ---------- A wrong address ---------- */
+.lost { display: flex; flex-direction: column; min-height: 100svh; }
+.lost main { padding-top: clamp(1.5rem, 9svh, 6rem); }
+.lost main p:not(.actions) { margin-top: 1.4rem; font-size: 1.3rem; font-weight: 600; }
+.fall { width: min(56rem, 100%); max-height: 46svh; margin: auto auto 0; padding-top: 3rem; overflow: visible; }
 
 /* On a phone, the run has its own space under the words of each part. */
 @media (max-width: 52rem) {
   header { padding-block: 1rem; }
   header nav a:not(.button) { display: none; }
   .part:not(.last) { min-height: 0; }
-  #top { padding-bottom: 26rem; }
+  #top { padding-bottom: 28.5rem; }
+  #still { top: calc(100% + 3rem); right: 20%; width: 50vw; }
+  #stop { position: absolute; right: .75rem; bottom: .75rem; }
   .hero { padding-top: 2.2rem; }
-  .part:not(.last, #top) .in { min-height: 0; padding-block: 3.5rem 19rem; }
+  .part:not(.last, #top) .in { min-height: 0; padding-block: 3.5rem 17.5rem; }
   .part:not(.last, #top) .in.right { padding-left: 0; }
   .crew { justify-content: space-between; width: 100%; }
+  .crew .marble { width: min(17vw, 7.5rem); }
   .crew b { font-size: 1.05rem; }
-  .crew span { font-size: .9rem; }
+  .crew span { font-size: min(.9rem, 3.7vw); }
   .card { padding: 1.15rem; border-radius: 24px; }
   .plan li { display: grid; grid-template-columns: auto 1fr auto; gap: 0 .7rem; padding-right: 1.1rem; border-radius: 26px; line-height: 1.3; }
   .plan li .marble { grid-row: span 2; }
   .plan li span { grid-area: 2 / 2 / auto / span 2; }
   .plan li i { grid-area: 1 / 3; }
   .actions .button { flex: 1 1 auto; justify-content: center; }
+  .command code { mask-image: linear-gradient(90deg, #000 85%, transparent); }
   .last { padding-bottom: 34rem; min-height: 0; }
+  .fall { width: 135%; margin-left: -35%; }
   .last .in { padding-top: 6rem; }
   .last footer { padding-block: 1.2rem; font-size: .95rem; }
 
   .way { top: calc(100% - var(--y) * 1rem); }
-  #top .w1 { --x: 118; --y: 24 } #top .w2 { --x: 30; --y: 21 } #top .w3 { --x: 28; --y: 8 } #top .w4 { --x: 88; --y: 8 } #top .w5 { --x: 86; --y: 18 } #top .w6 { --x: 40; --y: 7 } #top .w7 { --x: -60; --y: -4 }
-  .sky .w1 { --x: -60; --y: 18 } .sky .w2 { --x: 55; --y: 12 } .sky .w3 { --x: 160; --y: 2 }
-  .cream .w1 { --x: 160; --y: 17 } .cream .w2 { --x: 40; --y: 10 }
-  .rose .w1 { --x: -60; --y: 60 } .rose .w2 { --x: -60; --y: 17 } .rose .w3 { --x: 60; --y: 10 }
-  .ink .w1 { --x: 170; --y: 60 } .ink .w2 { --x: 170; --y: 12 }
-  .last .w1 { --x: 170; --y: 60 } .last .w2 { --x: 170; --y: 29 } .last .w3 { --x: 50; --y: 18 }
+  #top .w1 { --x: 122; --y: 23.5 } #top .w2 { --x: 24; --y: 22.5 } #top .w3 { --x: 22; --y: 8 } #top .w4 { --x: 128; --y: 8 } #top .w5 { --x: 120; --y: 26 } #top .w6 { --x: 26; --y: 9 } #top .w7 { --x: -60; --y: 1 }
+  .sky .w1 { --x: -60; --y: 16 } .sky .w2 { --x: 50; --y: 10 } .sky .w3 { --x: 160; --y: 7 }
+  .cream .w1 { --x: 160; --y: 12 } .cream .w2 { --x: 50; --y: 10 }
+  .rose .w1 { --x: -60; --y: 56 } .rose .w2 { --x: -60; --y: 14 } .rose .w3 { --x: 50; --y: 10 }
+  .ink .w1 { --x: 160; --y: 54 } .ink .w2 { --x: 160; --y: 14 } .ink .w3 { --x: 50; --y: 10 }
+  .last .w1 { --x: -60; --y: 58 } .last .w2 { --x: -60; --y: 28.5 } .last .w3 { --x: 68; --y: 28.5 } .last .w4 { --x: 58; --y: 18 }
 }
 
 @media (prefers-reduced-motion: reduce) {
