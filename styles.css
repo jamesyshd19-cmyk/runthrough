@@ -101,6 +101,10 @@ button:disabled { opacity: .5; cursor: not-allowed; transform: none; }
 .wordmark { font-size: 1.5rem; font-weight: 900; letter-spacing: -.05em; }
 .wordmark, .wordmark a { display: flex; gap: .55rem; align-items: center; text-decoration: none; }
 .not-started { position: absolute; inset: 7rem var(--side) auto; animation: appear 0s 5s backwards; } /* Only if a file did not arrive in five seconds. */
+/* Until the script has run, these parts are not right yet. A slow computer would show them first, and then everything would jump. */
+.planner:has(> .not-started) :is(.band-in, .desk) { visibility: hidden; }
+noscript { visibility: visible; }
+.planner:has(noscript p) > .not-started { display: none; } /* Without JavaScript, the other message is the right one. */
 @keyframes appear { from { visibility: hidden; } }
 .wordmark img { width: 2.75rem; height: 2.75rem; }
 .views, .parts { display: flex; gap: .15rem; padding: .25rem; background: var(--soft); border-radius: 99px; }
@@ -111,7 +115,10 @@ button:disabled { opacity: .5; cursor: not-allowed; transform: none; }
 .band { background: var(--sun); overflow: clip; }
 [data-part="team"] .team-ready, [data-part="demo"] .demo-ready, .planner[data-part="team"]:has(.team-ready) .top, .planner[data-part="demo"]:has(.demo-ready) .top { background: var(--mint); }
 .band-in { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) clamp(9rem, 21vw, 19rem); column-gap: 2rem; align-items: center; padding: 1.75rem var(--side) 2.5rem; }
-[data-part="team"] .band-in.is-loading { min-height: 17rem; } /* The board comes in a moment, and then the page below does not jump. */
+/* The board comes in a moment. It gets its space now, so that nothing jumps then. */
+[data-part="team"] .band-in.is-loading { grid-template-rows: var(--control) 1fr; min-height: 18.5rem; }
+[data-part="team"] .is-loading .now { align-self: start; }
+[data-part="team"]:has(.is-loading) .desk { visibility: hidden; }
 .about { display: flex; flex-wrap: wrap; gap: .1rem .9rem; align-items: baseline; min-width: 0; font-weight: 600; }
 .project { font-weight: 800; overflow-wrap: anywhere; }
 input.project { width: min(22rem, 100%); padding: 0; background: none; border-width: 0 0 2px; border-color: transparent; border-radius: 0; text-overflow: ellipsis; }
@@ -537,7 +544,7 @@ dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after {
   .count { display: none; }
 
   .band-in { grid-template-columns: minmax(0, 1fr); padding-block: 1.1rem 1.5rem; }
-  [data-part="team"] .band-in.is-loading { min-height: 20rem; }
+  [data-part="team"] .band-in.is-loading { grid-template-rows: auto 1fr; min-height: 23.75rem; }
   .band-in > .tools { grid-area: auto; order: 5; flex-wrap: wrap; gap: 0 1.25rem; justify-content: start; justify-self: stretch; margin-top: .5rem; }
   .tools button { padding-inline: 0; background: none; text-decoration: underline 2px; text-underline-offset: .2em; }
   .now { padding-top: .6rem; }

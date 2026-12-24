@@ -1,5 +1,7 @@
 // The first page of the website.
 import assert from "node:assert/strict";
+import { serve } from "../scripts/serve.mjs";
+import { exampleTeam } from "../src/team-example.js";
 import { scenario, until } from "./browser.js";
 import { controls } from "./controls.js";
 import { website } from "./website.js";
@@ -122,4 +124,51 @@ page("the page fits each screen", async (open) => {
     // On a phone, the button to stop has its own place in the first part, so it covers no words.
     if (await p.visible("#stop")) assert.equal(await p.evaluate('getComputedStyle(document.getElementById("stop")).position'), width < 800 ? "absolute" : "fixed", width);
   }
+});
+
+/** The same server, but the scripts and the board of the team come late. So the browser draws the page before they are here, as on a slow computer. */
+const late = (start) => async () => {
+  const { server, url } = await start(), [answer] = server.listeners("request");
+  const board = { ok: true, me: "Ana", repository: "team/garden", team: exampleTeam(Date.now()), merged: ["T1"], waits: {}, next: "T2" };
+  server.removeAllListeners("request").on("request", (request, response) => {
+    if (request.url === "/api/team") setTimeout(() => response.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(board)), 500);
+    else setTimeout(answer, request.url.endsWith(".js") ? 100 : 0, request, response);
+  });
+  return { server, url };
+};
+
+/** How far the page jumped until now. Without the space that styles.css keeps free, it was more than 0.4. */
+const countJumps = () => {
+  window.jumps = 0;
+  new PerformanceObserver((list) => list.getEntries().forEach(({ value }) => { window.jumps += value; })).observe({ type: "layout-shift", buffered: true });
+};
+
+async function staysStill(open, places, ready) {
+  const p = controls(await open(countJumps, "about:blank"));
+  await p.send("Page.bringToFront");
+  for (const width of [1440, 390]) {
+    await p.send("Emulation.setDeviceMetricsOverride", { width, height: 844, deviceScaleFactor: 1, mobile: false });
+    for (const place of places) {
+      await p.go("about:blank"); // Only another "#" does not load the page again.
+      await p.go(p.url + place);
+      await until(() => p.evaluate(ready), `${place} did not start`);
+      await p.evaluate("new Promise((done) => setTimeout(done, 200))"); // The browser counts a jump after it draws it.
+      const jumps = await p.evaluate("window.jumps");
+      assert.ok(jumps < 0.05, `${place || "The page of a team"} jumps at ${width} pixels: ${jumps.toFixed(3)}`);
+    }
+  }
+}
+
+scenario("the app does not jump when its scripts come late", (open) =>
+  staysStill(open, ["app/", "app/#demo", "app/#questions", "app/#submission"], '!document.getElementById("not-started")'), late(website));
+
+scenario("the page of a team does not jump when its board comes late", (open) =>
+  staysStill(open, [""], 'document.querySelectorAll(".task").length > 0'), late(serve));
+
+page("without JavaScript the app says what it needs", async (open) => {
+  const p = controls(await open(undefined, "about:blank"));
+  await p.send("Emulation.setScriptExecutionDisabled", { value: true });
+  await p.go(`${p.url}app/`);
+  assert.equal(await p.evaluate('document.querySelector("noscript p").checkVisibility({ visibilityProperty: true })'), true);
+  assert.equal(await p.visible("#not-started"), false); // It has the same place, and it covered these words.
 });

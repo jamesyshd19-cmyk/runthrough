@@ -56,7 +56,7 @@ Describe the change and your checks in the pull request. Use fictional demo data
 | `scripts/cli.mjs`, `scripts/mcp/` | The command, and the tools for Claude Code and Codex |
 | `scripts/app.mjs` | The app for a computer: its icon, its launcher and its window |
 | `scripts/mcp.mjs` | The demo tools for Claude Desktop |
-| `site/`, `site/join/` | Project website, and the page behind the link of an invitation. It uses `src/invite.js`, so look at it after `npm run build` |
+| `site/`, `site/join/` | Project website, and the page behind the link of an invitation. It uses `src/invite.js`, so look at it after `npm run build`. `site/marbles.svg` is the one source of the drawings of the website |
 | `scripts/` | Local server and build |
 
 ## Tests and build
