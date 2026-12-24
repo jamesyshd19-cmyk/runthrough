@@ -459,6 +459,19 @@ export function spareTasks(team, name, merged = []) {
   return team.tasks.filter((task) => task.state === "todo" && !same(task.owner, name) && fits(task)).sort((a, b) => waits(a) - waits(b));
 }
 
+/** What is weak in a division, although no work crosses: uneven time, many tasks for one person, and people who cannot start. People decide if it is good. */
+export function weakPoints(team) {
+  const rows = team.people.map(({ name }) => ({ name, minutes: minutesOf(team, name), tasks: team.tasks.filter((task) => same(task.owner, name)) })).filter(({ tasks }) => tasks.length);
+  if (rows.length < 2) return [];
+  const [least, ...more] = [...rows].sort((a, b) => a.minutes - b.minutes), most = more.at(-1);
+  const many = rows.filter(({ tasks }) => tasks.length > 2), late = rows.filter(({ tasks }) => tasks.every((task) => task.needs.length));
+  return [
+    ...(most.minutes - least.minutes >= 30 && most.minutes > least.minutes * 1.5 ? [`The time is not even: ${most.name} has ${most.minutes} minutes, and ${least.name} has ${least.minutes}.`] : []),
+    ...(many.length ? [`${list(many.map(({ name, tasks }) => `${name} has ${tasks.length} tasks`))}. One or two for each person are easier to follow.`] : []),
+    ...(late.length ? [`${list(late.map(({ name }) => name))} cannot start at once, because each of their tasks waits for another one.`] : []),
+  ];
+}
+
 /** Finished branches that are not in the main branch. Work that others need comes first, then the order in which they ended, because the clocks of two computers can differ. */
 export function openToMerge(team, merged = []) {
   const left = team.tasks.filter((task) => task.state === "done" && task.commit && !merged.includes(task.id)).sort((a, b) => a.finishedAt - b.finishedAt);
