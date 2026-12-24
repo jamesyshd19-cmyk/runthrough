@@ -11,6 +11,7 @@ Joining and the website:
 
 - `runthrough join owner/name` brings a friend into the team with one command: it copies the project, adds the name and connects their Claude Code or Codex. It shows what it will do and asks first.
 - The join command checks first that you can push to the project. If you are not signed in to GitHub, it asks and then starts GitHub's own sign-in in your browser. It says if the access is missing, if the account can only read, or if there is no connection. Runthrough does not see your password.
+- If Git is new on your computer, the join command shows how to set your name, and how to keep your email address private.
 - `runthrough setup` writes two files for the team's repository that connect the AI of each teammate.
 - One short link invites a friend, for example `https://runthrough-app.vercel.app/join/#ana/plant-pal`. The page shows each step, from GitHub to the first task, with the words for Mac, Windows or Linux. On a phone, it sends the link to a computer. The website does not learn the name of the project.
 - The **Build** page has **Copy the invitation**: a short message for the team chat with this link in it. The left column shows what each person does now.
@@ -46,6 +47,7 @@ When the plan changes in the middle:
 - After a conflict that a person repaired on the branch, a squash merge counts as merged.
 - The person who had a task, or who gets one, receives a message with the reason. The reason stays on the task when somebody starts it again.
 - A task that opens again after a squash merge starts with the newest main branch, so it does not conflict with its own first work.
+- When all tasks are done, the page and the AI name the branches to merge, in their order. The button to the demo starts it with the goal and the people of the team.
 - When everything is merged, the page and the AI say how to get the finished project. If GitHub does not answer, they do not guess.
 - A task can put back what an earlier task changed. Before, Runthrough said that it had no new work.
 - On the page, a check of the team during a slow save no longer hides the result of the save.

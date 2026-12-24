@@ -370,7 +370,7 @@ export function finish(team, name, id, { note = "", changed = [], merged = [], c
   const shared = taken.find(({ file }) => isPackageFile(file));
   // The other task cannot add the package first if it waits for this one.
   if (shared && before(team.tasks, shared.id).has(task.id)) refuse(`This branch changes files of other people: ${taken.slice(0, 5).map(({ file, id: other, owner }) => `${file} (${other}, ${owner})`).join(", ")}. Undo those changes, commit, push, and finish ${task.id} again. If your work needs a package, tell ${shared.owner} its name with send_message, and write it in the note. ${shared.id} waits for ${task.id}, so ${shared.owner} adds the package there. Tell the user that the work runs only after that.`);
-  if (shared) refuse(`This branch changes files of other people: ${taken.slice(0, 5).map(({ file, id: other, owner }) => `${file} (${other}, ${owner})`).join(", ")}. Undo those changes, and commit. But do not finish without a package that your work needs. Ask ${shared.owner} to add it and to finish ${shared.id}. If ${shared.id} is done already, ${shared.owner} opens it again first, or gets a new task for it. Then merge the finished branch that has the package into yours, look if your work runs, push, and finish ${task.id} again.`);
+  if (shared) refuse(`This branch changes files of other people: ${taken.slice(0, 5).map(({ file, id: other, owner }) => `${file} (${other}, ${owner})`).join(", ")}. Undo those changes, and commit. But do not finish without a package that your work needs. Ask ${shared.owner} to add it and to finish ${shared.id}. If ${shared.id} is done already, add a new task for ${shared.file} that needs ${shared.id}. Then merge the finished branch that has the package into yours, look if your work runs, push, and finish ${task.id} again.`);
   if (taken.length) refuse(`This branch changes files of other people: ${taken.slice(0, 5).map(({ file, id: other, owner }) => `${file} (${other}, ${owner})`).join(", ")}. Undo those changes. Then ask the owner to make them, or add a task for them that needs the task of the owner.`);
   // The look at GitHub takes time. Meanwhile somebody can put the task back or replace the plan. Then the work belongs to another task.
   const old = findTask(seen, task.id);
@@ -383,7 +383,7 @@ export function reopen(team, id, note = "", merged = []) {
   const task = findTask(team, id);
   if (task.state !== "done") refuse(`${task.id} is not done.`);
   const later = team.tasks.filter((other) => other.state !== "todo" && before(team.tasks, other.id).has(task.id));
-  if (later.length) refuse(`${list(later.map((other) => other.id))} already builds on ${task.id}. Add a new task for the change.`);
+  if (later.length) refuse(`${list(later.map((other) => other.id))} already ${later.length === 1 ? "builds" : "build"} on ${task.id}. Add a new task for the change.`);
   const next = change(team, task.id, { state: "todo", finishedAt: 0, note: block(note) });
   refuseCrossing(next.tasks, [task.id], merged);
   return next;
@@ -396,14 +396,18 @@ export function release(team, id, note = "") {
   return change(team, task.id, { state: "todo", startedAt: 0, note: block(note) || task.note });
 }
 
+/** What a decision about a task depends on. The branch and the note show work that began and stopped in the meantime. */
+export const seenTask = (team, { id, owner, state, startedAt, branch, note }) => ({ id, owner, state, startedAt, branch, note, planned: team.planned });
+
 /**
- * A person decides with the board that they see. `seen` has the tasks as they were on it, and the number of the plan. If one has another
- * owner, state or start now, or comes from another plan, the decision is old: it could stop work that began after it. Without `seen`, for example from an AI, nothing is compared.
+ * A person decides with the board that they see. `seen` has the tasks as they were on it (`seenTask`). If one is different now,
+ * or comes from another plan, the decision is old: it could stop or remove work that began after it. Without `seen`, for example from an AI, nothing is compared.
  */
 export function checkSeen(team, seen = []) {
-  for (const { id, owner, state, startedAt, planned } of seen) {
-    const task = team.tasks.find((item) => item.id === id);
-    if (team.planned !== planned || task?.owner !== owner || task.state !== state || task.startedAt !== startedAt) refuse(`${id} changed in the meantime, so nothing is saved. Look at the board, and decide again.`);
+  for (const old of seen) {
+    const task = team.tasks.find((item) => item.id === old.id);
+    const now = task ? seenTask(team, task) : {};
+    if (Object.keys(seenTask(team, {})).some((key) => old[key] !== now[key])) refuse(`${old.id} changed in the meantime, so nothing is saved. Look at the board, and decide again.`);
   }
 }
 
@@ -453,6 +457,14 @@ export function spareTasks(team, name, merged = []) {
   const fits = (task) => { try { return Boolean(hand(team, task.id, name, commits)); } catch { return false; } };
   const waits = (task) => (waitsFor(team, task).length ? 1 : 0);
   return team.tasks.filter((task) => task.state === "todo" && !same(task.owner, name) && fits(task)).sort((a, b) => waits(a) - waits(b));
+}
+
+/** Finished branches that are not in the main branch. Work that others need comes first, then the order in which they ended, because the clocks of two computers can differ. */
+export function openToMerge(team, merged = []) {
+  const left = team.tasks.filter((task) => task.state === "done" && task.commit && !merged.includes(task.id)).sort((a, b) => a.finishedAt - b.finishedAt);
+  const order = [];
+  while (left.length) order.push(...left.splice(left.findIndex((task) => { const needed = before(team.tasks, task.id); return !left.some((other) => needed.has(other.id)); }), 1));
+  return order;
 }
 
 /** What a person who waits or is finished can offer to do: spare tasks that are ready. Before the first start, the plan is still new, and nobody needs help. */

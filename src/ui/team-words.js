@@ -1,6 +1,6 @@
 // How the board says things: times, states, the next thing for one person, and the words for an AI. No page and no clock here.
 import { repositoryName } from "../invite.js";
-import { helpTasks, inbox, isAllMerged, spareTasks, waitsFor } from "../team.js";
+import { helpTasks, inbox, isAllMerged, openToMerge, spareTasks, waitsFor } from "../team.js";
 
 export const listNames = (names) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 export const count = (number, one, many = `${one}s`) => `${number} ${number === 1 ? one : many}`;
@@ -41,7 +41,7 @@ const withOwners = (team, ids) => listNames(ids.map((id) => {
 
 /** The state of a task in words. `kind` is for the look. */
 export function stateOf({ team, merged = [], waits = {} }, task, now) {
-  if (task.state === "done") return merged.includes(task.id) ? { kind: "done", text: "Done and merged" } : { kind: "done", text: "Done" };
+  if (task.state === "done") return merged.includes(task.id) ? { kind: "done", text: "Done and merged" } : { kind: "done", text: task.commit ? "Done" : "Done, no code" };
   if (task.state === "doing") {
     const minutes = Math.floor((now - task.startedAt) / 60_000);
     return { kind: "doing", text: !task.startedAt || minutes < 1 ? "Working, just started" : `Working for ${duration(minutes)}` };
@@ -85,8 +85,8 @@ export function nextThing(view, now) {
   const task = team.tasks.find((item) => item.id === next);
   if (task?.state === "doing") return { title: `${task.id}: ${task.title}`, hint: `Your AI has this task. ${stateOf(view, task, now).text}.`, act: "stopped", button: "My AI stopped" };
   if (task) return { title: `Next: ${task.id}, ${task.title}`, hint: "You can start it now. Copy the words, and paste them into your AI.", act: "next", button: "Copy “Do my next task”" };
-  if (isAllMerged(team, view.merged)) return { title: "Everything is in the main branch", hint: `Get it with “git switch ${view.main || "main"}” and “git pull”. Try the whole project, then practise the demo.`, act: "demo", button: "Go to the demo" };
-  if (team.tasks.every((item) => item.state === "done")) return { title: "All tasks are done", hint: "Merge the branches on GitHub. Then practise the demo.", act: "demo", button: "Go to the demo" };
+  if (isAllMerged(team, view.merged)) return { title: "Everything is in the main branch", hint: `Get it with “git switch ${view.main || "main"}” and “git pull”. If you have work that is not committed, save it first. Try the whole project, then practise the demo.`, act: "demo", button: "Go to the demo" };
+  if (team.tasks.every((item) => item.state === "done")) return { title: "All tasks are done", hint: `Merge on GitHub in this order: ${listNames(openToMerge(team, view.merged).map((item) => item.branch))}. Then practise the demo.`, act: "demo", button: "Go to the demo" };
   const take = (item) => `Nobody works on ${item.id} now. ${item.owner} can press “Change” at ${item.id} on the board and give it to ${me}.`;
   const [help] = helpTasks(team, me, view.merged);
   const more = help ? ` ${take(help)}` : "";
