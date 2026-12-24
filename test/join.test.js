@@ -168,6 +168,13 @@ describe("runthrough join", { concurrency: 1 }, () => {
     assert.ok(chloe.text.endsWith(`open this folder in GitHub Copilot:\n  ${copy}\nThen say to it:\n  Show the Runthrough team status.\n`), chloe.text);
     assert.deepEqual(people("other"), ["Chloe, GitHub Copilot"]);
     assert.equal(git("chloe/other", "status", "--short"), ""); // No settings of another tool appear.
+    // A name with signs that move the cursor of a terminal, or that is too long, is short and clean everywhere.
+    const strange = await run("chloe", ["join", "ana/other"], ["", "3", "\u0007", `My\u001b[2J AI ${"x".repeat(90)}`, "y"], noAis);
+    assert.equal(strange.code, 0, strange.text);
+    assert.doesNotMatch(strange.text, /[\u0007\u001b]|x{40}/);
+    assert.match(people("other")[0], /^Chloe, My \[2J AI x+$/);
+    // If the answers end, the command ends too.
+    for (const answers of [[""], ["", "3"]]) assert.match((await run("chloe", ["join", "ana/other"], answers, noAis)).text, /Stopped\. Run the same command again/);
     // The same with Claude Code on the computer: it stays as it is.
     const again = await run("chloe", ["join", "ana/other"], ["", "3", "Cursor", "y"]);
     assert.deepEqual([again.code, again.calls, people("other")], [0, [], ["Chloe, Cursor"]]);
