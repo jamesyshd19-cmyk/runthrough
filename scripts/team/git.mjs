@@ -241,7 +241,10 @@ export function openBranches(git) {
     const waiting = tip ? [...commits] : [];
     // Four at a time, so that a long plan does not start hundreds of Git processes.
     await Promise.all(Array.from({ length: 4 }, async () => {
-      for (let commit = waiting.shift(); commit; commit = waiting.shift()) if (await has(commit) && await isMerged(commit, tip)) answer.add(commit);
+      for (let commit = waiting.shift(); commit; commit = waiting.shift()) {
+        // Nothing new in the main branch: the answer of the last look is still true, and Git has nothing to do.
+        if (answers.get(`merged ${commit} ${tip}`) ?? (await has(commit) && await isMerged(commit, tip))) answer.add(commit);
+      }
     }));
     lastLook = { at: Date.now(), key, answer };
     return lastLook.answer;
