@@ -26,6 +26,8 @@ Everyone runs this in a terminal, also the person who made the repository. Use t
 npx -y github:jamesyshd19-cmyk/runthrough join ana/plant-pal
 ```
 
+On Windows, use Command Prompt. PowerShell can block `npx`, because Windows does not let it run scripts at first.
+
 To invite your friends, join first and open the page. **Copy the invitation** gives you a message for your team chat, with this command in it. The message gives no access. Only GitHub does that.
 
 The command shows what it will do and asks you first. It asks again before it changes your AI:
