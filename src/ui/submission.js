@@ -2,7 +2,7 @@
 import { LIMITS, createItem } from "../plan.js";
 import { COMMON_ITEMS, addMissing } from "../starters.js";
 import { submissionStatus } from "../submission.js";
-import { $, field, lineBox, make, makeButton } from "./dom.js";
+import { $, field, lineBox, make, makeButton, orderAddButtons } from "./dom.js";
 import { app, changed, onDraw, replacePlan, replaceWithUndo } from "./state.js";
 import { paint } from "./people.js";
 
@@ -47,9 +47,8 @@ function drawResults() {
     paint(row, items[index].owner);
     row.classList.toggle("is-done", items[index].done);
   });
-  $("no-items").hidden = items.length > 0;
   itemHead.hidden = items.length === 0;
-  $("add-common-items").classList.toggle("primary", items.length === 0);
+  orderAddButtons($("add-common-items"), $("add-item"), items.length === 0);
   $("add-common-items").hidden = addCommon().length === items.length;
   drawCountdown();
 }
@@ -59,7 +58,7 @@ function drawCountdown() {
   const { done, total, due } = submissionStatus(app.plan, Date.now());
   const finished = total > 0 && done === total;
   const left = !due ? "" : due.late ? `${minutesText(due.minutes)} late` : `${minutesText(due.minutes)} left`;
-  $("countdown").textContent = left || "No deadline yet";
+  $("countdown").textContent = left || "Set it to see the time left.";
   $("countdown").classList.toggle("none", !due);
   $("countdown").classList.toggle("late", Boolean(due?.late) && !finished);
   $("submission-count").textContent = total ? `${done} of ${total}` : "";
