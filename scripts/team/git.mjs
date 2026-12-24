@@ -62,7 +62,7 @@ export function openRepository(folder) {
         if (error.code !== 1 && error.code !== 129) git.troubles += 1; // 1 is a clear "no", and 129 is an option that an old Git does not know.
         if (ok) return resolve(false);
         if (error.code === "ENOENT") return reject(new TeamError("Git is not installed, or the project folder is gone."));
-        reject(Object.assign(new TeamError(explain(error, stderr)), { git: stderr, output: stdout }));
+        reject(Object.assign(new TeamError(explain(error, stderr)), { git: stderr, output: stdout, exit: error.code }));
       });
       child.stdin.on("error", () => {});
       child.stdin.end(input);
@@ -179,6 +179,11 @@ export function openProject(git) {
 export function openBranches(git) {
   let main;
   const has = (ref) => git(["rev-parse", "--verify", "--quiet", `${ref}^{commit}`], { ok: true });
+  /** The commit of the branch on this computer, or "" if there is none. No answer of Git is an error, because it is not the same as "no work". */
+  const ownCommit = ({ branch }) => git(["rev-parse", "--verify", "--quiet", `refs/heads/${branch}^{commit}`]).catch((error) => {
+    if (error.exit !== 1) throw error;
+    return "";
+  });
 
   /** The page and the assistant use the same folder. When both get a new commit at once, Git refuses one of them, and a new try finds the work done. */
   async function getBranches(remote) {
@@ -526,7 +531,7 @@ export function openBranches(git) {
    */
   async function noWork(task, earlier, finished, { found = refresh(), unsavedOk = false } = {}) {
     const { remote } = await found, open = await checkOpen(task, `git push -u ${remote} ${task.branch}`, unsavedOk);
-    const ref = await commitOf(task.branch, await found), own = await git(["rev-parse", "--verify", "--quiet", `refs/heads/${task.branch}^{commit}`]).catch(() => "");
+    const ref = await commitOf(task.branch, await found), own = await ownCommit(task);
     // Git remembers what was on GitHub, so a branch that the user deleted there is no work that nobody pushed.
     const isUnsent = own && !unsavedOk && await git(["rev-list", "--max-count=1", own, "--not", `--remotes=${remote}`]) !== "";
     const workOf = async (commit) => {
@@ -553,8 +558,9 @@ export function openBranches(git) {
     const push = `git push -u ${remote} ${task.branch}`, open = await checkOpen(task, push, unsavedOk);
     const ref = await commitOf(task.branch, await found);
     if (!ref || !await has(ref)) throw new TeamError(`The branch ${task.branch} is not on GitHub yet. Commit your work, then run: ${push}\nIf the work is in the main branch already, finish the task with withoutCode.`);
-    if (await has(`refs/heads/${task.branch}`)) {
-      const waiting = Number(await git(["rev-list", "--count", `${ref}..refs/heads/${task.branch}`]));
+    const own = await ownCommit(task);
+    if (own) {
+      const waiting = Number(await git(["rev-list", "--count", `${ref}..${own}`]));
       if (waiting) throw new TeamError(`${waiting} ${waiting === 1 ? "commit is" : "commits are"} not on GitHub yet. Run: ${push}`);
     }
     const [lost] = await missing(await missing(earlier, base, finished), ref, finished);
