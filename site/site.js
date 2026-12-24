@@ -48,6 +48,10 @@ function draw() {
   const left = Math.ceil(step.seconds - spent[index]);
   const used = Math.round(sum(spent));
   const totalLeft = Math.ceil(LIMIT - sum(spent));
+  // The same rule as in the app: half of the planned time, and 3 seconds for each step.
+  const planned = sum(STEPS.map(({ seconds }) => seconds));
+  const tooFast = sum(spent) < planned / 2 || spent.some((seconds) => seconds < 3);
+  const untouched = index === 0 && sum(spent) === 0;
   // With reduced motion, the colour moves once a second.
   const share = lessMotion.matches ? left / step.seconds : 1 - spent[index] / step.seconds;
 
@@ -63,9 +67,9 @@ function draw() {
   setText("total", finished ? `${formatTime(used)} used of ${formatTime(LIMIT)}` : totalLeft < 0 ? `${formatTime(-totalLeft)} over the limit` : `${formatTime(totalLeft)} left in total`);
   $("total").classList.toggle("over", totalLeft < 0);
   $("total").classList.toggle("strong", finished);
-  setText("owner", finished ? (used > LIMIT ? "Too long" : "On time") : step.owner);
-  setText("step", finished ? "Fix one thing, then go again." : step.title);
-  setText("state", finished ? "" : paused ? "Paused" : !isOver ? "Playing by itself" : index === STEPS.length - 1 ? "Over time. Finish." : "Over time. Move on.");
+  setText("owner", finished ? (tooFast ? "Too fast to count" : used > LIMIT ? "Too long" : "On time") : step.owner);
+  setText("step", finished ? (tooFast ? "Give each step its time, then go again." : "Fix one thing, then go again.") : step.title);
+  setText("state", finished ? "" : paused ? (untouched ? "Press Continue to play" : "Paused") : !isOver ? "Playing by itself" : index === STEPS.length - 1 ? "Over time. Finish." : "Over time. Move on.");
   setText("next", finished ? "Restart" : index === STEPS.length - 1 ? "Finish" : "Next");
   setText("pause", paused ? "Continue" : "Pause");
   $("back").disabled = finished || index === 0;
