@@ -346,6 +346,25 @@ ${plan}
   await p.click("#team-to-demo");
   assert.equal(await p.value("#moment"), "Water the plant");
   assert.equal(await p.value('[id^="owner-"]'), "Maya");
+
+  // Only the first visit fills it. A deleted plan stays away, and its “Undo” brings it back.
+  await p.fill("#moment", "Our own goal");
+  await p.click("#plans");
+  await p.click(/^Delete: /);
+  await p.key("Escape");
+  await p.click('.views a[href="#build"]');
+  await p.click('.views a[href="#demo"]');
+  assert.equal(await p.value("#moment"), "");
+  await p.click("#undo");
+  assert.equal(await p.value("#moment"), "Our own goal");
+
+  // A demo with only a time or an answer is not empty.
+  await p.click("#plans");
+  await p.click("#new-plan");
+  assert.equal(await p.visible("#team-demo"), true);
+  await p.fill("#limit", "5");
+  await p.key("Tab");
+  await until(async () => !await p.visible("#team-demo"), "A demo with its own time was called empty");
 }, empty.serve);
 
 const busy = teamServer({ team: exampleTeam(Date.now()), me: "Chloe", merged: ["T1"] });
