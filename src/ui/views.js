@@ -61,7 +61,7 @@ function show(name) {
 
 function showFromAddress() {
   const address = location.hash.slice(1);
-  const name = address === "start" ? "build" : address;
+  const name = ["start", "install"].includes(address) ? "build" : address;
   if (name && !VIEWS.includes(name)) home = "demo"; // "#example", or a link with a whole demo plan.
   show(VIEWS.includes(name) ? name : home);
 }

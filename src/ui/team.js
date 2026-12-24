@@ -538,9 +538,15 @@ export function openStart() {
   }
 }
 
+/** The address "#install", and the button at the end of the page. */
+export function openApp() {
+  $("app-status").textContent = "";
+  if (!$("app-dialog").open) $("app-dialog").showModal();
+}
+
 /** After the setup, a reload shows the board. It is not a new step in the history, so Back leaves the page. */
 function leaveStart() {
-  if (location.hash === "#start") history.replaceState(null, "", `${location.pathname}${location.search}#build`);
+  if (["#start", "#install"].includes(location.hash)) history.replaceState(null, "", `${location.pathname}${location.search}#build`);
 }
 
 function act() {
@@ -612,13 +618,16 @@ export function connectTeam() {
   connectInvite();
   connectCopy("copy-next", "start-next", NEXT, "start-status");
   connectCopy("copy-run", "setup-run", RUN, "setup-status");
+  connectCopy("copy-app", "app-command", `${RUN} app`, "app-status");
   connectCopy("copy-claude", "setup-claude", CONNECT_COMMANDS.claude, "setup-status");
   connectCopy("copy-codex", "setup-codex", CONNECT_COMMANDS.codex, "setup-status");
   connectCopy("copy-board", "setup-board", RUN, "setup-status");
   connectCopy("copy-test", "setup-test", TEST, "setup-status");
   connectCopy("copy-setup-next", "setup-next", NEXT, "setup-status");
   for (const id of ["team-use", "team-connect", "start-connect"]) $(id).addEventListener("click", openSetup);
-  $("setup-dialog").addEventListener("close", () => { if (!$("setup-dialog").open) leaveStart(); });
+  for (const id of ["setup-dialog", "app-dialog"]) $(id).addEventListener("close", () => { if (!$(id).open) leaveStart(); });
+  $("get-app").addEventListener("click", openApp);
+  $("app-remove").textContent = "--remove";
   $("team-act").addEventListener("click", act);
   $("team-check").addEventListener("click", check);
   $("team-to-demo").addEventListener("click", planDemo);

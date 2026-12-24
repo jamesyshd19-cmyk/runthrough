@@ -152,7 +152,7 @@ main > *, .view > * { min-width: 0; }
 p.notice { display: block; }
 .big, .part-title { font-size: clamp(1.75rem, 3.2vw, 2.6rem); font-weight: 900; line-height: 1.05; }
 .big { max-width: 24em; }
-footer { margin-top: 3rem; color: var(--muted); font-size: .9375rem; }
+footer { display: flex; flex-wrap: wrap; gap: .5rem 2rem; justify-content: space-between; margin-top: 3rem; color: var(--muted); font-size: .9375rem; }
 
 /* ---------- Build: the lanes ---------- */
 
@@ -376,6 +376,8 @@ dialog .actions { position: sticky; bottom: calc(-1 * var(--pad)); z-index: 1; m
 .dialog-top { display: flex; gap: 1rem; align-items: start; justify-content: space-between; margin-bottom: 1rem; }
 .dialog-top h2 { flex: 1; padding-top: .35rem; }
 #task-face .marble { width: 3.25rem; }
+#app-remove { white-space: nowrap; }
+#app-dialog > * + *:not(:empty) { margin-top: 1rem; }
 .close { margin: -.25rem -.5rem 0 0; background: var(--soft); }
 fieldset { display: grid; min-width: 0; border: 0; }
 legend { font-weight: 800; }
@@ -393,7 +395,7 @@ legend { font-weight: 800; }
 .task-hand { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .6rem; align-items: end; }
 .task-rest, .task-rest:not([hidden]) + button { grid-column: 1 / -1; justify-self: start; } /* The button comes after the last choice. */
 #save-box { flex-wrap: wrap; align-items: start; border-radius: 22px; }
-#save-lines { flex: 1 1 16rem; white-space: pre-line; }
+#save-lines { flex: 1 1 16rem; padding-block: .7rem; white-space: pre-line; }
 #save-place { font: var(--mono); white-space: pre-line; overflow-wrap: anywhere; }
 #save-about { overflow-wrap: anywhere; } /* It can have names of files. */
 .ways { display: grid; gap: .5rem; }

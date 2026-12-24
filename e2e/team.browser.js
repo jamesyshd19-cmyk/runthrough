@@ -50,7 +50,7 @@ function teamServer({ team = null, me = "", merged = [], empty = false, website 
         }
         return send("application/json", JSON.stringify(answer()));
       }
-      const type = { css: "text/css", js: "text/javascript", svg: "image/svg+xml", woff2: "font/woff2" }[path.split(".").at(-1)];
+      const type = { css: "text/css", js: "text/javascript", svg: "image/svg+xml", woff2: "font/woff2", png: "image/png", webmanifest: "application/manifest+json" }[path.split(".").at(-1)];
       if (path !== "/") return send(type, await readFile(new URL("." + path, root)));
       const file = await readFile(new URL("index.html", root), "utf8");
       send("text/html", website ? file : file.replace("img-src", "connect-src 'self'; img-src")
@@ -176,6 +176,22 @@ scenario("the address #start opens the setup on the website, and reload and Back
   assert.equal(await p.visible("#setup-dialog"), false);
   assert.equal(await p.evaluate("window.requests"), 0);
 }, starting.serve);
+
+const getting = teamServer({ website: true });
+scenario("the address #install shows how to get the app, and closing it shows the board", async open => {
+  const p = controls(await open(watchFetch));
+  await p.go(`${p.url}?a#install`);
+  await p.wait("#app-dialog");
+  assert.equal(await p.text("#app-command"), "npx -y github:jamesyshd19-cmyk/runthrough app");
+  await p.click("#copy-app");
+  await until(() => p.evaluate('window.copied === "npx -y github:jamesyshd19-cmyk/runthrough app"'), "The command was not copied");
+  await p.key("Escape");
+  await until(async () => await p.evaluate("location.hash") === "#build", "The address kept #install");
+  assert.equal(await p.visible("#view-build"), true);
+  await p.click("#get-app");
+  assert.equal(await p.visible("#app-dialog"), true);
+  assert.equal(await p.evaluate("window.requests"), 0);
+}, getting.serve);
 
 const going = teamServer({ website: true });
 scenario("the example goes on in the demo, and never replaces what the visitor wrote", async open => {
