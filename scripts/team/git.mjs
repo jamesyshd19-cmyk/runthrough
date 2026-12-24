@@ -268,7 +268,7 @@ export function openBranches(git) {
     if (isHereSent && isLocalSent && !waiting.length) return answer([]);
 
     // The files of other tasks stay out of the commit. If a terminal could read one of the names wrong, or if there are many, the person moves them first.
-    isStuck = isDirty && (others.length > MANY || !others.every(({ file }) => /^[\p{L}\p{N}_.][\p{L}\p{N} _.,/@+()[\]-]*$/u.test(file)));
+    isStuck = isDirty && (others.length > MANY || !others.every(({ file }) => /^[\p{L}\p{M}\p{N} _.,/@+()[\]-]+$/u.test(file)));
     if (isStuck) return answer([]);
     const only = others.length ? ` -- ":(top)" ${others.map(({ file }) => `":(top,literal,exclude)${file}"`).join(" ")}` : "";
     // The commit names the files too. So a file of another task that somebody prepared with "git add" stays as it is. Git does not take names in the middle of a merge.
