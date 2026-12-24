@@ -125,6 +125,7 @@
           <h3>What the command does</h3>
           <p>It shows you what it will do. It asks for your first name, and which AI you use if you have both. Then it asks if you want to continue. If you say yes:</p>
           <ul class="does">
+            <li>It checks that GitHub lets you push to the project. If you are not signed in, it helps you first.</li>
             <li>It copies the project to the folder <b id="folder"></b>, in the place where your terminal is. If your copy is there already, it uses that.</li>
             <li>It adds your first name to the team’s list on GitHub. Everyone who can read the project can read it.</li>
             <li>It connects Runthrough to your AI. You are asked again before this happens.</li>
@@ -137,7 +138,8 @@
             </details>
             <details>
               <summary>GitHub asks for a password, or refuses the access</summary>
-              <p>First check that you accepted the invitation in step 1. The password of your GitHub account does not work in a terminal. Install <a href="https://cli.github.com" target="_blank" rel="noopener">GitHub CLI<span class="unseen"> (opens a new tab)</span></a> and run <code>gh auth login</code>. It signs you in through your browser. Then run the command again.</p>
+              <p>The password of your GitHub account does not work in a terminal. If you are not signed in, install <a href="https://cli.github.com" target="_blank" rel="noopener">GitHub CLI<span class="unseen"> (opens a new tab)</span></a>, open a new terminal window, and run the command again. It asks you, and then starts GitHub’s own sign-in: you see a code, and you type it on github.com in your browser. Runthrough does not see your password. On Windows, Git can often open the sign-in itself.</p>
+              <p>If GitHub refuses the access, check that you accepted the invitation in step 1 with the same account. If the terminal shows the wrong account, the command can help you to change it.</p>
             </details>
             <details>
               <summary>Something stopped in the middle</summary>

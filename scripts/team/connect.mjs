@@ -102,12 +102,12 @@ export function findProgram(name, env = process.env) {
 }
 
 /** Runs a program of the person. All words come from Runthrough, never from the repository or a teammate. */
-export function runProgram(path, args, { cwd, show = false } = {}) {
+export function runProgram(path, args, { cwd, show = false, env = process.env, timeout = 0 } = {}) {
   return new Promise((resolve) => {
     const isScript = /\.(cmd|bat)$/i.test(path); // Windows can start these only through its command line.
     const child = isScript
-      ? spawn(`"${path}" ${args.map((word) => `"${word}"`).join(" ")}`, { cwd, shell: true, stdio: show ? "inherit" : "pipe" })
-      : spawn(path, args, { cwd, stdio: show ? "inherit" : ["ignore", "pipe", "pipe"] });
+      ? spawn(`"${path}" ${args.map((word) => `"${word}"`).join(" ")}`, { cwd, env, timeout, shell: true, stdio: show ? "inherit" : "pipe" })
+      : spawn(path, args, { cwd, env, timeout, stdio: show ? "inherit" : ["ignore", "pipe", "pipe"] });
     let text = "";
     child.stdout?.on("data", (part) => { text += part; });
     child.stderr?.on("data", (part) => { text += part; });
