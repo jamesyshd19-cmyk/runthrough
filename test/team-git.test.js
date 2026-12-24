@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
-import { explain } from "../scripts/team/git.mjs";
+import { explain, openBranches, openRepository } from "../scripts/team/git.mjs";
 import { openSession } from "../scripts/team/session.mjs";
 import { TeamError } from "../src/team.js";
 
@@ -362,6 +362,56 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     await a.commit("base", "original");
     await a.git("push", "origin", second.task.branch);
     await assert.rejects(a.finishTask({}), /files of other people: base \(T3, Ben\)/);
+  });
+
+  test("to merge the earlier work is no work of this task, and a hand-made merge counts only if it is new", async () => {
+    const { a } = await repo();
+    const lines = (one, five, three = "3") => `${one}\n2\n${three}\n4\n${five}\n`;
+    await a.commit("base", lines("1", "5"));
+    const work = (branch, ...earlier) => openBranches(openRepository(a.folder)).pushedWork({ branch }, earlier.map((commit) => ({ commit })));
+    const from = async (branch, start, ...changes) => {
+      await a.git("switch", "-qc", branch, start);
+      let commit = "";
+      for (const text of changes) commit = await a.commit("base", text);
+      return commit;
+    };
+    const one = await from("t1", "main", lines("Ana", "5"));
+    const two = await from("t2", "main", lines("1", "5", "Ben"));
+    await a.git("switch", "-q", "main");
+    await a.commit("base", lines("1", "Cleo"));
+
+    // Three changes of one file come together without a conflict.
+    await a.git("switch", "-qc", "t3", "main");
+    await a.git("merge", "-q", "--no-edit", "t1");
+    await a.git("merge", "-q", "--no-edit", "t2");
+    assert.equal(await a.git("show", "HEAD:base"), lines("Ana", "Cleo", "Ben").trimEnd());
+    await a.git("push", "-q", "origin", "main", "t1", "t2", "t3");
+    await refused(work("t3", one, two), /no new work/);
+    await a.commit("c");
+    await a.git("push", "-q", "origin", "t3");
+    assert.deepEqual((await work("t3", one, two)).files, ["c"]);
+
+    // Main changes the line of Ana, and the person decides by hand.
+    await a.git("switch", "-q", "main");
+    await a.commit("base", lines("Main", "Cleo"));
+    for (const [branch, line, files] of [["hers", "Ana", ["d"]], ["both", "Ana and Main", ["base", "d"]]]) {
+      await a.git("switch", "-qc", branch, "main");
+      await assert.rejects(a.git("merge", "-q", "--no-edit", "t1"));
+      a.write("base", line === "Ana" ? await a.git("show", "t1:base") + "\n" : lines(line, "Cleo"));
+      await a.git("commit", "-qam", "Merge");
+      await a.commit("d");
+      await a.git("push", "-q", "origin", "main", branch);
+      assert.deepEqual((await work(branch, one)).files, files);
+    }
+
+    // There, back, and there again. To put it back a second time is no work.
+    const put = await from("p1", "t1", lines("Put", "5"));
+    const back = await from("p2", "p1", lines("1", "5"));
+    await from("p3", "p2", lines("Put", "5"));
+    await from("p4", "p2", "oops", lines("1", "5"));
+    await a.git("push", "-q", "origin", "p1", "p2", "p3", "p4");
+    assert.deepEqual((await work("p3", one, put, back)).files, ["base"]);
+    await refused(work("p4", one, put, back), /no new work/);
   });
 
   test("a task that changes hands or opens again takes its reason and its code along", async () => {

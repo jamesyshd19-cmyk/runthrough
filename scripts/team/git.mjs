@@ -43,7 +43,7 @@ export function openRepository(folder) {
         if (!error) return resolve(ok ? true : stdout.replace(/\n$/, ""));
         if (ok) return resolve(false);
         if (error.code === "ENOENT") return reject(new TeamError("Git is not installed, or the project folder is gone."));
-        reject(Object.assign(new TeamError(explain(error, stderr)), { git: stderr }));
+        reject(Object.assign(new TeamError(explain(error, stderr)), { git: stderr, output: stdout }));
       });
       child.stdin.on("error", () => {});
       child.stdin.end(input);
@@ -222,6 +222,36 @@ export function openBranches(git) {
     return found;
   }
 
+  /**
+   * The files as they were before this branch had its own work: the main branch at that time, with the finished earlier
+   * tasks that it got. Git makes this version in the same way as "git merge". `unclear` has the files that conflict.
+   * A person merged those by hand, so they count as work only if they differ from each of the `versions`.
+   */
+  async function builtOn(started, ref, commits) {
+    const isIn = (one, other) => git(["merge-base", "--is-ancestor", one, other], { ok: true });
+    const got = [];
+    for (const commit of new Set(commits)) if (await isMerged(commit, ref)) got.push(commit);
+    const tops = [];
+    for (const commit of got) {
+      const isOld = await Promise.all(got.map((other) => other !== commit && isIn(commit, other)));
+      // In this order: work that puts everything back looks as if it is in the main branch, but it comes after other work.
+      if (!isOld.includes(true) && !await isMerged(commit, started)) tops.push(commit);
+    }
+    const unclear = new Set();
+    let version = started, tree = started;
+    for (const [index, commit] of tops.entries()) {
+      const answer = await git(["merge-tree", "--write-tree", "--no-messages", "--name-only", "-z", version, commit]).catch((error) => {
+        if (/^[0-9a-f]{40,64}\0/.test(error.output ?? "")) return error.output; // They conflict. Git still gives the files.
+        throw error;
+      });
+      const [made, ...conflicts] = answer.split("\0").filter(Boolean);
+      tree = made;
+      for (const file of conflicts) unclear.add(file);
+      if (index < tops.length - 1) version = await git(["commit-tree", tree, "-p", version, "-p", commit, "-m", "Runthrough"], { env: AUTHOR });
+    }
+    return { tree, unclear, versions: [started, ...tops] };
+  }
+
   /** What the pushed branch of a task changed, without the work that it got from other branches. */
   async function pushedWork(task, earlier) {
     const { remote, base } = await check();
@@ -235,25 +265,12 @@ export function openBranches(git) {
     }
     const [lost] = await missing(await missing(earlier, base), ref);
     if (lost) throw new TeamError(`Your branch does not have the finished work of ${lost.id} (${lost.owner}). Run: git merge --no-edit ${lost.commit}`);
-    const without = [base, ...earlier.map((item) => item.commit).filter(Boolean)];
-    // -c also shows what a person changed by hand while they merged.
-    const names = await git(["log", "-c", "--format=", "--name-only", "--no-renames", "-z", ref, "--not", ...without]);
-    // A file that was changed and then put back is not changed. So compare with what the branch is built on:
-    // the main branch at that time, and the newest earlier tasks that were not in it yet.
     const started = await git(["merge-base", base, ref]).catch(() => base);
-    const between = async (...range) => new Set((await git(["diff", "--name-only", "--no-renames", "-z", ...range])).split("\0"));
-    let under = [];
-    for (const commit of new Set(without.slice(1))) if (await isMerged(commit, ref) && !await isMerged(commit, started)) under.push(commit);
-    for (const commit of [...under]) {
-      for (const other of under) if (other !== commit && await isMerged(commit, other)) { under = under.filter((item) => item !== commit); break; }
-    }
-    const [isNew, inMain, notInMain, ...tasks] = await Promise.all([between(started, ref), between(started, base), between(base, ref),
-      ...under.map(async (commit) => ({ changed: await between(`${started}...${commit}`), other: await between(commit, ref) }))]);
-    const files = [...new Set(names.split(/[\0\n]/).filter(Boolean))].filter((file) => {
-      if (inMain.has(file) && !notInMain.has(file)) return false; // This work is in the main branch already.
-      const from = tasks.filter((item) => item.changed.has(file));
-      return from.length ? from.every((item) => item.other.has(file)) : isNew.has(file);
-    });
+    const { tree, unclear, versions: from } = await builtOn(started, ref, earlier.map((item) => item.commit).filter(Boolean));
+    const between = async (one, other) => new Set((await git(["diff", "--name-only", "--no-renames", "-z", one, other])).split("\0").filter(Boolean));
+    const [changed, inMain, notInMain, ...others] = await Promise.all([[tree, ref], [started, base], [base, ref], ...(unclear.size ? from : []).map((version) => [version, ref])].map((pair) => between(...pair)));
+    const files = [...changed].filter((file) => !(inMain.has(file) && !notInMain.has(file)) // This work is in the main branch already.
+      && (!unclear.has(file) || others.every((other) => other.has(file))));
     if (!files.length) throw new TeamError(`The branch ${task.branch} on GitHub has no new work. Commit and push it first. If this task has no files, or its work is in the main branch already, finish it with withoutCode.`);
     return { files, commit: ref, link: pullRequestLink(await git(["remote", "get-url", remote]), base.slice(remote.length + 1), task.branch) };
   }
