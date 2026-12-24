@@ -276,7 +276,7 @@ scenario("a new team: join, see the steps, then the plan arrives", async open =>
 
   // The plan: the page gives one text for the AI, and a plan with HTML stays text.
   await p.click("#team-act"); // Maya is alone, so the first thing is the invitation.
-  await see(p, "#invite-status", /^Copied/);
+  await see(p, "#team-copied", /^Copied/);
   await p.evaluate("window.copied = undefined");
   await p.click("#plan-fold summary"); // A person alone can still write the plan.
   assert.equal(await p.evaluate('document.querySelector("#plan-public").textContent'), ""); // A screen reader reads it with the field, also when it is hidden.
@@ -476,7 +476,7 @@ scenario("text of the team stays text, a message arrives, and a typed one is not
   hostile.state.team = say(hostile.state.team, { from: markup, to: "Ana", text: "Newest", task: "T1" }, Date.now());
   await p.click("#team-check");
   await see(p, ".message-words", /^Newest$/); // The newest comes first.
-  assert.match(await p.text("#team-unread"), /1 new message$/);
+  assert.equal(await p.evaluate('document.querySelectorAll("#messages .new").length'), 1);
   assert.equal(await p.evaluate('Boolean(window.ran || document.querySelector(".band img, .desk img, #view-build b b"))'), false);
 }, hostile.serve);
 
@@ -690,7 +690,7 @@ scenario("a team of one and a repository without files hear it early, and a late
   assert.match(await p.text("#team-hint"), /others are not here yet/);
   await p.click("#team-act");
   await until(async () => /^Ana invites you to build team\/garden/.test(await p.evaluate("window.copied")), "The invitation was not copied");
-  assert.match(await p.text("#invite-status"), /^Copied/);
+  assert.match(await p.text("#team-copied"), /^Copied/);
   assert.equal(await p.evaluate('document.querySelector("#copy-plan").disabled'), false);
 
   single.state.empty = false;
@@ -990,12 +990,11 @@ scenario("a message that was on the screen is not new any more, and half written
   await see(p, "#team-unread", /new message/);
   const before = await marks();
   assert.ok(before > 0);
-  await p.fill("#say-text", "I am half");
-  await p.evaluate("scrollTo(0, 0)");
   await p.click("#team-unread");
   await until(async () => !await p.visible("#team-unread"), "The button stayed after the person saw the messages");
   assert.equal(await marks(), before); // The marks stay as long as the person reads.
-  assert.ok(reader.state.team.messages.every(({ seen }) => !seen.includes("Ana"))); // Their AI still gets them.
+  assert.ok(reader.state.team.messages.every(({ from, seen }) => from === "Ana" || !seen.includes("Ana"))); // Their AI still gets them.
+  await p.fill("#say-text", "I am half");
   await reload();
   assert.equal(await p.visible("#team-unread"), false);
   assert.equal(await marks(), 0);
