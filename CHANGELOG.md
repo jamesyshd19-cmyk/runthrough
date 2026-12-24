@@ -2,12 +2,19 @@
 
 ## Not released yet
 
+More AIs:
+
+- A person with a different AI can join the team too. The join command has a third answer, "a different one". It does everything except the connection, and shows the command and a guide. Before, it stopped without Claude Code or Codex.
+- A new guide, [Use a different AI](docs/other-ais.md), has the settings for GitHub Copilot, Cursor (now Grok Build), Antigravity CLI and opencode. It says what we tested.
+
+Joining and the website:
+
 - `runthrough join owner/name` brings a friend into the team with one command: it copies the project, adds the name and connects their Claude Code or Codex. It shows what it will do and asks first.
 - The join command checks first that you can push to the project. If you are not signed in to GitHub, it asks and then starts GitHub's own sign-in in your browser. It says if the access is missing, if the account can only read, or if there is no connection. Runthrough does not see your password.
 - `runthrough setup` writes two files for the team's repository that connect the AI of each teammate.
 - One short link invites a friend, for example `https://runthrough-app.vercel.app/join/#ana/plant-pal`. The page shows each step, from GitHub to the first task, with the words for Mac, Windows or Linux. On a phone, it sends the link to a computer. The website does not learn the name of the project.
 - The **Build** page has **Copy the invitation**: a short message for the team chat with this link in it. The left column shows what each person does now.
-- The website makes the link and the join command for your own repository.
+- The website makes the link and the join command for your own repository. The window for this has three short steps, and it shows the rest only when you ask for it.
 - The first visit is clearer: the website names the problem, the example explains itself, and the setup starts without a repository.
 
 When the plan changes in the middle:
