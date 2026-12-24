@@ -219,7 +219,7 @@ const calls = {
     return [
       `${again ? "You are already on" : "You have"} ${task.id} ${task.title}.${again ? " If another session works on it now, stop here. If the last session stopped in the middle, go on with its work." : ""}`,
       before.length && isThere && `${start(one)} worked on this task before you. The branch has the work that was pushed. Newer work can still be on the computer of ${any}. After the commands below, look at the branch before you change anything: git log --stat ${base}..HEAD\nThe list can also have finished work of other tasks. Look at the commits that change the files of this task. Tell the user what is there and what is missing. Keep what works, and go on from it. Do not begin again.`,
-      again && before.length && !isThere && !task.commit && `${start(one)} worked on this task before you, but GitHub has no branch for it yet. The user decided to begin again. Go on with your work.`,
+      again && before.length && !isThere && !task.commit && `${start(one)} worked on this task before you, but GitHub has no branch for it yet. If the user has not decided to begin again without that work, ask them first. Otherwise go on with your work.`,
       `Change only: ${task.files.join(", ")}`,
       `It is done when:\n${quote(task.done)}`,
       task.details && `Details:\n${quote(task.details)}`,

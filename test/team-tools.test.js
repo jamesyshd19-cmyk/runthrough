@@ -201,7 +201,7 @@ test("the assistant that takes over half-finished work looks at it first, or ask
   // The user decides to begin again. After that, nobody asks a second time.
   assert.match((await ana.call("start_task", { task: "T2", begin_again: true })).text, /^You have T2 Meal page\.\n\nChange only/);
   assert.deepEqual(await states(), ["todo", "doing"]);
-  assert.match((await ana.call("start_task")).text, /^You are already on T2[^]*Ben worked on this task before you, but GitHub has no branch for it yet\. The user decided to begin again\./);
+  assert.match((await ana.call("start_task")).text, /^You are already on T2[^]*Ben worked on this task before you, but GitHub has no branch for it yet\. If the user has not decided to begin again without that work, ask them first\./);
 
   // Ben saves it, and Ana puts the task back and starts again.
   git("stop ben", "switch", "-q", "-c", "t2-meal-page");

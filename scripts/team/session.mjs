@@ -156,7 +156,12 @@ export function openSession(folder = process.cwd()) {
       const ready = old.tasks.filter((task) => task.id !== wanted && task.state === "todo" && task.owner === known.owner && !waitsFor(old, task).length).map((task) => task.id);
       return { team: old, task: known, stopped: true, ready, before: earlier(old, known), commands: [], push: "", again };
     }
-    const team = again ? old : await project.update((current) => start(theTeam(current), name, wanted, now), `Start ${wanted}`);
+    const team = again ? old : await project.update((current) => {
+      const next = start(theTeam(current), name, wanted, now);
+      // Another person can start the task and put it back after the look above. Then their work can be missing too.
+      if (startersOf(findTask(current, wanted)).join() !== startersOf(known).join()) throw new TeamError(`Somebody worked on ${wanted} at this moment. Look at team_status, then try again.`);
+      return next;
+    }, `Start ${wanted}`);
     const task = findTask(team, wanted);
     return { team, task, again, before: earlier(team, task), ...await branches.startCommands(task, under(team, wanted)) };
   }

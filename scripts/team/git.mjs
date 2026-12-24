@@ -213,6 +213,7 @@ export function openBranches(git) {
     return { commands, push: `git push -u ${remote} ${task.branch}`, isThere: Boolean(await findRef(git, remote, old[0])), base };
   }
 
+  const MANY = 10; // More files of other tasks than this do not fit in one line of a terminal, or in the window.
   const isOnGitHub = async (task) => Boolean(await findRef(git, await findRemote(git), `refs/heads/${task.branch}`));
 
   /**
@@ -249,7 +250,7 @@ export function openBranches(git) {
     let others = [], left = [], isStuck = false;
     const answer = (commands, conflicts = []) => ({
       isMine: counts || !isLocalSent || waiting.length > 0 || left.length > 0, isThere, here: isOn ? "" : here,
-      isSafe: !commands.length && !conflicts.length && !elsewhere.length && !left.length && !isStuck, conflicts, elsewhere, others, left, isStuck, commands,
+      isSafe: !commands.length && !conflicts.length && !elsewhere.length && !left.length && !isStuck, conflicts, elsewhere, others: others.slice(0, MANY), left: left.slice(0, MANY), isStuck, commands,
     });
 
     const conflicts = counts ? (await git(["diff", "--name-only", "--diff-filter=U", "-z"])).split("\0").filter(Boolean) : [];
@@ -257,21 +258,21 @@ export function openBranches(git) {
     const isMerging = await has("MERGE_HEAD");
     // No lock: the assistant can use Git in this folder at the same moment. The other two options keep a personal setting out.
     const open = (await git(["--no-optional-locks", "status", "--porcelain", "-z", "--no-renames", "--untracked-files=all", "--ignore-submodules=dirty"]))
-      .split("\0").filter(Boolean).map((row) => ({ file: row.slice(3), isStaged: !" ?".includes(row[0]) }));
-    // In the middle of a merge, the files of other tasks come from the merge.
-    if (!isMerging && counts) others = foreign(open.map(({ file }) => file));
+      .split("\0").filter(Boolean).map((row) => ({ file: row.slice(3), isOpen: row[1] !== " " }));
+    // In the middle of a merge, the files that Git has ready come from the merge, so they are no work of this person.
+    if (counts) others = foreign(open.filter(({ isOpen }) => isOpen || !isMerging).map(({ file }) => file));
     if (!isMerging && !counts) left = findLeft(open.map(({ file }) => file));
-    const isOther = ({ file }) => others.some((other) => other.file === file);
+    const otherNames = new Set(others.map(({ file }) => file)), isOther = ({ file }) => otherNames.has(file);
     const isDirty = counts && (isMerging || !open.every(isOther));
     const isHereSent = !counts || (!isDirty && await isSent("HEAD"));
     if (isHereSent && isLocalSent && !waiting.length) return answer([]);
 
     // The files of other tasks stay out of the commit. If a terminal could read one of the names wrong, or if there are many, the person moves them first.
-    isStuck = isDirty && (others.length > 10 || !others.every(({ file }) => /^[\p{L}\p{N}_.][\p{L}\p{N} _.,/@+()[\]-]*$/u.test(file)));
+    isStuck = isDirty && (others.length > MANY || !others.every(({ file }) => /^[\p{L}\p{N}_.][\p{L}\p{N} _.,/@+()[\]-]*$/u.test(file)));
     if (isStuck) return answer([]);
-    const add = [...(open.some((item) => item.isStaged && isOther(item)) ? ["git reset -q"] : []),
-      others.length ? `git add -A -- ":(top)" ${others.map(({ file }) => `":(top,literal,exclude)${file}"`).join(" ")}` : "git add -A"];
-    const commit = isDirty ? [...add, `git commit -m "Unfinished work on ${id}"`] : [];
+    const only = others.length ? ` -- ":(top)" ${others.map(({ file }) => `":(top,literal,exclude)${file}"`).join(" ")}` : "";
+    // The commit names the files too. So a file of another task that somebody prepared with "git add" stays as it is. Git does not take names in the middle of a merge.
+    const commit = isDirty ? [`git add -A${only}`, `git commit -m "Unfinished work on ${id}"${isMerging ? "" : only}`] : [];
     // GitHub refuses a push that does not have the newest work of the branch.
     const isBehind = isThere && isLocal && !await isIn(there, ref);
     const end = [...(isBehind ? [`git fetch ${remote}`, `git merge --no-edit ${remote}/${branch}`] : []), ...waiting.map((name) => `git merge --no-edit ${name}`), `git push -u ${remote} ${branch}`];
