@@ -13,7 +13,7 @@ import { promisify } from "node:util";
 import { RUNTHROUGH, joinCommand } from "../src/invite.js";
 import { TeamError } from "../src/team.js";
 import { createPage, firstPort, folderOf, listen, projectKey, wantsNoWindow } from "./serve.mjs";
-import { linesTo } from "./team/connect.mjs";
+import { boardLines } from "./team/connect.mjs";
 import { openRepository } from "./team/git.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -249,10 +249,7 @@ async function start() {
     run(process.execPath, [fileURLToPath(new URL("cli.mjs", import.meta.url)), "app", "--serve"]);
     for (const end = Date.now() + 15_000; !url && Date.now() < end; url = await findServer(folder)) await delay(100);
   }
-  if (!url) {
-    const isPlain = linesTo(folder).length > 0; // Otherwise a terminal does not take the path.
-    return tell(`Runthrough did not start. To see why, open a terminal${isPlain ? "" : ` in the folder ${folder}`} and type:\nnpx -y ${RUNTHROUGH} open${isPlain ? ` "${folder}"` : ""}`);
-  }
+  if (!url) return tell(`Runthrough did not start. To see why, open its page from a terminal ${boardLines(folder)}`);
   console.log(url);
   if (!wantsNoWindow()) run(...windowCommand(url, { platform: process.platform, env: process.env, home: homedir() }), process.env, () => tell(`Runthrough found no browser. Open this address in your browser:\n${url}`));
 }

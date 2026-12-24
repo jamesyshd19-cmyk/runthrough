@@ -3,11 +3,11 @@
 // It says what it will do and asks first, never overwrites a folder, and looks for Git and the AI outside of the repository.
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, resolve } from "node:path";
+import { basename, resolve } from "node:path";
 import { createInterface } from "node:readline";
-import { OTHER_AIS, RUNTHROUGH, joinPage, readRepository, repositoryName } from "../src/invite.js";
+import { OTHER_AIS, joinPage, readRepository, repositoryName } from "../src/invite.js";
 import { NAME_TAKEN, TEAM_LIMITS, TeamError, nextTask } from "../src/team.js";
-import { AI_NAMES, connectWords, findProgram, linesTo, packageAddress, readProjectFiles, runProgram, writeProjectFiles } from "./team/connect.mjs";
+import { AI_NAMES, boardLines, connectWords, findProgram, linesIn, packageAddress, readProjectFiles, runProgram, writeProjectFiles } from "./team/connect.mjs";
 import { open } from "./serve.mjs";
 import { findRemote, openRepository } from "./team/git.mjs";
 import { openSession } from "./team/session.mjs";
@@ -49,12 +49,6 @@ function openTalk(input = process.stdin, output = process.stdout) {
   // Only a person at a terminal can sign in to GitHub.
   const isTerminal = Boolean(input.isTTY && output.isTTY);
   return { say, ask, agree, isTerminal, close: () => lines.close() };
-}
-
-/** What a person types for a folder, in any terminal. */
-function linesIn(folder, ...commands) {
-  const way = linesTo(folder);
-  return `with these lines${way.length ? "" : `, in the folder ${folder}`}:\n  ${[...way, ...commands].join("\n  ")}`;
 }
 
 async function addressOf(folder) {
@@ -218,9 +212,7 @@ export async function joinCommand(repositoryText, { folder = process.cwd(), inpu
     const task = nextTask(team, name);
     const words = task ? "Do my next Runthrough task." : "Show the Runthrough team status.";
     talk.say(`\n${task ? `Your next task is ${task.id}, ${task.title}.` : team.tasks.length ? "The plan has no task for you that is ready. Tell your team that you are here." : team.people.length === 1 ? "There is no plan yet. When your friends have joined, one of you gives the plan to their AI." : "There is no plan yet. Tell your team that you are here."}`);
-    // npx does not start in the copy, because a file that a teammate pushed there could change what runs. Only a copy with a strange name of its own has no other way.
-    const place = basename(copy.path), board = `npx -y ${RUNTHROUGH} open`;
-    talk.say(`\nThe board of your team opens in the browser ${linesTo(place).length ? linesIn(dirname(copy.path), `${board} "${place}"`) : linesIn(copy.path, board)}`);
+    talk.say(`\nThe board of your team opens in the browser ${boardLines(copy.path)}`);
     const byHand = chosen.ai ? `\nStart your AI in the project at any time ${linesIn(copy.path, `${chosen.ai} "${words}"`)}`
       : `\nWhen it is connected, open this folder in ${chosen.name}:\n  ${copy.path}\nThen say to it:\n  ${words}`;
     if (!team.tasks.length && talk.isTerminal) { // The page shows the next step: friends, and then the plan. An AI has nothing to do yet.
