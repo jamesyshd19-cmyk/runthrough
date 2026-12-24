@@ -23,7 +23,8 @@ function draw() {
   for (const id of ["care", "steps"]) $(id).hidden = !repository;
   $("incomplete").hidden = Boolean(repository);
   writeTitle(repository && readRepository(repository).name);
-  $("lead").textContent = repository ? LEAD : "A good link ends with the owner and the name of a project on GitHub, for example ana/plant-pal. Ask your friend to send the link again, or write the name here.";
+  const example = Object.assign(document.createElement("span"), { className: "whole", textContent: "ana/plant-pal." });
+  $("lead").replaceChildren(...repository ? [LEAD] : ["A good link ends with the owner and the name of a project on GitHub, for example ", example, " Ask your friend to send the link again, or write the name here."]);
   for (const id of ["copy-status", "say-status", "open-status", "send-status"]) $(id).textContent = "";
   $("send-link").hidden = true;
   clearProblem();
