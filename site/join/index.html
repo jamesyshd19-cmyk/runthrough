@@ -43,16 +43,15 @@
       <div class="wrap welcome">
         <div>
           <h1 id="title" tabindex="-1">Join your team</h1>
-          <p id="lead" class="lead">You are invited to build this project with a team. You use your own AI, Claude Code or Codex. Runthrough divides the plan and gives your AI only your tasks. It is free, and it has no AI of its own.</p>
-          <noscript><p class="lead">This page needs JavaScript to read the name of the project in your link. You can also join without it. Accept the invitation on GitHub. Install Node.js 22 or newer, Git, and Claude Code or Codex. Then run this in a terminal, with the name that comes after “#” in your link:</p>
-            <p><code class="command">npx -y github:jamesyshd19-cmyk/runthrough join owner/name</code></p>
-            <p class="lead">Continue only if you know the person who sent you the link.</p></noscript>
+          <p id="lead" class="lead">You are invited to build this project with a team. You use your own AI, Claude Code or Codex. Runthrough divides the plan, and your AI works only on your tasks. It is free, and it has no AI of its own.</p>
+          <noscript><p class="lead">This page needs JavaScript to read the name of the project in your link. Turn it on, or ask the person who sent you the link for the steps.</p></noscript>
         </div>
 
         <div id="care" class="care" hidden>
           <h2>Do you know the person who sent you this link?</h2>
-          <p>Continue only if you do. The command on this page copies the project below to your computer, and lets your AI work in it.</p>
-          <a id="project" class="project" target="_blank" rel="noopener"></a>
+          <p>Continue only if you do, and if this is the project that they mean. The command on this page copies it to your computer, and lets your AI work in it.</p>
+          <p>Files in a project can tell your AI what to do, or start programs on your computer.</p>
+          <a class="project" id="project" target="_blank" rel="noopener"><span id="project-name"></span><span class="unseen"> (opens a new tab)</span></a>
         </div>
 
         <form id="incomplete" class="care" novalidate hidden>
@@ -74,7 +73,7 @@
 
     <ol id="steps" class="wrap steps" hidden>
       <li class="intro">
-        <h2 class="name"><span class="number" aria-hidden="true">1</span> Accept on GitHub</h2>
+        <h2 class="name"><span class="number"><span class="unseen">Step </span>1</span> Accept on GitHub</h2>
         <div>
           <p>Sign in to GitHub and accept the invitation to the project. If you have no account, <a href="https://github.com/signup" target="_blank" rel="noopener">make one<span class="unseen"> (opens a new tab)</span></a> and tell your friend its name.</p>
           <p class="act"><a id="accept" class="button" target="_blank" rel="noopener">Open the invitation on GitHub<span class="unseen"> (opens a new tab)</span></a></p>
@@ -83,7 +82,7 @@
       </li>
 
       <li class="intro">
-        <h2 class="name" tabindex="-1"><span class="number" aria-hidden="true">2</span> Get three programs</h2>
+        <h2 class="name" tabindex="-1"><span class="number"><span class="unseen">Step </span>2</span> Get three programs</h2>
         <p class="at-phone">Node.js, Git, and one AI: Claude Code or Codex. Do this on your computer.</p>
         <div class="at-computer">
           <p>You need Node.js, Git, and one AI that works in the files on your computer. Claude or ChatGPT in a browser is not enough.</p>
@@ -101,7 +100,7 @@
       </li>
 
       <li class="intro">
-        <h2 class="name"><span class="number" aria-hidden="true">3</span> Run one command</h2>
+        <h2 class="name"><span class="number"><span class="unseen">Step </span>3</span> Run one command</h2>
         <p class="at-phone">On your computer, this page gives you the command to copy.</p>
         <div class="at-computer">
           <!-- The words change without JavaScript. The script only chooses the first one. -->
@@ -126,8 +125,9 @@
           <p>It shows you what it will do. It asks for your first name, and which AI you use if you have both. Then it asks if you want to continue. If you say yes:</p>
           <ul class="does">
             <li>It copies the project to the folder <b id="folder"></b>, in the place where your terminal is. If your copy is there already, it uses that.</li>
-            <li>It adds your first name to the team’s list on GitHub. Everyone who can read the project can read it.</li>
-            <li>It connects Runthrough to your AI. You are asked again before this happens.</li>
+            <li>It adds your first name and the name of your AI to the team’s list on GitHub. Everyone who can read the project can read it.</li>
+            <li>It connects Runthrough to your AI: Claude Code only in this project, Codex in all your projects. It asks you again first. If your team connected the project already, your AI asks you instead.</li>
+            <li>Your AI can then read the plan and the messages of the whole team. It works only on your tasks.</li>
           </ul>
           <p class="hint">The word <code>npx</code> comes with Node.js. It downloads Runthrough from GitHub and runs it. You can <a href="https://github.com/jamesyshd19-cmyk/runthrough" target="_blank" rel="noopener">read the code<span class="unseen"> (opens a new tab)</span></a> first.</p>
           <div class="answers">
@@ -137,7 +137,7 @@
             </details>
             <details>
               <summary>GitHub asks for a password, or refuses the access</summary>
-              <p>First check that you accepted the invitation in step 1. The password of your GitHub account does not work in a terminal. Install <a href="https://cli.github.com" target="_blank" rel="noopener">GitHub CLI<span class="unseen"> (opens a new tab)</span></a> and run <code>gh auth login</code>. It signs you in through your browser. Then run the command again.</p>
+              <p>First check that you accepted the invitation in step 1. The password of your GitHub account does not work in a terminal. Install <a href="https://cli.github.com" target="_blank" rel="noopener">GitHub CLI<span class="unseen"> (opens a new tab)</span></a> and open a new terminal window. Run <code>gh auth login</code>, and choose GitHub.com, HTTPS and the browser. Then run the command again.</p>
             </details>
             <details>
               <summary>Something stopped in the middle</summary>
@@ -148,10 +148,10 @@
       </li>
 
       <li class="intro">
-        <h2 class="name"><span class="number" aria-hidden="true">4</span> Ask for your task</h2>
+        <h2 class="name"><span class="number"><span class="unseen">Step </span>4</span> Ask for your task</h2>
         <p class="at-phone">Your AI is connected, and you say one sentence to it.</p>
         <div class="at-computer">
-          <p>At the end, the command offers to start your AI in the project. Say yes. If a task is ready for you, your AI starts with it. You can also say this to your AI at any time:</p>
+          <p>When your AI is connected, the command offers to start it in the project. Say yes. If a task is ready for you, your AI starts with it. You can also say this to your AI at any time:</p>
           <p class="say">“Do my next Runthrough task.”</p>
           <p class="hint">Is there no plan yet? Then the command tells you. Tell your team that you are here. When everyone has joined, one person gives the plan to their AI, and each person gets their own tasks.</p>
         </div>
