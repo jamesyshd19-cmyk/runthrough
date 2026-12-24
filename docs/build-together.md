@@ -33,7 +33,7 @@ This downloads and runs code from the Runthrough repository. [Connect your AI](c
 
 > Join the Runthrough team as Ana.
 
-Use your own first name or a nickname. The first person makes the team. A team has at most 8 people.
+Use your own first name or a nickname. On a second laptop, use exactly the same name. The first person makes the team. A team has at most 8 people.
 
 **3. Look at the board.** In a terminal, in the same folder, run:
 
@@ -108,7 +108,7 @@ Then plan and practise the demo in the same page. The [main guide](../README.md#
 | A task that waits for other work | Do another task, or ask how far the other work is |
 | A second task while your first one is open | Finish the first one |
 | A finished task whose branch is not on GitHub | Push the branch |
-| A branch that changed files of another person's task | Undo those changes, or ask the owner |
+| A branch that changed files of another person's task | Undo those changes. Ask the owner to make them, or add a task for them that needs the owner's task |
 
 If a branch changed files that are in no task, Runthrough accepts it and tells your AI.
 
@@ -118,13 +118,14 @@ After the first task starts, you cannot replace the whole plan. You change singl
 
 | Change | When it works |
 | --- | --- |
-| Add a task | At any time, if the work does not cross |
+| Add a task | At any time, if the work does not cross. If finished work in the same files is not merged yet, the new task must need it |
 | Give a task to another person | If nobody started it and the work does not cross |
 | Put a task back | If it is in progress, for example when a laptop is gone. The code on its branch stays |
 | Open a task again | If it is done and no started task needs it |
 | Remove a task | If nobody started it and no other task needs it |
+| Take out a person | If the person has no tasks, for example after a typing mistake in the name |
 
-You can also do these on the page, except to add a task.
+You can also change tasks on the page, except to add one.
 To change the files, the check or the time of a task that nobody started, remove it and add a new one.
 
 ## Who can read what
@@ -140,6 +141,7 @@ To remove the plan for the whole team, run `git push origin --delete refs/runthr
 
 ## Limits
 
+- This is new. Our test had one Claude Code and one Codex on one Mac, with a shared folder in place of GitHub. We have not tested it on GitHub itself, on Windows or with a real team yet.
 - An AI that does not use Runthrough can still edit any file on its own laptop. Runthrough sees a wrong file when the task is finished, not while the AI writes it.
 - Runthrough looks at which files changed. It does not read the code or run your tests. Two branches with different files can still not work together.
 - The minutes are an estimate. An even division on paper can feel uneven later. Give a task to someone else when that happens.

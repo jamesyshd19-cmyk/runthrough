@@ -13,6 +13,9 @@ const root = new URL("../", import.meta.url);
 const allowed = /^\/(index\.html|styles\.css|src\/(?:ui\/)?[a-z][a-z0-9-]*\.js)$/;
 const types = { html: "text/html", css: "text/css", js: "text/javascript" };
 
+/** No other website may show this page inside its own, where a person could press a button without knowing it. */
+const ALONE = { "Content-Security-Policy": "frame-ancestors 'none'", "X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff" };
+
 /** The page may ask for the team only here. The public website has no such address and no such permission. */
 const forTeams = (html) => html
   .replace("default-src 'none';", "default-src 'none'; connect-src 'self';")
@@ -29,7 +32,7 @@ async function serveFile(request, response) {
     let body = await readFile(fileURLToPath(new URL(`.${file}`, root)));
     if (file === "/index.html") body = forTeams(String(body));
     const type = types[file.split(".").pop()];
-    response.writeHead(200, { "Content-Type": `${type}; charset=utf-8`, "Cache-Control": "no-store" }).end(body);
+    response.writeHead(200, { "Content-Type": `${type}; charset=utf-8`, "Cache-Control": "no-store", ...ALONE }).end(body);
   } catch {
     response.writeHead(404).end("Not found");
   }

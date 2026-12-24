@@ -48,7 +48,7 @@ export function validate(schema, value, field = "arguments") {
       if (!Object.hasOwn(value, key)) throw new PlanError(`Include ${field}.${key}.`);
     }
     for (const [key, part] of Object.entries(value)) {
-      if (!Object.hasOwn(schema.properties, key)) throw new PlanError(`Remove extra fields from ${field}. Use only ${Object.keys(schema.properties).join(", ")}.`);
+      if (!Object.hasOwn(schema.properties, key)) throw new PlanError(`Remove extra fields from ${field}: ${key.slice(0, 40)}. Use only ${Object.keys(schema.properties).join(", ")}.`);
       validate(schema.properties[key], part, field + "." + key);
     }
   } else if (schema.type === "array") {

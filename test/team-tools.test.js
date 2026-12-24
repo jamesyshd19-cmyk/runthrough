@@ -65,12 +65,18 @@ test("two assistants join, divide a plan, work and hear from each other", async 
   assert.match((await ben.call("join_team", { name: "Ben", agent: "Codex" })).text, /Ana \(Claude Code\), Ben \(Codex\)/);
 
   // The first call only shows the division. Nothing is saved before the person agrees.
-  assert.match((await ana.call("plan_work", plan)).text, /Not saved yet[\s\S]*Ana[\s\S]*T1[\s\S]*Ben[\s\S]*T2/);
+  const shown = (await ana.call("plan_work", plan)).text;
+  assert.match(shown, /Not saved yet[\s\S]*Ana[\s\S]*T1[\s\S]*Ben[\s\S]*T2/);
+  const division = /division: "(\w+)"/.exec(shown)[1];
   assert.match((await ben.call("team_status")).text, /no plan yet/);
-  const crossed = await ana.call("plan_work", { ...plan, save: true, tasks: [plan.tasks[0], { ...plan.tasks[1], files: ["server/page/"] }] });
+  const crossed = await ana.call("plan_work", { ...plan, tasks: [plan.tasks[0], { ...plan.tasks[1], files: ["server/page/"] }] });
   assert.equal(crossed.isError, true);
   assert.match(crossed.text, /The work crosses\. T1 and T2 both change server\//);
-  assert.equal((await ana.call("plan_work", { ...plan, save: true })).isError, false);
+  // Another plan than the one that the person saw is refused. So is the same plan after someone else saved one.
+  assert.match((await ana.call("plan_work", { ...plan, goal: "Something else", division })).text, /not the division that the user agreed to/);
+  assert.equal((await ana.call("plan_work", { ...plan, division })).isError, false);
+  assert.match((await ben.call("plan_work", { ...plan, division })).text, /not the division that the user agreed to/);
+  assert.match((await ben.call("plan_work", plan)).text, /replaces the plan of 2 tasks/);
 
   assert.match((await ben.call("start_task", { task: "T1" })).text, /T1 is Ana's task\. Do not do it/);
   const started = await ben.call("start_task");
@@ -98,7 +104,9 @@ test("the page on this computer reads the team, and other websites cannot", asyn
   const team = `${address}api/team`;
   const post = (body, headers = { "Content-Type": "application/json", "X-Runthrough": "1" }) => fetch(team, { method: "POST", headers, body: JSON.stringify(body) });
 
-  const html = await (await fetch(address)).text();
+  const opened = await fetch(address);
+  assert.match(opened.headers.get("content-security-policy"), /frame-ancestors 'none'/);
+  const html = await opened.text();
   assert.match(html, /<meta name="runthrough-team" content="on">/);
   assert.match(html, /default-src 'none'; connect-src 'self';/);
 

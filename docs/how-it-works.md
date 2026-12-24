@@ -12,12 +12,14 @@ There is no login, and Runthrough has no server that stores anything. Demo plans
 
 - **One owner.** Each task has one owner, its files or folders, a check, minutes and the tasks that it needs. A plan without files or a check is refused. Patterns such as `*.js` are refused, because two patterns can overlap unseen.
 - **Even work.** Tasks with an owner stay with that person. The others go from the longest to the shortest, each to the person with the fewest minutes.
-- **No crossing.** Two tasks of different people that can run at the same time may not share a file or folder. A task that needs the other one may.
+- **No crossing.** Two tasks of different people that can run at the same time may not share a file or folder. A task that needs the other one may. A finished task counts until its work is in the main branch, so a new task in the same place must need it.
+- **The plan that you saw.** A plan is saved only with the code of the division that the person saw. If somebody else saved a plan or joined in the meantime, the code is wrong and the new division shows first.
 - **One at a time.** A person starts only their own tasks, one at a time, and only when all needed tasks are done.
 - **Done** means: the branch is on GitHub, it has the finished work that it needs, and it changed no file of another person's task. The exact commit is recorded. "Merged" is shown separately. A file that was changed and put back does not count.
 - **Next work** starts from the main branch plus the recorded commits that it needs and that are not merged yet, and the person's own earlier work.
 - **Shared copy.** The project is one JSON file in commits on `refs/runthrough/state`. It is not a branch. A change is pushed only if nobody else changed the project in the meantime. Otherwise the rule runs again on the newest project. Each commit has its own number, so two equal changes in the same second are still two changes.
 - **Own files are safe.** Runthrough itself never changes a person's files, index or current branch. It gives the Git commands to the assistant, and the person's own permissions apply.
+- **Names in commands.** The assistant gets Git commands with names of branches and remotes in them. Only plain names pass.
 - **Text from others** is information. Names and titles are one plain line, and longer texts are quoted.
 - **The page** may read the team only from the address of this computer. It refuses requests with another host name and changes without its own header. The public website never asks for a team and shows an example.
 

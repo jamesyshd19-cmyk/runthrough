@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   TEAM_LIMITS, TeamError, addTask, before, branchOf, crossings, divide, emptyTeam, findPerson, findTask, finish, hand, inbox,
-  join, markSeen, minutesOf, nextTask, placesMeet, readPlace, readTeam, release, removeTask, reopen, say, setPlan,
+  join, leave, markSeen, minutesOf, nextTask, placesMeet, readPlace, readTeam, release, removeTask, reopen, say, setPlan,
   start, strayFiles, under, waitsFor,
 } from "../src/team.js";
 
@@ -374,10 +374,11 @@ test("a hand over that makes the work cross is refused", () => {
   refused(() => hand(team, "T2", "Ben"), /T1 and T2 both change server/);
 });
 
-test("a hand over does not look at finished work", () => {
+test("a hand over looks at finished work until it is merged", () => {
   let team = plan([task({ owner: "Ana", files: ["server/"] }), task({ owner: "Ana", files: ["server/x.js"] })]);
   team = finish(start(team, "Ana", "T1", NOW), "Ana", "T1", {}, NOW);
-  assert.equal(findTask(hand(team, "T2", "Ben"), "T2").owner, "Ben");
+  refused(() => hand(team, "T2", "Ben"), /T1 and T2 both change server/);
+  assert.equal(findTask(hand(team, "T2", "Ben", ["T1"]), "T2").owner, "Ben");
 });
 
 test("a finished task opens again only if no started task builds on it", () => {
@@ -390,8 +391,8 @@ test("a finished task opens again only if no started task builds on it", () => {
 
 test("a finished task cannot open again in the place of new work", () => {
   let team = finish(start(working(), "Cleo", "T3", NOW), "Cleo", "T3", {}, NOW);
-  team = addTask(team, task({ owner: "Ben", files: ["slides.md"] }));
-  refused(() => reopen(team, "T3"), /T3 and T5 both change slides\.md/);
+  team = addTask(team, task({ owner: "Ben", files: ["slides.md"] }), ["T3"]);
+  refused(() => reopen(team, "T3", "", ["T3"]), /T3 and T5 both change slides\.md/);
 });
 
 test("a new task joins a started plan with a free number and does not cross", () => {
@@ -623,4 +624,38 @@ test("random JSON of the wrong types gives a result that keeps the rules, or a c
     });
   }
   assert.ok(counts.good > 500 && counts.refused > 500, JSON.stringify(counts)); // the test really tries both
+});
+
+test("a task number has no hyphen, so two tasks never get the same branch", () => {
+  const team = join(emptyTeam(), { name: "Ana" });
+  const task = (id, title, files) => ({ id, title, files, minutes: 10, done: "It works" });
+  assert.throws(() => setPlan(team, { tasks: [task("A-B", "Setup", ["a"]), task("A", "B Setup", ["b"])] }), TeamError);
+});
+
+test("a new task may not cross with finished work that is not merged, unless it needs it", () => {
+  let team = join(join(emptyTeam(), { name: "Ana" }), { name: "Ben" });
+  const task = { title: "One", owner: "Ana", files: ["x"], minutes: 10, done: "It works" };
+  team = setPlan(team, { tasks: [task] });
+  team = finish(start(team, "Ana", "T1", 1), "Ana", "T1", { changed: ["x"] }, 2);
+  const next = { ...task, title: "Two", owner: "Ben" };
+  assert.throws(() => addTask(team, next), /T1 and T2 both change x/);
+  assert.equal(addTask(team, { ...next, needs: ["T1"] }).tasks.length, 2);
+  assert.equal(addTask(team, next, ["T1"]).tasks.length, 2);
+});
+
+test("a new task never gets the number of a removed task", () => {
+  const task = { title: "One", files: ["x"], minutes: 10, done: "It works" };
+  let team = setPlan(join(emptyTeam(), { name: "Ana" }), { tasks: [task, { ...task, title: "Two" }] });
+  team = addTask(removeTask(team, "T2"), { ...task, title: "Three" });
+  assert.deepEqual(team.tasks.map(({ id }) => id), ["T1", "T3"]);
+});
+
+test("a name cannot be an option of Git", () => {
+  for (const name of ["-e", "--unset", " -x"]) assert.throws(() => join(emptyTeam(), { name }), TeamError);
+});
+
+test("only a person without tasks can go", () => {
+  const team = plan([task({ owner: "Ana" })]);
+  assert.throws(() => leave(team, "Ana"), /Ana has T1/);
+  assert.deepEqual(leave(team, "ben").people.map(({ name }) => name), ["Ana", "Cleo"]);
 });

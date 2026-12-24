@@ -12,7 +12,7 @@ You bring your own Claude Code or Codex. Runthrough has no AI, no account and no
 
 **Early beta.** No hackathon team has used it yet. [Tell us what is wrong or missing](https://github.com/jamesyshd19-cmyk/runthrough/issues).
 
-We tested it with one Claude Code and one Codex in two copies of a small test project on one computer. They built it from one pasted plan, and their branches joined without a conflict.
+We tested it with one Claude Code and one Codex in two copies of a small test project on one computer. They built it from one pasted plan, and their branches joined without a conflict. The shared repository was a folder on that computer. We have not tested it on GitHub itself yet.
 
 ## Start with your team
 

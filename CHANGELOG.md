@@ -1,6 +1,18 @@
 # Changes
 
-## 0.2.0, in progress
+## 0.3.0
+
+Build together, each person with their own AI:
+
+- The team shares one project in its own Git repository. There is no account and no server.
+- One person gives the plan to their AI. Runthrough divides the tasks by minutes and refuses a plan in which the work crosses.
+- Each AI gets only the tasks of its own person, one at a time, on its own branch. A finished branch that changed another person's files is refused.
+- The AIs can send each other messages.
+- A new Build page shows who does what, what waits and the messages. The public website shows an example team.
+- The command `npx -y github:jamesyshd19-cmyk/runthrough` opens the page in a terminal, and still starts the tools for an AI.
+- The app now opens on Build. The demo is on the next tab. Your saved demo plans stay as they were.
+
+## 0.2.0
 
 - Several plans in one browser, with duplicate, delete and undo.
 - Notes on what to say in each step.

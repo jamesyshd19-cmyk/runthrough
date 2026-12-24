@@ -3,6 +3,7 @@
 // with a sentence that an agent or a person can act on. Nothing here reads a clock, a file or Git.
 
 export const TEAM_LIMITS = { people: 8, tasks: 60, files: 20, needs: 10, messages: 300, name: 40, title: 120, text: 2000, minutes: 600 };
+const TASK_NUMBER = /^[A-Z0-9]+$/;
 const SMALLEST_TASK = 5;
 const DEFAULT_MINUTES = 30;
 
@@ -44,7 +45,7 @@ export function placesMeet(a, b) {
 
 // ---------- The plan ----------
 
-export const emptyTeam = (name = "") => ({ runthroughTeam: 1, name: line(name, TEAM_LIMITS.title), goal: "", people: [], tasks: [], messages: [], planned: 0 });
+export const emptyTeam = (name = "") => ({ runthroughTeam: 1, name: line(name, TEAM_LIMITS.title), goal: "", people: [], tasks: [], messages: [], planned: 0, highest: 0 });
 
 export function findPerson(team, name) {
   const wanted = line(name, TEAM_LIMITS.name);
@@ -62,6 +63,8 @@ export function join(team, value) {
   const { name, agent = "" } = value ?? {};
   const clean = line(name, TEAM_LIMITS.name);
   if (!clean) refuse("Say who you are, for example Maya.");
+  // The name goes into the Git settings, where "-e" is a command.
+  if (clean.startsWith("-")) refuse(`Start the name with a letter, and not with "-".`);
   if (same(clean, "everyone")) refuse(`"Everyone" is the word for the whole team. Use another name.`);
   const known = team.people.some((person) => same(person.name, clean));
   if (!known && team.people.length >= TEAM_LIMITS.people) refuse(`A team has at most ${TEAM_LIMITS.people} people.`);
@@ -72,6 +75,14 @@ export function join(team, value) {
       ? team.people.map((person) => (same(person.name, clean) ? { ...person, agent: kind || person.agent } : person))
       : [...team.people, { name: clean, agent: kind }],
   };
+}
+
+/** Takes out a person who has no tasks, for example a name with a typing mistake. */
+export function leave(team, name) {
+  const person = findPerson(team, name);
+  const theirs = team.tasks.filter((task) => same(task.owner, person.name));
+  if (theirs.length) refuse(`${person.name} has ${list(theirs.map((task) => task.id))}. Give the tasks to other people first. A person with finished work stays.`);
+  return { ...team, people: team.people.filter((other) => other !== person) };
 }
 
 function readTask(value, index, ids) {
@@ -151,26 +162,30 @@ export function setPlan(team, value) {
   const ids = value.tasks.map((task, index) => line(task?.id, 10).toUpperCase() || `T${index + 1}`);
   const twice = ids.find((id, index) => ids.indexOf(id) !== index);
   if (twice) refuse(`Two tasks have the number ${twice}.`);
-  const odd = ids.find((id) => !/^[A-Z0-9-]+$/.test(id));
+  // No "-" in a number: the branch is the number, a "-" and the title, and two tasks may never get the same branch.
+  const odd = ids.find((id) => !TASK_NUMBER.test(id));
   if (odd) refuse(`"${odd}" is not a task number. Use letters and numbers, for example T1.`);
 
   const tasks = divide(value.tasks.map((task, index) => readTask(task, index, ids)), team.people.map((person) => person.name));
   const circle = tasks.find((task) => before(tasks, task.id).has(task.id));
   if (circle) refuse(`${circle.id} waits for itself through the tasks that it needs. Remove one of the needs.`);
   refuseCrossing(tasks);
-  return { ...team, name: line(value.name, TEAM_LIMITS.title) || team.name, goal: block(value.goal) || team.goal, tasks, planned: team.planned + 1 };
+  return { ...team, name: line(value.name, TEAM_LIMITS.title) || team.name, goal: block(value.goal) || team.goal, tasks, planned: team.planned + 1, highest: highestNumber(team, tasks) };
 }
 
-/** Adds one task to a plan that the team already works on. */
-export function addTask(team, value) {
+/** The highest number that a task of this team ever had. A new task never gets an old number, because the old branch can still exist. */
+const highestNumber = (team, tasks) => Math.max(team.highest, ...tasks.map((task) => Number(/^T(\d+)$/.exec(task.id)?.[1] ?? 0)));
+
+/** Adds one task to a plan that the team already works on. `merged` has the finished tasks whose work is in the main branch. */
+export function addTask(team, value, merged = []) {
   if (team.tasks.length >= TEAM_LIMITS.tasks) refuse(`A plan has at most ${TEAM_LIMITS.tasks} tasks.`);
-  const highest = Math.max(0, ...team.tasks.map((task) => Number(/^T(\d+)$/.exec(task.id)?.[1] ?? 0)));
-  const ids = [...team.tasks.map((task) => task.id), `T${highest + 1}`];
+  const highest = highestNumber(team, team.tasks) + 1;
+  const ids = [...team.tasks.map((task) => task.id), `T${highest}`];
   const task = readTask(value, ids.length - 1, ids);
   if (task.needs.includes(task.id)) refuse("A task cannot need itself.");
   const tasks = divide([...team.tasks, task], team.people.map((person) => person.name));
-  refuseCrossing(tasks, task.id);
-  return { ...team, tasks };
+  refuseCrossing(tasks, task.id, merged);
+  return { ...team, tasks, highest };
 }
 
 /** Removes a task that nobody has started and that no other task needs. */
@@ -182,9 +197,12 @@ export function removeTask(team, id) {
   return { ...team, tasks: team.tasks.filter((other) => other.id !== task.id) };
 }
 
-/** Finished work cannot cross with new work: it is on its branch already. */
-function refuseCrossing(tasks, id = "") {
-  const crossed = crossings(tasks.filter((task) => task.state !== "done")).filter(({ a, b }) => !id || a === id || b === id);
+/**
+ * A finished task still counts until its work is in the main branch. Until then, a new task
+ * in the same place must need it, or it starts from old code.
+ */
+function refuseCrossing(tasks, id = "", merged = []) {
+  const crossed = crossings(tasks.filter((task) => !merged.includes(task.id))).filter(({ a, b }) => !id || a === id || b === id);
   if (!crossed.length) return;
   refuse(`The work crosses. ${crossed.slice(0, 5).map(({ a, b, place }) => `${a} and ${b} both change ${place}.`).join(" ")} Give both to one person, split the files, or let one need the other.`);
 }
@@ -198,10 +216,10 @@ export function readTeam(value) {
     refuse("The team's shared project cannot be read. Perhaps a newer version of Runthrough wrote it.");
   }
   const people = value.people.slice(0, TEAM_LIMITS.people).filter(isObject)
-    .map((person) => ({ name: line(person.name, TEAM_LIMITS.name), agent: line(person.agent, TEAM_LIMITS.name) })).filter((person) => person.name);
+    .map((person) => ({ name: line(person.name, TEAM_LIMITS.name), agent: line(person.agent, TEAM_LIMITS.name) })).filter((person) => person.name && !person.name.startsWith("-"));
   const raw = value.tasks.slice(0, TEAM_LIMITS.tasks).filter(isObject);
   const ids = raw.map((task) => line(task.id, 10));
-  if (ids.some((id, index) => !/^[A-Z0-9-]+$/.test(id) || ids.indexOf(id) !== index)) refuse("The team's shared project has a wrong task number, so it cannot be read.");
+  if (ids.some((id, index) => !TASK_NUMBER.test(id) || ids.indexOf(id) !== index)) refuse("The team's shared project has a wrong task number, so it cannot be read.");
   const matches = (value, pattern) => (typeof value === "string" && pattern.test(value) ? value : "");
   const time = (x) => (Number.isFinite(x) && x > 0 ? x : 0);
   const tasks = raw.map((task, index) => ({
@@ -215,7 +233,7 @@ export function readTeam(value) {
     number: message.number, from: line(message.from, TEAM_LIMITS.name), to: line(message.to, TEAM_LIMITS.name), text: block(message.text),
     task: line(message.task, 10), at: time(message.at), seen: (Array.isArray(message.seen) ? message.seen : []).slice(0, TEAM_LIMITS.people).map((name) => line(name, TEAM_LIMITS.name)),
   }));
-  return { ...emptyTeam(value.name), goal: block(value.goal), people, tasks, messages, planned: time(value.planned) };
+  return { ...emptyTeam(value.name), goal: block(value.goal), people, tasks, messages, planned: time(value.planned), highest: Number.isSafeInteger(value.highest) && value.highest > 0 && value.highest < 1e6 ? value.highest : 0 };
 }
 
 // ---------- Doing the work ----------
@@ -276,18 +294,18 @@ export function finish(team, name, id, { note = "", changed = [], merged = [], c
   if (!same(task.owner, person.name)) refuse(`${task.id} is ${task.owner}'s task.`);
   if (task.state !== "doing") refuse(task.state === "done" ? `${task.id} is done already.` : `Start ${task.id} before you finish it.`);
   const { taken } = strayFiles(team, id, changed, merged);
-  if (taken.length) refuse(`This branch changes files of other people: ${taken.slice(0, 5).map(({ file, id: other, owner }) => `${file} (${other}, ${owner})`).join(", ")}. Undo those changes, or ask the owner.`);
+  if (taken.length) refuse(`This branch changes files of other people: ${taken.slice(0, 5).map(({ file, id: other, owner }) => `${file} (${other}, ${owner})`).join(", ")}. Undo those changes. Then ask the owner to make them, or add a task for them that needs the task of the owner.`);
   return change(team, task.id, { state: "done", finishedAt: now, commit, note: block(note) });
 }
 
 /** Opens a finished task again, for example when its check failed. */
-export function reopen(team, id, note = "") {
+export function reopen(team, id, note = "", merged = []) {
   const task = findTask(team, id);
   if (task.state !== "done") refuse(`${task.id} is not done.`);
   const later = team.tasks.filter((other) => other.state !== "todo" && before(team.tasks, other.id).has(task.id));
   if (later.length) refuse(`${list(later.map((other) => other.id))} already builds on ${task.id}. Add a new task for the change.`);
   const next = change(team, task.id, { state: "todo", finishedAt: 0, note: block(note) });
-  refuseCrossing(next.tasks, task.id);
+  refuseCrossing(next.tasks, task.id, merged.filter((other) => other !== task.id));
   return next;
 }
 
@@ -299,12 +317,12 @@ export function release(team, id, note = "") {
 }
 
 /** Another person takes a task that nobody has started. The new split may not cross. */
-export function hand(team, id, name) {
+export function hand(team, id, name, merged = []) {
   const task = findTask(team, id);
   const person = findPerson(team, name);
   if (task.state !== "todo") refuse(`${task.id} is ${task.state === "done" ? "done" : "in progress"}, so it stays with ${task.owner}.`);
   const next = change(team, task.id, { owner: person.name });
-  refuseCrossing(next.tasks, task.id);
+  refuseCrossing(next.tasks, task.id, merged);
   return next;
 }
 

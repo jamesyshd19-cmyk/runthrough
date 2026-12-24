@@ -73,8 +73,10 @@ const refused = (promise, message) => assert.rejects(promise, (error) => {
 function person(folder) {
   const git = gitAt(folder);
   const write = (file, text) => writeFileSync(join(folder, file), text);
+  const session = openSession(folder);
   return {
-    folder, git, write, ...openSession(folder),
+    folder, git, write, ...session,
+    plan: async (plan) => session.savePlan(plan, (await session.previewPlan(plan)).code),
     async commit(file, text = "new work") {
       write(file, text);
       await git("add", "--", file);
@@ -111,7 +113,7 @@ async function repo(empty = false) {
 
 async function begin(a, rows = [task("Ana", "a")]) {
   await a.act("join", { name: "Ana" });
-  await a.act("plan", { tasks: rows });
+  await a.plan({ tasks: rows });
   const start = await a.startTask();
   await a.follow(start.commands);
   return start.task.branch;
@@ -147,6 +149,69 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     assert.equal(await c.git("show", "HEAD:b"), "Ben's code");
   });
 
+  test("of two plans that people saved at the same time, one wins and the other is refused", async () => {
+    const { a, clone } = await repo();
+    const b = await clone("Ben");
+    await a.act("join", { name: "Ana" });
+    await b.act("join", { name: "Ben" });
+    const [one, two] = [{ name: "One", tasks: [task("Ana", "a")] }, { name: "Two", tasks: [task("Ben", "b")] }];
+    const [first, second] = [(await a.previewPlan(one)).code, (await b.previewPlan(two)).code];
+    const results = await Promise.allSettled([a.savePlan(one, first), b.savePlan(two, second)]);
+    assert.deepEqual(results.map((result) => result.status).sort(), ["fulfilled", "rejected"]);
+    assert.match(results.find((result) => result.status === "rejected").reason.message, /not the division that the user agreed to/);
+    assert.equal((await a.read()).planned, 1);
+  });
+
+  test("a main branch with a harmful name never gets into a command", async () => {
+    const { a, bare } = await repo();
+    await a.act("join", { name: "Ana" });
+    await a.plan({ tasks: [task("Ana", "a")] });
+    const name = "main;touch${IFS}PWNED";
+    await bare("branch", name, "main");
+    await bare("symbolic-ref", "HEAD", "refs/heads/" + name);
+    await refused(a.startTask(), /not safe in a command/);
+    assert.equal((await a.read()).tasks[0].state, "todo");
+  });
+
+  test("a remote with another name is in every command", async () => {
+    const { a } = await repo();
+    await a.git("remote", "rename", "origin", "upstream");
+    await a.act("join", { name: "Ana" });
+    await a.plan({ tasks: [task("Ana", "a")] });
+    const { commands, push } = await a.startTask();
+    assert.match([...commands, push].join(), /fetch upstream.*upstream\/main.*push -u upstream t1-/);
+  });
+
+  test("finished work reaches the next person after a squash merge and a deleted branch", async () => {
+    const { a, clone } = await repo();
+    const [b, c] = await Promise.all([clone("Ben"), clone("Cleo")]);
+    await b.act("join", { name: "Ben" });
+    const branch = await begin(a, [task("Ana", "a"), task("Ben", "b", ["T1"])]);
+    await a.commit("a", "Ana's code");
+    await a.git("push", "origin", branch);
+    await a.finishTask({});
+    await c.git("fetch", "-q");
+    await c.git("merge", "--squash", "origin/" + branch);
+    await c.git("commit", "-qm", "Squash");
+    await c.git("push", "origin", "main", ":" + branch);
+    assert.deepEqual((await b.view()).merged, ["T1"]);
+    await b.follow((await b.startTask()).commands);
+    assert.equal(await b.git("show", "HEAD:a"), "Ana's code");
+  });
+
+  test("finished work that is not merged stays available after somebody deletes its branch", async () => {
+    const { a, clone } = await repo();
+    const b = await clone("Ben");
+    await b.act("join", { name: "Ben" });
+    const branch = await begin(a, [task("Ana", "a"), task("Ben", "b", ["T1"])]);
+    await a.commit("a", "Ana's code");
+    await a.git("push", "origin", branch);
+    await a.finishTask({});
+    await a.git("push", "origin", ":" + branch);
+    await b.follow((await b.startTask()).commands);
+    assert.equal(await b.git("show", "HEAD:a"), "Ana's code");
+  });
+
   test("a wrong file that is put back no longer blocks the task", async () => {
     const { a, clone } = await repo();
     await (await clone("Ben")).act("join", { name: "Ben" });
@@ -166,7 +231,7 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     const people = [a, ...await Promise.all(names.slice(1).map((name) => clone(name)))];
     await Promise.all(people.map((p, i) => p.act("join", { name: names[i] })));
     assert.deepEqual((await a.read()).people.map((p) => p.name).sort(), names);
-    await a.act("plan", { tasks: names.map((name) => task("Ana", name)) });
+    await a.plan({ tasks: names.map((name) => task("Ana", name)) });
     await Promise.all(people.map((p, i) => p.act("say", { text: "Hi " + names[i] })));
     const owners = ["Dan", "Cleo", "Ben", "Dan"];
     await Promise.all(people.map((p, i) => p.act("hand", { task: "T" + (i + 1), to: owners[i] })));
@@ -190,7 +255,7 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     const { a, root } = await repo(true);
     await refused(openSession(root).view(), /not a Git repository/i);
     await a.act("join", { name: "Ana" });
-    await a.act("plan", { tasks: [task("Ana", "a")] });
+    await a.plan({ tasks: [task("Ana", "a")] });
     await refused(a.startTask(), /empty|first commit/i);
     assert.equal((await a.read()).tasks[0].state, "todo");
     await a.git("remote", "remove", "origin");
@@ -291,7 +356,7 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
       ...["base", "notes"].map((name) => readFileSync(join(folder, name), "utf8")),
     ]);
     const before = await snapshot();
-    await w.act("plan", { tasks: [task("Ana", "a")] });
+    await w.plan({ tasks: [task("Ana", "a")] });
     await w.startTask();
     await w.finishTask({ withoutCode: true });
     assert.equal((await w.view()).team.tasks[0].state, "done");
@@ -334,7 +399,7 @@ test("only one clone of the same person wins a simultaneous start", async (t) =>
   const b = await clone("second Ana");
   await a.act("join", { name: "Ana" });
   await b.act("join", { name: "Ana" });
-  await a.act("plan", { tasks: [task("Ana", "a")] });
+  await a.plan({ tasks: [task("Ana", "a")] });
   const count = Number(await bare("rev-list", "--count", ref));
   a.write(".git/race", "");
   b.write(".git/race", "");
