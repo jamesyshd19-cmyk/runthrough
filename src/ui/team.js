@@ -6,7 +6,7 @@ import { accessPage, invitation, joinCommand, joinPage, readRepository, reposito
 import { LIMITS, createStep, isUntouched } from "../plan.js";
 import { exampleTeam } from "../team-example.js";
 import { NAME_TAKEN, isAllMerged, list, nobodyStarted, seenTask, waitsFor } from "../team.js";
-import { $, ask, isLive, keepFocus, make, project } from "./dom.js";
+import { $, BLOCKED, ask, isLive, keepFocus, make, project } from "./dom.js";
 import { app, newPlan, onDraw, readText, readyToLeave, replaceWithUndo, storage, tabStorage, writeText } from "./state.js";
 import { marble } from "./marble.js";
 import { drawBoard, drawMerge, drawMessages, drawPeople, drawPlan, everyone, moodOf, taskFacts, tick } from "./team-board.js";
@@ -21,7 +21,6 @@ const PLAN_LETTERS = 20_000;
 const GIVE = "Paste it into your AI, in the folder of your project. It shows you the division before it saves it.";
 const NEXT = "Do my next Runthrough task.";
 const TEST = "Show the Runthrough team status.";
-const BLOCKED = "This browser blocked the copy. The text is selected. Copy it with Ctrl+C or ⌘C.";
 
 let view = null;      // The last answer of the server, or the example.
 let problem = "";     // Why the last check failed. The board stays as it was.
