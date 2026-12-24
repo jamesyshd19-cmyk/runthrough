@@ -875,6 +875,48 @@ test("the marks do not grow forever, and broken marks cannot harm a plan", () =>
   assert.deepEqual(cleanMarks(bad, clean), none);
 });
 
+// A longer test: JOIN_CASES=5000 node --test test/plan.test.js
+test("three copies with random edits join to the same steps in each order, and then come to rest", () => {
+  let state = 77;
+  const random = (count) => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return Math.floor(state / 2 ** 32 * count);
+  };
+  for (let round = 0; round < Number(process.env.JOIN_CASES ?? 50); round += 1) {
+    const steps = ["a", "b", "c"].slice(0, 2 + random(2)).map((id) => createStep({ id, title: id }));
+    const start = { ...samplePlan(), steps };
+    const copies = [1, 2, 3].map((name) => {
+      let copy = start;
+      for (let count = 1 + random(2); count > 0; count -= 1) {
+        const index = random(copy.steps.length);
+        const others = copy.steps.filter((_, other) => other !== index);
+        const next = [
+          () => (others.length > 0 ? others : copy.steps),
+          () => [...copy.steps, createStep({ id: `new${name}${count}` })],
+          () => copy.steps.with(index, { ...copy.steps[index], [["title", "owner", "notes"][random(3)]]: `Text ${name}${count}` }),
+          () => [copy.steps[index], ...others],
+        ][random(4)]();
+        copy = stampEdits({ ...copy, steps: next }, copy, 100 + random(6));
+      }
+      return copy;
+    });
+    const orders = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+    const joined = orders.map((order) => order.map((index) => copies[index]).reduce(mergePlans));
+    const message = `Round ${round}: ${JSON.stringify(copies.map((copy) => copy.steps.map(({ id }) => id)))}`;
+    const idsIn = (plan) => plan.steps.map(({ id }) => id).sort().join();
+    // If all steps were deleted, one of them stays, and that can be another one until the next exchange.
+    const isOnlyOne = joined.every((plan) => plan.steps.length === 1);
+    for (const plan of joined) assert.ok(isOnlyOne || idsIn(plan) === idsIn(joined[0]), message);
+    // The order of new steps, and an old text in a step that came back, can still differ. After one exchange the
+    // steps are the same everywhere. The time of the whole part can need one more.
+    const exchange = (plans) => plans.map((plan) => plans.reduce(mergePlans, plan));
+    const once = exchange(joined);
+    for (const plan of once) assert.deepEqual(plan.steps, once[0].steps, message);
+    const last = exchange(once);
+    for (const plan of last) for (const other of last) assert.equal(mergePlans(plan, other), plan, message);
+  }
+});
+
 test("normalizePlan keeps only real edit times", () => {
   const edited = { name: 5, moment: "7", steps: -1, backup: 1.5, limitSeconds: Infinity, runs: 5, other: 5 };
   assert.deepEqual(normalizePlan({ ...samplePlan(), edited }).edited, { name: 5 });

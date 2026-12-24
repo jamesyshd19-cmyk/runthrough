@@ -396,12 +396,48 @@ test("an edit after a time that is far in the future is still saved", async () =
       assert.equal(settle(all, String(time)).name, name);
     }
   }
-  // The same in the storage: a copy with a broken time does not stop the next save.
-  const all = await openTabs(0);
-  all.browser.saved.set(planKey(all.id), JSON.stringify({ ...startingPlan(), id: all.id, edited: { name: Number.MAX_SAFE_INTEGER } }));
-  all.tabs.push(await all.browser.open());
-  edit(all.tabs[0], (plan) => { plan.name = "Edited"; });
-  assert.equal(settle(all).name, "Edited");
+  // The same in the storage. Only somebody who changes it by hand can write such a time there.
+  for (const time of [Number.MAX_SAFE_INTEGER, 8.64e15, 8.64e15 - 1, 8.64e15 - 2]) {
+    for (const marks of [undefined, { base: {}, times: { name: time, "steps/a/title": time }, gone: {} }]) {
+      const all = await openTabs(0);
+      all.browser.saved.set(planKey(all.id), JSON.stringify({ ...startingPlan(), id: all.id, edited: { name: time, steps: time }, marks }));
+      all.tabs.push(await all.browser.open(), await all.browser.open());
+      const [a, b] = all.tabs;
+      edit(a, (plan) => { plan.name = "From A"; });
+      edit(b, (plan) => { plan.steps[0].title = "From B"; });
+      const plan = settle(all, `${time} ${Boolean(marks)}`);
+      assert.deepEqual([plan.name, plan.steps[0].title], ["From A", "From B"]);
+    }
+  }
+});
+
+test("when two tabs delete the last steps, a deleted step comes back only if there is no other step", async () => {
+  const start = async (number) => {
+    const all = await openTabs(number);
+    replace(all.tabs[0], withoutStep("c"));
+    wait(100);
+    return all;
+  };
+  const three = await start(3);
+  replace(three.tabs[0], withoutStep("a"));
+  wait(1);
+  replace(three.tabs[1], withoutStep("b"));
+  wait(1);
+  replace(three.tabs[2], withStep("z"));
+  assert.deepEqual(ids(settle(three).steps), ["z"]);
+
+  // Without the third tab, one step stays. It does not go away when a user who sees it adds a step or writes in it.
+  for (const next of [draw(withStep("z")), write((plan) => { plan.steps[0].notes = "Keep me"; })]) {
+    const two = await start(2);
+    replace(two.tabs[0], withoutStep("a"));
+    replace(two.tabs[1], withoutStep("b"));
+    const [left, ...others] = settle(two).steps;
+    assert.equal(others.length, 0);
+    next(two.tabs[1]);
+    assert.equal(settle(two).steps[0].id, left.id);
+    replace(two.tabs[0], withStep("y"));
+    assert.equal(settle(two).steps[0].id, left.id);
+  }
 });
 
 // ---------- Random edits ----------
