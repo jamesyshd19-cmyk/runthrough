@@ -187,11 +187,11 @@ Mostly you change single tasks. Tell your AI what you want:
 
 **For a completely new idea,** give the new plan to your AI as before. It shows the division first, and says that the old tasks go from the board. Nobody may work at that moment: each person pushes their work, and then finishes the task or puts it back. Then everyone gets a message with the old branches. Pushed branches stay on GitHub, and code in the main branch stays there. The new tasks get new numbers and new branches.
 
-You can also change tasks on the page, except to add one. The AI of the person who had the task, or who gets it, receives a message about it with your reason. The owner of a new task gets a message, too.
+You can also change tasks on the page, except to add one. The AI of the person who had the task, or who gets it, receives a message about it with your reason. The owner of a new task gets a message, too, if somebody else added it.
 
 **A person who leaves** can have more than one open task. Press **Change** at one of them, choose a teammate, tick **Also give the other open tasks**, and press **Give them**. You can also ask your AI to give all these tasks in one step.
 
-**A task is too big.** Do not remove a started task, because a new task starts without its work. The owner finishes the part that works now. Then add a task for each other part, and let it need the finished one. Tasks that wait for the first task can start then, too.
+**A task is too big.** Do not remove a started task, because a new task starts without its work. If its check passes already, the owner pushes and finishes it. Then add a task for each other part, and let it need the finished one. If the check does not pass yet, the task stays with its owner, because the tasks that wait for it need all of it. A part in other files can be a new task at once.
 
 **You wait, or your tasks are done.** Your AI and the page name a task of a teammate that nobody started and that you can take over. You and the teammate decide.
 

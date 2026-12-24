@@ -827,7 +827,7 @@ test("to move together does not help when something else is in the way, so the r
 
 test("a new task in the place of a started one hears how to divide it without losing its work", () => {
   const team = start(samePlace(), "Ben", "T2", NOW);
-  refused(() => addTask(team, task({ owner: "Ana", files: ["web/login.html"] })), /or let one need the other\. T2 is in progress\. To divide it, push and finish the part that works now\. Then add a task for each other part, and let it need the finished one\. Do not remove it, because a new task starts without its work\.$/);
+  refused(() => addTask(team, task({ owner: "Ana", files: ["web/login.html"] })), /or let one need the other\. T2 is in progress\. To divide it: if its check passes already, push and finish it, and add a task for each other part that needs the finished one\. If the check does not pass yet, leave it with its owner\. Do not remove it, because a new task starts without its work\.$/);
   assert.throws(() => addTask(samePlace(), task({ owner: "Ana", files: ["web/login.html"] })), (error) => !/in progress/.test(error.message));
   const half = finish(team, "Ben", "T2", { commit: "c2" }, NOW);
   const next = addTask(half, task({ owner: "Ana", files: ["other/"], needs: ["T2"] }));
@@ -844,6 +844,9 @@ test("a person who waits or is finished can help with a ready task that is free 
 
 test("an urgent task names the way to stop the present one", () => {
   refused(() => start(start(working(), "Ana", "T1", NOW), "Ana", "T4", NOW), /^Finish T1 first\. Each person does one task at a time\. If T4 is urgent, .*ask the user\. Then push the work on T1, use put_back for T1, and start T4\.$/);
+  // To stop T1 does not help a task that waits for T1.
+  const team = start(plan([task({ owner: "Ana" }), task({ owner: "Ana", files: ["b/"], needs: ["T1"] })]), "Ana", "T1", NOW);
+  refused(() => start(team, "Ana", "T2", NOW), /^Finish T1 first\. Each person does one task at a time\.$/);
 });
 
 test("an own number such as A1 does not come back either", () => {

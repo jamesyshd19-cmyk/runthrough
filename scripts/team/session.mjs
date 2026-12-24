@@ -128,11 +128,14 @@ export function openSession(folder = process.cwd()) {
     /**
      * `task` is one number, or a list of tasks that move in one step. `stopped` is true only when a person says that the work on a
      * started task stopped, for example because an AI has no usage left. In a list, `stopped` has the numbers of these tasks.
+     * `owner` is the person who had all of them when somebody decided this. If one has another owner now, nothing moves.
      */
-    async hand({ task, to, note = "", stopped = false }) {
+    async hand({ task, to, note = "", stopped = false, owner: seen = "" }) {
       const merged = await mergedNow(), from = await me(), at = Date.now();
       return project.update((old) => {
         const tasks = [...new Set([task].flat().map((id) => findTask(theTeam(old), id)))], ids = tasks.map(({ id }) => id);
+        const other = tasks.find(({ owner }) => seen && owner !== seen);
+        if (other) throw new TeamError(`${other.id} is ${other.owner}'s task now. Nothing moved. Look at the board, and decide again.`);
         const halted = tasks.filter(({ id }) => stopped === true || [stopped].flat().includes(id));
         const next = hand(halted.reduce((team, { id }) => release(team, id, note), old), ids, to, merged, note), now = findPerson(next, to).name;
         const isOne = ids.length === 1, about = isOne ? ids[0] : "";
