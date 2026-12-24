@@ -27,6 +27,11 @@ function minutesText(minutes) {
 
 // ---------- Drawing ----------
 
+/** On a wide screen this line replaces the label of each box. A screen reader still reads the labels. */
+const itemHead = make("div", { className: "step-head item-head", "aria-hidden": "true" }, [
+  make("span", { text: "What" }), make("span", { text: "Who" }),
+]);
+
 function drawInputs() {
   const { items, dueAt } = app.plan.submission;
   $("due").value = toLocalInput(dueAt);
@@ -43,6 +48,7 @@ function drawResults() {
     row.classList.toggle("is-done", items[index].done);
   });
   $("no-items").hidden = items.length > 0;
+  itemHead.hidden = items.length === 0;
   $("add-common-items").classList.toggle("primary", items.length === 0);
   $("add-common-items").hidden = addCommon().length === items.length;
   drawCountdown();
@@ -102,6 +108,7 @@ function deleteItem(index) {
 }
 
 export function connectSubmission() {
+  $("items").before(itemHead);
   onDraw({ full: drawInputs, results: drawResults });
 
   $("due").addEventListener("input", () => {

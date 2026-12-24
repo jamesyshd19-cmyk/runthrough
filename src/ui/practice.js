@@ -1,5 +1,5 @@
 // The Practice part: planned times against actual times, and every run so far.
-import { deleteRun, fingerprint, formatTime, stepTimes, useActualTimes } from "../plan.js";
+import { deleteRun, fingerprint, formatTime, stepTimes, totalSeconds, useActualTimes } from "../plan.js";
 import { MIN_BACKUP_SECONDS, isFullRun } from "../readiness.js";
 import { $, ask, make, makeButton } from "./dom.js";
 import { app, onDraw, replacePlan, replaceWithUndo } from "./state.js";
@@ -32,7 +32,7 @@ function drawCompare() {
   $("compare").hidden = runs === 0;
   if (runs === 0) return;
 
-  const source = runs === 1 ? "From the one run that worked" : `The average of the ${runs} runs that worked`;
+  const source = runs === 1 ? "From the one run that worked" : `The average of the last ${runs} runs that worked`;
   $("compare-text").textContent = `${source} since the last change. The outline is the plan. The solid bar is the actual time.`;
 
   const late = times.map(({ planned, actual }) => (actual ?? 0) - planned);
@@ -67,6 +67,9 @@ function drawCompare() {
 
   const suggested = useActualTimes(app.plan);
   $("use-actual-box").hidden = suggested.steps.every((step, index) => step.seconds === app.plan.steps[index].seconds);
+  const over = totalSeconds(suggested) - app.plan.limitSeconds;
+  $("use-actual-over").hidden = over <= 0;
+  $("use-actual-over").textContent = `These times are ${formatTime(over)} over your limit, so you must cut something too.`;
 }
 
 // ---------- The list of runs ----------
@@ -84,7 +87,7 @@ function drawRuns() {
 function drawRun(run, old, open) {
   const when = new Date(run.at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
   const over = run.seconds - app.plan.limitSeconds;
-  const tooShort = whyTooShort(app.plan, run);
+  const tooShort = old ? "" : whyTooShort(app.plan, run); // An older version can have had fewer steps.
   const isGood = run.outcome === "worked" && over <= 0 && !tooShort && !old;
   const outcome = isGood ? `Good run, ${formatTime(-over)} to spare`
     : `${OUTCOME_TEXT[run.outcome]}${over > 0 ? `, ${formatTime(over)} over the limit` : ""}`;

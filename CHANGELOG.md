@@ -5,7 +5,7 @@
 - Several plans in one browser, with duplicate, delete and undo.
 - Notes on what to say in each step.
 - A list for the submission, with a deadline.
-- Questions that judges can ask, with a practice mode.
+- Questions that judges can ask, with a practice mode. They are on the printed run sheet too.
 - Planned times next to real times, and one button to use the real times.
 - Share links, plan files, and a run sheet to print. A file from a teammate can join your copy.
 - Two tabs can edit one plan at the same time.

@@ -4,6 +4,17 @@ import { $, make } from "./dom.js";
 import { app } from "./state.js";
 import { paint } from "./people.js";
 
+/** Judges ask right after the demo, so the answers are on the same sheet. Returns nothing if no question is written. */
+function drawQuestions(questions) {
+  const written = questions.filter((question) => question.text.trim());
+  if (written.length === 0) return [];
+  const items = written.map(({ text, owner, answer }) => make("li", {}, [
+    make("b", { text }),
+    make("p", {}, [make("b", { text: `${owner.trim() || "No owner"}: ` }), answer.trim() || "No answer yet"]),
+  ]));
+  return [make("section", { className: "print-questions" }, [make("h2", { text: "If judges ask" }), make("ul", {}, items)])];
+}
+
 function drawSheet() {
   const { plan } = app;
   let start = 0;
@@ -34,6 +45,7 @@ function drawSheet() {
       make("p", { text: `Switch when: ${plan.backup.trigger || "not decided yet"}` }),
       make("p", { text: `Then: ${plan.backup.action || "not decided yet"}` }),
     ]),
+    ...drawQuestions(plan.questions),
   );
 }
 

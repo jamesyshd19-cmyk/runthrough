@@ -209,3 +209,39 @@ scenario("typing in one field keeps what another tab wrote in the field next to 
     }
   }
 });
+
+scenario("two tabs with a full list of steps lose no text and no move", async open => {
+  const a = controls(await open());
+  await a.click(/example/i);
+  const count = page => page.evaluate('document.querySelectorAll("#steps > li").length');
+  while (await count(a) < 12) await a.click(/^Add a step$/i);
+  const b = controls(await open());
+
+  // A types in the first step while B deletes it and adds another one.
+  await a.evaluate(`document.querySelector('[id^="title-"]').focus()`);
+  await type(a, "Mine ");
+  await b.click(/^Delete step 1$/);
+  await b.click(/^Add a step$/i);
+  await type(a, "again ");
+  await a.evaluate("document.activeElement.blur()");
+  const titles = page => page.evaluate(`[...document.querySelectorAll('[id^="title-"]')].map(field => field.value)`);
+  for (const page of [a, b]) {
+    await until(async () => await count(page) === 13 && (await titles(page)).some(title => /Mine again/.test(title)), "A step disappeared");
+  }
+
+  // A moves a step before it shows what B wrote.
+  const [first, second] = await titles(a);
+  await a.evaluate(`document.querySelector('[id^="title-"]').focus()`);
+  await b.evaluate(`{
+    const field = document.querySelector('[id^="owner-"]');
+    field.value = "Dee";
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  }`);
+  await a.evaluate(`document.querySelector('#steps [id^="down-"]').click()`);
+  for (const page of [a, b]) {
+    const owner = () => page.evaluate(`document.querySelectorAll('[id^="owner-"]')[1].value`);
+    await until(async () => (await titles(page))[0] === second && (await titles(page))[1] === first, "The move disappeared");
+    await page.evaluate("document.activeElement.blur()");
+    await until(async () => await owner() === "Dee", "The new owner disappeared");
+  }
+});

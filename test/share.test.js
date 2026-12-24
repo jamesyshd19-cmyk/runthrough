@@ -73,9 +73,35 @@ test("toText lists the written submission items with their owners", () => {
   const lines = toText(plan).split("\n").filter((line) => line.startsWith("- ["));
   assert.deepEqual(lines, [
     "- [x] Record the video (Ana)",
-    "- [ ] Share the code (not decided yet)",
+    "- [ ] Share the code (no owner yet)",
   ]);
   assert.ok(!toText(samplePlan()).includes("- ["));
+});
+
+test("toText shows the speaker notes under their step, on one line", () => {
+  const plan = samplePlan();
+  plan.steps[0].notes = "Hold up\nthe plant";
+  plan.steps[1].notes = " \n ";
+  const lines = toText(plan).split("\n");
+  const first = lines.indexOf("1. Show the problem (Ana, 0:30)");
+  assert.deepEqual(lines.slice(first, first + 3), [
+    "1. Show the problem (Ana, 0:30)",
+    "   - Notes: Hold up the plant",
+    "2. Show the plant (Ben, 1:00)",
+  ]);
+  assert.equal(lines.filter((line) => line.includes("Notes:")).length, 1);
+});
+
+test("toText shows the submission deadline with its time zone, also when the list is empty", () => {
+  const plan = samplePlan();
+  plan.submission.dueAt = "2026-07-15T12:34:00.000Z"; // every time zone is in the year 2026 then
+  const line = toText(plan).split("\n").find((text) => text.startsWith("Submission deadline: "));
+  const zone = new Intl.DateTimeFormat([], { timeZoneName: "short" })
+    .formatToParts(new Date(plan.submission.dueAt)).find((part) => part.type === "timeZoneName").value;
+  assert.match(line, /2026/);
+  assert.ok(line.includes(zone), line);
+  plan.submission.dueAt = "";
+  assert.ok(!toText(plan).includes("deadline"));
 });
 
 test("toText shows a placeholder for each empty field", () => {
@@ -98,8 +124,8 @@ test("toText shows a placeholder for each empty field", () => {
   assert.ok(toText({ ...samplePlan(), name: "" }).includes("Untitled demo"));
 });
 
-test("toText does not include practice runs, notes or questions", () => {
-  assert.doesNotMatch(toText(samplePlan()), /Private|Who is it for/);
+test("toText does not include practice runs or questions", () => {
+  assert.doesNotMatch(toText(samplePlan()), /Private (Presenter|note\b|answer)|Who is it for/);
 });
 
 test("toFile returns formatted JSON", () => {

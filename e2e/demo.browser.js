@@ -21,12 +21,13 @@ scenario("plan, rehearse the backup by keyboard, get ready and change the demo",
   await p.key("p");
   await p.wait(/^Continue/i);
   await p.key("p");
+  assert.match(await p.text("#stage-trigger"), /when: No alert/);
   await p.key("b");
   assert.match(await p.text("body"), /Play the recording/);
   await p.evaluate("window.elapsed += 12000"); // A backup practice of a few seconds does not count.
   await p.finish();
-  assert.equal(await p.evaluate('document.querySelector("[value=broke]").checked'), true);
-  await p.click('[value="drill"]');
+  // The app asked for backup practice, so that is the answer it suggests.
+  assert.equal(await p.evaluate('document.querySelector("[value=drill]").checked'), true);
   await p.save("Backup ready");
   for (const note of ["First", "Second"]) {
     assert.match(await p.text("#verdict"), /good run/i);

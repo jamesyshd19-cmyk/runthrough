@@ -1,7 +1,7 @@
 // The practice run. The whole screen is the timer: its colour drains as the step's time runs out.
 import { addRun, formatTime } from "../plan.js";
 import { cueFor, goTo, markBroken, pause, readTimes, resume, startSession } from "../session.js";
-import { isFullRun } from "../readiness.js";
+import { checkReadiness, isFullRun } from "../readiness.js";
 import { clearRunInProgress, loadRunInProgress, loadSettings, saveRunInProgress, saveSettings } from "../storage.js";
 import { $, ask, make } from "./dom.js";
 import { app, catchUp, newestPlan, redrawAll, replacePlan, say, storage, switchTo, tabStorage } from "./state.js";
@@ -169,6 +169,10 @@ function drawStage() {
   $("stage-title").textContent = step.title;
   $("stage-notes-text").textContent = step.notes;
   $("stage-notes").hidden = !step.notes.trim();
+  $("stage-notes-title").textContent = session.broke ? "What you planned to say" : "What to say";
+  const trigger = app.plan.backup.trigger.trim();
+  $("stage-trigger").textContent = `Use the backup when: ${trigger}`;
+  $("stage-trigger").hidden = session.broke || !trigger;
   $("stage").classList.toggle("is-broken", session.broke);
   $("stage-backup").hidden = !session.broke;
   $("stage-backup-text").textContent = app.plan.backup.action.trim() || "You have no backup plan yet. Decide now, then write it down after this run.";
@@ -258,7 +262,9 @@ function askWhatHappened() {
   }));
   // Suggest an answer, but keep the user's own answer if they came back to this form.
   if (!outcomeChosen) {
-    selectOutcome(session.broke ? "broke" : "worked");
+    // If the next thing to do is to practise the backup, the team probably pressed "It broke" for that.
+    const isDrill = checkReadiness(app.plan).checks.find((check) => !check.ok)?.id === "drill";
+    selectOutcome(!session.broke ? "worked" : isDrill ? "drill" : "broke");
   }
   sayIfTooShort();
   rememberRun();

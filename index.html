@@ -122,6 +122,7 @@
             <div id="use-actual-box">
               <button type="button" id="use-actual" aria-describedby="use-actual-hint">Use actual times</button>
               <p id="use-actual-hint" class="hint">This sets each step to its actual time, rounded up to 5 seconds. It makes a new version of the demo, so you must practise it again.</p>
+              <p id="use-actual-over" class="hint" hidden></p>
             </div>
           </section>
           <section aria-labelledby="runs-heading">
@@ -201,7 +202,7 @@
       <button type="button" class="close" aria-label="Close">×</button>
     </div>
     <ul class="choices">
-      <li><button type="button" id="copy-link">Copy a link</button><p id="link-hint" class="hint">The whole plan is inside the link, with your speaker notes. Your practice runs and answers are not. Anyone with the link can read it.</p></li>
+      <li><button type="button" id="copy-link">Copy a link</button><p id="link-hint" class="hint">The whole plan is inside the link, with your speaker notes. Your practice runs and answers are not. Anyone with the link can read it. It opens as a separate copy. To work on one plan together, send the file.</p></li>
       <li><button type="button" id="copy">Copy as text</button><p class="hint">Paste the run sheet into your team chat.</p></li>
       <li><button type="button" id="print">Print a run sheet</button><p class="hint">A sheet to keep next to the laptop.</p></li>
       <li><button type="button" id="export">Save file</button><p class="hint">Everything, with practice runs and answers. Open it on another computer from “Your plans”.</p></li>
@@ -239,9 +240,9 @@
     <form method="dialog">
       <h2 id="start-title">Start a practice run</h2>
       <p id="last-fix" class="last-fix" hidden></p>
-      <label for="presenter">Who is presenting? (optional)</label>
+      <label for="presenter">Who runs the demo? (optional)</label>
       <input id="presenter" maxlength="80" autocomplete="off" list="people" aria-describedby="presenter-hint">
-      <p id="presenter-hint" class="hint">Pick someone who did not build the feature. If they can run it, anyone on the team can.</p>
+      <p id="presenter-hint" class="hint">The person at the laptop. Try someone who did not build it: if they can run it, anyone on the team can.</p>
       <label class="tick"><input type="checkbox" id="sound"> Play a sound with 10 seconds left, and at zero</label>
       <div class="actions">
         <button type="submit" value="start" class="primary">Start the clock</button>
@@ -304,13 +305,14 @@
             <p id="stage-backup-text"></p>
           </div>
           <div id="stage-notes" class="stage-notes">
-            <h2>What to say</h2>
+            <h2 id="stage-notes-title">What to say</h2>
             <p id="stage-notes-text"></p>
           </div>
         </div>
       </div>
       <div class="stage-bottom">
         <p id="stage-more" class="stage-more" aria-hidden="true" hidden>More below ↓</p>
+        <p id="stage-trigger" class="stage-next stage-trigger" hidden></p>
         <p id="stage-next" class="stage-next"></p>
         <div class="stage-actions">
           <button type="button" id="next" class="stage-primary">Next</button>

@@ -220,9 +220,10 @@ button:disabled:hover { background: var(--page); }
 .question-text textarea { font-weight: 600; }
 .questions { margin-top: 1rem; }
 
-.item { grid-template-columns: 2.75rem minmax(0, 1fr) 10rem 2.75rem; }
+.item, .item-head { grid-template-columns: 2.75rem minmax(0, 1fr) 10rem 2.75rem; }
 .item .item-done { width: 2.75rem; height: 2.75rem; cursor: pointer; }
 .items { margin-top: 1rem; }
+.item-head:not([hidden]) + .items { margin-top: 0; }
 .is-done textarea { color: var(--muted); text-decoration: line-through; }
 .deadline { display: flex; flex-wrap: wrap; gap: 1rem 2.5rem; align-items: end; justify-content: space-between; margin: 1rem 0 1.5rem; }
 .deadline div { flex: 0 1 17rem; }
@@ -364,6 +365,7 @@ th:not(:first-child), td:not(:first-child) { width: 5.5rem; text-align: right; }
   .planner { grid-template-columns: minmax(0, 1fr); }
   .rail { position: relative; height: auto; }
   .tagline { display: none; }
+  .item-head { display: none; } /* Each box has its own label here. */
   .rail-body { gap: 1rem; height: auto; padding: 1rem clamp(1rem, 4vw, 4rem) 0.5rem; }
   .next-up h2 { max-width: 20ch; }
   .ready .next-up h2 { font-size: 3.5rem; }
@@ -435,6 +437,9 @@ th:not(:first-child), td:not(:first-child) { width: 5.5rem; text-align: right; }
   .keys { display: none; }
   .stage-top { font-size: 1.0625rem; }
   .stage-next { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* The end of this line is the useful part, so it can use two lines. */
+  .stage-trigger { display: -webkit-box; margin-bottom: 0.4rem; font-size: 1rem; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .stage-trigger[hidden] { display: none; }
   /* Next and Back, then the other four. Two rows leave the most space for the notes. */
   .stage-actions button { flex: 1 1 20%; padding: 0.25rem; line-height: 1.2; }
   .stage-actions .stage-primary { flex-basis: 70%; min-height: 4rem; font-size: 1.25rem; }
@@ -455,6 +460,7 @@ th:not(:first-child), td:not(:first-child) { width: 5.5rem; text-align: right; }
 @media (max-width: 60rem) and (orientation: portrait) {
   .stage-main.has-side { grid-template-columns: minmax(0, 1fr); }
   .stage-time { font-size: clamp(4.5rem, min(38vw, 26vh), 20rem); }
+  .has-side .stage-time { font-size: clamp(4.5rem, min(38vw, 19vh), 20rem); }
   /* The backup and the notes need the space, so the clock goes next to the name. */
   .is-broken .stage-main { gap: 1rem; }
   .is-broken .stage-now { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto 1fr; column-gap: 1rem; }
@@ -494,7 +500,7 @@ th:not(:first-child), td:not(:first-child) { width: 5.5rem; text-align: right; }
   .print-sheet { display: block; }
   .print-sheet h1 { font: 600 16pt/1.1 var(--display); }
   .print-sheet h2 { font: 700 22pt/1.1 var(--display); }
-  .print-moment { margin: 1mm 0 6mm; font: 700 26pt/1.05 var(--display); }
+  .print-moment { margin: 1mm 0 3mm; font: 700 26pt/1.05 var(--display); }
   .print-sheet th, .print-sheet td { width: auto; padding: 2mm 3mm 2mm 0; text-align: left; border-color: #888; }
   .print-sheet tr { break-inside: avoid; }
   .print-sheet .tile { width: 8mm; height: 8mm; font-size: 12pt; line-height: 8mm; print-color-adjust: exact; }
@@ -505,7 +511,11 @@ th:not(:first-child), td:not(:first-child) { width: 5.5rem; text-align: right; }
   .print-sheet td:nth-child(3) { max-width: 45mm; }
   .print-sheet :is(th, td):is(:nth-child(2), :nth-child(3), :last-child) { overflow-wrap: break-word; }
   .print-sheet td b { font-size: 1.3em; }
-  .print-backup { margin-top: 5mm; padding: 4mm; font-size: 1.3em; border: 1.2mm solid #000; break-inside: avoid; overflow-wrap: anywhere; }
+  .print-backup { margin-top: 3mm; padding: 3mm 4mm; font-size: 1.3em; border: 1.2mm solid #000; break-inside: avoid; overflow-wrap: anywhere; }
+  .print-questions { margin-top: 4mm; overflow-wrap: anywhere; }
+  .print-questions h2 { font-size: 16pt; break-after: avoid; }
+  .print-questions li { margin-top: 1.5mm; break-inside: avoid; }
+  .print-questions p { text-wrap: wrap; }
   .dense { font-size: 9pt; }
   .dense th, .dense td { padding-block: 1mm; }
 }

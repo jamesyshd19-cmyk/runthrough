@@ -5,6 +5,8 @@ import { $, download, make } from "./dom.js";
 import { examplePlan } from "../starters.js";
 import { app, readyToLeave, say, switchTo } from "./state.js";
 
+const isLocal = () => ["127.0.0.1", "localhost", "[::1]"].includes(location.hostname);
+
 async function copy(text, message) {
   try {
     await navigator.clipboard.writeText(text);
@@ -29,7 +31,7 @@ function copyLink() {
     say(error.message, { stay: true });
     return;
   }
-  copy(link, "Link copied. Send it to your team.");
+  copy(link, isLocal() ? "Link copied. It opens only on a computer that runs Runthrough." : "Link copied. Send it to your team.");
 }
 
 function saveFile() {
@@ -126,7 +128,7 @@ export function connectSharing() {
   window.addEventListener("hashchange", openSharedLink);
 
   // A link to a copy that runs on this computer does not open on another one.
-  if (["127.0.0.1", "localhost", "[::1]"].includes(location.hostname)) {
+  if (isLocal()) {
     $("link-hint").append(` It opens only on a computer that is running Runthrough at ${location.host}.`);
   }
 }

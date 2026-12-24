@@ -191,7 +191,8 @@ export function joinWithUndo(other, text) {
   undo = parts.length > 0 ? { plan: app.plan, parts } : null;
   adopt(next);
   redrawAll();
-  say(text);
+  const nothingNew = parts.length === 0 && changedParts(next, other).length > 0;
+  say(nothingNew ? `${text} Nothing in the file was newer, so your text stays.` : text);
   save();
 }
 

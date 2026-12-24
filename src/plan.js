@@ -16,6 +16,12 @@ export const LIMITS = {
 
 export const OUTCOMES = ["worked", "broke", "drill"];
 
+/**
+ * People can add entries up to the limit. Two tabs that both had a full list can join to a longer one.
+ * We keep such a list, because cutting it would lose what somebody wrote.
+ */
+const EXTRA_ROOM = 2;
+
 const DEFAULT_LIMIT_SECONDS = 180;
 const DEFAULT_STEP_SECONDS = 30;
 
@@ -91,7 +97,7 @@ function withUniqueIds(entries) {
 }
 
 /** Drops broken entries before it cuts the list, so they do not use up the places of good ones. */
-const cleanList = (value, limit, clean) => withUniqueIds(objectsIn(value).slice(0, limit).map(clean));
+const cleanList = (value, limit, clean) => withUniqueIds(objectsIn(value).slice(0, limit * EXTRA_ROOM).map(clean));
 
 function cleanStep(step) {
   return {
@@ -130,7 +136,7 @@ function cleanRun(run) {
     presenter: cleanText(run.presenter, LIMITS.shortText),
     outcome: run.outcome,
     seconds: cleanRunTime(run.seconds),
-    steps: objectsIn(run.steps).slice(0, LIMITS.steps).map((step) => ({
+    steps: objectsIn(run.steps).slice(0, LIMITS.steps * EXTRA_ROOM).map((step) => ({
       title: cleanText(step.title, LIMITS.longText),
       owner: cleanText(step.owner, LIMITS.shortText),
       planned: cleanRunTime(step.planned),
@@ -340,7 +346,16 @@ function mergeValue(before, ours, theirs) {
   return Object.fromEntries(Object.keys(ours).map((key) => [key, mergeValue(before[key], ours[key], theirs[key])]));
 }
 
-/** Matches the entries by id. An entry that one side deleted and the other side changed stays, so no text is lost. */
+/** True if the entries that both lists have are in another order. */
+function isMoved(before, ours) {
+  const idsAlsoIn = (list, other) => list.map(({ id }) => id).filter((id) => other.some((entry) => entry.id === id));
+  return !isSameList(idsAlsoIn(before, ours), idsAlsoIn(ours, before));
+}
+
+/**
+ * Matches the entries by id. An entry that one side deleted and the other side changed stays, so no text is lost.
+ * The order is theirs, unless we moved an entry. New entries go to the end.
+ */
 function mergeList(before, ours, theirs) {
   const find = (list, id) => list.find((entry) => entry.id === id);
   const merged = theirs
@@ -350,7 +365,10 @@ function mergeList(before, ours, theirs) {
       return old && our ? mergeValue(old, our, entry) : entry;
     });
   const onlyOurs = ours.filter((entry) => !find(theirs, entry.id) && !isEqual(find(before, entry.id), entry));
-  return [...merged, ...onlyOurs];
+  const all = [...merged, ...onlyOurs];
+  if (!isMoved(before, ours)) return all;
+  const moved = ours.map(({ id }) => find(all, id)).filter(Boolean);
+  return [...moved, ...all.filter((entry) => !moved.includes(entry))];
 }
 
 /**
@@ -359,11 +377,15 @@ function mergeList(before, ours, theirs) {
  */
 export function addEdits(plan, before, newest, now = Date.now()) {
   const stamped = stampEdits(plan, before, now);
+  // Saved text has no space at the end, so compare clean copies. Or a space would look like an edit.
+  const [cleanPlan, cleanBefore] = [normalizePlan(plan), normalizePlan(before)];
   const shared = changedParts(plan, before).filter((part) => (newest.edited[part] ?? 0) > (before.edited[part] ?? 0));
   for (const part of shared) {
-    stamped[part] = mergeValue(before[part], plan[part], newest[part]);
+    stamped[part] = mergeValue(cleanBefore[part], cleanPlan[part], newest[part]);
     stamped.edited[part] = Math.max(stamped.edited[part], newest.edited[part]) + 1;
   }
+  // Each side can delete the steps that the other side kept. A plan always has a step.
+  if (stamped.steps.length === 0) stamped.steps = plan.steps;
   return stamped;
 }
 
@@ -392,18 +414,23 @@ export const MIN_STEP_PRACTICE = 3;
 
 /** Someone who only clicks through the steps did not practise. A full run takes at least half of the planned time, and skips no step. */
 export function isFullRun(plan, run) {
-  const skipsNothing = run.steps.length > 0 && run.steps.every((step) => step.actual >= MIN_STEP_PRACTICE);
+  // A file made by hand can have a run without all the steps.
+  const skipsNothing = run.steps.length >= plan.steps.length && run.steps.every((step) => step.actual >= MIN_STEP_PRACTICE);
   return skipsNothing && run.seconds >= totalSeconds(plan) / 2;
 }
 
-/** Compares each planned time with the average time in the complete runs of this version that worked. */
+/** The team gets faster, so old runs would teach it wrong times. */
+const RUNS_TO_COMPARE = 2;
+
+/** Compares each planned time with the average time in the last complete runs of this version that worked. */
 export function stepTimes(plan) {
   const current = fingerprint(plan);
   // A run that broke or stopped early has steps with no real time, so it would teach us wrong times.
-  const goodRuns = plan.runs.filter((run) => run.outcome === "worked" && run.fingerprint === current && isFullRun(plan, run));
+  const goodRuns = plan.runs
+    .filter((run) => run.outcome === "worked" && run.fingerprint === current && isFullRun(plan, run))
+    .slice(-RUNS_TO_COMPARE);
   return plan.steps.map((step, index) => {
-    // An imported run can have fewer steps than the plan, so skip the missing ones.
-    const times = goodRuns.filter((run) => run.steps[index]).map((run) => run.steps[index].actual);
+    const times = goodRuns.map((run) => run.steps[index].actual);
     const total = times.reduce((sum, time) => sum + time, 0);
     return {
       planned: step.seconds,

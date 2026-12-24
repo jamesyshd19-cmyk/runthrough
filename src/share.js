@@ -4,12 +4,21 @@ import { PlanError, formatTime, normalizePlan } from "./plan.js";
 const oneLine = (text) => text.replace(/\s+/g, " ").trim();
 const orUndecided = (text) => oneLine(text) || "not decided yet";
 
+/** The time zone is in the text, because the reader can be in another one. */
+const deadlineText = (iso) => new Date(iso).toLocaleString([], {
+  year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short",
+});
+
 export function toText(plan) {
-  const steps = plan.steps.map((step, index) =>
-    `${index + 1}. ${orUndecided(step.title)} (${orUndecided(step.owner)}, ${formatTime(step.seconds)})`);
+  const steps = plan.steps.flatMap((step, index) => {
+    const line = `${index + 1}. ${orUndecided(step.title)} (${orUndecided(step.owner)}, ${formatTime(step.seconds)})`;
+    const notes = oneLine(step.notes);
+    return notes ? [line, `   - Notes: ${notes}`] : [line];
+  });
+  const { dueAt } = plan.submission;
   const items = plan.submission.items
     .filter((item) => oneLine(item.text))
-    .map((item) => `- [${item.done ? "x" : " "}] ${oneLine(item.text)} (${orUndecided(item.owner)})`);
+    .map((item) => `- [${item.done ? "x" : " "}] ${oneLine(item.text)} (${oneLine(item.owner) || "no owner yet"})`);
   return [
     `# ${oneLine(plan.name) || "Untitled demo"}`,
     "",
@@ -21,6 +30,7 @@ export function toText(plan) {
     `Switch to the backup when: ${orUndecided(plan.backup.trigger)}`,
     `Then: ${orUndecided(plan.backup.action)}`,
     "",
+    ...(dueAt ? [`Submission deadline: ${deadlineText(dueAt)}`, ""] : []),
     ...(items.length > 0 ? ["To submit:", "", ...items, ""] : []),
   ].join("\n");
 }

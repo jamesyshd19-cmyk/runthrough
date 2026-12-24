@@ -306,12 +306,12 @@ test("normalizePlan uses the default for a value that is not a finite number", (
 
 // normalizePlan: steps
 
-test("normalizePlan keeps only the first 12 steps", () => {
-  const steps = Array.from({ length: 20 }, (_, i) => ({ id: `s${i}`, title: `Step ${i}` }));
+test("normalizePlan keeps at most twice the number of steps that people can add", () => {
+  const steps = Array.from({ length: 50 }, (_, i) => ({ id: `s${i}`, title: `Step ${i}` }));
   const plan = normalizePlan({ ...samplePlan(), steps });
-  assert.equal(plan.steps.length, 12);
+  assert.equal(plan.steps.length, 24);
   assert.equal(plan.steps[0].title, "Step 0");
-  assert.equal(plan.steps[11].title, "Step 11");
+  assert.equal(plan.steps[23].title, "Step 23");
 });
 
 test("normalizePlan adds one empty step to a plan with no steps", () => {
@@ -416,12 +416,12 @@ test("done is true only for the value true", () => {
 });
 
 test("normalizePlan cleans the item and question lists", () => {
-  const list = [null, "text", ["x"], { id: "same" }, { id: "same" }, ...Array(30).fill({ text: "More" })];
+  const list = [null, "text", ["x"], { id: "same" }, { id: "same" }, ...Array(50).fill({ text: "More" })];
   const plan = normalizePlan({ ...samplePlan(), submission: { items: list }, questions: list });
   for (const entries of [plan.submission.items, plan.questions]) {
-    assert.equal(entries.length, 20); // broken entries do not use up places
+    assert.equal(entries.length, 40); // broken entries do not use up places
     assert.equal(entries[0].id, "same");
-    assert.equal(new Set(entries.map((entry) => entry.id)).size, 20);
+    assert.equal(new Set(entries.map((entry) => entry.id)).size, 40);
   }
 });
 
@@ -737,6 +737,49 @@ test("addEdits keeps deletions, but never drops an entry that the other side cha
   assert.deepEqual(addEdits(ours, before, theirs, 100).steps.map(({ title }) => title), ["b theirs", "c", "d ours", "e"]);
 });
 
+test("addEdits never joins two copies to a plan without steps", () => {
+  const steps = ["a", "b"].map((id) => createStep({ id, title: id }));
+  const before = { ...samplePlan(), steps, edited: { steps: 5 } };
+  const joined = addEdits({ ...before, steps: [steps[0]] }, before, { ...before, steps: [steps[1]], edited: { steps: 6 } }, 100);
+  assert.deepEqual(joined.steps.map(({ id }) => id), ["a"]);
+});
+
+test("addEdits does not see a space at the end as an edit", () => {
+  const typed = { ...samplePlan(), edited: { steps: 5 } };
+  typed.steps[0].title += " ";
+  const newest = { ...normalizePlan(typed), edited: { steps: 6 } };
+  newest.steps[1].title = "Theirs";
+  const joined = addEdits({ ...typed, steps: typed.steps.slice(1) }, typed, newest, 100);
+  assert.deepEqual(joined.steps.map(({ title }) => title), ["Theirs"]);
+});
+
+test("stepTimes compares only the last two good runs", () => {
+  const plan = [[80, 80], [40, 50], [42, 52]].reduce((before, times) => practise(before, times), samplePlan());
+  assert.deepEqual(stepTimes(plan).map(({ actual, runs }) => [actual, runs]), [[41, 2], [51, 2]]);
+});
+
+test("addEdits keeps our new order, and otherwise their order", () => {
+  const steps = ["a", "b", "c"].map((id) => createStep({ id, title: id }));
+  const before = { ...samplePlan(), steps, edited: { steps: 5 } };
+  const [a, b, c] = steps;
+  const theirs = { ...before, steps: [a, { ...b, owner: "Theirs" }, c, createStep({ id: "d", title: "d" })], edited: { steps: 6 } };
+  const moved = addEdits({ ...before, steps: [b, a, c] }, before, theirs, 100).steps;
+  assert.deepEqual(moved.map(({ id }) => id), ["b", "a", "c", "d"]);
+  assert.equal(moved[0].owner, "Theirs");
+  const typed = { ...before, steps: [{ ...a, title: "Ours" }, b, c] };
+  assert.deepEqual(addEdits(typed, before, { ...theirs, steps: [c, b, a] }, 100).steps.map(({ title }) => title), ["c", "b", "Ours"]);
+});
+
+test("two full lists can join to a longer one, and nothing is cut", () => {
+  const steps = Array.from({ length: LIMITS.steps }, (_, index) => createStep({ id: `s${index}`, title: `Step ${index}` }));
+  const before = { ...samplePlan(), steps, edited: { steps: 5 } };
+  const ours = { ...before, steps: [{ ...steps[0], title: "Ours" }, ...steps.slice(1)] };
+  const theirs = { ...before, steps: [...steps.slice(1), createStep({ id: "new", title: "Theirs" })], edited: { steps: 6 } };
+  const titles = normalizePlan(addEdits(ours, before, theirs, 100)).steps.map(({ title }) => title);
+  assert.equal(titles.length, LIMITS.steps + 1);
+  assert.ok(titles.includes("Ours") && titles.includes("Theirs"));
+});
+
 test("mergePlans keeps a space at the end, because the user may be typing the next word", () => {
   const saved = { ...samplePlan(), name: "Plant", edited: { name: 5 } };
   const typing = { ...saved, name: "Plant " };
@@ -806,11 +849,11 @@ test("stepTimes uses the average of good runs of this version", () => {
   ]);
 });
 
-test("stepTimes accepts an imported run with missing step times", () => {
+test("stepTimes ignores an imported run with missing step times", () => {
   const plan = practise(practise(samplePlan(), [40, 50]), [20, 70]);
   plan.runs[0].steps.pop();
   assert.deepEqual(stepTimes(plan), [
-    { planned: 30, actual: 30, runs: 2 },
+    { planned: 30, actual: 20, runs: 1 },
     { planned: 60, actual: 70, runs: 1 },
   ]);
 });
@@ -836,8 +879,8 @@ test("useActualTimes keeps the plan when there is nothing to use", () => {
   assert.equal(useActualTimes(plan), plan);
   const onlyDrill = practise(plan, [10, 10], "drill");
   assert.equal(useActualTimes(onlyDrill), onlyDrill);
-  // A step without any time stays the same.
+  // A run without all the steps teaches nothing.
   const half = practise(plan, [41, 45]);
   half.runs[0].steps.pop();
-  assert.deepEqual(useActualTimes(half).steps.map((step) => step.seconds), [45, 60]);
+  assert.equal(useActualTimes(half), half);
 });
