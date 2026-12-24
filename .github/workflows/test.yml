@@ -13,6 +13,9 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
+        node: [24]
+        include: # The oldest version that the guide names.
+          - { os: ubuntu-latest, node: 22 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
@@ -21,8 +24,8 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24
+          node-version: ${{ matrix.node }}
       - run: npm test
       - run: npm run build
-      - if: matrix.os == 'ubuntu-latest'
+      - if: matrix.os == 'ubuntu-latest' && matrix.node == 24
         run: npm run test:browser

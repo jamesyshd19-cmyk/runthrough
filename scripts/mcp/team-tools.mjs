@@ -53,7 +53,10 @@ export const teamTools = [
   {
     name: "start_task",
     description: "Takes the next task of this person, or the one with the given number, and gives the branch, the files and the check. It never gives a task of another person or one that still waits. Call it when the user says: do my next task.",
-    inputSchema: record({ task: number }), annotations: answer,
+    inputSchema: record({
+      task: number,
+      begin_again: { type: "boolean", description: "true only if the user says to begin a task again without the work of the person who had it before. Never decide this yourself: that work can still be on the computer of that person." },
+    }), annotations: answer,
   },
   {
     name: "finish_task",
@@ -196,8 +199,8 @@ const calls = {
     const ready = team.tasks.filter((task) => !waitsFor(team, task).length).map((task) => `${task.id} (${task.owner})`);
     return [`The plan is saved. Ready to start: ${ready.join(", ")}.`, board(team, me), isAlone(team) && ALONE, headline(team, me)];
   },
-  async start_task(session, { task: id }) {
-    const { team, task, commands, push, again, before, isThere, base } = await session.startTask(id);
+  async start_task(session, { task: id, begin_again: beginAgain = false }) {
+    const { team, task, commands, push, again, before, isThere, base, stopped, ready } = await session.startTask(id, { beginAgain });
     const me = await session.me();
     if (!task) {
       const { merged, main } = await look(session, team);
@@ -206,18 +209,24 @@ const calls = {
     const [one, any] = ["and", "or"].map((word) => before.join(", ").replace(/, (?=[^,]*$)/, ` ${word} `));
     const start = (words) => words[0].toUpperCase() + words.slice(1);
     const earlier = task.needs.map((need) => findTask(team, need)).filter((need) => need.note);
+    if (stopped) return [
+      `${task.id} is not started. ${start(one)} worked on it before, but GitHub has no branch for it. The work can still be on the computer of ${any}.`,
+      `Do not write code for ${task.id} now. Tell the user to ask ${one} to open the Build page and to press “Change” at ${task.id}. It shows how to save the work, also without an AI. When the work is on GitHub, call start_task again.`,
+      `If the user says to begin again without that work, call start_task with task ${task.id} and begin_again.`,
+      ready.length && `${ready.length === 1 ? "This task" : "These tasks"} of the user can start in the meantime: ${ready.join(", ")}. Ask the user, and then call start_task with the number.`,
+      await news(session, team, me),
+    ];
     return [
       `${again ? "You are already on" : "You have"} ${task.id} ${task.title}.${again ? " If another session works on it now, stop here. If the last session stopped in the middle, go on with its work." : ""}`,
-      // A finished task that opened again can have no branch any more, because its work is in the main branch.
-      before.length && isThere && `${start(one)} worked on this task before you. The branch has the work that was pushed. Newer work can still be on the computer of ${any}. After the commands below, look at the branch before you change anything: git log --stat ${base}..HEAD\nTell the user what is there and what is missing. Keep what works, and go on from it. Do not begin again.`,
-      before.length && !isThere && !task.commit && `Stop before you run the commands. ${start(one)} worked on this task before you, but GitHub has no branch for it. The work can still be on the computer of ${any}. Tell the user to ask ${one} to open the Build page and to press “Change” at ${task.id}. It shows how to save the work, also without an AI.\nWhen the work is on GitHub, call start_task again, and look at that work before you change anything. If there is nothing to get, begin with the commands below.${again ? " If the user has decided this already, go on with your work." : ""}`,
+      before.length && isThere && `${start(one)} worked on this task before you. The branch has the work that was pushed. Newer work can still be on the computer of ${any}. After the commands below, look at the branch before you change anything: git log --stat ${base}..HEAD\nThe list can also have finished work of other tasks. Look at the commits that change the files of this task. Tell the user what is there and what is missing. Keep what works, and go on from it. Do not begin again.`,
+      again && before.length && !isThere && !task.commit && `${start(one)} worked on this task before you, but GitHub has no branch for it yet. If the user has not decided to begin again without that work, ask them first. Otherwise go on with your work.`,
       `Change only: ${task.files.join(", ")}`,
       `It is done when:\n${quote(task.done)}`,
       task.details && `Details:\n${quote(task.details)}`,
       task.note && `Note on this task:\n${quote(task.note)}`,
       ...earlier.map((need) => `From ${need.id} (${need.owner}):\n${quote(need.note)}`),
       `Run these first. If there is work that is not committed, ${again ? "it can be from the last session on this task. Do not remove it. Ask the user if you are not sure." : "ask the user what to do with it."}\n${commands.join("\n")}${commands.some((line) => line.startsWith("git merge")) ? "\nIf a merge conflicts, repair the files, commit, and then run the other commands." : ""}`,
-      `Then build it. After each part that works, commit and push with: ${push}\nYou can stop in the middle, for example when the user has no usage left. Then only the pushed work is safe. At the end, do the check, push the last commit, and call finish_task. If you need a file of another person, call send_message and do not change it. If the task has no code, do not push, and call finish_task with withoutCode.`,
+      `Then build it. After the first file and after each part that works, commit and push with: ${push}\nDo not wait until the task is finished. You can stop in the middle, for example when the user has no usage left. Then only the pushed work is safe. At the end, do the check, push the last commit, and call finish_task. If you need a file of another person, call send_message and do not change it. If the task has no code, do not push, and call finish_task with withoutCode.`,
       await news(session, team, me),
     ];
   },
