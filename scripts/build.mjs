@@ -38,7 +38,7 @@ async function addMarbles(dist) {
 /** What a chat shows next to a link to the app. Only the website needs it. These two need a full address. Change them if the site moves. */
 const share = `  <meta property="og:type" content="website">
   <meta property="og:site_name" content="Runthrough">
-  <meta property="og:title" content="An example team in Runthrough">
+  <meta property="og:title" content="Runthrough: plan, build and practise with your team">
   <meta property="og:description" content="Plan, build and practise a hackathon project with your team.">
   <meta property="og:url" content="https://runthrough-app.vercel.app/app/">
   <meta property="og:image" content="https://runthrough-app.vercel.app/images/share.jpg">

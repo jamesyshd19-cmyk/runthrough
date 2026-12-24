@@ -26,7 +26,7 @@ describe("the files that npx gets", { concurrency: 1 }, () => {
   for (const mode of ["join", "setup"]) test(`"${mode}" starts and says what is wrong`, () => {
     const { status, stdout, stderr } = run([mode, "ana/"]);
     assert.equal(status, 1);
-    assert.match(stdout + stderr, mode === "join" ? /Write the repository as owner\/name/ : /Run this in your copy of the team's repository/);
+    assert.match(stdout + stderr, mode === "join" ? /Write the repository as owner\/name/ : /There is no folder .*ana\. Write the name/);
     assert.doesNotMatch(stdout + stderr, /ERR_MODULE_NOT_FOUND|node:internal/);
   });
 

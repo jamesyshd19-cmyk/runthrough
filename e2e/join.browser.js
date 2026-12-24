@@ -1,6 +1,6 @@
 // The page behind the link of an invitation, as "npm run build" makes it and as the website gives it.
 import assert from "node:assert/strict";
-import { OTHER_AIS, RUNTHROUGH, invitation, joinCommand, joinPage } from "../src/invite.js";
+import { OTHER_AIS, folderCommand, invitation, joinCommand, joinPage } from "../src/invite.js";
 import { scenario, until } from "./browser.js";
 import { controls } from "./controls.js";
 import { asked, website } from "./website.js";
@@ -128,7 +128,7 @@ page("one button copies the command, and a blocked copy selects it", async (open
   await goTo(p, 4); // The command that opens the page of the team has its own button.
   await p.click("#copy-open");
   await see(p, "#open-status", /^Copied\. Now paste it in the terminal\.$/);
-  assert.equal(await p.evaluate("window.copied"), `npx -y ${RUNTHROUGH}`);
+  assert.equal(await p.evaluate("window.copied"), folderCommand("open", "ana/plant-pal"));
 });
 
 /** The text of an element, one piece for each line on the screen. */

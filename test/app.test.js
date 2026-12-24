@@ -54,7 +54,7 @@ test("a Linux desktop reads the launcher path as it is", () => {
   const value = (name) => new RegExp(`^${name}=(.*)$`, "m").exec(entry)[1].replace(/\\(.)/g, (_, sign) => (sign === "n" ? "\n" : sign));
   assert.equal(value("Icon"), HARD);
   // The specification: first the text of the file, then the quotes, then the "%" codes.
-  const [, quoted] = /^"((?:[^"`$\\]|\\["`$\\])*)"$/.exec(value("Exec"));
+  const [, quoted] = /^\/bin\/sh "((?:[^"`$\\]|\\["`$\\])*)"$/.exec(value("Exec"));
   assert.equal(quoted.replace(/\\(.)/g, "$1").replaceAll("%%", "%"), HARD);
   assert.match(entry, /^\[Desktop Entry\]\n/);
 });
@@ -182,6 +182,13 @@ describe("the server of the app window", () => {
       for (const site of ["cross-site", "same-site"]) assert.equal(await ask(site), 403, `${path} ${site}`);
       for (const site of ["same-origin", "none", ""]) assert.equal(await ask(site), 200, `${path} ${site}`);
     }
+  });
+
+  test("another website cannot keep it running", async (t) => {
+    const server = await serveWindows(temporary(t), { first: await freePort(), end: () => {} });
+    t.after(() => { server.close(); server.closeAllConnections(); });
+    const url = `http://127.0.0.1:${server.address().port}/`;
+    for (const path of ["/api/window", "/api/app"]) assert.equal((await status(url, path, { headers: { "Sec-Fetch-Site": "cross-site" } })).status, 403, path);
   });
 
   test("another website cannot stop it", async (t) => {
@@ -321,8 +328,8 @@ describe("the real launcher of this system", { concurrency: 1 }, () => {
   });
 
   test("it is made, starts one server for the project, and goes away with it", async () => {
-    for (const time of ["new", "again"]) {
-      const { status, stdout, stderr } = await run(cli, []);
+    for (const time of ["new", "again"]) { // Once from outside of the project, as in the guide, and once in it.
+      const { status, stdout, stderr } = await (time === "new" ? run(cli, [basename(project)], top) : run(cli, []));
       assert.equal(status, 0, stderr);
       assert.ok(stdout.includes(project), time);
     }
@@ -352,14 +359,16 @@ describe("the real launcher of this system", { concurrency: 1 }, () => {
     const { status, stdout, stderr } = await run(cli, [], plain);
     assert.equal(status, 1);
     assert.equal(stdout, "");
-    assert.match(stderr, /not a Git project, so nothing has changed\. First start or join a team:\n  npx -y \S+ join owner\/name\n/);
+    assert.match(stderr, /not a Git project, so nothing has changed\. First start or join a team, [^\n]*:\n  npx -y \S+ join ana\/plant-pal\nThen use this command, with the folder of the project:\n  npx -y \S+ app plant-pal\n/);
     for (const path of [places.top, places.entry].filter(Boolean)) assert.ok(!existsSync(path), path);
     assert.match((await run(cli, ["--remove"], plain)).stdout, /Nothing has changed/); // To take an app away, no project is necessary.
   });
 
   test("it says what is wrong", async () => {
-    const { status, stderr } = await run(cli, ["--delete"]);
-    assert.equal(status, 1);
-    assert.match(stderr, /app --remove/);
+    for (const [words, answer] of [[["--delete"], /app --remove/], [["one", "two"], /app --remove/], [["no-such-folder"], /There is no folder .*no-such-folder\./]]) {
+      const { status, stderr } = await run(cli, words);
+      assert.equal(status, 1);
+      assert.match(stderr, answer);
+    }
   });
 });
