@@ -423,6 +423,12 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     // An own stash on top does not mix with it.
     a.write("c", "an idea");
     await a.git("stash", "-q");
+    // The window of T1 never says "safe" while Git keeps a file of T1 apart.
+    const kept = await a.work("T1");
+    assert.deepEqual([kept.isMine, kept.isSafe, kept.apart], [true, false, ["a"]]);
+    const { title, about } = savedWords({ ok: true, ...kept }, "T1");
+    assert.equal(title, "Files of T1 are only in this folder");
+    assert.match(about, /^Git keeps files of T1 apart in this folder: a\. The next person does not get them\. When your other work is saved, run git stash pop --index "stash@\{1\}" there/);
     const back = await wayBack();
     assert.equal(back, 'git stash pop --index "stash@{1}"');
     await type(a, [back]); // Both versions are still there.
