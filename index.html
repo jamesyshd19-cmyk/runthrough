@@ -20,7 +20,7 @@
     <aside id="rail" class="rail" aria-label="What to do next">
       <div class="rail-body">
         <div>
-          <h1 class="wordmark">Runthrough</h1>
+          <h1 id="wordmark" class="wordmark">Runthrough</h1>
           <p class="tagline">Plan, build and practise together.</p>
         </div>
         <div class="next-up for-build">
@@ -99,7 +99,7 @@
         <!-- Build: who does what, and the messages between the team and their AIs -->
         <div id="view-build" class="view">
           <div id="team-example" class="team-bar" hidden>
-            <p><b>This is an example team.</b> You see it as Ana does.</p>
+            <p><b>This is an example.</b> Three friends build a plant alarm. Each row is one person, and their AI does the tasks in that row. You see Ana’s page.</p>
             <button type="button" id="team-use" class="primary">Use it with your team</button>
           </div>
           <p id="team-problem" class="notice team-problem" role="status" hidden></p>
@@ -206,6 +206,12 @@
             <p class="hint">Start it with the goal of this project and one step for each person.</p>
             <div class="actions"><button type="button" id="team-to-demo">Plan the demo with this team</button></div>
           </section>
+        </div>
+
+        <!-- The website, before the visitor writes something. It shows on Demo and on Practice. -->
+        <div id="demo-example" class="team-bar" hidden>
+          <p>This is your own empty demo plan.</p>
+          <button type="button" id="show-example" class="primary">Show the Plant Pal demo</button>
         </div>
 
         <!-- Demo -->
@@ -342,16 +348,17 @@
       <h2 id="setup-title">Use it with your team</h2>
       <button type="button" class="close icon icon-close" aria-label="Close"></button>
     </div>
-    <p class="hint">Each person uses their own computer and their own AI. You need Node.js 22 or newer, Git, and one shared GitHub repository.</p>
+    <p class="hint">Each person needs a computer with <a href="https://nodejs.org" target="_blank" rel="noopener">Node.js 22 or newer<span class="visually-hidden"> (opens a new tab)</span></a>, <a href="https://git-scm.com" target="_blank" rel="noopener">Git<span class="visually-hidden"> (opens a new tab)</span></a>, and <a href="https://code.claude.com/docs/en/overview" target="_blank" rel="noopener">Claude Code<span class="visually-hidden"> (opens a new tab)</span></a> or <a href="https://developers.openai.com/codex/" target="_blank" rel="noopener">Codex<span class="visually-hidden"> (opens a new tab)</span></a>.</p>
     <ol class="ai-steps team-steps">
       <!-- The website shows the short path. The page of a team shows the commands to connect an AI by hand. -->
       <li class="on-website">
-        <h3>Let your friends push on GitHub</h3>
+        <h3>Choose your team’s repository</h3>
         <div>
           <label for="setup-repository">Your team’s repository on GitHub</label>
           <input id="setup-repository" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ana/plant-pal" aria-describedby="setup-repository-problem">
           <p id="setup-repository-problem" class="form-problem" role="alert"></p>
         </div>
+        <p class="hint">No repository yet? <a href="https://github.com/new" target="_blank" rel="noopener">Make one on GitHub<span class="visually-hidden"> (opens a new tab)</span></a> and select “Add a README”.</p>
         <p class="hint">The owner adds each friend under Settings, Collaborators. Each friend accepts on GitHub.</p>
         <a id="setup-access" class="outside" target="_blank" rel="noopener" hidden>Open these settings on GitHub<span class="visually-hidden"> (opens a new tab)</span></a>
       </li>
@@ -381,6 +388,11 @@
       <li>
         <h3>Each person asks for their next task</h3>
         <div class="command"><span id="setup-next"></span><button type="button" id="copy-setup-next" aria-label="Copy the words for the next task">Copy</button></div>
+      </li>
+      <li class="on-website">
+        <h3>See your own board</h3>
+        <div class="command"><code id="setup-board"></code><button type="button" id="copy-board" aria-label="Copy the command that opens your board">Copy</button></div>
+        <p class="hint">Run it in the folder of your project. This website shows only the example.</p>
       </li>
     </ol>
     <p id="setup-status" class="hint" role="status"></p>
