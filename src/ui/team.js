@@ -30,6 +30,8 @@ let drawn = "";       // What the board shows now, so that it is built again onl
 let showAll = false;
 let openTask = "";
 let work = null;      // Is the work on the open task on GitHub? The last answer about it.
+let looks = 0;        // Each question about the work gets a number, so that an old answer never replaces a newer one.
+let lastLook = 0;
 
 // ---------- Asking the server ----------
 
@@ -282,9 +284,10 @@ function openTaskDialog(id) {
 
 /** The server looks at the files of this computer only while a person has the task open, and never for the board. */
 async function checkWork() {
-  const id = openTask;
+  const id = openTask, mine = ++looks;
   const answer = await request(undefined, `/api/work?task=${encodeURIComponent(id)}`);
-  if (openTask !== id) return;
+  if (openTask !== id || mine < lastLook) return;
+  lastLook = mine;
   work = answer;
   drawWork();
 }
@@ -298,11 +301,12 @@ function drawWork() {
   const isMine = Boolean(isOpen && work?.isMine) || isMyTurn;
   $("task-save").hidden = !isMine;
   $("task-ways").hidden = !isMyTurn;
-  const { title, about, lines } = isMine ? savedWords(work, task.id) : { title: "", about: "", lines: "" };
+  const { title, about, lines, place = "" } = isMine ? savedWords(work, task.id) : { title: "", about: "", lines: "" };
   if ($("save-lines").textContent !== lines) $("save-status").textContent = "";
   setText("save-title", title);
   setText("save-about", about);
   setText("save-lines", lines);
+  setText("save-place", place);
   $("save-box").hidden = !lines;
   setText("task-there", isOpen && work?.ok && !isMine && task.state === "doing" ? theirWork(work, task) : "");
 }
@@ -339,11 +343,12 @@ async function changeTask(event) {
   const action = event.submitter?.value ?? "hand";
   const task = openTask;
   if (action === "remove" && !await ask({ title: `Remove ${task}?`, text: "The task goes away for the whole team.", yes: "Remove it", no: "Keep it" })) return;
-  const isDoing = view.team.tasks.find((item) => item.id === task)?.state === "doing";
+  const { state, branch } = view.team.tasks.find((item) => item.id === task);
+  const isDoing = state === "doing";
   // What the person sees here decides. If the task starts or ends in the meantime, the rule refuses this.
   const more = action === "hand" ? { to: $("task-to").value, ...(isDoing && { stopped: true, note: $("task-note").value }) } : action === "remove" ? {} : { note: $("task-note").value };
-  if (["hand", "release"].includes(action) && !$("task-save").hidden && work?.commands?.length
-    && !await ask({ title: "Go on without saving?", text: "Work on this computer is not on GitHub. The next person does not get it.", yes: "Go on", no: "Save it first" })) return;
+  if (["hand", "release"].includes(action) && branch && !(work?.ok && (work.isSafe || !work.isMine))
+    && !await ask({ title: "Go on without saving?", text: work?.ok ? "Work in this folder is not on GitHub. The next person does not get it." : "Runthrough does not know if the work is on GitHub. The next person gets only the work that is there.", yes: "Go on", no: "Go back" })) return;
   if ((await send($("task-form"), "task-problem", { do: action, task, ...more })).ok && openTask === task) $("task-dialog").close();
 }
 

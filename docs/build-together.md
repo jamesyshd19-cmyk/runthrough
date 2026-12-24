@@ -116,7 +116,7 @@ When a merge conflicts, repair the files, commit, and go on. Often two people ad
 
 An AI can stop at once, for example when a subscription has no usage left. Then it cannot save its work or tell anyone. Runthrough tells each AI to push after each part that works, so that little is lost.
 
-**1. Save what is only on your computer.** You need no AI for this. Open the **Build** page and press **My AI stopped**. If work is not on GitHub yet, the page shows the lines for your terminal, with the right branch:
+**1. Save what is only in your folder.** You need no AI for this. Open the **Build** page and press **My AI stopped**. If work is not on GitHub yet, the page shows the lines for your terminal, with the right branch:
 
 ```sh
 cd "/home/ben/plant-pal"
@@ -125,7 +125,7 @@ git commit -m "Unfinished work on T2"
 git push -u origin t2-build-the-page
 ```
 
-Take passwords and keys out of the files first. Then open a new terminal window for the lines, because the first one runs the page. When the page says **Your work is on GitHub**, it is safe.
+Take passwords and keys out of the files first. Then open a new terminal window for the lines, because the first one runs the page. If your work is on the wrong branch, the lines first put it on a branch of its own, for example `t2-build-the-page-saved`. Press Enter after the last line. If two versions of a file do not fit together, the page names the file, and you repair it first. When the page says **Your work is on GitHub**, it is safe.
 
 **2. Choose how to go on:**
 
@@ -160,7 +160,7 @@ Then plan and practise the demo in the same page. The [guide for the demo](pract
 
 | Runthrough refuses | What to do |
 | --- | --- |
-| A plan in which two people change the same files at the same time | Give both tasks to one person, split the files, or let one task wait for the other |
+| A plan in which two people change the same files at the same time | Give both tasks to one person, split the files, or let one task wait for the other. If one task is finished, merge it first |
 | A task without files or without a check | Add them |
 | A file pattern such as `*.js` | Name a file or a folder |
 | A task of another person | Send that person a message |
