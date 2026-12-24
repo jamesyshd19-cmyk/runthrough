@@ -2,7 +2,7 @@
 // The assistant's tools and the page on this computer both use it, so they always agree.
 import { createHash } from "node:crypto";
 import {
-  TeamError, addTask, checkName, checkSeen, findPerson, findTask, finish, hand, isAllMerged, isFileOf, join, leave, list, nextTask, isPackageFile, numbersOf, packagesOfOthers, release, removeTask, reopen, say, setPlan, start, startersOf, strayFiles, under, waitsFor,
+  TeamError, addTask, checkBranch, checkName, checkSeen, findPerson, findTask, finish, hand, isAllMerged, isFileOf, join, leave, list, nextTask, isPackageFile, numbersOf, packagesOfOthers, release, removeTask, reopen, say, setPlan, start, startersOf, strayFiles, under, waitsFor,
 } from "../../src/team.js";
 import { findRemote, openBranches, openProject, openRepository, pullRequestLink } from "./git.mjs";
 
@@ -178,10 +178,12 @@ export function openSession(folder = process.cwd()) {
     const wanted = id ? findTask(old, id).id : next?.id;
     if (!wanted) return { team: old, task: null, commands: [], push: "", again: false, before: [] };
     const again = findTask(old, wanted).state === "doing" && findTask(old, wanted).owner === findPerson(old, name).name;
-    // Check the repository first, so that a task is not taken when the work cannot start.
-    await branches.check();
     const now = Date.now();
-    if (!again) start(old, name, wanted, now); // A task that cannot start gets the reason of the rule first.
+    // A task that cannot start gets the reason of the rule first.
+    const planned = again ? old : start(old, name, wanted, now);
+    checkBranch(planned, wanted);
+    // Check the repository too, so that a task is not taken when the work cannot start.
+    await branches.check(findTask(planned, wanted));
     const known = findTask(old, wanted);
     // A finished task that opened again can have no branch any more, because its work is in the main branch.
     if (!again && !beginAgain && !known.commit && earlier(old, known).length && !await branches.isOnGitHub(known)) {
@@ -209,7 +211,7 @@ export function openSession(folder = process.cwd()) {
     const task = findTask(old, wanted);
     // Someone else's task, or one that nobody started, gets the clear answer of the rule before a look at Git.
     finish(old, name, wanted, {}, 0);
-    const work = withoutCode ? { files: [], commit: "", link: "" } : await branches.pushedWork(task, under(old, wanted), finished(old));
+    const work = await branches[withoutCode ? "noWork" : "pushedWork"](task, under(old, wanted), finished(old));
     const now = Date.now();
     const merged = await mergedCommits(old);
     const team = await project.update((current) => {
@@ -230,6 +232,7 @@ export function openSession(folder = process.cwd()) {
     const team = theTeam(await project.read());
     const task = findTask(team, id);
     if (task.state === "done" || !task.branch) return { isMine: false, isThere: false, isSafe: true, commands: [] };
+    checkBranch(team, id);
     // After a hand-over, the open files of the first person still count, until that person works on another task.
     const isBusy = team.tasks.some((other) => other !== task && other.state === "doing" && other.owner === name);
     const isMine = (task.state === "doing" && task.owner === name) || (task.starters.includes(name) && !isBusy);

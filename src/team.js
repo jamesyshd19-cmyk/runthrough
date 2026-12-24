@@ -6,6 +6,7 @@ export const TEAM_LIMITS = { people: 8, tasks: 60, files: 20, needs: 10, message
 const TASK_NUMBER = /^[A-Z][A-Z0-9]{0,5}$/;
 const SMALLEST_TASK = 5;
 const DEFAULT_MINUTES = 30;
+const TOO_HIGH = 1e9; // No team ever writes this many messages.
 
 /** `code` is for a caller that offers a way out of one certain problem. The sentence can change, and the code does not. */
 export class TeamError extends Error {
@@ -23,6 +24,8 @@ const isObject = (value) => value !== null && typeof value === "object" && !Arra
 /** One line without control characters, so that a name or a title can never look like another line of the board. */
 const line = (value, limit) => (typeof value === "string" || typeof value === "number" ? String(value) : "")
   .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\s]+/gu, " ").trim().slice(0, limit).trim();
+/** A file name can have a line break too, and everyone who can push can choose it. */
+export const fileName = (file) => line(file, 300);
 const block = (value, limit = TEAM_LIMITS.text) => (typeof value === "string" ? value : "")
   .replace(/\r\n?|[\u2028\u2029]/g, "\n").replace(/[^\P{Cc}\n\t]|\p{Cf}/gu, "").trim().slice(0, limit).trim();
 /** A list or an object where a name belongs is a mistake. An empty name would mean "nobody" or "everyone". */
@@ -282,7 +285,7 @@ export function readTeam(value) {
     commit: matches(task.commit, /^[0-9a-f]{40,64}$/),
     note: block(task.note), startedAt: time(task.startedAt), finishedAt: time(task.finishedAt),
   }));
-  const messages = value.messages.slice(-TEAM_LIMITS.messages).filter((message) => isObject(message) && Number.isSafeInteger(message.number) && message.number > 0 && message.number < 1e9).map((message) => ({
+  const messages = value.messages.slice(-TEAM_LIMITS.messages).filter((message) => isObject(message) && Number.isSafeInteger(message.number) && message.number > 0 && message.number < TOO_HIGH).map((message) => ({
     number: message.number, from: line(message.from, TEAM_LIMITS.name), to: line(message.to, TEAM_LIMITS.name), text: block(message.text),
     task: line(message.task, 10), at: time(message.at), seen: (Array.isArray(message.seen) ? message.seen : []).slice(0, TEAM_LIMITS.people).map((name) => line(name, TEAM_LIMITS.name)),
   }));
@@ -295,6 +298,17 @@ const change = (team, id, values) => ({ ...team, tasks: team.tasks.map((task) =>
 export const waitsFor = (team, task) => task.needs.filter((id) => findTask(team, id).state !== "done");
 /** From the second plan on, the number of the plan comes first. A new plan never continues on a branch of an old one. */
 export const branchOf = ({ id, title }, plan = 1) => `${plan > 1 || /^\d/.test(id) ? `${plan}-` : ""}${id}-${title}`.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").slice(0, 48).replace(/^-+|-+$/g, "");
+
+/**
+ * Refuses a task whose branch in the shared project is the one of another task. The assistant would push into the work of that
+ * person. Runthrough never writes this, so a task with its own name on the branch always passes.
+ */
+export function checkBranch(team, id) {
+  const task = findTask(team, id), nameOn = (item) => branchOf(item, team.planned);
+  if (!task.branch || task.branch === nameOn(task)) return;
+  const other = team.tasks.find((item) => item.id !== task.id && (item.branch || nameOn(item)) === task.branch);
+  if (other) refuse(`${task.branch} is the branch of ${other.id} (${other.owner}), so ${task.id} cannot use it. Ask your team to add a new task.`);
+}
 
 /** What this person does now: the task they are on, or the first of their tasks that is free to start. */
 export function nextTask(team, name) {
@@ -368,10 +382,11 @@ export function finish(team, name, id, { note = "", changed = [], merged = [], c
   if (task.state !== "doing") refuse(task.state === "done" ? `${task.id} is done already.` : `Start ${task.id} before you finish it.`);
   const { taken } = strayFiles(team, id, changed, merged);
   const shared = taken.find(({ file }) => isPackageFile(file));
+  const crossed = `This branch changes files of other people: ${taken.slice(0, 5).map(({ file, id: other, owner }) => `${fileName(file)} (${other}, ${owner})`).join(", ")}.`;
   // The other task cannot add the package first if it waits for this one.
-  if (shared && before(team.tasks, shared.id).has(task.id)) refuse(`This branch changes files of other people: ${taken.slice(0, 5).map(({ file, id: other, owner }) => `${file} (${other}, ${owner})`).join(", ")}. Undo those changes, commit, push, and finish ${task.id} again. If your work needs a package, tell ${shared.owner} its name with send_message, and write it in the note. ${shared.id} waits for ${task.id}, so ${shared.owner} adds the package there. Tell the user that the work runs only after that.`);
-  if (shared) refuse(`This branch changes files of other people: ${taken.slice(0, 5).map(({ file, id: other, owner }) => `${file} (${other}, ${owner})`).join(", ")}. Undo those changes, and commit. But do not finish without a package that your work needs. Ask ${shared.owner} to add it and to finish ${shared.id}. If ${shared.id} is done already, add a new task for ${shared.file} that needs ${shared.id}. Then merge the finished branch that has the package into yours, look if your work runs, push, and finish ${task.id} again.`);
-  if (taken.length) refuse(`This branch changes files of other people: ${taken.slice(0, 5).map(({ file, id: other, owner }) => `${file} (${other}, ${owner})`).join(", ")}. Undo those changes. Then ask the owner to make them, or add a task for them that needs the task of the owner.`);
+  if (shared && before(team.tasks, shared.id).has(task.id)) refuse(`${crossed} Undo those changes, commit, push, and finish ${task.id} again. If your work needs a package, tell ${shared.owner} its name with send_message, and write it in the note. ${shared.id} waits for ${task.id}, so ${shared.owner} adds the package there. Tell the user that the work runs only after that.`);
+  if (shared) refuse(`${crossed} Undo those changes, and commit. But do not finish without a package that your work needs. Ask ${shared.owner} to add it and to finish ${shared.id}. If ${shared.id} is done already, add a new task for ${fileName(shared.file)} that needs ${shared.id}. Then merge the finished branch that has the package into yours, look if your work runs, push, and finish ${task.id} again.`);
+  if (taken.length) refuse(`${crossed} Undo those changes. Then ask the owner to make them, or add a task for them that needs the task of the owner.`);
   // The look at GitHub takes time. Meanwhile somebody can put the task back or replace the plan. Then the work belongs to another task.
   const old = findTask(seen, task.id);
   if (seen.planned !== team.planned || old.branch !== task.branch || old.startedAt !== task.startedAt) refuse(`Somebody changed ${task.id} or the plan at this moment. Look at team_status, then try again.`);
@@ -493,9 +508,11 @@ export function say(team, value, now) {
   const receiver = !wanted || same(wanted, "everyone") ? "" : findPerson(team, wanted).name;
   const words = block(text);
   if (!words) refuse("The message is empty.");
-  const number = 1 + Math.max(0, ...team.messages.map((message) => message.number));
-  const message = { number, from: sender, to: receiver, text: words, task: task ? findTask(team, task).id : "", at: now, seen: [sender] };
-  return { ...team, messages: [...team.messages, message].slice(-TEAM_LIMITS.messages) };
+  const next = (messages) => 1 + Math.max(0, ...messages.map((message) => message.number));
+  // A reader drops a number that is too high. So the messages get new numbers before that, or nobody would see this one.
+  const old = next(team.messages) < TOO_HIGH ? team.messages : team.messages.map((message, index) => ({ ...message, number: index + 1 }));
+  const message = { number: next(old), from: sender, to: receiver, text: words, task: task ? findTask(team, task).id : "", at: now, seen: [sender] };
+  return { ...team, messages: [...old, message].slice(-TEAM_LIMITS.messages) };
 }
 
 export const inbox = (team, name) => {
