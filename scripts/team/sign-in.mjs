@@ -19,7 +19,7 @@ const isWindows = process.platform === "win32";
  */
 const question = (address) => ["-c", "push.followTags=false", "push", "--dry-run", "--quiet", "--no-verify", "--recurse-submodules=no",
   address, "refs/runthrough/look/*:refs/runthrough/look/*"];
-// Later the AI pushes when nobody is there. So a window of an editor that asks for a login does not count as signed in.
+// Later the AI pushes when nobody is there. So a sign-in without the help of this one terminal is the best.
 const SILENT = { GIT_ASKPASS: "" };
 // A new host key is never accepted, and nothing waits for a passphrase.
 const SSH = { ...SILENT, GIT_SSH_COMMAND: "ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10" };
@@ -43,6 +43,7 @@ export function readAnswer(said, message = "") {
   if (/could not read (username|password)|authentication failed|returned error: 401|permission denied \(/i.test(said)) return { kind: "signed out" };
   if (/repository not found|repository '.*' not found/i.test(said)) return { kind: "hidden" };
   if (account) return { kind: "read only", account };
+  if (/denied to deploy key|marked as read only/i.test(said)) return { kind: "read only", account: "" }; // A key of one project.
   // GitHub has more reasons, for example an archived project or the rules of a company. Only GitHub can explain them.
   if (/returned error: 403/i.test(said)) return { kind: "refused", reason: [...said.matchAll(/^remote: (.+)$/gm)].map(([, line]) => line.replace(/[^\x20-\x7e]/g, "").trim()).join(" ").slice(0, 400) };
   return { kind: /^GitHub (cannot be reached|did not answer)/.test(message) ? "offline" : "unknown" };
@@ -101,13 +102,13 @@ function deniedWords({ kind, reason, isSsh }, { full }, account, gh) {
 export async function checkAccess(talk, repository, copy, address) {
   const gh = findProgram("gh"), tried = new Set();
   const tokens = ["GH_TOKEN", "GITHUB_TOKEN"].filter((name) => process.env[name]);
-  let isByGh = false;
-  const stop = (...lines) => { throw new TeamError([...lines.flat(), "Runthrough changed nothing."].join("\n")); };
+  let isByGh = false, isByTerminal = false;
+  const stop = (...lines) => { throw new TeamError([...lines.flat(), tried.size ? "Apart from the sign-in, Runthrough changed nothing." : "Runthrough changed nothing."].join("\n")); };
   /** Shows the command, asks, and gives the terminal to the program. */
-  async function offer(way, lines, { ask = "Run it now?", isYes = true, run }) {
-    tried.add(way);
+  async function offer(way, lines, { ask = "Run it now?", isYes = null, run }) {
     talk.say(`\n${lines.join("\n")}`);
     if (!await talk.agree(ask, isYes)) stop("Stopped.");
+    tried.add(way);
     talk.say();
     await run();
     talk.say();
@@ -115,9 +116,21 @@ export async function checkAccess(talk, repository, copy, address) {
   const start = (words) => () => runProgram(gh, words, { cwd: homedir(), show: true });
 
   for (;;) {
-    const state = await look(copy, address);
+    let state = await look(copy, address);
+    // An editor or a server can give this terminal its own sign-in. It worked before, so it still counts.
+    if (state.kind === "signed out" && process.env.GIT_ASKPASS && !isByTerminal) {
+      isByTerminal = true;
+      const other = await look(copy, address, {});
+      if (other.kind === "open") {
+        talk.say(`✓ GitHub lets you push to ${repository.full}\n  This sign-in belongs to this terminal. Start your AI from here too.`);
+        return address;
+      }
+    }
     const { kind, helper, isSsh } = state;
-    if (kind === "unknown") return address; // The next step of Git can explain it better.
+    if (kind === "unknown") { // A person whose access works must not stop here. If it does not work, the next step of Git says why.
+      talk.say("! Runthrough could not see if GitHub lets you push. It tries to continue.");
+      return address;
+    }
     if (kind === "offline") stop("GitHub cannot be reached. Check the connection.", AGAIN);
     // "gh" answers for Git if Git has it as its helper, or if a sign-in with it just helped.
     isByGh ||= /\bgh(\.exe)?['"]? auth git-credential/.test(helper) || (tried.size > 0 && !tried.has("git") && kind !== "signed out");
@@ -159,7 +172,7 @@ export async function checkAccess(talk, repository, copy, address) {
     const words = known ? SETUP : await loginWords(gh);
     if (!talk.isTerminal || tried.has("login")) stop(NO_SIGN_IN, `Run this yourself in a terminal: gh ${words.join(" ")}`, AGAIN);
     if (known) {
-      await offer("setup", [`GitHub CLI is signed in as ${known}, but Git does not use that sign-in yet. This connects them:`, `  gh ${words.join(" ")}`], { run: start(words) });
+      await offer("setup", [`GitHub CLI is signed in as ${known}, but Git does not use that sign-in yet. This changes your Git settings for github.com, so that Git uses it:`, `  gh ${words.join(" ")}`], { run: start(words) });
     } else {
       await offer("login", [`${NO_SIGN_IN} GitHub's own program can sign you in:`, `  gh ${words.join(" ")}`,
         "It shows a code and opens github.com in your browser. Type the code there. Runthrough does not see your password.",

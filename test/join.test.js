@@ -317,9 +317,9 @@ describe("signing in to GitHub", { concurrency: 1 }, () => {
 
   test("GitHub's own program signs the person in, and the same command goes on", async () => {
     const ben = person("new", { gh: "" });
-    const result = await ben.join("private", ["y", "n"]);
+    const result = await ben.join("private", ["", "y", "n"]); // Enter alone starts nothing.
     assert.equal(result.code, 0, result.text);
-    assert.match(result.text, /no GitHub sign-in that works[\s\S]*\n {2}gh auth login --hostname github\.com --git-protocol https --web\n[\s\S]*Run it now\? \[Y\/n\][\s\S]*one-time code: TEST-0000[\s\S]*lets you push to ana\/private, as ben\n✓ Project copied[\s\S]*You are in the team: Ben/);
+    assert.match(result.text, /no GitHub sign-in that works[\s\S]*\n {2}gh auth login --hostname github\.com --git-protocol https --web\n[\s\S]*Run it now\? \[y\/n\] Run it now\? \[y\/n\][\s\S]*one-time code: TEST-0000[\s\S]*lets you push to ana\/private, as ben\n✓ Project copied[\s\S]*You are in the team: Ben/);
     assert.deepEqual(used(result), [LOGIN]);
     assert.doesNotMatch(result.text, /pretended/);
     // The next time, nothing asks again.
@@ -363,6 +363,16 @@ describe("signing in to GitHub", { concurrency: 1 }, () => {
     assert.equal(result.text.includes("brew install gh"), process.platform === "darwin");
     assert.equal(result.text.includes("winget install --id GitHub.cli"), isWindows);
     assert.doesNotMatch(result.text, /Username|Password for/);
+  });
+
+  test("the sign-in of an editor in its own terminal still counts, and says so", async () => {
+    const ben = person("editor");
+    const answers = script(join(ben.home, "answers"), ["#!/bin/sh", 'case "$1" in User*) echo ben;; *) echo pretended;; esac', ""]);
+    chmodSync(answers, 0o755);
+    const result = await ben.join("private", ["n"], { more: { GIT_ASKPASS: answers } });
+    assert.equal(result.code, 0, result.text);
+    assert.match(result.text, /lets you push to ana\/private\n {2}This sign-in belongs to this terminal[\s\S]*You are in the team: Ben/);
+    assert.doesNotMatch(result.text, /pretended/);
   });
 
   test("without a terminal, there is no question", async () => {
@@ -472,7 +482,7 @@ describe("signing in to GitHub", { concurrency: 1 }, () => {
 
   test("the words of GitHub over SSH mean the same", () => {
     assert.deepEqual(["git@github.com: Permission denied (publickey).", "ERROR: Repository not found.", "ERROR: Permission to ana/x.git denied to chloe.", "ERROR: Permission to ana/x.git denied to deploy key", "Host key verification failed."].map((said) => readAnswer(said)),
-      [{ kind: "signed out" }, { kind: "hidden" }, { kind: "read only", account: "chloe" }, { kind: "unknown" }, { kind: "unknown" }]);
+      [{ kind: "signed out" }, { kind: "hidden" }, { kind: "read only", account: "chloe" }, { kind: "read only", account: "" }, { kind: "unknown" }]);
   });
 });
 
