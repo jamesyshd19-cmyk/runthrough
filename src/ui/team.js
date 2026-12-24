@@ -335,7 +335,12 @@ function drawTaskDialog() {
   const others = view.team.people.filter(({ name }) => name !== task.owner).map(({ name }) => [name, name]);
   fillSelect($("task-to"), others);
   $("task-hand").hidden = state === "done" || !others.length;
-  const rest = restOf(task), isAll = $("task-all").checked && rest.length > 0;
+  const rest = restOf(task);
+  // The tick is a yes for exactly the tasks that the person sees. If they change on the board, the person decides again.
+  const all = $("task-all"), seen = `${task.owner}: ${rest.map((item) => `${item.id} ${item.state}`).join()}`;
+  if (all.dataset.seen !== seen) all.checked = false;
+  all.dataset.seen = seen;
+  const isAll = all.checked && rest.length > 0;
   $("task-rest").hidden = !rest.length;
   setText("task-others", `Also give the other open ${rest.length === 1 ? "task" : "tasks"} of ${task.owner}: ${listNames(rest.map((item) => item.id))}`);
   setText("task-give", isAll ? "Give them" : "Give it");
@@ -356,7 +361,7 @@ async function changeTask(event) {
   const rest = action === "hand" && $("task-all").checked ? restOf(item) : [];
   const doing = [item, ...rest].filter(({ state }) => state === "doing").map(({ id }) => id);
   // What the person sees here decides. If the task starts or ends in the meantime, the rule refuses this.
-  const more = action === "hand" ? { to: $("task-to").value, ...(rest.length && { task: [task, ...rest.map(({ id }) => id)] }), ...(doing.length && { stopped: rest.length ? doing : true, note: $("task-note").value }) } : action === "remove" ? {} : { note: $("task-note").value };
+  const more = action === "hand" ? { to: $("task-to").value, owner: item.owner, ...(rest.length && { task: [task, ...rest.map(({ id }) => id)] }), ...(doing.length && { stopped: rest.length ? doing : true, note: $("task-note").value }) } : action === "remove" ? {} : { note: $("task-note").value };
   const isOpen = branch && !(work?.ok && (work.isSafe || !work.isMine));
   if (["hand", "release"].includes(action) && (isOpen || rest.some((other) => other.branch))
     && !await ask({ title: "Go on without saving?", text: !isOpen ? `Runthrough looked only at the work on ${task}. Of the other tasks, the next person gets only the work that is on GitHub.` : work?.ok ? "Work in this folder is not on GitHub. The next person does not get it." : "Runthrough does not know if the work is on GitHub. The next person gets only the work that is there.", yes: "Go on", no: "Go back" })) return;
