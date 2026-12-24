@@ -125,7 +125,7 @@ git commit -m "Unfinished work on T2"
 git push -u origin t2-build-the-page
 ```
 
-Take passwords and keys out of the files first. Then open a new terminal window for the lines, because the first one runs the page. If your work is on the wrong branch, the lines first put it on a branch of its own, for example `t2-build-the-page-saved`. Press Enter after the last line. If two versions of a file do not fit together, the page names the file, and you repair it first. When the page says **Your work is on GitHub**, it is safe.
+Take passwords and keys out of the files first. Then open a new terminal window for the lines, because the first one runs the page. If your work is on the wrong branch, the lines first put it on a branch of its own, for example `t2-build-the-page-saved`. Press Enter after the last line. If two versions of a file do not fit together, the page names the file, and you repair it first. When the page says **Your work is on GitHub**, it is safe. Open files that belong to another task stay out of the lines, and the page names them.
 
 **2. Choose how to go on:**
 
@@ -134,7 +134,7 @@ Take passwords and keys out of the files first. Then open a new terminal window 
 - **Use the other AI.** If you also have Codex or Claude Code, run the join command again in the folder of the project and choose the other one. It gets the same task and the same files.
 - **Give it to a teammate** who has usage left. Choose the person in the same window and press **Give it**. The AI of the teammate gets the branch, and hears that it must look at your work before it goes on.
 
-If the person is asleep and the work is not on GitHub, nobody else can get it. A teammate can still press **Change** at the task and take it, but then the work begins again. Runthrough never moves a task by itself.
+If the person is asleep and the work is not on GitHub, nobody else can get it. A teammate can still press **Change** at the task and take it. Their AI does not start it by itself. It asks for the work first, and offers another ready task. It begins again only when the teammate says so. Runthrough never moves a task by itself.
 
 ### Messages
 
