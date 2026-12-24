@@ -2,7 +2,9 @@
 
 This file describes what each part of the code must do. The tests check these rules. If you change a rule, change this file and its test in the same commit.
 
-There is no server and no login. The plan stays in the browser until someone exports it.
+There is no server and no login. Plans stay in the browser until someone exports or shares them.
+
+"Written" means there is something other than spaces. "Text is clean" means trimmed at both ends and cut to its limit.
 
 ## The plan (`src/plan.js`)
 
@@ -14,39 +16,47 @@ There is no server and no login. The plan stays in the browser until someone exp
   moment: "",          // the one thing judges must see
   limitSeconds: 180,   // the event's time limit
   backup: { trigger: "", action: "" }, // when to switch, and what to do
-  steps: [{ id, title, owner, seconds }],
-  runs: [run]          // oldest first
+  steps: [{ id, title, owner, seconds, notes }], // notes: what to say
+  runs: [run],         // practice runs, oldest first
+  deletedRuns: [id],   // so a deleted run does not come back from another tab
+  submission: { dueAt: "", items: [{ id, text, owner, done }] },
+  questions: [{ id, text, answer, owner }] // questions judges may ask
 }
 ```
 
 A run is `{ id, at, presenter, outcome, seconds, steps: [{ title, owner, planned, actual }], note, fingerprint }`.
 
-- `at` is an ISO date string. `seconds`, `planned` and `actual` are whole seconds.
-- `outcome` is one of:
-  - `"worked"`: the live demo worked.
-  - `"broke"`: something failed and the team used the backup.
-  - `"drill"`: the team practised the backup on purpose.
+- `at` and `dueAt` are ISO date strings. An empty `dueAt` means no deadline. All times inside a run are whole seconds.
+- `outcome` is `"worked"` (the live demo worked), `"broke"` (something failed and the team used the backup) or `"drill"` (the team practised the backup on purpose).
+
+Files from older versions do not have `notes`, `deletedRuns`, `submission` or `questions`. They open with empty values.
 
 Exports:
 
-- `LIMITS` = `{ steps: 12, runs: 50, shortText: 80, longText: 400, minStepSeconds: 5, maxStepSeconds: 900, minLimitSeconds: 30, maxLimitSeconds: 3600 }`
+- `LIMITS` = `{ steps: 12, runs: 50, items: 20, questions: 20, deletedRuns: 200, shortText: 80, longText: 400, minStepSeconds: 5, maxStepSeconds: 900, minLimitSeconds: 30, maxLimitSeconds: 3600 }`
 - `OUTCOMES` = `["worked", "broke", "drill"]`
 - `class PlanError extends Error`
-- `createPlan()` returns a new plan with the values above, a new unique `id`, and one empty step of 30 seconds.
-- `createStep(fields = {})` returns a step with a new unique `id` and defaults of empty text and 30 seconds. `fields` override the defaults.
+- `createPlan()` returns a new plan with the values above, a new unique `id`, one empty step of 30 seconds, and no items or questions.
+- `createStep(fields = {})`, `createItem(fields = {})` and `createQuestion(fields = {})` return an entry with a new unique `id`. Text defaults to `""`, `done` to `false` and `seconds` to 30. `fields` override the defaults.
 - `normalizePlan(value)` returns a clean plan built from untrusted data, such as an imported file. It never changes its input.
   - It throws `PlanError` if `value` is not a plain object, if `version` is not `1`, or if `steps` is not an array.
-  - Text that is not a string becomes `""`. Text is trimmed at both ends, then cut to its limit. `name`, `owner` and `presenter` use `shortText`. All other text uses `longText`.
+  - Text that is not a string becomes `""`. Then text is clean. `name`, `owner` and `presenter` use `shortText`. All other text uses `longText`.
   - Numbers are rounded and held inside their limits. A value that is not a finite number becomes the default (180 for `limitSeconds`, 30 for step `seconds`, 0 for run times). Run times cannot be below 0.
-  - Entries in `steps` that are not objects are dropped, in the plan and inside a run. Then only the first `LIMITS.steps` steps are kept. A plan with no steps gets one empty step.
-  - A plan `id` that is missing, empty, not a string, or longer than `shortText` is replaced with a new unique id.
-  - Missing, empty, too long or repeated step ids are replaced with new unique ids. A repeated id stays on the first step that used it. The same rule applies to run ids.
-  - Only the newest `LIMITS.runs` runs are kept, in order. Entries that are not objects, have an unknown `outcome`, or have an `at` that `Date.parse` cannot read are dropped before the cut. "Newest" means last in the list. `at` is saved as an ISO string. A `runs` value that is not an array becomes `[]`.
-  - Unknown fields are removed.
+  - `done` is `true` only if the value is exactly `true`.
+  - A `dueAt` that `Date.parse` cannot read becomes `""`. A valid one is saved as an ISO string.
+  - Entries that are not objects are dropped from every list. Then only the first `LIMITS` entries of `steps`, `items` and `questions` are kept. A plan with no steps gets one empty step.
+  - An `id` that is missing, empty, not a string or longer than `shortText` is replaced with a new unique id. A repeated id stays on the first entry of that list that used it.
+  - Runs with an unknown `outcome`, or an `at` that `Date.parse` cannot read, are dropped. Runs listed in `deletedRuns` are dropped. Then only the last `LIMITS.runs` runs are kept, in order. `at` is saved as an ISO string.
+  - `deletedRuns` keeps the last `LIMITS.deletedRuns` usable ids, without repeats.
+  - A list that is not an array (except `steps`) becomes `[]`. Unknown fields are removed.
 - `totalSeconds(plan)` returns the sum of the planned step times.
-- `fingerprint(plan)` returns a short string. It changes if the moment, time limit, backup, or any step's title, owner, seconds or order changes. It does not change if the project name, step ids or runs change. Spaces at the ends of text do not count, so saving and reloading never makes a run look old.
+- `fingerprint(plan)` returns a short string. It changes if the moment, time limit, backup, or any step's title, owner, seconds or order changes. It does not change if the project name, ids, notes, submission, questions or runs change. Spaces at the ends of text do not count.
 - `addRun(plan, run, practised = plan)` returns a new plan with the run at the end. It gives the run a unique `id` and the `fingerprint` of the `practised` plan, and keeps the newest `LIMITS.runs` runs. `practised` is the version the team ran. It differs from `plan` only if another tab changed the plan during the run.
-- `mergeRuns(plan, other)` returns `plan` with the runs that only `other` has. Runs are matched by `id`, sorted by time, and cut to the newest `LIMITS.runs`. It returns the same object if there is nothing to add.
+- `deleteRun(plan, runId)` returns a new plan without that run, and adds its id to `deletedRuns`. An unknown id returns the same plan object.
+- `mergeRuns(plan, other)` is for two copies of the same project. It returns `plan` with the runs that only `other` has, and with the `deletedRuns` of both. A run deleted in either copy is gone. Runs are matched by `id`, sorted by `at` and then `id`, and cut to the newest `LIMITS.runs`. It returns the same `plan` object if nothing changes.
+- `duplicatePlan(plan)` returns a copy with a new plan `id`, new ids for all entries, the name plus ` copy` (cut to fit, with ` copy` kept), and no runs or `deletedRuns`. An empty name stays empty.
+- `stepTimes(plan)` returns one entry per step: `{ planned, actual, runs }`. It uses the runs of the current version that are not drills. `runs` is how many there are. `actual` is the average whole seconds, or `null` with no runs.
+- `useActualTimes(plan)` returns a new plan where each step's `seconds` is its `actual`, rounded up to the next 5 seconds and held inside the limits. Steps with `null` stay the same. With no runs, it returns the same plan object.
 - `formatTime(seconds)` returns `m:ss`. It rounds to the nearest second. Negative times start with `-`, for example `-0:05`. It never returns `-0:00`. A value that is not a finite number returns `0:00`.
 
 ## A practice run in progress (`src/session.js`)
@@ -61,6 +71,7 @@ A session is `{ index, spent: [ms per step], since: ms or null, broke: boolean }
 - `markBroken(session)` sets `broke` to `true`.
 - `readTimes(session, now)` returns `{ steps: [ms per step], step: ms on the current step, total: ms }`, including time that is still running.
 - If the clock moves backwards, elapsed time counts as 0, never negative.
+- `cueFor(before, after)` decides if a sound should play. Both values are the seconds left in the step, at the last check and now. It returns `"end"` if the time crossed from above 0 to 0 or below, else `"soon"` if it crossed from above 10 to 10 or below, else `null`.
 
 ## Is the demo ready? (`src/readiness.js`)
 
@@ -73,37 +84,51 @@ A session is `{ index, spent: [ms per step], since: ms or null, broke: boolean }
 5. `drill`: the team has used the backup (`"broke"` or `"drill"`) in the current version of the demo.
 6. `runs`: the last two live runs of the current version both worked and finished inside the time limit.
 
-"Written" means there is something other than spaces. "Inside the time limit" includes a run exactly at the limit.
-
-"Current version" means the run's `fingerprint` matches the plan's. For checks 5 and 6, drills are skipped when looking for the last two live runs. A `"broke"` run is a live run that did not work.
+"Inside the time limit" includes a run exactly at the limit. "Current version" means the run's `fingerprint` matches the plan's. For checks 5 and 6, drills are skipped when looking for the last two live runs. A `"broke"` run is a live run that did not work.
 
 `stale` is true on `drill` or `runs` when the check fails now, but would pass if runs from every version counted. This means the team was ready and then changed the demo. It is always false on the other checks.
 
 `goodRunStreak(plan)` returns how many of the most recent live runs of the current version, counting back from the newest, worked inside the time limit.
 
+## The submission list (`src/submission.js`)
+
+`submissionStatus(plan, now)` returns `{ done, total, due }`. `now` is in milliseconds. Items without written text do not count. `due` is `null` without a deadline, or `{ minutes, late }`. `minutes` is the whole minutes until the deadline, rounded down, or since the deadline if `late` is true. Exactly at the deadline is not late.
+
+## Ready-made text (`src/starters.js`)
+
+- `COMMON_ITEMS` is a list of short item texts that most hackathons ask for, such as a demo video and a public code link.
+- `COMMON_QUESTIONS` is a list of questions that judges often ask.
+- `addMissing(list, texts, create, limit)` returns a new list with an entry for each text that is not there yet. It ignores upper and lower case and spaces at the ends. It stops at `limit`.
+- `examplePlan()` returns a filled-in example plan with a new `id`.
+
 ## Sharing (`src/share.js`)
 
-- `toText(plan)` returns a Markdown run sheet to paste into a chat: name, moment, time limit, numbered steps with owner and time, and the backup plan. Empty fields read `not decided yet`. An empty name reads `Untitled demo`. It does not include practice runs. Times read `m:ss`. Line breaks inside a field become spaces, so each field stays on its own line.
+- `toText(plan)` returns a Markdown run sheet to paste into a chat: name, moment, time limit, numbered steps with owner and time, and the backup plan. If there are written submission items, it adds them as `- [ ]` or `- [x]` lines with their owners. Empty fields read `not decided yet`. An empty name reads `Untitled demo`. It does not include practice runs, notes or questions. Times read `m:ss`. Line breaks inside a field become spaces, so each field stays on its own line.
 - `toFile(plan)` returns formatted JSON. `fromFile(text)` parses it and returns `normalizePlan(...)`. Text that is not valid JSON throws `PlanError`.
-
-## Undo
-
-Undo appears after a change that replaces the plan, such as **New plan** or deleting a step. It stays until the next edit in that tab. Saving a run also ends it, unless Undo holds the only copy of a run from another project. Pressing Undo swaps the two plans, so pressing it again goes back. Undo never removes a practice run.
-
-## Two tabs
-
-When another tab saves the plan, this tab shows it. During a run, it waits until the run ends. The plan's `id` shows if it is still the same project.
-
-- Same `id`: this tab shows the other tab's edits. A finished run is added to them.
-- Different `id`: another project is open now. This tab shows that project, and Undo brings back the old one. A finished run is never added to a different project. Undo brings back the old project with the run.
-- If two tabs have different runs of the same project, the runs are combined. No run is dropped, except the oldest ones above `LIMITS.runs`.
-- If the other tab cleared the storage or saved something we cannot read, this tab keeps its own plan.
+- `toLink(plan, base)` returns `base` with any old `#` part replaced by `#plan=` and the plan as base64url of its UTF-8 JSON. The link has no practice runs, no `deletedRuns` and no question answers. Browsers do not send the part after `#` to a server.
+- `fromLink(hash)` returns the plan in a `#plan=` hash, or `null` if the hash is something else. Data that is too long (over 100,000 characters) or broken throws `PlanError`.
 
 ## Saving (`src/storage.js`)
 
-- `readSaved(text)` returns the plan in saved text, or throws `PlanError`. A plan without a usable `id` comes from the first beta. It always gets the same fixed `id`, so every tab agrees on it.
-- `loadPlan(storage)` returns `{ plan, problem }`. It never changes a plan it can read. With nothing saved, it returns a new plan and `problem: null`. Other problems return a new plan and:
-  - `"unreadable"`: the saved text is not a plan. A copy is now in the key `runthrough:unreadable`, because the next save replaces the original.
-  - `"stuck"`: the text is not a plan, and there was no space for a copy. The page does not save anything, so the original stays.
-  - `"blocked"`: the storage itself throws.
-- `savePlan(storage, plan)` returns `true`, or `false` if the storage throws. The key is `runthrough:plan`.
+Each plan has its own key, `runthrough:plan:<id>`, so two projects can never overwrite each other. Saved text is the plan plus `savedAt`, an ISO date string.
+
+- `planKey(id)` returns the key for a plan.
+- `savePlan(storage, plan, now = Date.now())` returns `true`, or `false` if the storage throws. It also remembers the plan as the last one opened, in `runthrough:last`.
+- `readSaved(text)` returns the plan in saved text, or throws `PlanError`.
+- `openPlan(storage, id)` returns `{ plan, problem }`. `problem` is `null`, or `plan` is `null` and `problem` is `"missing"`, `"unreadable"` or `"blocked"` (the storage throws).
+- `listPlans(storage)` returns `[{ id, name, savedAt, readable }]`, newest first. Text we cannot read has `readable: false`, an empty name and `savedAt: null`, and comes last. It never throws. Blocked storage returns `[]`.
+- `removePlan(storage, id)` returns `true`, or `false` if the storage throws.
+- `startPlan(storage, wantedId = null)` returns `{ plan, problem }` for a page that opens. It never returns a `null` plan.
+  1. It first moves a plan from the first beta. That version used the single key `runthrough:plan`. The plan is saved under its own key, and the old key is removed only after that worked. If its key already exists, the runs are merged. A plan without an `id` gets the fixed id `first-beta-plan`. Text it cannot read stays where it is.
+  2. Then it opens `wantedId`, or else the last plan opened, or else the newest readable plan, or else a new plan. It skips plans that are missing or unreadable.
+  3. `problem` is `"blocked"` if the storage throws, `"unreadable"` if the wanted or last plan could not be read, or `null`. Nothing unreadable is ever changed or removed.
+- `loadSettings(storage)` returns `{ sound: boolean }`. The default is `false`. `saveSettings(storage, settings)` returns `true` or `false`. The key is `runthrough:settings`.
+
+## The screen (`src/app.js` and `src/ui/`)
+
+- **Undo** appears after a change that removes something from this plan, such as deleting a step. It stays until the next edit in that tab. Pressing Undo swaps the two versions, so pressing it again goes back. Undo never removes a practice run and never brings back a deleted one. Deleting a run asks first, because it cannot be undone. Deleting a whole plan can be undone.
+- **New plan, open, duplicate and example** switch to another plan. They never change the plan that was open. A new plan is not saved until the first edit.
+- **Two tabs** can show the same plan. When another tab saves it, this tab shows the new version. During a run, it waits until the run ends. Runs of both copies are combined with `mergeRuns`, so no run is dropped. If another tab deletes the plan that is open here, this tab keeps it on screen and saves it again only after the next edit.
+- **Opening a file** with the `id` of a plan that is already saved replaces that plan's text, keeps the runs of both, and offers Undo. Any other file becomes another plan.
+- **Opening a shared link** shows what is inside and asks first. It always becomes another plan with a new `id`. The page then removes the link from the address bar.
+- Text from a plan is always added as text, never as HTML.
