@@ -220,7 +220,7 @@ export function addTask(team, value, merged = []) {
   // Without this, people remove the started task to divide it, and the new tasks begin without its work.
   const busy = [...new Set(crossedWork(tasks, [task.id], merged).flatMap(({ a, b }) => [a, b]))].filter((id) => tasks.find((other) => other.id === id).state === "doing");
   const it = busy.length === 1 ? "it" : "one of them";
-  refuseCrossing(tasks, [task.id], merged, busy.length ? ` ${list(busy)} ${busy.length === 1 ? "is" : "are"} in progress. To divide ${it}, push and finish the part that works now. Then add a task for each other part, and let it need the finished one. Do not remove ${it}, because a new task starts without its work.` : "");
+  refuseCrossing(tasks, [task.id], merged, busy.length ? ` ${list(busy)} ${busy.length === 1 ? "is" : "are"} in progress. To divide ${it}: if its check passes already, push and finish it, and add a task for each other part that needs the finished one. If the check does not pass yet, leave ${it} with its owner. Do not remove ${it}, because a new task starts without its work.` : "");
   return { ...team, tasks, highest, planned: Math.max(team.planned, 1) }; // A first task is a first plan, too.
 }
 
@@ -317,8 +317,8 @@ export function start(team, name, id, now) {
   if (task.state === "done") refuse(`${task.id} is done.`);
   if (task.state === "doing") refuse(`${task.id} has already been started. Another session of ${person.name} may be on it.`);
   const open = team.tasks.find((other) => other.state === "doing" && same(other.owner, person.name));
-  if (open) refuse(`Finish ${open.id} first. Each person does one task at a time. If ${task.id} is urgent, for example because others wait for a repair, ask the user. Then push the work on ${open.id}, use put_back for ${open.id}, and start ${task.id}.`);
   const waits = waitsFor(team, task);
+  if (open) refuse(`Finish ${open.id} first. Each person does one task at a time.${waits.length ? "" : ` If ${task.id} is urgent, for example because others wait for a repair, ask the user. Then push the work on ${open.id}, use put_back for ${open.id}, and start ${task.id}.`}`);
   if (waits.length) refuse(`${task.id} waits for ${list(waits.map((need) => `${need} (${findTask(team, need).owner})`))}.`);
   // The last one is the present one. The others stay, because their work can still be only on their own computer.
   const starters = [...startersOf(task).filter((other) => !same(other, person.name)), person.name].slice(-TEAM_LIMITS.people);

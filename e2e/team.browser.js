@@ -781,7 +781,7 @@ scenario("when an AI stops in the middle, the page shows how to save the work, t
   await p.fill("#task-note", "No usage left");
   await p.click(/^Give it$/);
   await until(() => stopped.state.team.tasks[1].owner === "Ben", "The task was not given");
-  assert.deepEqual(stopped.state.posts.at(-1).body, { do: "hand", task: "T2", to: "Ben", stopped: true, note: "No usage left" });
+  assert.deepEqual(stopped.state.posts.at(-1).body, { do: "hand", task: "T2", to: "Ben", owner: "Ana", stopped: true, note: "No usage left" });
   await until(async () => !await p.visible("#task-dialog"), "The dialog stayed open");
   await until(async () => /Ready.*No usage left/.test(await task(p, "T2")), "The board did not change");
 }, stopped.serve);
@@ -844,12 +844,29 @@ scenario("a person who leaves gives all open tasks in one step, and a person who
     assert.ok(await p.evaluate('(box => box.scrollWidth <= box.clientWidth)(document.querySelector("#task-dialog"))'), width);
     if (width < 960) assert.ok(await p.evaluate('document.querySelector("#task-rest").offsetHeight') >= 44, width);
   });
+  // Another person changes the board now. The tick was a yes for the tasks from before, so the person decides again.
+  const before = leaving.state.team, untick = (why) => until(async () => !await p.evaluate('document.querySelector("#task-all").checked'), why);
+  leaving.state.team = start(release(before, "T2"), "Ben", "T3", Date.now()); // The task of this window started, too.
+  await untick("The tick stayed after T3 started");
+  await p.click("#task-all");
+  leaving.state.team = release(leaving.state.team, "T3");
+  await untick("The tick stayed after T3 stopped");
+  await p.click("#task-all");
+  leaving.state.team = start(leaving.state.team, "Ben", "T3", Date.now() + 1); // Only the task of this window changes.
+  await untick("The tick stayed after only T3 started");
+  assert.equal(await p.text("#task-give"), "Give it");
+  leaving.state.team = before;
+  await until(async () => !await p.visible("#task-release"), "The window does not show that T3 stopped");
+  await until(async () => {
+    if (!await p.evaluate('document.querySelector("#task-all").checked')) await p.click("#task-all");
+    return p.visible("#task-note"); // Only when the page knows that T2 is in progress again.
+  }, "T2 is not in progress again");
   await p.fill("#task-note", "Ben went home");
   await p.click(/^Give them$/);
   await see(p, "#ask-text", /^Runthrough looked only at the work on T3\. Of the other tasks, the next person gets only the work that is on GitHub\.$/);
   await p.click(/^Go on$/);
   await until(async () => !await p.visible("#task-dialog"), "The dialog stayed open");
-  assert.deepEqual(leaving.state.posts.at(-1).body, { do: "hand", task: ["T3", "T2"], to: "Ana", stopped: ["T2"], note: "Ben went home" });
+  assert.deepEqual(leaving.state.posts.at(-1).body, { do: "hand", task: ["T3", "T2"], to: "Ana", owner: "Ben", stopped: ["T2"], note: "Ben went home" });
   assert.deepEqual(leaving.state.team.tasks.map(({ owner }) => owner), ["Ana", "Ana", "Ana", "Chloe", "Ana"]);
 
   // The next window starts without the tick, and a person with one open task has no such choice.
