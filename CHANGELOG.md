@@ -14,6 +14,10 @@ A new look:
 - The join command offers to open the page of your team when there is no plan yet.
 - In the window of a task, the line about the saved work has its own place, and nothing moves when the answer comes.
 - The app does not jump any more while it starts.
+- A message counts as new until you saw it on the page or your AI read it. Before, the page counted it until your AI read it.
+- A plan or a message that you are still writing stays after a reload.
+- If the demo in this browser can be from another project, Runthrough asks before it uses it for your team.
+- With 7 or 8 people, the first demo plan fits in the time.
 - The page says if GitHub shows your repository to everyone, and so who can read the plan. The guide has a new part, [At a hackathon, on the same Wi-Fi](docs/build-together.md#at-a-hackathon-on-the-same-wi-fi).
 - When you come back to the page after a merge, it shows the merge at once.
 - The page and an AI that read the project in the same second no longer say that the project cannot be read.

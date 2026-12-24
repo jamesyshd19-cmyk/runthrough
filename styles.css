@@ -171,6 +171,7 @@ main > *, .view > * { min-width: 0; }
 .view { display: grid; gap: 3rem; }
 .notice { display: flex; flex-wrap: wrap; gap: .75rem 1.5rem; align-items: center; justify-content: space-between; padding: 1rem 1.25rem; background: #fff; border-radius: 22px; overflow-wrap: anywhere; }
 p.notice { display: block; }
+.notice p { margin-right: auto; }
 .big, .part-title { font-size: clamp(1.75rem, 3.2vw, 2.6rem); font-weight: 900; line-height: 1.05; }
 .big { max-width: 24em; }
 footer { display: flex; flex-wrap: wrap; gap: .5rem 2rem; justify-content: space-between; margin-top: 3rem; color: var(--muted); font-size: .9375rem; }
@@ -276,7 +277,7 @@ summary { width: fit-content; min-height: var(--control); padding-block: calc((v
 .give-plan { display: grid; justify-items: start; }
 #plan-text { min-height: 7rem; max-height: min(24rem, 50vh); } /* A long plan scrolls, so that the button stays near. */
 /* An empty status takes no space, but it stays on the page: a screen reader misses a status that was hidden. */
-.give-plan > :is(p, button):not(:empty), #plan-copy { margin-top: .6rem; }
+.give-plan > :is(p, button):not(:empty), #plan-copy, #invite-copy { margin-top: .6rem; }
 .plan-status { font-weight: 700; }
 
 /* ---------- Messages ---------- */
