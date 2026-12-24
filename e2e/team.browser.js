@@ -139,8 +139,10 @@ scenario("a new team: join, see the steps, then the plan arrives", async open =>
   assert.deepEqual(empty.state.posts.at(-1), { body: { do: "join", name: "Maya", agent: "Codex" }, header: "1", type: "application/json" });
 
   // The plan: the page gives one text for the AI, and a plan with HTML stays text.
-  await p.click("#team-act");
-  assert.equal(await p.evaluate("document.activeElement.id"), "plan-text");
+  await p.click("#team-act"); // Maya is alone, so the first thing is the invitation.
+  assert.equal(await p.evaluate("document.activeElement.id"), "copy-invite");
+  await see(p, "#invite-status", /^Copied/);
+  await p.evaluate("window.copied = undefined");
   await p.fill("#plan-text", "x".repeat(20_001));
   await p.click("#copy-plan");
   await see(p, "#plan-problem", /20,001 letters. The most is 20,000/);
@@ -356,12 +358,15 @@ scenario("a name in use is refused, and only the extra button makes a person the
 
 const single = teamServer({ team: join(emptyTeam("Garden"), { name: "Ana", agent: "Codex" }), me: "Ana", empty: true });
 scenario("a team of one and a repository without files hear it early, and a late friend sees how to get a task", async open => {
-  const p = controls(await open());
+  const p = controls(await open(goodClipboard));
   await p.go(p.url);
   await p.wait("#team-empty");
   assert.match(await p.text("#team-empty"), /no files yet\. One person adds a README on GitHub, or pushes a first commit/);
   assert.match(await p.text("#plan-note"), /others are not here yet\. You can plan now.*new division/);
   assert.match(await p.text("#team-hint"), /others are not here yet/);
+  await p.click("#team-act");
+  await until(async () => /^Ana invites you to build team\/garden/.test(await p.evaluate("window.copied")), "The invitation was not copied");
+  assert.match(await p.text("#invite-status"), /^Copied/);
   assert.equal(await p.evaluate('document.querySelector("#copy-plan").disabled'), false);
 
   single.state.empty = false;

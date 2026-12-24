@@ -443,6 +443,7 @@ function openSetup() {
 function act() {
   switch ($("team-act").dataset.act) {
     case "plan": $("plan-text").focus(); break;
+    case "invite": $("copy-invite").focus(); copyInvitation(); break;
     case "next": copy(NEXT, $("team-copied")); break;
     case "demo": openView("demo"); break;
     case "check": check(); break;
