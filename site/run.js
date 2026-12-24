@@ -33,7 +33,7 @@ sun.shadow.radius = 7;
 sun.shadow.bias = -0.0006;
 scene.add(sun, sun.target);
 // The floor shows only the shadow. The colour comes from the page.
-const floor = new Mesh(new PlaneGeometry(400, 400), new ShadowMaterial({ color: "#3a1d00", opacity: 0.1 }));
+const floor = new Mesh(new PlaneGeometry(400, 400), new ShadowMaterial({ color: "#1b1430", opacity: 0.1 }));
 floor.receiveShadow = true;
 scene.add(floor);
 
@@ -260,7 +260,7 @@ function draw(now) {
   if (!isStill()) clock += dt * (SPEED + push);
   camera.position.y = -(scrollY + innerHeight / 2) / UNIT;
   sun.target.position.set(camera.position.x, camera.position.y, 0);
-  sun.position.set(camera.position.x - 5, camera.position.y + 8, 16);
+  sun.position.set(camera.position.x - 3, camera.position.y + 5, 17); // Nearly from the front, so that the shadow stays near the track.
   const mouse = { x: pointer.x / UNIT, y: -(pointer.y + scrollY) / UNIT }, reach = innerHeight / UNIT * 0.6;
 
   // At the start the ribbon runs into the page.
@@ -303,15 +303,29 @@ function draw(now) {
 }
 
 /** A run that stands still needs a new picture only when the page moves. */
-const drawStill = () => { if (isStill()) requestAnimationFrame(draw); };
+let isAsked = false;
+const drawStill = () => {
+  if (!isStill() || isAsked) return;
+  isAsked = true;
+  requestAnimationFrame((now) => { isAsked = false; draw(now); });
+};
 
 addEventListener("pointermove", (event) => { if (event.pointerType === "mouse") Object.assign(pointer, { x: event.clientX, y: event.clientY }); }, { passive: true });
 addEventListener("team", (event) => { people = event.detail; build(); drawStill(); });
 
 await document.fonts.ready; // The words decide how long the page is.
 build();
-let wait;
-new ResizeObserver(() => { clearTimeout(wait); wait = setTimeout(() => { build(); drawStill(); }, 150); }).observe(document.body);
+const size = () => [innerWidth, innerHeight, document.body.offsetHeight].join();
+let wait, built = size();
+new ResizeObserver(() => {
+  clearTimeout(wait);
+  wait = setTimeout(() => {
+    if (built === size()) return; // The observer also reports the first size, and that run is there.
+    built = size();
+    build();
+    drawStill();
+  }, 150);
+}).observe(document.body);
 
 function go() {
   renderer.setAnimationLoop(isStill() ? null : draw);

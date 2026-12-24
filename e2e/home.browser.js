@@ -5,28 +5,33 @@ import { controls } from "./controls.js";
 import { website } from "./website.js";
 
 const page = (name, run) => scenario(name, run, website);
-const goodClipboard = () => {
+const countPictures = () => {
   window.pictures = 0; // How many times the page drew something.
   const real = window.requestAnimationFrame;
   window.requestAnimationFrame = (run) => real((now) => { window.pictures++; run(now); });
-  Object.defineProperty(navigator, "clipboard", { value: { writeText: async (words) => { window.copied = words; } } });
 };
 /** How many pictures the page draws in a moment. */
 const drawn = (p) => p.evaluate("new Promise((done) => { const before = window.pictures; setTimeout(() => done(window.pictures - before), 400); })");
 const isRunning = (p) => until(() => p.evaluate('!document.getElementById("stop").hidden'), "The marble run did not start");
-async function visit(open, init = goodClipboard) {
+async function visit(open, init = countPictures) {
   const p = controls(await open(init, "about:blank"));
   await p.go(p.url);
   return p;
 }
 
-page("a visitor changes the size of the team, stops the marbles and copies the command", async (open) => {
+page("a visitor changes the size of the team and stops the marbles", async (open) => {
   const p = await visit(open);
   await isRunning(p);
   const names = () => p.evaluate('[...document.querySelectorAll("#split b")].map((name) => name.textContent)');
+  const times = () => p.evaluate('[...document.querySelectorAll("#split i")].map((time) => time.textContent)');
   assert.deepEqual(await names(), ["Ana", "Ben", "Chloe", "Dev"]);
-  await p.click("#more");
-  await p.click("#more");
+  assert.deepEqual(await times(), Array(4).fill("45 min"));
+  await p.click("#fewer");
+  assert.deepEqual(await times(), Array(3).fill("60 min"));
+  await p.click("#fewer");
+  assert.deepEqual(await times(), Array(2).fill("90 min"));
+  assert.equal(await p.evaluate('document.getElementById("fewer").disabled'), true);
+  for (let i = 0; i < 4; i++) await p.click("#more");
   assert.equal((await names()).length, 6);
   assert.equal(await p.evaluate('document.getElementById("more").disabled'), true);
   await p.click("#stop");
@@ -34,8 +39,25 @@ page("a visitor changes the size of the team, stops the marbles and copies the c
   assert.ok(await drawn(p) <= 2, "The run still draws");
   await p.click("#stop");
   await until(async () => await drawn(p) > 2, "The run did not go on");
-  await p.click("#copy");
-  await until(() => p.evaluate('window.copied === "npx -y github:jamesyshd19-cmyk/runthrough"'), "The command was not copied");
+});
+
+page("“It broke” shows the backup in its place, and goes back", async (open) => {
+  const p = await visit(open);
+  const line = () => p.text("#line"), high = () => p.evaluate("document.documentElement.scrollHeight");
+  for (const width of [320, 390, 1440]) {
+    await p.send("Emulation.setDeviceMetricsOverride", { width, height: 800, deviceScaleFactor: 1, mobile: false });
+    const before = await high();
+    assert.equal(await line(), "“This is our plant. It is dry.”");
+    await p.evaluate('document.getElementById("broke").focus()');
+    await p.key("Enter");
+    await until(async () => await line() === "Plan B: Ben plays the video.", "The backup does not show");
+    assert.equal(await high(), before, `The page jumps at ${width}`);
+    assert.equal(await p.evaluate("document.activeElement.textContent"), "It works again");
+    await p.key("Enter");
+    await until(async () => await line() !== "Plan B: Ben plays the video.", "The first words do not come back");
+  }
+  assert.equal(await p.evaluate('document.getElementById("line").getAttribute("aria-live")'), "polite");
+  assert.equal(await p.evaluate("location.pathname"), "/");
 });
 
 page("every link of the page goes to a place that is there", async (open) => {
@@ -59,12 +81,13 @@ page("without 3D the page has one still marble, and with less motion it has no b
   await until(() => p.visible("#still"), "The still marble does not show");
   assert.equal(await p.visible("#stop"), false);
   assert.equal(await p.evaluate('performance.getEntriesByType("resource").some(({ name }) => name.endsWith("three.js"))'), false);
-  const calm = controls(await open(goodClipboard, "about:blank"));
+  const calm = controls(await open(countPictures, "about:blank"));
   await calm.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
   await calm.go(calm.url);
   await until(() => calm.evaluate('document.getElementById("stop").hasAttribute("aria-pressed")'), "The marble run did not start");
   assert.equal(await calm.visible("#stop"), false);
   await until(async () => await drawn(calm) === 0, "The run still draws");
+  assert.equal(await calm.evaluate("window.pictures"), 1); // One still picture, and no more work.
 });
 
 page("the page for a wrong address works at any depth, and goes to the start", async (open) => {
