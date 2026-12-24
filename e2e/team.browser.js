@@ -140,7 +140,7 @@ scenario("the address #start opens the setup on the website, and reload and Back
   await p.wait("#setup-dialog");
   assert.equal(await p.visible("#view-build"), true);
   assert.equal(await p.evaluate(`document.querySelector('.views a[aria-current]').hash`), "#build");
-  assert.match(await p.text("#setup-dialog"), /^Use it with your team\s+Each person needs a computer and their own AI that can work in its files, for example Claude Code or Codex\./);
+  assert.match(await p.text("#setup-dialog"), /^Use it with your team\s+Each person needs a computer and their own AI that can work in its files, for example Claude Code or Codex\..*The team behind this window is only an example\./s);
   assert.deepEqual(await p.evaluate('[...document.querySelectorAll("#setup-dialog h3")].filter(title => title.checkVisibility()).map(title => title.textContent)'),
     ["Choose your project on GitHub", "Send the invitation to your team", "Build when everyone has joined"]);
   assert.equal(await p.evaluate(`[...document.querySelectorAll('#setup-dialog a[href^="http"]')].every(link => link.target === "_blank" && link.rel === "noopener")`), true);
@@ -543,6 +543,8 @@ scenario("the website makes the link for the team, the invitation and the join c
   await p.go(p.url);
   await p.click("#team-use");
   assert.equal(await p.visible("#setup-access"), false);
+  // The friends need access before the invitation helps them, so the words are there from the start and before the buttons.
+  assert.match(await p.text("#setup-dialog"), /Send the invitation to your team.*GitHub user names.*Settings, Collaborators.*cannot join before this.*Copy the invitation/s);
   assert.equal(await p.visible("#setup-new"), true);
   assert.equal(await p.visible("#invite-access"), false);
   await p.click(/^Join with one command$/);
