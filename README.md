@@ -14,7 +14,7 @@ One person pastes the plan. Runthrough divides the work evenly, gives each task 
 
 Runthrough is free and open source. It has no AI, no account of its own and no online server. You use the AI that you already have.
 
-When a task is done, Runthrough looks at its branch. If the branch changed a file of another person's task, the AI gets this answer:
+When a task is done, Runthrough looks at its branch. If the branch changed a file that is reserved for another person, the AI gets an answer like this:
 
 > This branch changes files of other people: server/send.js (T2, Ana). Undo those changes. Then ask the owner to make them, or add a task for them that needs the task of the owner.
 
