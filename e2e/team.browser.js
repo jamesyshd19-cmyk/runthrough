@@ -263,7 +263,8 @@ scenario("a new team: join, see the steps, then the plan arrives", async open =>
   await p.click(/^Build$/);
   await see(p, "#team-people", /Maya[^]*No task yet/);
   assert.equal(await p.visible("#team-start"), false);
-  await p.click(/^Plan$/);
+  await p.evaluate("history.back()"); // The address without a name: Plan now, and Build when the tasks arrive.
+  await p.wait("#team-start");
 
   // The plan: the page gives one text for the AI, and a plan with HTML stays text.
   await p.click("#team-act"); // Maya is alone, so the first thing is the invitation.
