@@ -752,7 +752,7 @@ scenario("the website makes the link for the team, the invitation and the join c
   const p = controls(await open(watchFetch));
   await p.go(p.url);
   await p.click("#team-use");
-  assert.equal(await p.visible("#setup-access"), false);
+  for (const link of ["#setup-access", "#setup-steps"]) assert.equal(await p.visible(link), false, link);
   // The friends need access before the invitation helps them, so the words are there from the start and before the buttons.
   assert.match(await p.text("#setup-dialog"), /Join your own team.*Send the invitation to your team.*GitHub user names.*Settings, Collaborators.*cannot join before this.*Copy the invitation/s);
   assert.equal(await p.visible("#setup-new"), true);
@@ -777,6 +777,8 @@ scenario("the website makes the link for the team, the invitation and the join c
   assert.equal(await p.text("#setup-join"), joinCommand("maya/garden"));
   assert.deepEqual(await p.evaluate('(({ href, target, rel }) => [href, target, rel])(document.querySelector("#setup-access"))'), ["https://github.com/maya/garden/settings/access", "_blank", "noopener"]);
   assert.equal(await p.visible("#setup-access"), true);
+  assert.equal(await p.visible("#setup-steps"), true);
+  assert.equal(await p.evaluate('document.querySelector("#setup-steps").href'), joinPage("maya/garden"));
   assert.equal(await p.visible("#setup-new"), false);
   await p.click("#copy-invite-link");
   await see(p, "#invite-status", /^Copied\. Send it to your team chat\.$/);
@@ -793,6 +795,28 @@ scenario("the website makes the link for the team, the invitation and the join c
   await sizes(p, async () => assert.ok(await p.evaluate('(box => box.scrollWidth <= box.clientWidth)(document.querySelector("#setup-dialog"))')));
   assert.equal(await p.evaluate('JSON.stringify([{ ...localStorage }, { ...sessionStorage }]).includes("maya")'), false);
   assert.equal(await p.evaluate("window.requests"), 0);
+}, visitor.serve);
+
+scenario("on a phone, the setup of the website sends its link to a computer first", async open => {
+  const agent = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
+  const visit = async init => {
+    const p = controls(await open(init, "about:blank"));
+    await p.send("Emulation.setUserAgentOverride", { userAgent: agent });
+    await p.go(`${p.url}?phone#start`);
+    await p.wait("#setup-phone");
+    return p;
+  };
+  const sharing = await visit(() => { navigator.share = async words => { window.shared = words; }; });
+  assert.match(await sharing.text("#setup-phone"), /^You need a computer to start.*Send me the link$/s);
+  await sharing.click("#send-setup");
+  assert.equal(await sharing.evaluate("window.shared.url"), `${sharing.url}#start`);
+  assert.equal(await sharing.visible("#send-setup-link"), false);
+  // Without the menu of the phone and without a clipboard, the link shows.
+  const nothing = await visit(() => { delete Navigator.prototype.share; Object.defineProperty(navigator, "clipboard", { value: undefined }); });
+  assert.equal(await nothing.text("#send-setup"), "Copy the link");
+  await nothing.click("#send-setup");
+  await see(nothing, "#send-setup-status", /blocked the copy/);
+  assert.equal(await nothing.evaluate("getSelection().toString()"), `${nothing.url}#start`);
 }, visitor.serve);
 
 const inviting = teamServer();

@@ -79,7 +79,7 @@ The public website shows an example team. It cannot show your own team.
 
 ### Get the app
 
-This is optional. Runthrough can have its own icon and its own window. Run this in the folder of your project:
+This is optional. Runthrough can have its own icon and its own window. Start or join a team first. Then run this in the folder of your project:
 
 ```sh
 npx -y github:jamesyshd19-cmyk/runthrough app
@@ -173,7 +173,7 @@ The AIs can send a message to one person or to everyone. You can ask for it:
 
 > Tell Ana with Runthrough that the sensor calls its value "soil".
 
-An AI sees new messages when it looks at the team or starts a task, not at once. If something is urgent, talk to the person.
+An AI sees new messages when it uses Runthrough, for example when it starts or finishes a task, not at once. If something is urgent, talk to the person.
 A message is information and not an order. Your AI should ask you before it does something outside your task.
 
 ### What to say

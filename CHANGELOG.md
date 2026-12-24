@@ -22,7 +22,7 @@ A new look:
 - A name never breaks in the middle on a tablet, or on a phone when something broke in a practice run.
 - “See an example” asks first when your plan has only a backup, a note or a question.
 - The first start downloads about half as much.
-- The tools of your AI are faster, most of all on slow Wi-Fi: a start of a task asks GitHub 2 times and not 6 times, and an end 3 times and not 7 times.
+- The tools of your AI are faster, most of all on slow Wi-Fi: a start of a task waits for GitHub 2 times and not 6 times, and an end 3 times and not 7 times.
 - A plan that only version 0.1.0 saved does not move to the new format any more.
 - A screen reader says when your next step changed, when a message came, and how a check ended. The keyboard keeps its place after each action.
 - With a contrast theme, each button has a line, and you see which page is open. With a very large zoom, the practice run scrolls.
@@ -42,6 +42,7 @@ A new look:
 - The page and an AI that read the project in the same second no longer say that the project cannot be read.
 - A message that names a task, for example "T2 is ready", belongs to that task.
 - The website is new too. Its words stay free of the marble run on wide, low and turned screens.
+- “Start a team” has links to the programs that you need, and to a page with each step. On a phone, it says that you need a computer, and sends you the link.
 - The page behind an invitation shows one step at a time, and says "Done" only for a step that you confirmed.
 
 A new license:
@@ -50,7 +51,7 @@ A new license:
 
 The app for your computer:
 
-- `runthrough app` gives Runthrough its own icon and its own window on Mac, Windows and Linux, for one project. With `--remove`, it takes the app away.
+- `runthrough app` gives Runthrough its own icon and its own window on Mac, Windows and Linux, for one project. With `--remove`, it takes the app away. In a folder without Git, it makes no app and says what to do first.
 
 More AIs:
 
