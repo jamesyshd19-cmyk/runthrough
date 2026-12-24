@@ -186,12 +186,14 @@ const calls = {
   },
   async plan_work(session, { division, ...plan }) {
     if (!division) {
-      const { team: next, code, replaces } = await session.previewPlan(plan);
+      const { team: next, code, replaces, old, unmerged } = await session.previewPlan(plan);
       const idle = next.people.map((item) => item.name).filter((name) => !minutesOf(next, name));
       return ["Not saved yet. This is the division:", board(next, await session.me()),
         isAlone(next) && ALONE,
         idle.length && `Tell the user: ${idle.join(" and ")} has no task in this plan.`,
-        replaces && `Tell the user: this replaces the plan of ${replaces} tasks that the team has now. Nobody has started it.`,
+        replaces && !old.length && `Tell the user: this replaces the plan of ${replaces} tasks that the team has now. Nobody has started it.`,
+        old.length && `Tell the user: THIS REPLACES THE WHOLE PLAN. All ${replaces} old tasks go from the board, also the finished ones. If the user wants to add or change only some tasks, use change_task. Pushed branches stay on GitHub, and code in the main branch stays there. Everyone gets a message with the old branches. Work that somebody did not push is only on the computer of that person.`,
+        unmerged.length && `${unmerged.map((task) => `${task.id} (${task.owner})`).join(", ")}: finished, but not in the main branch. If the new plan needs this work, merge it first.`,
         `Show it to the user. If they agree, call plan_work again with the same plan and division: "${code}".`];
     }
     const team = await session.savePlan(plan, division);
@@ -200,7 +202,7 @@ const calls = {
     return [`The plan is saved. Ready to start: ${ready.join(", ")}.`, board(team, me), isAlone(team) && ALONE, headline(team, me)];
   },
   async start_task(session, { task: id, begin_again: beginAgain = false }) {
-    const { team, task, commands, push, again, before, isThere, base, stopped, ready } = await session.startTask(id, { beginAgain });
+    const { team, task, commands, push, again, before, isThere, base, stopped, ready, packages = [] } = await session.startTask(id, { beginAgain });
     const me = await session.me();
     if (!task) {
       const { merged, main } = await look(session, team);
@@ -221,6 +223,7 @@ const calls = {
       before.length && isThere && `${start(one)} worked on this task before you. The branch has the work that was pushed. Newer work can still be on the computer of ${any}. After the commands below, look at the branch before you change anything: git log --stat ${base}..HEAD\nThe list can also have finished work of other tasks. Look at the commits that change the files of this task. Tell the user what is there and what is missing. Keep what works, and go on from it. Do not begin again.`,
       again && before.length && !isThere && !task.commit && `${start(one)} worked on this task before you, but GitHub has no branch for it yet. If the user has not decided to begin again without that work, ask them first. Otherwise go on with your work.`,
       `Change only: ${task.files.join(", ")}`,
+      ...packages.slice(0, 3).map(({ file, id: other, owner }) => `${file} belongs to ${other} (${owner}). If this task needs a new package, ask ${owner} with send_message before you install it.`),
       `It is done when:\n${quote(task.done)}`,
       task.details && `Details:\n${quote(task.details)}`,
       task.note && `Note on this task:\n${quote(task.note)}`,

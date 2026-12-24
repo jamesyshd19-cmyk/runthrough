@@ -31,6 +31,9 @@ When an AI stops in the middle, for example because it has no usage left:
 
 When the plan changes in the middle:
 
+- A team can replace the whole plan for a completely new idea. It shows what goes away, waits until nobody works, and tells everyone the old branches. Before, you had to remove each task.
+- If `package.json` belongs to another person, your AI hears it before it installs a package. If it happens anyway, the refusal says how to get the package. Before, a task could end without it.
+- After a conflict that a person repaired on the branch, a squash merge counts as merged.
 - The person who had a task, or who gets one, receives a message with the reason. The reason stays on the task when somebody starts it again.
 - A task that opens again after a squash merge starts with the newest main branch, so it does not conflict with its own first work.
 - When everything is merged, the page and the AI say how to get the finished project. If GitHub does not answer, they do not guess.

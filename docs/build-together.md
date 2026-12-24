@@ -168,12 +168,13 @@ Then plan and practise the demo in the same page. The [guide for the demo](pract
 | A second task while your first one is open | Finish the first one |
 | A finished task whose branch is not on GitHub | Push the branch |
 | A branch that changed files of another person's task | Undo those changes. Ask the owner to make them, or add a task for them that needs the owner's task |
+| A new package (`npm install`), when `package.json` belongs to another person's task | Undo the change, but do not finish without the package. Ask the owner to add it and to finish their task. If the task is done already, open it again first, or add a new one. Then merge their finished branch into yours |
 
 If a branch changed files that are in no task, Runthrough accepts it and tells your AI.
 
 ## When the plan changes
 
-After the first task starts, you cannot replace the whole plan. You change single tasks. Tell your AI what you want:
+Mostly you change single tasks. Tell your AI what you want:
 
 | Change | When it works |
 | --- | --- |
@@ -183,6 +184,8 @@ After the first task starts, you cannot replace the whole plan. You change singl
 | Open a task again | If it is done and no started task needs it, also after the merge |
 | Remove a task | If nobody started it and no other task needs it |
 | Take out a person | If the person has no tasks, for example after a typing mistake in the name |
+
+**For a completely new idea,** give the new plan to your AI as before. It shows the division first, and says that the old tasks go from the board. Nobody may work at that moment: each person pushes their work, and then finishes the task or puts it back. Then everyone gets a message with the old branches. Pushed branches stay on GitHub, and code in the main branch stays there. The new tasks get new numbers and new branches.
 
 You can also change tasks on the page, except to add one. The AI of the person who had the task, or who gets it, receives a message about it with your reason.
 
