@@ -1364,8 +1364,8 @@ test("the tasks of a person who leaves move in one step, with one message for ea
   await refused(c.act("hand", { task: ["T2", "T3"], to: "Ana", stopped: ["T3"] }), /T3 is not in progress/);
   const before = await a.git("ls-remote", "origin", ref);
   // Ben starts T2 again after somebody looked at the board. An old decision may not stop the new work.
-  const seen = (await c.read()).tasks.slice(1, 3).map(({ id, owner, state, startedAt }) => ({ id, owner, state, startedAt }));
-  for (const old of [{ owner: "Cleo" }, { state: "todo" }, { startedAt: seen[0].startedAt - 1 }]) {
+  const { tasks, planned } = await c.read(), seen = tasks.slice(1, 3).map(({ id, owner, state, startedAt }) => ({ id, owner, state, startedAt, planned }));
+  for (const old of [{ owner: "Cleo" }, { state: "todo" }, { startedAt: seen[0].startedAt - 1 }, { planned: planned - 1 }]) {
     for (const action of ["hand", "release", "remove", "reopen"]) await refused(c.act(action, { task: "T2", to: "Ana", stopped: true, seen: [{ ...seen[0], ...old }] }), /T2 changed in the meantime, so nothing is saved/);
   }
   await c.act("hand", { task: ["T2", "T3"], to: "ana", seen, note: "Ben went home", stopped: ["T2"] });

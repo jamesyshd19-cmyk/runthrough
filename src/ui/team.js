@@ -375,12 +375,12 @@ async function changeTask(event) {
   event.preventDefault();
   const action = event.submitter?.value ?? "hand";
   const task = openTask;
-  const item = view.team.tasks.find(({ id }) => id === task), { branch } = item;
+  const { tasks, planned } = view.team, item = tasks.find(({ id }) => id === task), { branch } = item;
   if (action === "remove" && !await ask({ title: `Remove ${task}?`, text: `The task goes away for the whole team.${branch ? ` Its work stays on GitHub, on the branch ${branch}, only if somebody pushed it. A new task starts without that work.` : ""}`, yes: "Remove it", no: "Keep it" })) return;
   const rest = action === "hand" && $("task-all").checked ? restOf(item) : [];
   const doing = [item, ...rest].filter(({ state }) => state === "doing").map(({ id }) => id);
   // What the person sees here decides. If a task changes in the meantime, the rule refuses this.
-  const seen = [item, ...rest].map(({ id, owner, state, startedAt }) => ({ id, owner, state, startedAt }));
+  const seen = [item, ...rest].map(({ id, owner, state, startedAt }) => ({ id, owner, state, startedAt, planned }));
   const more = action === "hand" ? { to: $("task-to").value, ...(rest.length && { task: [task, ...rest.map(({ id }) => id)] }), ...(doing.length && { stopped: rest.length ? doing : true, note: $("task-note").value }) } : action === "remove" ? {} : { note: $("task-note").value };
   const isOpen = branch && !(work?.ok && (work.isSafe || !work.isMine));
   const others = rest.some((other) => other.branch) ? ` Runthrough looked only at the work on ${task}. Of the other tasks, the next person gets only the work that is on GitHub.` : "";
