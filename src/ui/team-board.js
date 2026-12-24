@@ -89,7 +89,7 @@ function drawPerson(view, person, colours, onChange) {
     ]),
     tasks.length
       ? make("ul", { className: "tasks" }, tasks.map((task) => drawTask(view, task, onChange)))
-      : make("p", { className: "hint no-tasks", text: `No task yet.${!isMe && onChange && spareTasks(view.team, person.name).length ? ` To give ${person.name} one, press “Change” at a task that nobody started.` : ""}` }),
+      : make("p", { className: "hint no-tasks", text: `No task yet.${!isMe && onChange && spareTasks(view.team, person.name, view.merged).length ? ` To give ${person.name} one, press “Change” at a task that nobody started.` : ""}` }),
   ]), colours, person.name);
 }
 

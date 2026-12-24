@@ -28,7 +28,7 @@ export function invitation({ repository, from = "" }) {
     "",
     `   ${joinCommand(full)}`,
     "",
-    "The command copies the project and connects your AI. It asks you before each change.",
+    "The command copies the project and connects your AI. It shows you what it will do and asks you first.",
     `Runthrough is free and open source: ${SOURCE}`,
   ].join("\n");
 }
