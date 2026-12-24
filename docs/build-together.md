@@ -54,7 +54,7 @@ The public website shows an example team. It cannot show your own team.
 
 This is optional. One person runs `npx -y github:jamesyshd19-cmyk/runthrough setup` in the project. It writes an entry into two files, `.mcp.json` for Claude Code and `.codex/config.toml` for Codex. Look at the files, then push them to your main branch.
 
-After that, the AI of each teammate asks one time to trust the project, and Runthrough is connected. The files name exactly the version of Runthrough that wrote them, so everyone uses the same one. It is the long number after `#`. If there is no number, each person gets the newest version. An entry that is there already stays, and the other AI gets the same version.
+After that, the AI of each teammate asks one time to trust the project, and Runthrough is connected. The first time, both files name exactly the version of Runthrough that writes them, so everyone uses the same one. It is the long number after `#`. If there is no number, each person gets the newest version. If one file has an entry already, that entry stays, and the other AI gets the same version.
 
 A file like this can start a program on the computer of each teammate. So accept changes to it only from people you trust. Claude Code on Windows cannot use the shared file. There, the join command connects it.
 
