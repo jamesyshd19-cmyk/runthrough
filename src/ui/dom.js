@@ -73,7 +73,11 @@ export function ask({ title, text, yes, no, focusYes = false }) {
   dialog.showModal();
   $(focusYes ? "ask-yes" : "ask-no").focus();
   return new Promise((resolve) => {
-    dialog.addEventListener("close", () => resolve({ yes: true, no: false }[dialog.returnValue] ?? null), { once: true });
+    dialog.addEventListener("close", function answer() {
+      if (dialog.open) return; // A late event from the question before this one.
+      dialog.removeEventListener("close", answer);
+      resolve({ yes: true, no: false }[dialog.returnValue] ?? null);
+    });
   });
 }
 

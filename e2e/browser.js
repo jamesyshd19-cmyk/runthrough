@@ -32,7 +32,7 @@ export async function until(check, message, timeout = 4000) {
   assert.fail(message);
 }
 
-let browser, profile, endpoint;
+let browser, profile, endpoint, browserSend;
 before(async () => {
   if (!executable) return;
   profile = await mkdtemp(join(tmpdir(), "runthrough-"));
@@ -43,11 +43,12 @@ before(async () => {
     `--user-data-dir=${profile}`,
   ], { stdio: "ignore" });
   await once(browser, "spawn");
-  const port = await until(async () => {
+  const [port, path] = await until(async () => {
     const text = await readFile(join(profile, "DevToolsActivePort"), "utf8").catch(() => "");
-    return text.split("\n")[0];
+    return text.split("\n").length > 1 && text.split("\n");
   }, "Browser did not start. Check CHROME_PATH.", 6000);
   endpoint = "http://127.0.0.1:" + port;
+  browserSend = await connect(`ws://127.0.0.1:${port}${path}`, () => {});
 });
 
 after(async () => {
@@ -125,7 +126,9 @@ async function open(t, url, errors, init, address) {
     }
   }
   await go(address);
-  return { url, directory, send, evaluate, go, key };
+  // A setting for the whole browser. The one for a page can arrive too late, and then the file goes to the real downloads folder.
+  const saveDownloadsHere = () => browserSend("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: directory });
+  return { url, directory, saveDownloadsHere, send, evaluate, go, key };
 }
 
 export function scenario(name, run) {

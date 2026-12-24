@@ -22,6 +22,9 @@ let afterRun = () => {};
 const TICK_MS = 200;
 const TICKS_BETWEEN_SAVES = 5; // So a reload loses one second at most.
 
+/** Rounds up, so a run that is a moment over the limit never counts as in time. */
+const wholeSeconds = (ms) => Math.ceil(Math.round(ms) / 1000);
+
 const isPaused = () => session.since === null;
 
 // ---------- Start ----------
@@ -144,6 +147,7 @@ function drawStage() {
   $("stage-notes-text").textContent = step.notes;
   $("stage-notes").hidden = !step.notes.trim();
   $("stage-backup").hidden = !session.broke;
+  $("stage-backup-text").textContent = app.plan.backup.action.trim() || "You have no backup plan yet. Decide now, then write it down after this run.";
   $("stage-main").classList.toggle("has-side", session.broke || Boolean(step.notes.trim()));
   $("stage-next").textContent = next ? `Next: ${next.owner ? `${next.owner}, ` : ""}${next.title}` : "This is the last step";
   $("next").textContent = next ? "Next" : "Finish";
@@ -187,10 +191,8 @@ function useBackup() {
   if (session.broke) return;
   session = markBroken(session);
   outcomeChosen = false;
-  const action = app.plan.backup.action.trim();
-  $("stage-backup-text").textContent = action || "You have no backup plan yet. Decide now, then write it down after this run.";
-  $("stage-announce").textContent = `Use the backup. ${action}`;
   drawStage();
+  $("stage-announce").textContent = `Use the backup. ${$("stage-backup-text").textContent}`;
   $("stage-main").scrollTop = 0;
   $("next").focus();
 }
@@ -221,7 +223,7 @@ function askWhatHappened() {
   drawStage();
   const { steps, limitSeconds } = app.plan;
   const times = readTimes(session, performance.now());
-  $("finish-title").textContent = `That took ${formatTime(times.total / 1000)} of ${formatTime(limitSeconds)}`;
+  $("finish-title").textContent = `That took ${formatTime(wholeSeconds(times.total))} of ${formatTime(limitSeconds)}`;
   $("finish-steps").replaceChildren(...steps.map((step, index) => {
     const actual = Math.round(times.steps[index] / 1000);
     return make("tr", {}, [
@@ -278,7 +280,7 @@ function describeRun() {
     at: new Date().toISOString(),
     presenter,
     outcome: document.querySelector('[name="outcome"]:checked').value,
-    seconds: Math.round(times.total / 1000),
+    seconds: wholeSeconds(times.total),
     steps: app.plan.steps.map((step, index) => ({
       title: step.title, owner: step.owner, planned: step.seconds, actual: Math.round(times.steps[index] / 1000),
     })),

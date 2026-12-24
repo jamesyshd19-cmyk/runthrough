@@ -3,7 +3,7 @@ import { createPlan, duplicatePlan, mergeRuns } from "../plan.js";
 import { fromFile } from "../share.js";
 import { listPlans, openPlan, planKey } from "../storage.js";
 import { $, download, make, makeButton } from "./dom.js";
-import { app, deletePlan, newPlan, replaceWithUndo, say, storage, switchTo } from "./state.js";
+import { app, deletePlan, newPlan, readyToLeave, replaceWithUndo, say, storage, switchTo } from "./state.js";
 
 const MAX_FILE_BYTES = 5_000_000; // The largest plan we can save is smaller than this.
 const CANNOT_OPEN = "That plan could not be opened. Your current plan did not change.";
@@ -44,13 +44,15 @@ function drawEntry(entry) {
   ]);
 }
 
-function openSaved(id) {
+async function openSaved(id) {
+  if (!await readyToLeave()) return;
   const { plan } = openPlan(storage, id);
   if (plan) switchTo(plan, `“${nameOf(plan)}” is open.`);
   else say(CANNOT_OPEN);
 }
 
-function duplicate(id) {
+async function duplicate(id) {
+  if (!await readyToLeave()) return;
   const plan = id === app.plan.id ? app.plan : openPlan(storage, id).plan;
   if (!plan) {
     say(CANNOT_OPEN);
@@ -69,6 +71,7 @@ async function openFile(file) {
     say("That file is not a Runthrough plan. Your current plan did not change.");
     return;
   }
+  if (plan.id !== app.plan.id && !await readyToLeave()) return;
   const saved = plan.id === app.plan.id ? { plan: app.plan, problem: null } : openPlan(storage, plan.id);
   if (saved.plan) {
     // The same project. Take the text from the file, and keep the runs of both.
@@ -86,8 +89,9 @@ export function connectPlans() {
     drawList();
     $("plans-dialog").showModal();
   });
-  $("new-plan").addEventListener("click", () => {
+  $("new-plan").addEventListener("click", async () => {
     $("plans-dialog").close();
+    if (!await readyToLeave()) return;
     newPlan();
     $("name").focus();
   });

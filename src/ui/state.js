@@ -2,7 +2,7 @@
 // It saves, keeps one Undo, and stays in step with other tabs.
 import { createPlan, mergeRuns } from "../plan.js";
 import { openPlan, planKey, removePlan, savePlan, startPlan } from "../storage.js";
-import { $, keepFocus } from "./dom.js";
+import { $, ask, keepFocus } from "./dom.js";
 
 const TAB_KEY = "runthrough:tab"; // In sessionStorage, so each tab remembers its own plan.
 const MESSAGE_MS = 8000;
@@ -36,6 +36,7 @@ const started = startPlan(storage, readText(tabStorage, TAB_KEY));
 export const app = { plan: started.plan, running: false };
 
 let undo = null;             // { plan } to swap back, or { deleted } to restore a whole plan.
+let unsaved = false;          // The last save failed, so the edits are only on this screen.
 let hiding = null;            // The timer that hides a message.
 let changedElsewhere = false; // Another tab saved this plan during a run.
 let lastText = readText(storage, planKey(app.plan.id)); // What this tab last read or saved.
@@ -92,7 +93,8 @@ export function save() {
     const stored = readStored();
     if (stored) app.plan = mergeRuns(app.plan, stored);
   }
-  if (!savePlan(storage, app.plan)) {
+  unsaved = !savePlan(storage, app.plan);
+  if (unsaved) {
     // It also refuses to write over a saved copy that nobody can read.
     say(openPlan(storage, app.plan.id).problem === "unreadable" ? CANNOT_READ : CANNOT_SAVE, { stay: true });
     return;
@@ -107,6 +109,23 @@ function rememberInTab() {
   } catch {
     // Then this tab opens the last plan after a reload.
   }
+}
+
+/** The user has the plan in a file, so nothing is lost if they leave it. */
+export function savedInFile() {
+  unsaved = false;
+}
+
+/** Call this before another plan opens. It asks first if this plan could not be saved. */
+export async function readyToLeave() {
+  if (unsaved) save(); // There may be space again.
+  if (!unsaved) return true;
+  return await ask({
+    title: "Leave this plan? It is not saved",
+    text: "This browser could not save your last changes. They are lost if you open another plan. To keep them, stay here and use “Share or save” to save a file.",
+    yes: "Leave without saving",
+    no: "Stay here",
+  }) === true;
 }
 
 // ---------- Changing the plan ----------
@@ -141,6 +160,7 @@ export function replaceWithUndo(next, text, before = app.plan) {
 export function switchTo(plan, text, { saveNow = false } = {}) {
   if (undo?.plan) undo = null; // It belongs to the plan we leave. A deleted plan can still come back.
   app.plan = plan;
+  unsaved = false;
   lastText = readText(storage, planKey(plan.id));
   rememberInTab();
   redrawAll();
@@ -196,12 +216,27 @@ function restorePlan({ id, text, wasOpen }) {
 
 // ---------- Two tabs ----------
 
+/**
+ * Another tab changed the plan after an edit that can be undone.
+ * Undo then puts back only what that edit changed. If the other tab changed the same part, there is nothing to undo.
+ */
+function undoOnTopOf(latest) {
+  const isSame = (a, b, key) => JSON.stringify(a[key]) === JSON.stringify(b[key]);
+  const before = undo.plan;
+  const after = app.plan;
+  const parts = Object.keys(before).filter((key) =>
+    !["runs", "deletedRuns"].includes(key) && !isSame(before, after, key) && isSame(latest, after, key));
+  if (!parts.length) return null;
+  return { plan: { ...latest, ...Object.fromEntries(parts.map((key) => [key, before[key]])) } };
+}
+
 /** Shows the version another tab saved, with the runs of both copies. */
 export function showOtherTab() {
   changedElsewhere = false;
   const stored = readStored();
   if (!stored) return;
   const latest = mergeRuns(stored, app.plan);
+  if (undo?.plan) undo = undoOnTopOf(latest);
   app.plan = latest;
   lastText = readText(storage, planKey(latest.id));
   redrawAll();
@@ -240,6 +275,9 @@ export function listenForOtherTabs() {
     }
     if (app.running) changedElsewhere = true; // Wait until the run ends.
     else showOtherTab();
+  });
+  window.addEventListener("beforeunload", (event) => {
+    if (unsaved) event.preventDefault();
   });
   $("undo").addEventListener("click", undoLast);
   $("close-message").addEventListener("click", () => {

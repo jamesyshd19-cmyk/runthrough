@@ -45,7 +45,7 @@ export function controls(page) {
     await send("DOM.setFileInputFiles", { nodeId, files: [path] });
   }
   async function download() {
-    await send("Page.setDownloadBehavior", { behavior: "allow", downloadPath: page.directory });
+    await page.saveDownloadsHere();
     await click(/^Share or save$/i);
     await click(/^Save (a )?file$/i);
     const file = await until(async () => {

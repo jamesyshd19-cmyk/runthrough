@@ -2,7 +2,7 @@
 import { createPlan, formatTime } from "../plan.js";
 import { fromLink, toFile, toLink, toText } from "../share.js";
 import { $, download, make } from "./dom.js";
-import { app, say, switchTo } from "./state.js";
+import { app, readyToLeave, savedInFile, say, switchTo } from "./state.js";
 
 async function copy(text, message) {
   try {
@@ -34,6 +34,7 @@ function copyLink() {
 function saveFile() {
   const name = app.plan.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "demo";
   download(toFile(app.plan), `${name}-runthrough.json`);
+  savedInFile();
   $("share-dialog").close();
   say("File saved. Look in your downloads.");
 }
@@ -59,10 +60,11 @@ export function openSharedLink() {
   drawSharedPlan(plan);
   const dialog = $("shared-dialog");
   dialog.returnValue = "cancel";
-  dialog.onclose = () => {
+  dialog.onclose = async () => {
     forgetLink();
     // Always a new id, so it can never replace a plan that is already here.
-    if (dialog.returnValue === "open") switchTo({ ...plan, id: createPlan().id }, "The shared plan is open.", { saveNow: true });
+    if (dialog.returnValue !== "open" || !await readyToLeave()) return;
+    switchTo({ ...plan, id: createPlan().id }, "The shared plan is open.", { saveNow: true });
   };
   dialog.showModal();
 }
