@@ -11,7 +11,7 @@ const step = record({
   title: text("An action the judges can see. Show the key result early."),
   owner,
   seconds: { type: "integer", minimum: LIMITS.minStepSeconds, maximum: LIMITS.maxStepSeconds },
-  notes: text("What to say. Anyone with the link can read this. Leave out secrets."),
+  notes: text("Only the words that the owner says, at most two words for each second of the step. No stage directions. If the team must prepare the backup, start the notes of step 1 with \"Before the demo:\" and what to prepare. Anyone with the link can read this. Leave out secrets."),
 });
 const draft = record({
   runthrough: { type: "integer", enum: [1] },
@@ -19,7 +19,7 @@ const draft = record({
   goal: text("The one result the judges must see"),
   timeLimitMinutes: { type: "number", minimum: LIMITS.minLimitSeconds / 60, maximum: LIMITS.maxLimitSeconds / 60 },
   steps: { type: "array", items: step, minItems: 1, maxItems: LIMITS.steps },
-  backup: record({ when: text("A visible sign to switch"), then: text("Who does what if the demo fails") }),
+  backup: record({ when: text("A visible sign to switch"), then: text("Who does what on stage, in 25 words or fewer, because the team reads it in the middle of the demo. It must work without the part that failed.") }),
   questions: { type: "array", maxItems: LIMITS.questions, items: record({ text: text("A judge's question"), owner }) },
   link: { type: "string", enum: ["short", "full"], description: "Default short. Use full for remote or single-use sessions and other devices." },
 }, ["runthrough", "name", "goal", "timeLimitMinutes", "steps", "backup", "questions"]);

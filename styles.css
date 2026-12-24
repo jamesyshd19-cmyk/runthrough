@@ -210,7 +210,7 @@ button:disabled:hover { background: var(--page); }
 .view > section { min-width: 0; }
 #moment-label { margin: 0; font-size: clamp(1.5rem, 2.4vw, 2rem); line-height: 1.2; }
 .moment { margin: 0.75rem 0 0.5rem; padding: 0.7rem 0.9rem; font-size: 1.1875rem; line-height: 1.4; }
-.starters { gap: 0 1.5rem; margin-top: 0.25rem; }
+.starters { gap: 0.5rem; margin-top: 0.75rem; }
 .first-run { display: grid; gap: 1.25rem; justify-items: start; }
 .first-run ol { display: grid; gap: 0.5rem; padding: 0; counter-reset: first-run; list-style: none; }
 .first-run li { display: grid; grid-template-columns: 1.625rem 1fr; gap: 0.75rem; counter-increment: first-run; }

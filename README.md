@@ -10,23 +10,9 @@ Runthrough is a free, open-source tool for hackathon teams. Give each person a s
 
 **Early beta.** No hackathon team has tested it yet. [Tell us what is wrong or missing](https://github.com/jamesyshd19-cmyk/runthrough/issues).
 
-## Run it on your computer
-
-After you download it, this also works without internet. You need [Node.js](https://nodejs.org/) 22 or newer and a browser. There are no packages to install and no account.
-
-```sh
-git clone https://github.com/jamesyshd19-cmyk/runthrough.git
-cd runthrough
-npm start
-```
-
-No Git? Select **Code → Download ZIP** on GitHub, extract it, open a terminal in that folder and run `npm start`.
-
-The app opens in your browser. If it does not, open the address that the terminal shows. The server runs only on your computer. It tries port 4173 first, then the next free port. Set `NO_OPEN=1` to keep the browser closed. Press Ctrl+C to stop.
-
 ## How it works
 
-![A practice run. The whole screen is the timer: Ben has 37 seconds left, and his colour drains as the time runs out.](docs/practice-run.png)
+![A practice run after someone pressed “It broke”. The backup is on the screen, Ben has 37 seconds left, and his colour drains as the time runs out.](docs/practice-run.png)
 
 1. **Plan.** Write the one thing judges must see. Give each step an owner, a time and notes on what to say.
 2. **Decide on a backup.** Write when you switch to it and what you show then.
@@ -59,6 +45,20 @@ codex mcp add runthrough -- npx -y github:jamesyshd19-cmyk/runthrough
 ```
 
 [Connect your AI](docs/connect-your-ai.md) has the other apps, what is sent where, and how to remove it.
+
+## Run it on your computer
+
+After you download it, this also works without internet. You need [Node.js](https://nodejs.org/) 22 or newer and a browser. There are no packages to install and no account.
+
+```sh
+git clone https://github.com/jamesyshd19-cmyk/runthrough.git
+cd runthrough
+npm start
+```
+
+No Git? Select **Code → Download ZIP** on GitHub, extract it, open a terminal in that folder and run `npm start`.
+
+The app opens in your browser. If it does not, open the address that the terminal shows. The server runs only on your computer. It tries port 4173 first, then the next free port. Set `NO_OPEN=1` to keep the browser closed. Press Ctrl+C to stop.
 
 ## Saving and sharing
 
