@@ -292,6 +292,78 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     assert.equal((await a.finishTask({})).task.state, "done");
   });
 
+  test("a task may put back what an earlier task changed, also when the main branch moved on", async () => {
+    const { a, clone } = await repo();
+    const [b, c] = [await clone("Ben"), await clone("Cleo")];
+    await b.act("join", { name: "Ben" });
+    const first = await begin(a, [task("Ana", "base"), task("Ben", "base", ["T1"])]);
+    await a.commit("base", "Ana's version");
+    await a.git("push", "origin", first);
+    await a.finishTask({});
+    const second = await b.startTask();
+    await b.follow(second.commands);
+    await b.git("commit", "-q", "--allow-empty", "-m", "Nothing yet");
+    await b.git("push", "origin", second.task.branch);
+    await refused(b.finishTask({}), /no new work/);
+    await b.commit("base", "original");
+    await b.git("push", "origin", second.task.branch);
+    await c.commit("other", "more work");
+    await c.git("push", "origin", "main");
+    assert.equal((await b.finishTask({ note: "Back to the first version" })).task.state, "done");
+  });
+
+  test("three tasks in a row can change one file there and back", async () => {
+    const { a, clone } = await repo();
+    const [b, c] = [await clone("Ben"), await clone("Cleo")];
+    await b.act("join", { name: "Ben" });
+    await c.act("join", { name: "Cleo" });
+    await begin(a, [task("Ana", "base"), task("Ben", "base", ["T1"]), task("Cleo", "base", ["T2"])]);
+    for (const [person, text] of [[a, "A"], [b, "B"], [c, "A"]]) {
+      const { task: own, commands } = await person.startTask();
+      if (person !== a) await person.follow(commands);
+      await person.commit("base", text);
+      await person.git("push", "origin", own.branch);
+      assert.equal((await person.finishTask({})).task.state, "done");
+    }
+  });
+
+  test("a file that is put back stays out of the way when its owner changes it in the main branch", async () => {
+    const { a, clone } = await repo();
+    const b = await clone("Ben");
+    await b.act("join", { name: "Ben" });
+    const branch = await begin(a, [task("Ana", "a"), task("Ben", "base")]);
+    await a.commit("a");
+    await a.commit("base", "Ana was here");
+    await a.commit("base", "original");
+    await a.git("push", "origin", branch);
+    await b.commit("base", "Ben's new version");
+    await b.git("push", "origin", "main");
+    assert.equal((await a.finishTask({})).task.state, "done");
+  });
+
+  for (const isSquashed of [true, false]) test(`an old copy of another person's file is refused, also if the earlier task is ${isSquashed ? "" : "not "}in the main branch`, async () => {
+    const { a, clone } = await repo();
+    const b = await clone("Ben");
+    await b.act("join", { name: "Ben" });
+    const first = await begin(a, [task("Ana", "a"), task("Ana", "b", ["T1"]), task("Ben", "base")]);
+    await a.commit("a");
+    await a.git("push", "origin", first);
+    await a.finishTask({});
+    if (isSquashed) {
+      await b.git("fetch", "-q");
+      await b.git("merge", "--squash", "origin/" + first);
+      await b.git("commit", "-qm", "Squash");
+    }
+    await b.commit("base", "Ben's new version");
+    await b.git("push", "origin", "main");
+    const second = await a.startTask();
+    await a.follow(second.commands);
+    await a.commit("b");
+    await a.commit("base", "original");
+    await a.git("push", "origin", second.task.branch);
+    await assert.rejects(a.finishTask({}), /files of other people: base \(T3, Ben\)/);
+  });
+
   test("a task that changes hands or opens again takes its reason and its code along", async () => {
     const { a, clone } = await repo();
     const b = await clone("Ben");

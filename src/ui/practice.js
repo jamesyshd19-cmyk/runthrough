@@ -1,5 +1,5 @@
 // The Practice part: planned times against actual times, and every run so far.
-import { deleteRun, fingerprint, formatTime, stepTimes, totalSeconds, useActualTimes } from "../plan.js";
+import { MIN_STEP_PRACTICE, deleteRun, fingerprint, formatTime, stepTimes, totalSeconds, useActualTimes } from "../plan.js";
 import { MIN_BACKUP_SECONDS, isFullRun } from "../readiness.js";
 import { $, ask, make, makeButton } from "./dom.js";
 import { app, onDraw, replacePlan, replaceWithUndo } from "./state.js";
@@ -21,7 +21,7 @@ function difference(planned, actual) {
 /** Says why a run is too short for the checks, or returns "". */
 export function whyTooShort(plan, run) {
   if (run.outcome === "worked") {
-    return isFullRun(plan, run) ? "" : "Too short to count: a good run takes at least half of the planned time, and skips no step.";
+    return isFullRun(plan, run) ? "" : `Too short to count: a good run takes at least half of the planned time, and at least ${MIN_STEP_PRACTICE} seconds in each step.`;
   }
   return run.seconds >= MIN_BACKUP_SECONDS ? ""
     : `Too short to count: backup practice takes at least ${MIN_BACKUP_SECONDS} seconds.`;
@@ -30,11 +30,12 @@ export function whyTooShort(plan, run) {
 /** What the answer in the finish form means for the checks, and the class for its colour. */
 export function whatItMeans(plan, run) {
   const tooShort = whyTooShort(plan, run);
+  // A live run that broke ends the row of good runs, also when it is too short for backup practice.
+  if (run.outcome === "broke") return { text: `${tooShort || "This counts as backup practice."} Your two good runs in a row start again.`, colour: tooShort && "too-short" };
   if (tooShort) return { text: tooShort, colour: "too-short" };
   if (run.outcome === "drill") return { text: "This counts as backup practice.", colour: "good" };
-  if (run.outcome === "broke") return { text: "This counts as backup practice. Your two good runs in a row start again.", colour: "" };
   const over = run.seconds - plan.limitSeconds;
-  return over > 0 ? { text: `Not a good run yet: ${formatTime(over)} over the limit.`, colour: "too-short" }
+  return over > 0 ? { text: `Not a good run yet: ${formatTime(over)} over the limit. Your two good runs in a row start again.`, colour: "too-short" }
     : { text: `This is a good run, with ${formatTime(-over)} to spare.`, colour: "good" };
 }
 
