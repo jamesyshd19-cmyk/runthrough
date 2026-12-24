@@ -674,6 +674,32 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     await refused(b.act("hand", { task: "T3", to: "Ben" }), /T1 and T3 both change a\. T1 is finished but not in the main branch\. Merge T1 first, or: /);
   });
 
+  test("a completely new plan waits for the people who work, keeps their branches, and tells everyone", async () => {
+    const { a, clone } = await repo();
+    const b = await clone("Ben");
+    await b.act("join", { name: "Ben" });
+    await begin(a, [{ ...task("Ana", "a"), files: ["a", "package.json"] }, task("Ben", "b")]);
+    const second = await b.startTask();
+    assert.deepEqual(second.packages, [{ file: "package.json", id: "T1", owner: "Ana" }]);
+    const idea = { name: "New idea", goal: "g", tasks: [task("Ana", "x"), task("Ben", "y", ["T1"])] };
+    await refused(b.previewPlan(idea), /works on this plan now: T1 \(Ana\) and T2 \(Ben\)/);
+    await a.commit("a", "finished");
+    await a.git("push", "-q", "origin", T1);
+    await a.finishTask({});
+    await b.act("release", { task: "T2" });
+    const { code, unmerged, old } = await b.previewPlan(idea);
+    assert.deepEqual([unmerged.map(({ id }) => id), old.map(({ id }) => id)], [["T1"], ["T1", "T2"]]);
+    // Somebody starts again after the look: the old code is no yes for that.
+    await b.startTask("T2");
+    await refused(b.savePlan(idea, code), /works on this plan now: T2 \(Ben\)/);
+    await b.act("release", { task: "T2" });
+    const team = await b.savePlan(idea, (await b.previewPlan(idea)).code);
+    assert.deepEqual(team.tasks.map(({ id, needs, state }) => [id, needs, state]), [["T3", [], "todo"], ["T4", ["T3"], "todo"]]);
+    assert.match(team.messages.at(-1).text, /^The team has a new plan\. The old tasks are not on the board any more\. Do not work on them\. Pushed branches stay on GitHub: t1-build-a \(T1, Ana\), t2-build-b \(T2, Ben\)\.$/);
+    const fresh = await a.startTask();
+    assert.deepEqual([fresh.task.id, fresh.task.branch], ["T3", "2-t3-build-x"]);
+  });
+
   test("a plan that somebody saw before a new task came is refused", async () => {
     const { a } = await repo();
     await a.act("join", { name: "Ana" });

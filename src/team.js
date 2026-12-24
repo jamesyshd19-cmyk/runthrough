@@ -175,12 +175,15 @@ export function divide(tasks, names) {
 
 export const minutesOf = (team, name) => team.tasks.filter((task) => same(task.owner, name)).reduce((sum, task) => sum + task.minutes, 0);
 
-/** Reads a plan for the whole team, divides it, and refuses one in which the work crosses. */
+/**
+ * Reads a plan for the whole team, divides it, and refuses one in which the work crosses. It takes the place of the old plan.
+ * Nobody may work at that moment, because a task in progress would go from the board together with the way to save it.
+ */
 export function setPlan(team, value) {
   if (!isObject(value) || !Array.isArray(value.tasks) || !value.tasks.length) refuse("The plan has no tasks.");
   if (value.tasks.length > TEAM_LIMITS.tasks) refuse(`A plan has at most ${TEAM_LIMITS.tasks} tasks.`);
-  const busy = team.tasks.filter((task) => task.state !== "todo");
-  if (busy.length) refuse(`The team already works on this plan (${list(busy.map((task) => task.id))}). Add or change single tasks.`);
+  const busy = team.tasks.filter((task) => task.state === "doing");
+  if (busy.length) refuse(`The team works on this plan now: ${list(busy.map((task) => `${task.id} (${task.owner})`))}. For a small change, add or change single tasks. For a completely new plan, each of them first pushes their work, and then finishes the task or puts it back. If a person is away, ask the team before you put their task back: work that is not pushed is only on the computer of that person.`);
   const ids = value.tasks.map((task, index) => line(task?.id, 10).toUpperCase() || `T${index + 1}`);
   const twice = ids.find((id, index) => ids.indexOf(id) !== index);
   if (twice) refuse(`Two tasks have the number ${twice}.`);
@@ -192,6 +195,10 @@ export function setPlan(team, value) {
   const circle = tasks.find((task) => before(tasks, task.id).has(task.id));
   if (circle) refuse(`${circle.id} waits for itself through the tasks that it needs. Remove one of the needs.`);
   refuseCrossing(tasks);
+  // An old session can still know a number of the old plan. So after the first start, each new task gets a new number.
+  const isNew = team.tasks.some((task) => task.branch || task.state !== "todo");
+  const first = highestNumber(team, team.tasks) + 1, renew = (id) => `T${first + ids.indexOf(id)}`;
+  if (isNew) for (const task of tasks) Object.assign(task, { id: renew(task.id), needs: task.needs.map(renew) });
   return { ...team, name: line(value.name, TEAM_LIMITS.title) || team.name, goal: block(value.goal) || team.goal, tasks, planned: team.planned + 1, highest: highestNumber(team, tasks) };
 }
 
@@ -330,12 +337,24 @@ export function strayFiles(team, id, changed, merged = []) {
   return { taken, unplanned: outside.filter((file) => !names.has(file)) };
 }
 
+/** The files that name the packages of a project. An install changes them, also when nobody thinks of it. */
+const PACKAGE_FILES = ["package.json", "package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml", "bun.lock", "bun.lockb", "requirements.txt", "pyproject.toml", "poetry.lock", "uv.lock", "pipfile", "pipfile.lock", "environment.yml", "cargo.toml", "cargo.lock", "go.mod", "go.sum", "gemfile", "gemfile.lock", "composer.json", "composer.lock", "pubspec.yaml", "pubspec.lock", "podfile", "podfile.lock"];
+const isPackageFile = (file) => PACKAGE_FILES.includes(file.split("/").at(-1).toLowerCase());
+
+/** The package files that belong to tasks of other people, for a person who starts this task. */
+export function packagesOfOthers(team, id, merged = []) {
+  const places = team.tasks.flatMap((task) => task.files).filter(isPackageFile);
+  return strayFiles(team, id, [...new Set(places)], merged).taken;
+}
+
 export function finish(team, name, id, { note = "", changed = [], merged = [], commit = "", seen = team }, now) {
   const person = findPerson(team, name);
   const task = findTask(team, id);
   if (!same(task.owner, person.name)) refuse(`${task.id} is ${task.owner}'s task.`);
   if (task.state !== "doing") refuse(task.state === "done" ? `${task.id} is done already.` : `Start ${task.id} before you finish it.`);
   const { taken } = strayFiles(team, id, changed, merged);
+  const shared = taken.find(({ file }) => isPackageFile(file));
+  if (shared) refuse(`This branch changes files of other people: ${taken.slice(0, 5).map(({ file, id: other, owner }) => `${file} (${other}, ${owner})`).join(", ")}. Undo those changes, and commit. But do not finish without a package that your work needs. Ask ${shared.owner} to add it and to finish ${shared.id}. If ${shared.id} is done already, ${shared.owner} opens it again first, or gets a new task for it. Then merge the finished branch of ${shared.id} into yours, look if your work runs, push, and finish ${task.id} again.`);
   if (taken.length) refuse(`This branch changes files of other people: ${taken.slice(0, 5).map(({ file, id: other, owner }) => `${file} (${other}, ${owner})`).join(", ")}. Undo those changes. Then ask the owner to make them, or add a task for them that needs the task of the owner.`);
   // The look at GitHub takes time. Meanwhile somebody can put the task back or replace the plan. Then the work belongs to another task.
   const old = findTask(seen, task.id);

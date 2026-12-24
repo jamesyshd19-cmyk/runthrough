@@ -2,7 +2,7 @@
 // The assistant's tools and the page on this computer both use it, so they always agree.
 import { createHash } from "node:crypto";
 import {
-  TeamError, addTask, checkName, findPerson, findTask, finish, hand, isAllMerged, isFileOf, join, leave, nextTask, release, removeTask, reopen, say, setPlan, start, startersOf, strayFiles, under, waitsFor,
+  TeamError, addTask, checkName, findPerson, findTask, finish, hand, isAllMerged, isFileOf, join, leave, nextTask, packagesOfOthers, release, removeTask, reopen, say, setPlan, start, startersOf, strayFiles, under, waitsFor,
 } from "../../src/team.js";
 import { findRemote, openBranches, openProject, openRepository, pullRequestLink } from "./git.mjs";
 
@@ -75,16 +75,17 @@ export function openSession(folder = process.cwd()) {
   function dividePlan(team, plan) {
     const next = setPlan(theTeam(team), plan);
     const code = createHash("sha256").update(JSON.stringify([team.tasks, next.planned, next.people.map((person) => person.name), next.name, next.goal, next.tasks])).digest("hex").slice(0, 8);
-    return { team: next, code, replaces: theTeam(team).tasks.length };
+    return { team: next, code, replaces: theTeam(team).tasks.length, old: team.tasks.filter((task) => task.branch) };
   }
 
   /** Saves a plan only if it is the division that the person saw. Someone else can have saved a plan in the meantime. */
   async function savePlan(plan, code) {
-    await me();
+    const from = await me(), at = Date.now();
     return project.update((team) => {
       const now = dividePlan(team, plan);
       if (now.code !== code) throw new TeamError("This is not the division that the user agreed to. The team or the plan changed. Call plan_work without division, and show the new division to the user.");
-      return now.team;
+      if (!now.old.length) return now.team;
+      return say(now.team, { from, text: `The team has a new plan. The old tasks are not on the board any more. Do not work on them. Pushed branches stay on GitHub: ${now.old.map((task) => `${task.branch} (${task.id}, ${task.owner})`).join(", ")}.` }, at);
     }, "Plan the work");
   }
 
@@ -163,7 +164,7 @@ export function openSession(folder = process.cwd()) {
       return next;
     }, `Start ${wanted}`);
     const task = findTask(team, wanted);
-    return { team, task, again, before: earlier(team, task), ...await branches.startCommands(task, under(team, wanted)) };
+    return { team, task, again, before: earlier(team, task), packages: packagesOfOthers(team, wanted, await mergedCommits(team, { maxAge: 60_000 })), ...await branches.startCommands(task, under(team, wanted)) };
   }
 
   /** Marks a task as done, after a look at what its branch on GitHub really changed. */
@@ -218,7 +219,10 @@ export function openSession(folder = process.cwd()) {
 
   return {
     me, view, work, startTask, finishTask, savePlan,
-    previewPlan: async (plan) => { await me(); return dividePlan(await project.read(), plan); },
+    async previewPlan(plan) {
+      const merged = await mergedNow(), next = dividePlan(await project.read(), plan);
+      return { ...next, unmerged: next.old.filter((task) => task.commit && !merged.includes(task.commit)) };
+    },
     read: () => project.read(),
     update: project.update,
     async act(action, values) {

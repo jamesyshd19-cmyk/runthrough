@@ -201,6 +201,7 @@ test("the assistant that takes over half-finished work looks at it first, or ask
   // The user decides to begin again. After that, nobody asks a second time.
   assert.match((await ana.call("start_task", { task: "T2", begin_again: true })).text, /^You have T2 Meal page\.\n\nChange only/);
   assert.deepEqual(await states(), ["todo", "doing"]);
+  assert.match((await ana.call("plan_work", plan)).text, /works on this plan now: T2 \(Ana\)\. For a small change/);
   assert.match((await ana.call("start_task")).text, /^You are already on T2[^]*Ben worked on this task before you, but GitHub has no branch for it yet\. If the user has not decided to begin again without that work, ask them first\./);
 
   // Ben saves it, and Ana puts the task back and starts again.
@@ -214,6 +215,8 @@ test("the assistant that takes over half-finished work looks at it first, or ask
   const there = (await ben.call("start_task")).text;
   assert.match(there, /Ana worked on this task before you\. The branch has the work that was pushed\.[^]*look at the branch before you change anything: git log --stat origin\/main\.\.HEAD\n[^]*Do not begin again\./);
   assert.match(there, /The list can also have finished work of other tasks\./);
+  await ben.call("change_task", { change: "put_back", task: "T2" });
+  assert.match((await ben.call("plan_work", plan)).text, /THIS REPLACES THE WHOLE PLAN\. All 2 old tasks go from the board[^]*Show it to the user/);
 });
 
 test("wrong arguments give a clear sentence", async (t) => {
