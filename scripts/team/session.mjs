@@ -2,7 +2,7 @@
 // The assistant's tools and the page on this computer both use it, so they always agree.
 import { createHash } from "node:crypto";
 import {
-  TeamError, addTask, checkName, findPerson, findTask, finish, hand, join, leave, nextTask, release, removeTask, reopen, say, setPlan, start, strayFiles, under, waitsFor,
+  TeamError, addTask, checkName, findPerson, findTask, finish, hand, isAllMerged, join, leave, nextTask, release, removeTask, reopen, say, setPlan, start, strayFiles, under, waitsFor,
 } from "../../src/team.js";
 import { findRemote, openBranches, openProject, openRepository, pullRequestLink } from "./git.mjs";
 
@@ -46,7 +46,7 @@ export function openSession(folder = process.cwd()) {
     const [merged, empty] = await Promise.all([team ? mergedTasks(team, { maxAge }) : [], isEmpty()]);
     return {
       me: isMember ? name : "", repository: page ? page.split("/").slice(3, 5).join("/") : "", team,
-      merged, empty,
+      merged, empty, main: team && isAllMerged(team, merged) ? await branches.mainName() : "",
       waits: Object.fromEntries((team?.tasks ?? []).map((task) => [task.id, waitsFor(team, task)]).filter(([, needs]) => needs.length)),
       next: team && isMember ? nextTask(team, name)?.id ?? "" : "",
       checkedAt: Date.now(),
@@ -88,6 +88,10 @@ export function openSession(folder = process.cwd()) {
     }, "Plan the work");
   }
 
+  /** Tells the people of a task what somebody else did with it. Otherwise their AI only sees that it changed, and not why. */
+  const tell = (team, from, people, task, text, at) => [...new Set(people)].filter((to) => to && to !== from && team.people.some((person) => person.name === to))
+    .reduce((all, to) => say(all, { from, to, task, text }, at), team);
+
   const actions = {
     /** `again` is true only when the person says that they are in the team already, on another computer. */
     async join({ name, agent, again = false }) {
@@ -102,10 +106,28 @@ export function openSession(folder = process.cwd()) {
     },
     add: async ({ task }) => { const merged = await mergedNow(); return project.update((team) => addTask(theTeam(team), task, merged), "Add a task"); },
     remove: async ({ task }) => { await me(); return project.update((team) => removeTask(theTeam(team), task), "Remove a task"); },
-    hand: async ({ task, to }) => { const merged = await mergedNow(); return project.update((team) => hand(theTeam(team), task, to, merged), "Hand a task over"); },
+    async hand({ task, to }) {
+      const merged = await mergedNow(), from = await me(), at = Date.now();
+      return project.update((old) => {
+        const { id, owner } = findTask(theTeam(old), task), next = hand(old, id, to, merged), { owner: now, title } = findTask(next, id);
+        return tell(tell(next, from, [owner], id, `${now} has ${id} now. Do not work on it any more.`, at), from, [now], id, `You have ${id} now: ${title}`, at);
+      }, "Hand a task over");
+    },
     leave: async ({ name }) => { await me(); return project.update((team) => leave(theTeam(team), name), "Take a person out"); },
-    release: async ({ task, note }) => { await me(); return project.update((team) => release(theTeam(team), task, note), "Put a task back"); },
-    reopen: async ({ task, note }) => { const merged = await mergedNow(); return project.update((team) => reopen(theTeam(team), task, note, merged), "Open a task again"); },
+    async release({ task, note = "" }) {
+      const from = await me(), at = Date.now();
+      return project.update((old) => {
+        const { id, owner } = findTask(theTeam(old), task);
+        return tell(release(old, id, note), from, [owner], id, `${id} is not in progress any more. ${note}`, at);
+      }, "Put a task back");
+    },
+    async reopen({ task, note = "" }) {
+      const merged = await mergedNow(), from = await me(), at = Date.now();
+      return project.update((old) => {
+        const { id, owner } = findTask(theTeam(old), task);
+        return tell(reopen(old, id, note, merged), from, [owner], id, `${id} is open again. ${note}`, at);
+      }, "Open a task again");
+    },
     say: async ({ to, text, task }) => { const from = await me(); const at = Date.now(); return project.update((team) => say(theTeam(team), { from, to, text, task }, at), "Send a message"); },
   };
 

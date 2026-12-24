@@ -1,7 +1,7 @@
 // The tools that a person's own assistant uses to work in a team. Each answer is short text:
 // what happened, what to do now, and what the teammates said.
 import { PlanError } from "../../src/plan.js";
-import { NAME_TAKEN, TEAM_LIMITS, TeamError, findTask, inbox, markSeen, minutesOf, nextTask, spareTasks, waitsFor } from "../../src/team.js";
+import { NAME_TAKEN, TEAM_LIMITS, TeamError, findTask, inbox, isAllMerged, markSeen, minutesOf, nextTask, spareTasks, waitsFor } from "../../src/team.js";
 import { openSession } from "../team/session.mjs";
 import { validate } from "./tools.mjs";
 
@@ -14,7 +14,7 @@ const taskShape = record({
   id: number,
   title: text("What gets built, in a few words", TEAM_LIMITS.title),
   owner: person("Only if the plan or a person says who does it. Leave it out, and Runthrough divides the work evenly."),
-  files: { type: "array", maxItems: TEAM_LIMITS.files, items: text("A file or a folder that this task changes, for example web/ or server/api.js. No patterns.", 300), description: "Every place that this task may change. Two tasks that can run at the same time may not share a place, so give shared files (package.json, database schema, routes) to one task." },
+  files: { type: "array", maxItems: TEAM_LIMITS.files, items: text("A file or a folder that this task changes, for example web/ or server/api.js. No patterns.", 300), description: "Every place that this task may change. Two tasks that can run at the same time may not share a place, so give shared files (package.json, .gitignore, database schema, routes) to one task that the others need." },
   needs: { type: "array", maxItems: TEAM_LIMITS.needs, items: number, description: "Tasks that must be done first, because this one uses their code." },
   minutes: { type: "integer", description: "Honest estimate of the working time" },
   done: text("A check that anyone can do, for example: two people reserve the last meal, and only one gets it."),
@@ -126,11 +126,12 @@ function noTask(team, me, merged) {
   ].filter(Boolean).join(" ");
 }
 
-function headline(team, me, merged = []) {
+function headline(team, me, merged = [], main = "") {
   if (!team.tasks.length) return askToPlan(team);
   const next = nextTask(team, me);
   const mine = team.tasks.filter((task) => task.owner === me);
   const done = team.tasks.filter((task) => task.state === "done").length;
+  if (isAllMerged(team, merged)) return `All ${done} tasks are done, and the main branch has all the code. Tell the user to get it with: git switch ${main || "main"} and then git pull. Then try the whole project, plan the demo with create_demo_plan and practise it in the app.`;
   if (done === team.tasks.length) return `All ${done} tasks are done. The people merge the branches on GitHub and try the whole project. Then plan the demo with create_demo_plan and practise it in the app.`;
   const now = next ? `${next.state === "doing" ? "You work on" : "Next for you:"} ${next.id} ${next.title}.`
     : !mine.length ? noTask(team, me, merged)
@@ -155,11 +156,11 @@ async function news(session, team, me) {
 
 const calls = {
   async team_status(session) {
-    const { team, me, repository, merged, empty } = await session.view();
+    const { team, me, repository, merged, empty, main } = await session.view();
     const noFiles = empty && NO_FILES;
     if (!team) return ["This repository has no team yet. Ask the user for their name, then call join_team.", noFiles];
     if (!me) return [`The team has ${team.people.map((item) => item.name).join(", ")}. This person has not joined on this computer. Ask for the name, then call join_team.`, noFiles];
-    return [headline(team, me, merged), noFiles, team.tasks.length && `Project: ${team.name || repository}. Goal:\n${quote(team.goal || "not written yet")}`, board(team, me, merged), await news(session, team, me)];
+    return [headline(team, me, merged, main), noFiles, team.tasks.length && `Project: ${team.name || repository}. Goal:\n${quote(team.goal || "not written yet")}`, board(team, me, merged), await news(session, team, me)];
   },
   async join_team(session, values) {
     const team = await session.act("join", values).catch((error) => {
@@ -189,16 +190,20 @@ const calls = {
   async start_task(session, { task: id }) {
     const { team, task, commands, push, again } = await session.startTask(id);
     const me = await session.me();
-    if (!task) return [headline(team, me, (await session.view(team)).merged), await news(session, team, me)];
+    if (!task) {
+      const { merged, main } = await session.view(team);
+      return [headline(team, me, merged, main), await news(session, team, me)];
+    }
     const earlier = task.needs.map((need) => findTask(team, need)).filter((need) => need.note);
     return [
       `${again ? "You are already on" : "You have"} ${task.id} ${task.title}.${again ? " If another session works on it, stop here." : ""}`,
       `Change only: ${task.files.join(", ")}`,
       `It is done when:\n${quote(task.done)}`,
       task.details && `Details:\n${quote(task.details)}`,
+      task.note && `Note on this task:\n${quote(task.note)}`,
       ...earlier.map((need) => `From ${need.id} (${need.owner}):\n${quote(need.note)}`),
-      `Run these first. If there is work that is not committed, ask the user what to do with it.\n${commands.join("\n")}`,
-      `Then build it, do the check, commit, push with: ${push}\nThen call finish_task. If you need a file of another person, call send_message and do not change it.`,
+      `Run these first. If there is work that is not committed, ask the user what to do with it.\n${commands.join("\n")}${commands.some((line) => line.startsWith("git merge")) ? "\nIf a merge conflicts, repair the files, commit, and then run the other commands." : ""}`,
+      `Then build it, do the check, commit, push with: ${push}\nThen call finish_task. If you need a file of another person, call send_message and do not change it. If the task has no code, do not push, and call finish_task with withoutCode.`,
       await news(session, team, me),
     ];
   },
@@ -210,7 +215,7 @@ const calls = {
       `${task.id} is done.`,
       free.length && `Ready now: ${free.map((other) => `${other.id} (${other.owner})`).join(", ")}.`,
       unplanned.length && `These files were in no task: ${unplanned.slice(0, 10).join(", ")}. Tell the user.`,
-      link && `The user can open a pull request here: ${link}`,
+      link && `The user can open a pull request here: ${link}\nThe best way to merge it is “Create a merge commit”. After “Squash and merge”, a branch that builds on this work can conflict.`,
       headline(team, me), await news(session, team, me),
     ];
   },
@@ -224,8 +229,8 @@ const calls = {
     if (change === "remove_person" && !to) throw new TeamError("Say which person, with to.");
     if (!["add", "remove_person"].includes(change) && !task) throw new TeamError("Say which task, for example T2.");
     const team = await session.act(action, { task: change === "add" ? added : task, to, name: to, note });
-    const me = await session.me();
-    return ["The plan changed:", board(team, me), await news(session, team, me)];
+    const { me, merged } = await session.view(team);
+    return ["The plan changed:", board(team, me, merged), await news(session, team, me)];
   },
 };
 

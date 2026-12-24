@@ -1,6 +1,6 @@
 // How the board says things: times, states, the next thing for one person, and the words for an AI. No page and no clock here.
 import { repositoryName } from "../invite.js";
-import { inbox, spareTasks, waitsFor } from "../team.js";
+import { inbox, isAllMerged, spareTasks, waitsFor } from "../team.js";
 
 export const listNames = (names) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 export const count = (number, one, many = `${one}s`) => `${number} ${number === 1 ? one : many}`;
@@ -85,6 +85,7 @@ export function nextThing(view, now) {
   const task = team.tasks.find((item) => item.id === next);
   if (task?.state === "doing") return { title: `${task.id}: ${task.title}`, hint: `Your AI has this task. ${stateOf(view, task, now).text}.` };
   if (task) return { title: `Next: ${task.id}, ${task.title}`, hint: "It is ready. Copy the words, and give them to your AI.", act: "next", button: "Copy “Do my next task”" };
+  if (isAllMerged(team, view.merged)) return { title: "Everything is in the main branch", hint: `Get it with “git switch ${view.main || "main"}” and “git pull”. Try the whole project, then practise the demo.`, act: "demo", button: "Go to the demo" };
   if (team.tasks.every((item) => item.state === "done")) return { title: "All tasks are done", hint: "Merge the branches on GitHub. Then practise the demo.", act: "demo", button: "Go to the demo" };
   const waiting = mine.find((item) => item.state !== "done");
   if (waiting) return { title: `You wait for ${withOwners(team, waits[waiting.id] ?? [])}`, hint: `Then you can start ${waiting.id}, ${waiting.title}.` };

@@ -8,6 +8,12 @@
 - The website makes the join command for your own repository.
 - The first visit is clearer: the website names the problem, the example explains itself, and the setup starts without a repository.
 
+When the plan changes in the middle:
+
+- The person who had a task, or who gets one, receives a message with the reason. The reason stays on the task when somebody starts it again.
+- A task that opens again after a squash merge starts with the newest main branch, so it does not conflict with its own first work.
+- When everything is merged, the page and the AI say how to get the finished project.
+
 ## 0.3.0
 
 Build together, each person with their own AI:
