@@ -60,7 +60,7 @@ export function explain(error, stderr) {
   if (/not a git repository/i.test(stderr)) return "This folder is not a Git repository. Open your assistant in the team's repository.";
   if (/detected dubious ownership/i.test(stderr)) return "Git does not trust this folder, because another user of this computer owns it. Clone the repository again as yourself, or run `git status` here and do what Git says.";
   // The order matters. HTTPS says "unable to access" for a refused access too, and SSH ends each lost connection with "access rights".
-  const refused = "GitHub refused the access. Check that you can push to this repository: run `git push` once in a terminal.";
+  const refused = "GitHub refused the access. Run the join command of your team again in a terminal: it checks the access and helps you to sign in.";
   if (/could not read (username|password)|authentication failed|permission denied \(|permission to \S+ denied|returned error: 40[13]|repository not found|repository '.*' not found/i.test(stderr)) return refused;
   if (/could not resolve (host|proxy)|unable to access 'https?:|failed to connect|(connection|operation) timed out|connection (refused|reset|closed)|closed by remote host|broken pipe|no route to host|network is (unreachable|down)/i.test(stderr)) return "GitHub cannot be reached. Check the connection, then try again.";
   if (/could not read from remote|access rights/i.test(stderr)) return refused;

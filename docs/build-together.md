@@ -34,12 +34,22 @@ The link gives no access. Only GitHub does that. The browser does not send the p
 
 The command shows what it will do and asks you first. It asks again before it changes your AI:
 
-1. It copies the project into a new folder, or uses your copy if you have one.
-2. It adds your first name to the team. A team has at most 8 people.
-3. It connects Runthrough to your Claude Code or Codex.
-4. It offers to start your AI in the project.
+1. It checks that GitHub lets you push. This check changes nothing on GitHub.
+2. It copies the project into a new folder, or uses your copy if you have one.
+3. It adds your first name to the team. A team has at most 8 people.
+4. It connects Runthrough to your Claude Code or Codex.
+5. It offers to start your AI in the project.
 
 You can run it again at any time, for example after a mistake or to change your AI.
+
+**If you are not signed in to GitHub,** the command helps you before it copies anything. The password of your GitHub account does not work in a terminal.
+
+- If a login helper of Git or an SSH key works already, the command uses it.
+- If Git Credential Manager is there, as in Git for Windows, Git opens the sign-in after you agree.
+- If [GitHub CLI](https://cli.github.com) is there, the command asks you and then starts `gh auth login`. You type a code on github.com in your browser.
+- If neither is there, install GitHub CLI, open a new terminal window, and run the same command again.
+
+Runthrough does not see your password or your token, and it does not install anything. If GitHub refuses the access, the command names your account when it knows it. Then you can see if it is the wrong one. If the terminal has the variable `GH_TOKEN` or `GITHUB_TOKEN`, GitHub CLI uses it in place of your sign-in. If you must sign in, the command tells you to remove it.
 
 The first time, outside the project, the command starts no program from the team's repository. Inside the project folder, npm and your AI can read settings and start programs from it. So join only a team whose people you know.
 
@@ -196,7 +206,7 @@ To remove the plan for the whole team, run `git push origin --delete refs/runthr
 | "This repository is not on GitHub yet" | Push the repository to GitHub first |
 | "The repository on GitHub has no files yet" or "is empty" | One person adds a README on GitHub, or pushes a first commit |
 | A name "is in the team already" | Use another name. If it is you on another computer, say so to your AI, or press the button on the page |
-| "GitHub refused the access" | Run `git push` once in a terminal and sign in. Check that you can push to the repository |
+| "GitHub refused the access" | Run the join command again in a terminal. It checks the access and helps you to sign in |
 | "Join the team first" | Say "Join the Runthrough team as" and your name. Each copy of the repository needs this once |
 | A task "has already been started" | Another chat of yours can be on it. If not, ask your AI to put the task back |
 | A merge conflict | Runthrough cannot repair it. Fix it with Git or on GitHub, and talk to the owner of the other task |

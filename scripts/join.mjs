@@ -10,6 +10,7 @@ import { NAME_TAKEN, TeamError, nextTask } from "../src/team.js";
 import { AI_NAMES, connectWords, findProgram, packageAddress, readProjectFiles, runProgram, writeProjectFiles } from "./team/connect.mjs";
 import { findRemote, openRepository } from "./team/git.mjs";
 import { openSession } from "./team/session.mjs";
+import { checkAccess } from "./team/sign-in.mjs";
 
 /** The same repository, whatever form its address has. */
 const isSame = (address, { full }) => {
@@ -37,11 +38,16 @@ function openTalk(input = process.stdin, output = process.stdout) {
     if (line === null) throw new TeamError("Stopped. Run the same command again to continue.");
     return line.trim();
   }
+  /** Enter alone gives the answer in capitals. Without one (null), the person must write it. */
   const agree = async (question, isYes = true) => {
-    const words = (await ask(`${question} ${isYes ? "[Y/n]" : "[y/N]"} `)).toLowerCase();
-    return words ? words.startsWith("y") : isYes;
+    for (;;) {
+      const words = (await ask(`${question} ${isYes === null ? "[y/n]" : isYes ? "[Y/n]" : "[y/N]"} `)).toLowerCase();
+      if (words || isYes !== null) return words ? words.startsWith("y") : isYes;
+    }
   };
-  return { say, ask, agree, close: () => lines.close() };
+  // Only a person at a terminal can sign in to GitHub.
+  const isTerminal = Boolean(input.isTTY && output.isTTY);
+  return { say, ask, agree, isTerminal, close: () => lines.close() };
 }
 
 async function addressOf(folder) {
@@ -63,13 +69,12 @@ async function findCopy(repository, folder) {
   throw new TeamError(`The folder ${path} exists already, and it is not a copy of ${repository.full}. Run this in a different folder.`);
 }
 
-async function clone(repository, path, folder) {
-  // The person is at the terminal, so Git may ask for a login itself.
-  const { ok } = await runProgram(findProgram("git") || "git", ["clone", "--quiet", "--", `https://github.com/${repository.full}.git`, basename(path)], { cwd: folder, show: true });
+async function clone(repository, address, path, folder) {
+  // The person can push already, so Git has nothing to ask. A question for a password would not help: GitHub does not take it.
+  const { ok } = await runProgram(findProgram("git") || "git", ["clone", "--quiet", "--", address, basename(path)], { cwd: folder, show: true, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } });
   if (!ok) {
-    throw new TeamError([`GitHub did not give you ${repository.full}. Check these points, then run the same command again:`,
+    throw new TeamError([`Git did not copy ${repository.full}. Its lines above say why. Check these points, then run the same command again:`,
       `- Accept the invitation: https://github.com/${repository.full}/invitations`,
-      "- Sign in to GitHub in this terminal, for example with: gh auth login",
       "- Look at the name for typing mistakes."].join("\n"));
   }
 }
@@ -152,6 +157,7 @@ export async function joinCommand(repositoryText, { folder = process.cwd(), inpu
     const copy = await findCopy(repository, folder);
     talk.say([`Join ${repository.full}`, "", "This will:",
       copy.isNew ? `- copy the project to ${copy.path}` : `- use your copy in ${copy.path}`,
+      "- check that GitHub lets you push. If you are not signed in, it helps you",
       "- add your name to the team's list on GitHub",
       "- connect Runthrough to your own AI. It asks you first.", "",
       "Continue only if you know the people of this repository.", ""].join("\n"));
@@ -161,7 +167,9 @@ export async function joinCommand(repositoryText, { folder = process.cwd(), inpu
     if (!await talk.agree("Continue?")) return talk.say("Stopped. Nothing changed.");
     talk.say();
 
-    if (copy.isNew) { await clone(repository, copy.path, folder); talk.say("✓ Project copied"); }
+    // Before anything changes, also in a copy from before: the AI must be able to push later without a question.
+    const address = await checkAccess(talk, repository, copy, copy.isNew ? `https://github.com/${repository.full}.git` : await findRemote(openRepository(copy.path)));
+    if (copy.isNew) { await clone(repository, address, copy.path, folder); talk.say("✓ Project copied"); }
     if (!await hasFiles(copy.path)) {
       throw new TeamError(`${repository.full} has no files yet. One person adds a README on GitHub, or pushes a first commit. Then run the same command again.`);
     }
