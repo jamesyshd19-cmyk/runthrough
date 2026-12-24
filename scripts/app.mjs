@@ -362,12 +362,17 @@ async function make(places, folder) {
   }
   await clear(before);
   // The files are in their place now. If this last part fails, a second try makes it.
-  if (places.entry) await mkdir(dirname(places.entry), { recursive: true });
-  if (WINDOWS) {
-    const { target, words, icon } = shortcut({ node, top: places.top });
-    await promisify(execFile)(POWERSHELL, ["-NoProfile", "-NonInteractive", "-Command", SHORTCUT], { windowsHide: true, timeout: 60_000, env: {
-      ...process.env, RUNTHROUGH_ENTRY: places.entry, RUNTHROUGH_TARGET: target, RUNTHROUGH_WORDS: words, RUNTHROUGH_ICON: icon, RUNTHROUGH_MARK: MARK } });
-  } else if (places.entry) await writeFile(places.entry, desktopEntry({ launch: places.launch, icon: join(places.data, "app", "assets", "icon-512.png") }));
+  if (places.entry) await makeEntry(places, node).catch((error) => { throw new TeamError(`The app is on this computer, but it is not in your menu: ${error.message}\nWhen this problem is gone, use the same command again.`); });
+}
+
+/** Where a person finds the app on Windows and Linux. On macOS it is the app itself. */
+async function makeEntry({ top, data, launch, entry }, node) {
+  const { join, dirname } = WINDOWS ? win32 : posix;
+  await mkdir(dirname(entry), { recursive: true });
+  if (!WINDOWS) return writeFile(entry, desktopEntry({ launch, icon: join(data, "app", "assets", "icon-512.png") }));
+  const { target, words, icon } = shortcut({ node, top });
+  await promisify(execFile)(POWERSHELL, ["-NoProfile", "-NonInteractive", "-Command", SHORTCUT], { windowsHide: true, timeout: 60_000, env: {
+    ...process.env, RUNTHROUGH_ENTRY: entry, RUNTHROUGH_TARGET: target, RUNTHROUGH_WORDS: words, RUNTHROUGH_ICON: icon, RUNTHROUGH_MARK: MARK } });
 }
 
 /** Only for a folder that has a name of its own and that `takeAway` looked into. Windows can still use a file in it. */
@@ -379,10 +384,11 @@ async function remove(places) {
   await checkInside(places);
   await stopOld(places.data);
   check(places);
-  // First another name. If a file cannot go away yet, the app is still gone, and a new one can come.
+  // The entry goes first. If it cannot, the app still works.
+  if (places.entry) await rm(places.entry, { force: true }).catch((error) => { throw new TeamError(`Runthrough cannot leave your menu: ${error.message}\nNothing has changed.`); });
+  // Then the folder gets another name. If a file cannot go away yet, the app is still gone, and a new one can come.
   const old = `${places.top}-old-${randomUUID()}`;
   await takeAway(places, old);
-  if (places.entry) await rm(places.entry, { force: true });
   await clear(old);
   return true;
 }

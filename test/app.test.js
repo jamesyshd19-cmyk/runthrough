@@ -256,12 +256,19 @@ describe("the real launcher of this system", { concurrency: 1 }, () => {
     const menu = dirname(places.entry), folder = () => JSON.parse(readFileSync(join(places.data, "launcher.json"), "utf8")).folder;
     rmSync(menu, { recursive: true });
     writeFileSync(menu, "in the way");
-    assert.equal((await run(cli, [], top)).status, 1);
+    const { status, stderr } = await run(cli, [], top);
+    assert.equal(status, 1);
+    assert.match(stderr, /not in your menu.*use the same command again/s);
     assert.equal(folder(), top);
     assert.deepEqual(readdirSync(dirname(places.top)).filter((name) => name.startsWith(".runthrough")), []);
     rmSync(menu);
     assert.equal((await run(cli, [])).status, 0);
     assert.ok(existsSync(places.entry) && folder() === project);
+    chmodSync(menu, 0o555); // Nothing can leave this menu.
+    const { stderr: refusal } = await run(cli, ["--remove"]);
+    chmodSync(menu, 0o755);
+    assert.match(refusal, /cannot leave your menu.*Nothing has changed/s);
+    assert.ok(existsSync(places.entry) && existsSync(installed()));
     assert.equal((await run(cli, ["--remove"])).status, 0);
   });
 
