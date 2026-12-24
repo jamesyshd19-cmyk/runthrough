@@ -126,29 +126,37 @@
 
           <section id="team-start" aria-labelledby="start-heading" hidden>
             <h2 id="start-heading">Build it together, each with your own AI</h2>
+            <p class="lead">Runthrough divides one plan between you and your friends. Each AI then does only the tasks of its own person.</p>
             <ol class="ai-steps team-steps">
-              <li>
-                <h3>Everyone joins</h3>
-                <p class="hint">Each person joins on their own computer, with their own AI.</p>
+              <li id="step-join">
+                <h3 id="step-join-title">Join the team</h3>
+                <div id="join-place"></div>
+              </li>
+              <li id="step-connect">
+                <h3>Connect your AI</h3>
+                <p class="hint">Your AI needs this one time, to see the plan and to get your tasks. If the join command said that your AI is connected, go to step 3.</p>
+                <button type="button" id="start-connect">Connect your AI</button>
+              </li>
+              <li id="step-invite">
+                <h3>Invite your friends</h3>
+                <p class="hint">Send them the invitation. Its link shows each friend how to join on their own computer, with their own AI.</p>
                 <div id="invite-place">
                   <div id="invite" class="invite">
                     <ul id="team-joined" class="team-joined" aria-label="In the team"></ul>
                     <div id="invite-actions" class="invite-actions">
                       <button type="button" id="copy-invite" class="primary">Copy the invitation</button>
                       <button type="button" id="copy-invite-link">Copy only the link</button>
-                      <a id="invite-access" class="outside" target="_blank" rel="noopener">Let friends push on GitHub (owner only)<span class="visually-hidden"> (opens a new tab)</span></a>
+                      <a id="invite-access" class="outside" target="_blank" rel="noopener">Give friends access on GitHub (owner only)<span class="visually-hidden"> (opens a new tab)</span></a>
                     </div>
                     <p id="invite-status" class="plan-status" role="status"></p>
                     <textarea id="invite-copy" rows="6" readonly aria-label="The invitation" hidden></textarea>
                     <p id="invite-note" class="hint"></p>
                   </div>
                 </div>
-                <div id="join-place"></div>
-                <button type="button" id="start-connect">Connect your AI</button>
               </li>
-              <li>
+              <li id="step-plan">
                 <h3>One person gives the plan to their AI</h3>
-                <p class="hint">Wait until everyone has joined. Then this person’s AI divides the work, so that each person has about the same minutes and no two people change the same files at the same time.</p>
+                <p class="hint">Wait until everyone has joined. Then this person’s AI divides the work evenly. No two people change the same files at the same time.</p>
                 <div id="plan-place">
                   <form id="plan-form" class="give-plan">
                     <label for="plan-text">Paste your plan</label>
@@ -161,10 +169,10 @@
                   </form>
                 </div>
               </li>
-              <li>
+              <li id="step-build">
                 <h3>Each person asks for their next task</h3>
-                <p class="hint">Your AI takes one task, works on its own branch, and pushes it to GitHub when it is done.</p>
-                <div class="command"><span id="start-next"></span><button type="button" id="copy-next" aria-label="Copy the words for the next task">Copy</button></div>
+                <p class="hint">When the plan is there, your AI does one task and puts the work on GitHub.</p>
+                <div id="start-words" class="command"><span id="start-next"></span><button type="button" id="copy-next" aria-label="Copy the words for the next task">Copy</button></div>
               </li>
             </ol>
             <p id="start-status" class="hint" role="status"></p>
@@ -390,22 +398,27 @@
         </details>
       </li>
       <li class="on-team">
-        <h3>In your team’s repository, run</h3>
-        <div class="command"><code id="setup-run"></code><button type="button" id="copy-run" aria-label="Copy the command that starts Runthrough">Copy</button></div>
-        <p class="hint">You already did this. Use it again to open this page another day.</p>
-      </li>
-      <li class="on-team">
         <h3>Add Runthrough to your AI</h3>
+        <p class="hint">Run the line for your AI in a terminal, one time. If the join command said that your AI is connected, go to step 2.</p>
         <dl class="ai-apps">
           <div><dt>Claude Code</dt><dd class="command"><code id="setup-claude"></code><button type="button" id="copy-claude" aria-label="Copy the command for Claude Code">Copy</button></dd></div>
           <div><dt>Codex</dt><dd class="command"><code id="setup-codex"></code><button type="button" id="copy-codex" aria-label="Copy the command for Codex">Copy</button></dd></div>
         </dl>
         <p class="hint">Do you use a different AI? <a href="https://github.com/jamesyshd19-cmyk/runthrough/blob/main/docs/other-ais.md" target="_blank" rel="noopener">See how to connect it<span class="visually-hidden"> (opens a new tab)</span></a>.</p>
-        <p class="hint">Then start your AI in the same repository.</p>
       </li>
       <li class="on-team">
-        <h3>Each person asks for their next task</h3>
+        <h3>Start your AI in the folder of your project</h3>
+        <p class="hint">If it was open, close it and start it again. To test the connection, say this. The answer must have your name.</p>
+        <div class="command"><span id="setup-test"></span><button type="button" id="copy-test" aria-label="Copy the words that test the connection">Copy</button></div>
+      </li>
+      <li class="on-team">
+        <h3>When the team has a plan, ask for your next task</h3>
         <div class="command"><span id="setup-next"></span><button type="button" id="copy-setup-next" aria-label="Copy the words for the next task">Copy</button></div>
+      </li>
+      <li class="on-team">
+        <h3>To open this page another day</h3>
+        <p class="hint">Run this in a terminal, in the folder of your project.</p>
+        <div class="command"><code id="setup-run"></code><button type="button" id="copy-run" aria-label="Copy the command that starts Runthrough">Copy</button></div>
       </li>
     </ol>
     <p id="setup-status" class="hint" role="status"></p>

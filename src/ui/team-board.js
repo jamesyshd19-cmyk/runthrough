@@ -55,24 +55,27 @@ export function tick(now) {
 function drawTask(view, task, onChange) {
   const { kind } = stateOf(view, task, Date.now());
   const fact = (name, value) => make("div", {}, [make("dt", { text: name }), make("dd", {}, [value].flat())]);
-  const facts = [
+  const isDone = task.state === "done";
+  const check = fact("Done when", task.done);
+  const more = [
+    ...(isDone ? [check] : []),
     fact("Files", task.files.map((file) => make("code", { text: file }))),
-    fact("Done when", task.done),
     ...(task.branch ? [fact("Branch", make("code", { text: task.branch }))] : []),
   ];
-  const note = task.note ? [fact("Note", task.note)] : [];
-  // Finished work is short, so that the open work stands out.
-  const body = task.state === "done"
-    ? [...(note.length ? [make("dl", { className: "facts" }, note)] : []), make("details", { id: `more-${task.id}` }, [make("summary", { text: "More" }), make("dl", { className: "facts" }, facts)])]
-    : [make("dl", { className: "facts" }, [...facts, ...note])];
+  // A person reads what the task is and when it is done. The names of files and branches are for the AI, so they are one step away.
+  const facts = [...(isDone ? [] : [check]), ...(task.note ? [fact("Note", task.note)] : [])];
+  const moreName = isDone ? "More" : task.branch ? "Files and branch" : "Files";
   return make("li", { className: `task is-${kind}` }, [
     make("p", { className: "task-top" }, [
       make("b", { className: "task-number", text: task.id }),
       moving("board", make("span", { className: "task-state" }), (now) => stateOf(view, task, now).text),
     ]),
     make("h4", { text: task.title }),
-    ...body,
-    ...(onChange ? [makeButton("Change", () => onChange(task.id), { id: `change-${task.id}`, className: "link task-change", "aria-label": `Change ${task.id}` })] : []),
+    ...(facts.length ? [make("dl", { className: "facts" }, facts)] : []),
+    make("div", { className: "task-end" }, [
+      make("details", { id: `more-${task.id}` }, [make("summary", { id: `show-${task.id}`, text: moreName, "aria-label": `${moreName}, ${task.id}` }), make("dl", { className: "facts" }, more)]),
+      ...(onChange ? [makeButton("Change", () => onChange(task.id), { id: `change-${task.id}`, className: "link task-change", "aria-label": `Change ${task.id}` })] : []),
+    ]),
   ]);
 }
 

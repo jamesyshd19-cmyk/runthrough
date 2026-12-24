@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  NAME_TAKEN, TEAM_LIMITS, TeamError, addTask, before, branchOf, checkName, crossings, divide, emptyTeam, findPerson, findTask, finish, hand, helpTasks, inbox,
+  NAME_TAKEN, TEAM_LIMITS, TeamError, addTask, before, branchOf, checkName, checkSeen, crossings, divide, emptyTeam, findPerson, findTask, finish, hand, helpTasks, inbox,
   join, leave, markSeen, minutesOf, nextTask, packagesOfOthers, placesMeet, readPlace, readTeam, release, removeTask, reopen, say, setPlan,
   isAllMerged, spareTasks, start, strayFiles, under, waitsFor,
 } from "../src/team.js";
@@ -867,6 +867,15 @@ test("the number of a started task that somebody removed does not come back", ()
     assert.notEqual(next.tasks[0].id, "A1");
   }
   assert.equal(setPlan(first, { tasks: [task({ owner: "Ana" })] }).tasks[0].id, "T1"); // Nobody started, and nothing is gone.
+});
+
+test("a decision about a task does not count for a new task with the same number", () => {
+  const first = plan([task({ owner: "Ana" })]), next = setPlan(first, { tasks: [task({ title: "Other", owner: "Ana" })] });
+  const seen = first.tasks.map(({ id, owner, state, startedAt }) => ({ id, owner, state, startedAt, planned: first.planned }));
+  assert.equal(next.tasks[0].id, "T1");
+  checkSeen(first, seen);
+  checkSeen(next); // An AI sends nothing to compare.
+  refused(() => checkSeen(next, seen), /^T1 changed in the meantime, so nothing is saved/);
 });
 
 test("a package file of another person: a warning before the start, and the way out at the end", () => {

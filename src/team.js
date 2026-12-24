@@ -396,6 +396,17 @@ export function release(team, id, note = "") {
   return change(team, task.id, { state: "todo", startedAt: 0, note: block(note) || task.note });
 }
 
+/**
+ * A person decides with the board that they see. `seen` has the tasks as they were on it, and the number of the plan. If one has another
+ * owner, state or start now, or comes from another plan, the decision is old: it could stop work that began after it. Without `seen`, for example from an AI, nothing is compared.
+ */
+export function checkSeen(team, seen = []) {
+  for (const { id, owner, state, startedAt, planned } of seen) {
+    const task = team.tasks.find((item) => item.id === id);
+    if (team.planned !== planned || task?.owner !== owner || task.state !== state || task.startedAt !== startedAt) refuse(`${id} changed in the meantime, so nothing is saved. Look at the board, and decide again.`);
+  }
+}
+
 const give = (team, ids, owner, note = "") => ids.reduce((next, id) => change(next, id, { owner, note: note || findTask(next, id).note }), team);
 
 /**
