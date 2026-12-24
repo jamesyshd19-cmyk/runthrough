@@ -2,16 +2,19 @@
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { request } from "node:http";
+import { once } from "node:events";
+import { mkdtempSync, realpathSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { rm } from "node:fs/promises";
+import { request, Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
+import { serve } from "../scripts/serve.mjs";
 
 const cli = fileURLToPath(new URL("../scripts/cli.mjs", import.meta.url));
 const page = fileURLToPath(new URL("../scripts/serve.mjs", import.meta.url));
-const root = mkdtempSync(join(tmpdir(), "runthrough-tools-"));
+const root = realpathSync.native(mkdtempSync(join(tmpdir(), "runthrough-tools-")));
 // The tests never read or change the Git settings of the person who runs them.
 const env = { ...process.env, HOME: root, GIT_CONFIG_GLOBAL: join(root, "gitconfig"), GIT_CONFIG_NOSYSTEM: "1", NO_OPEN: "1", PORT: "0" };
 const git = (folder, ...args) => execFileSync("git", args, { cwd: join(root, folder), env, encoding: "utf8" });
@@ -26,12 +29,15 @@ before(() => {
   git("ana", "push", "-q", "origin", "HEAD:main");
   git("", "clone", "-q", "hub.git", "ben");
 });
-after(() => rmSync(root, { recursive: true, force: true }));
+after(() => rm(root, { recursive: true, force: true, maxRetries: 10 }));
+
+// Windows cannot delete the folder of a program that still runs.
+const stop = async (child, how) => { const exited = once(child, "exit"); how(); await exited; };
 
 async function assistant(t, folder) {
   const child = spawn(process.execPath, [cli], { cwd: join(root, folder), env });
   const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
-  t.after(() => child.stdin.end());
+  t.after(() => stop(child, () => child.stdin.end()));
   let id = 0;
   async function send(method, params) {
     child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: ++id, method, params })}\n`);
@@ -99,7 +105,7 @@ test("wrong arguments give a clear sentence", async (t) => {
 
 test("the page on this computer reads the team, and other websites cannot", async (t) => {
   const child = spawn(process.execPath, [page], { cwd: join(root, "ana"), env });
-  t.after(() => child.kill());
+  t.after(() => stop(child, () => child.kill()));
   const address = /http:\/\/127\.0\.0\.1:\d+\//.exec(String((await child.stdout[Symbol.asyncIterator]().next()).value))[0];
   const team = `${address}api/team`;
   const post = (body, headers = { "Content-Type": "application/json", "X-Runthrough": "1" }) => fetch(team, { method: "POST", headers, body: JSON.stringify(body) });
@@ -123,6 +129,26 @@ test("the page on this computer reads the team, and other websites cannot", asyn
   // A foreign name that points to this computer (DNS rebinding) gets nothing.
   const status = await new Promise((resolve) => request(team, { headers: { Host: "evil.example" } }, (answer) => { answer.resume(); resolve(answer.statusCode); }).end());
   assert.equal(status, 403);
+});
+
+test("the page also starts through a link to the project folder", async (t) => {
+  const link = join(root, "link");
+  symlinkSync(fileURLToPath(new URL("..", import.meta.url)), link, "junction");
+  t.after(() => unlinkSync(link));
+  const child = spawn(process.execPath, [join(link, "scripts", "serve.mjs")], { cwd: join(root, "ana"), env });
+  t.after(() => child.exitCode === null && stop(child, () => child.kill()));
+  assert.match(String((await child.stdout[Symbol.asyncIterator]().next()).value), /Open Runthrough at http/);
+});
+
+test("the page takes the next port when Windows keeps the first one for itself", async (t) => {
+  t.mock.method(console, "warn", () => {});
+  const listen = t.mock.method(Server.prototype, "listen", function () {
+    listen.mock.restore();
+    process.nextTick(() => this.emit("error", Object.assign(new Error("listen EACCES"), { code: "EACCES" })));
+  });
+  const { server, url } = await serve(50_000, root);
+  server.close();
+  assert.ok(Number(new URL(url).port) > 50_000, url);
 });
 
 test("a person can take out their own name, and work without code does not wait for a merge", async (t) => {

@@ -37,7 +37,7 @@ function unpack(zip) {
 
 test("the Desktop bundle is reproducible and runs from a different folder", async (t) => {
   const temp = await mkdtemp(join(tmpdir(), "runthrough test "));
-  t.after(() => rm(temp, { recursive: true, force: true }));
+  t.after(() => rm(temp, { recursive: true, force: true, maxRetries: 10 }));
   const path = join(temp, "runthrough.mcpb");
   await buildBundle(path);
   const zip = await readFile(path);
@@ -54,7 +54,7 @@ test("the Desktop bundle is reproducible and runs from a different folder", asyn
   }
   await t.test("system unzip checks every entry", (sub) => {
     try {
-      execFileSync("unzip", ["-t", path]);
+      execFileSync("unzip", ["-t", "runthrough.mcpb"], { cwd: temp });
     } catch (error) {
       if (error.code === "ENOENT" && process.platform === "win32") return sub.skip("unzip unavailable");
       throw error;

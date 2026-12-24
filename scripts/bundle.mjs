@@ -1,4 +1,5 @@
 // Build a self-contained Claude Desktop extension. Only these files leave the checkout.
+import { realpathSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { deflateSync } from "node:zlib";
@@ -107,7 +108,7 @@ export async function buildBundle(output = new URL("dist/runthrough.mcpb", root)
   await writeFile(output, zip(files));
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (realpathSync(process.argv[1] ?? "") === fileURLToPath(import.meta.url)) {
   await mkdir(new URL("dist/", root), { recursive: true });
   await buildBundle();
 }

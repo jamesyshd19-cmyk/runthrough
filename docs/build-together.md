@@ -158,6 +158,8 @@ To remove the plan for the whole team, run `git push origin --delete refs/runthr
 | Your AI does not know Runthrough | Start a new chat. Then run `claude mcp list` or `codex mcp list` |
 | The first start takes too long | The first download can be slow. Start your AI again |
 | The first start fails in Claude Code on Windows | Use `cmd /c npx` in place of `npx` in the command |
+| PowerShell on Windows refuses a command, or says "unknown option -y" | Run the same command in Command Prompt (`cmd`) |
+| Git Bash on Windows shows nothing after the command that opens the page | Stop it with Ctrl+C. Add a space and `open` at the end of the command |
 | "This folder is not a Git repository" | Start your AI in your copy of the team's repository |
 | "This repository is not on GitHub yet" | Push the repository to GitHub first |
 | "The repository on GitHub is empty" | One person pushes a first commit |
