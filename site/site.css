@@ -36,7 +36,7 @@ h2 { font-size: clamp(2.9rem, 6.2vw, 5.8rem); }
 /* In the empty edge of the page, so that it covers nothing. */
 #stop { position: fixed; right: calc((var(--edge) - 2.75rem) / 2); bottom: 1rem; z-index: 3; width: 2.75rem; height: 2.75rem; padding: 0; border: 2px solid var(--ink); border-radius: 50%; background: var(--cream); cursor: pointer; }
 #stop::before { display: block; width: .8rem; height: .9rem; margin: auto; content: ""; border: solid var(--ink); border-width: 0 .25rem; }
-#stop[aria-pressed="true"]::before { width: 0; border-width: .5rem 0 .5rem .8rem; border-color: transparent transparent transparent var(--ink); transform: translateX(2px); }
+#stop[aria-pressed="true"]::before { width: 0; height: 0; border-width: .5rem 0 .5rem .8rem; border-color: transparent transparent transparent var(--ink); transform: translateX(2px); }
 
 .way { position: absolute; left: calc(var(--x) * 1%); top: calc(var(--y) * 1%); width: 0; height: 0; }
 
