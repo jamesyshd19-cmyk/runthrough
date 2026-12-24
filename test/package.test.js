@@ -26,11 +26,12 @@ describe("the files that npx gets", { concurrency: 1 }, () => {
   for (const mode of ["join", "setup"]) test(`"${mode}" starts and says what is wrong`, () => {
     const { status, stdout, stderr } = run([mode, "ana/"]);
     assert.equal(status, 1);
-    assert.match(stdout + stderr, mode === "join" ? /Write the repository as owner\/name/ : /Run this in your copy of the team's repository/);
+    assert.match(stdout + stderr, mode === "join" ? /Write the repository as owner\/name/ : /There is no folder .*ana\. Write the name/);
     assert.doesNotMatch(stdout + stderr, /ERR_MODULE_NOT_FOUND|node:internal/);
   });
 
   test("the app gets each part that it copies", async () => {
+    execFileSync("git", ["init", "-q"], { cwd: folder }); // The app is only for a project with Git.
     const env = { ...process.env, HOME: folder, USERPROFILE: folder, LOCALAPPDATA: join(folder, "Local"), APPDATA: join(folder, "Roaming"), XDG_DATA_HOME: join(folder, "data"), NO_OPEN: "1", PORT: "47310" };
     for (const words of [[], ["--remove"]]) {
       const { status, stderr } = spawnSync(process.execPath, [script, "app", ...words], { cwd: folder, env, encoding: "utf8", timeout: 60_000 });

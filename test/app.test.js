@@ -54,7 +54,7 @@ test("a Linux desktop reads the launcher path as it is", () => {
   const value = (name) => new RegExp(`^${name}=(.*)$`, "m").exec(entry)[1].replace(/\\(.)/g, (_, sign) => (sign === "n" ? "\n" : sign));
   assert.equal(value("Icon"), HARD);
   // The specification: first the text of the file, then the quotes, then the "%" codes.
-  const [, quoted] = /^"((?:[^"`$\\]|\\["`$\\])*)"$/.exec(value("Exec"));
+  const [, quoted] = /^\/bin\/sh "((?:[^"`$\\]|\\["`$\\])*)"$/.exec(value("Exec"));
   assert.equal(quoted.replace(/\\(.)/g, "$1").replaceAll("%%", "%"), HARD);
   assert.match(entry, /^\[Desktop Entry\]\n/);
 });
@@ -184,6 +184,13 @@ describe("the server of the app window", () => {
     }
   });
 
+  test("another website cannot keep it running", async (t) => {
+    const server = await serveWindows(temporary(t), { first: await freePort(), end: () => {} });
+    t.after(() => { server.close(); server.closeAllConnections(); });
+    const url = `http://127.0.0.1:${server.address().port}/`;
+    for (const path of ["/api/window", "/api/app"]) assert.equal((await status(url, path, { headers: { "Sec-Fetch-Site": "cross-site" } })).status, 403, path);
+  });
+
   test("another website cannot stop it", async (t) => {
     let ended = 0;
     const server = await serveWindows(temporary(t), { first: await freePort(), end: () => ended++ });
@@ -203,7 +210,7 @@ test("macOS can read the script of the window for a problem", { skip: process.pl
 });
 
 describe("the real launcher of this system", { concurrency: 1 }, () => {
-  let top, project, env, places, first;
+  let top, project, other, env, places, first;
   const run = (script, words, cwd = project) => new Promise((resolve) => {
     execFile(process.execPath, [script, "app", ...words], { cwd, env, encoding: "utf8", timeout: 60_000 }, (error, stdout, stderr) => resolve({ status: error ? error.code : 0, stdout, stderr }));
   });
@@ -211,8 +218,13 @@ describe("the real launcher of this system", { concurrency: 1 }, () => {
 
   before(async () => {
     top = realpathSync.native(mkdtempSync(join(tmpdir(), "runthrough home ")));
-    project = join(top, WINDOWS ? "Ana's project" : `Ana's "best" $HOME project`);
-    mkdirSync(project);
+    const hub = join(top, "hub.git"); // A shared folder is enough. Runthrough needs only a place that Git can reach.
+    execFileSync("git", ["init", "-q", "--bare", hub]);
+    [project, other] = [WINDOWS ? "Ana's project" : `Ana's "best" $HOME project`, "other"].map((name) => join(top, name));
+    for (const folder of [project, other]) {
+      execFileSync("git", ["init", "-q", folder]);
+      execFileSync("git", ["remote", "add", "origin", hub], { cwd: folder });
+    }
     first = await freePort();
     const { NODE_TEST_CONTEXT, ...rest } = process.env; // The tests set NO_OPEN, so no window opens.
     env = { ...rest, HOME: top, USERPROFILE: top, LOCALAPPDATA: join(top, "Local"), APPDATA: join(top, "Roaming"), XDG_DATA_HOME: join(top, "data"), NO_OPEN: "1", PORT: String(first) };
@@ -238,7 +250,7 @@ describe("the real launcher of this system", { concurrency: 1 }, () => {
     if (WINDOWS) return t.diagnostic("A link needs more rights on Windows.");
     symlinkSync(project, places.top);
     assert.equal((await run(cli, [])).status, 1);
-    assert.deepEqual(readdirSync(project), []);
+    assert.deepEqual(readdirSync(project), [".git"]);
     rmSync(places.top);
   });
 
@@ -266,12 +278,12 @@ describe("the real launcher of this system", { concurrency: 1 }, () => {
     const menu = dirname(places.entry), folder = () => JSON.parse(readFileSync(join(places.data, "launcher.json"), "utf8")).folder;
     rmSync(menu, { recursive: true });
     writeFileSync(menu, "in the way");
-    const { status, stderr } = await run(cli, [], top);
+    const { status, stderr } = await run(cli, [], other);
     assert.equal(status, 1);
     assert.match(stderr, /cannot change your menu.*use the same command again/s);
-    assert.equal(folder(), top);
+    assert.equal(folder(), other);
     assert.equal((await run(cli, ["--remove"])).status, 0); // Also without an entry.
-    assert.equal((await run(cli, [], top)).status, 1);
+    assert.equal((await run(cli, [], other)).status, 1);
     assert.deepEqual(readdirSync(dirname(places.top)).filter((name) => name.startsWith(".runthrough")), []);
     rmSync(menu);
     assert.equal((await run(cli, [])).status, 0);
@@ -316,10 +328,13 @@ describe("the real launcher of this system", { concurrency: 1 }, () => {
   });
 
   test("it is made, starts one server for the project, and goes away with it", async () => {
-    for (const time of ["new", "again"]) {
-      const { status, stdout, stderr } = await run(cli, []);
+    const inside = join(project, "src");
+    mkdirSync(inside);
+    // From outside of the project, as in the guide, then from a folder in it, and then again.
+    for (const [words, place] of [[[basename(project)], top], [["src"], project], [[], inside]]) {
+      const { status, stdout, stderr } = await run(cli, words, place);
       assert.equal(status, 0, stderr);
-      assert.ok(stdout.includes(project), time);
+      assert.ok(stdout.includes(`It opens this project:\n  ${project}\n`), stdout);
     }
     assert.equal(JSON.parse(readFileSync(join(places.data, "launcher.json"), "utf8")).folder, project);
     assert.deepEqual(readdirSync(dirname(places.top)).filter((name) => name.startsWith(".runthrough-")), []);
@@ -332,7 +347,7 @@ describe("the real launcher of this system", { concurrency: 1 }, () => {
     const urls = [...await Promise.all([click(), click()]), await click()];
     assert.match(urls[0], /^http:\/\/127\.0\.0\.1:\d+\/$/);
     assert.equal(new Set(urls).size, 1, urls.join());
-    assert.equal((await (await fetch(`${urls[0]}api/team`)).json()).ok, false); // This folder has no Git.
+    assert.equal((await (await fetch(`${urls[0]}api/team`)).json()).ok, true);
 
     assert.match((await run(cli, ["--remove"])).stdout, /not with your apps any more/);
     for (const path of [places.top, places.entry].filter(Boolean)) assert.ok(!existsSync(path), path);
@@ -341,9 +356,22 @@ describe("the real launcher of this system", { concurrency: 1 }, () => {
     assert.match((await run(cli, ["--remove"])).stdout, /Nothing has changed/);
   });
 
-  test("it says what is wrong", async () => {
-    const { status, stderr } = await run(cli, ["--delete"]);
+  test("a folder without Git gets no app, and the person hears what to do first", async () => {
+    const plain = join(top, "no project");
+    mkdirSync(plain);
+    const { status, stdout, stderr } = await run(cli, [], plain);
     assert.equal(status, 1);
-    assert.match(stderr, /app --remove/);
+    assert.equal(stdout, "");
+    assert.match(stderr, /not a Git project, so nothing has changed\. First start or join a team, [^\n]*:\n  npx -y \S+ join ana\/plant-pal\nThen use this command, with the folder of the project:\n  npx -y \S+ app plant-pal\n/);
+    for (const path of [places.top, places.entry].filter(Boolean)) assert.ok(!existsSync(path), path);
+    assert.match((await run(cli, ["--remove"], plain)).stdout, /Nothing has changed/); // To take an app away, no project is necessary.
+  });
+
+  test("it says what is wrong", async () => {
+    for (const [words, answer] of [[["--delete"], /app --remove/], [["one", "two"], /Write only one folder\. .*: "one two"/], [["no-such-folder"], /There is no folder .*no-such-folder\./]]) {
+      const { status, stderr } = await run(cli, words);
+      assert.equal(status, 1);
+      assert.match(stderr, answer);
+    }
   });
 });

@@ -8,8 +8,8 @@ Open **Demo** at the top of the page. It has four parts: **Steps**, **Practice**
 
 1. **Plan.** In **Steps**, write the one thing judges must see. Give each step an owner, a time and notes on what to say.
 2. **Decide on a backup.** Write when you switch to it and what you show then.
-3. **Practise.** Press **Start a run** at the top. Press **It broke** to practise the backup. After a full run that worked, **Practice** shows the planned times next to the real times.
-4. **Get ready.** The top of **Demo** says what to do next, and shows six checks. When all six pass, it turns green and says **Ready to show**:
+3. **Practise.** Press **Start a run** at the top, and then **Start the clock**. Press **It broke** to practise the backup. After a full run that worked, **Practice** shows the planned times next to the real times.
+4. **Get ready.** The top of **Demo** says what to do next. Under it, a line such as **0 of 6 done** opens the six checks. When all six pass, the top turns green and says **Ready to show**:
 
 | Check | It passes when |
 | --- | --- |

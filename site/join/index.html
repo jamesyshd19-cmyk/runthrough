@@ -27,6 +27,7 @@
   <link rel="stylesheet" href="join.css">
   <!-- The app’s own rule for the name of a repository. “npm run build” puts it there. -->
   <link rel="modulepreload" href="../app/src/invite.js">
+  <link rel="modulepreload" href="../app/src/phone.js">
   <link rel="modulepreload" href="../app/src/team.js">
   <script type="module" src="join.js"></script>
 </head>
@@ -110,7 +111,7 @@
                 <input type="radio" name="system" id="linux" autocomplete="off">
                 <label for="linux">Linux</label>
                 <p class="for-mac">Open a terminal: press <kbd>⌘ Space</kbd>, type <b>Terminal</b> and press <kbd>Return</kbd>.</p>
-                <p class="for-windows">Open a terminal: press the <kbd>Windows</kbd> key, type <b>cmd</b> and press <kbd>Enter</kbd>. Do not use PowerShell, because it can block the command in step 3.</p>
+                <p class="for-windows">Open a terminal: press the <kbd>Windows</kbd> key, type <b>cmd</b> and press <kbd>Enter</kbd>. Do not use PowerShell for step 3, because it can block that command. The installer of your AI can need PowerShell.</p>
                 <p class="for-linux">Open the program <b>Terminal</b>.</p>
               </fieldset>
               <p>Type the lines for Node.js, Git and your own AI there. Each answers with a number. Node.js must say 22 or more.</p>
@@ -120,7 +121,7 @@
                   <tr><td><a href="https://nodejs.org/en/download" target="_blank" rel="noopener">Get Node.js<span class="unseen"> (opens a new tab)</span></a> <span>22+</span></td><td><code>node <span>--version</span></code></td></tr>
                   <tr><td><a href="https://git-scm.com" target="_blank" rel="noopener">Get Git<span class="unseen"> (opens a new tab)</span></a></td><td><code>git <span>--version</span></code></td></tr>
                   <tr><td><a href="https://code.claude.com/docs/en/overview" target="_blank" rel="noopener">Get Claude Code<span class="unseen"> (opens a new tab)</span></a></td><td><code>claude <span>--version</span></code></td></tr>
-                  <tr><td><span>or </span><a href="https://developers.openai.com/codex/" target="_blank" rel="noopener">Get Codex<span class="unseen"> (opens a new tab)</span></a></td><td><code>codex <span>--version</span></code></td></tr>
+                  <tr><td><span>or </span><a href="https://developers.openai.com/codex/cli/" target="_blank" rel="noopener">Get Codex<span class="unseen"> (opens a new tab)</span></a></td><td><code>codex <span>--version</span></code></td></tr>
                   <tr><td><span>or </span><a href="https://github.com/jamesyshd19-cmyk/runthrough/blob/main/docs/other-ais.md" target="_blank" rel="noopener">another AI<span class="unseen"> (opens a new tab)</span></a></td><td>See the guide</td></tr>
                 </tbody>
               </table>
@@ -157,7 +158,7 @@
                   <li>It checks that GitHub lets you send work to the project. This is called “push”. If you are not signed in, it helps you first.</li>
                   <li>It copies the project to the folder <b id="folder"></b>, in the place where your terminal is. If your copy is there already, it uses that.</li>
                   <li>It adds your first name and the name of your AI to the team’s list on GitHub. Everyone who can read the project can read it.</li>
-                  <li>It connects Runthrough to your AI: Claude Code only in this project, Codex in all your projects. It asks you again first. For a different AI, it shows you the command and the guide. If your team connected the project already, your AI can ask you too.</li>
+                  <li>It connects Runthrough to your AI: Claude Code only in this project, Codex in all your projects. It asks you again first. For a different AI, it shows you the command and the guide. If your team connected the project already, your AI asks if you trust the folder and the server. Look at what it shows, and say yes. Then ask it for the team status to see that it is connected. In Claude Code and Codex, <code>/mcp</code> shows it too.</li>
                   <li>Your AI can then read the plan and the messages of the whole team. It gets only your tasks.</li>
                 </ul>
                 <p>The word <code>npx</code> comes with Node.js. It downloads Runthrough from GitHub and runs it. You can <a href="https://github.com/jamesyshd19-cmyk/runthrough" target="_blank" rel="noopener">read the code<span class="unseen"> (opens a new tab)</span></a> first.</p>
@@ -186,8 +187,8 @@
               <p class="act"><button type="button" id="copy-say" class="button" aria-describedby="say">Copy the sentence</button></p>
               <p id="say-status" class="status" role="status"></p>
               <h3>No plan yet?</h3>
-              <p>Then the command offers to open the page of your team. When everyone has joined, one person pastes the plan there and gives the copied text to their AI. This command opens the page again, in the folder of the project:</p>
-              <code id="open-command" class="command">npx -y github:jamesyshd19-cmyk/runthrough</code>
+              <p>Then the command offers to open the page of your team. When everyone has joined, one person pastes the plan there and gives the copied text to their AI. This command opens the page again, in the folder where you joined:</p>
+              <code id="open-command" class="command"></code>
               <p class="act"><button type="button" id="copy-open" class="button plain" aria-describedby="open-command">Copy the command</button></p>
               <p id="open-status" class="status" role="status"></p>
               <details>

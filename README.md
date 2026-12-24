@@ -29,11 +29,10 @@ npx -y github:jamesyshd19-cmyk/runthrough join ana/plant-pal
 
 It copies the project, adds you to the team, and connects your AI or shows you how. It asks you first. Then it shows a link for your friends. The page behind the link shows them each step.
 
-**2. Give the plan.** When everyone is there, go to the folder of the project and open the page:
+**2. Give the plan.** When everyone is there, open the page of your team, in the same place in the terminal. `plant-pal` is the folder with your project:
 
 ```sh
-cd plant-pal
-npx -y github:jamesyshd19-cmyk/runthrough
+npx -y github:jamesyshd19-cmyk/runthrough open plant-pal
 ```
 
 Paste the plan, press **Copy it for your AI**, and paste it into your AI. You see the division before it counts.
@@ -42,7 +41,7 @@ Paste the plan, press **Copy it for your AI**, and paste it into your AI. You se
 
 > Do my next Runthrough task.
 
-![The pages of two people, side by side. Ben waits for Ana’s task T2. When T2 is done, Ben’s page says that T4 is next. Then Ben’s AI works on T4, and Ana waits for it.](docs/images/two-laptops.webp)
+![The pages of two people, side by side. Ana’s AI works on T2. Ben’s page says that he waits for Ana, and it has a button to write to her.](docs/images/two-laptops.webp)
 
 *The real page, with an invented team.*
 
@@ -52,13 +51,13 @@ The commands download and run code from this repository. You can read it first a
 
 ## Get the app
 
-Runthrough can have its own icon and its own window. Run this in the folder of your project:
+Runthrough can have its own icon and its own window. Run this where the folder of your project is:
 
 ```sh
-npx -y github:jamesyshd19-cmyk/runthrough app
+npx -y github:jamesyshd19-cmyk/runthrough app plant-pal
 ```
 
-The app opens this one project. Without Chrome or Edge, it opens a browser tab. For a new version or a different project, run the command again there. To remove the app, add `--remove` at the end. On Windows and Linux, only automatic tests check it.
+The app opens this one project. Without Chrome or Edge, it opens a browser tab. For a new version or a different project, run the command again. To remove the app, write `--remove` in place of the folder. On Windows and Linux, only automatic tests check it.
 
 ## What it does
 
@@ -68,7 +67,7 @@ The app opens this one project. Without Chrome or Edge, it opens a browser tab. 
 
 > This branch changes files of other people: server/send.js (T2, Ana). Undo those changes. Then ask the owner to make them, or add a task for them that needs the task of the owner.
 
-- **The AIs send messages.** Your AI sees them when it looks at the team or starts a task.
+- **The AIs send messages.** Your AI sees them when it uses Runthrough, for example when it starts or finishes a task.
 - **You merge.** Your team reviews and merges the branches on GitHub. Runthrough never does.
 
 ## What it does not do
