@@ -4,12 +4,13 @@ import { cueFor, goTo, markBroken, pause, readTimes, resume, startSession } from
 import { isFullRun } from "../readiness.js";
 import { clearRunInProgress, loadRunInProgress, loadSettings, saveRunInProgress, saveSettings } from "../storage.js";
 import { $, ask, make } from "./dom.js";
-import { app, catchUp, newestPlan, redrawAll, replacePlan, returnToRunningPlan, say, storage, tabStorage } from "./state.js";
+import { app, catchUp, newestPlan, redrawAll, replacePlan, say, storage, switchTo, tabStorage } from "./state.js";
 import { paint } from "./people.js";
 import { whyTooShort } from "./practice.js";
 import { playCue, wakeSound } from "./sound.js";
 
 let session = null;
+let runId = "";             // Set at the start, so a copy of this tab cannot save the same run twice.
 let presenter = "";
 let soundOn = false;
 let secondsLeft = 0;       // In the current step, at the last check. Used for the sounds.
@@ -24,6 +25,12 @@ const TICKS_BETWEEN_SAVES = 5; // So a reload loses one second at most.
 
 /** Rounds up, so a run that is a moment over the limit never counts as in time. */
 const wholeSeconds = (ms) => Math.ceil(Math.round(ms) / 1000);
+
+const chosenOutcome = () => document.querySelector('[name="outcome"]:checked').value;
+
+function selectOutcome(value) {
+  document.querySelector(`[name="outcome"][value="${value}"]`).checked = true;
+}
 
 const isPaused = () => session.since === null;
 
@@ -44,6 +51,7 @@ function startRun() {
   soundOn = $("sound").checked;
   saveSettings(storage, { ...loadSettings(storage), sound: soundOn });
   if (soundOn) wakeSound();
+  runId = crypto.randomUUID();
   openStage(startSession(app.plan.steps.length, performance.now()));
 }
 
@@ -71,7 +79,8 @@ function runClock() {
 function rememberRun() {
   if (!session) return;
   saveRunInProgress(tabStorage, {
-    planId: app.plan.id, plan: app.plan, presenter, session: pause(session, performance.now()), savedAt: new Date().toISOString(),
+    planId: app.plan.id, plan: app.plan, runId, presenter, session: pause(session, performance.now()), savedAt: new Date().toISOString(),
+    outcome: outcomeChosen ? chosenOutcome() : null, note: $("note").value,
   });
 }
 
@@ -90,10 +99,16 @@ export async function offerLastRun() {
   if (goOn === false) clearRunInProgress(tabStorage);
   if (!goOn) return; // After Escape, the page asks again next time.
   presenter = last.presenter;
-  returnToRunningPlan({ ...last.plan, id: last.planId });
+  runId = last.runId || crypto.randomUUID();
+  switchTo({ ...last.plan, id: last.planId }, "");
   soundOn = loadSettings(storage).sound;
   if (soundOn) wakeSound();
   openStage(last.session); // It is paused, so the team can get ready first.
+  $("note").value = last.note;
+  if (last.outcome) {
+    selectOutcome(last.outcome);
+    outcomeChosen = true;
+  }
   $("pause").focus();
 }
 
@@ -243,7 +258,7 @@ function askWhatHappened() {
   }));
   // Suggest an answer, but keep the user's own answer if they came back to this form.
   if (!outcomeChosen) {
-    document.querySelector(`[name="outcome"][value="${session.broke ? "broke" : "worked"}"]`).checked = true;
+    selectOutcome(session.broke ? "broke" : "worked");
   }
   sayIfTooShort();
   rememberRun();
@@ -286,9 +301,10 @@ async function finishFormClosed() {
 function describeRun() {
   const times = readTimes(session, performance.now());
   return {
+    id: runId,
     at: new Date().toISOString(),
     presenter,
-    outcome: document.querySelector('[name="outcome"]:checked').value,
+    outcome: chosenOutcome(),
     seconds: wholeSeconds(times.total),
     steps: app.plan.steps.map((step, index) => ({
       title: step.title, owner: step.owner, planned: step.seconds, actual: Math.round(times.steps[index] / 1000),

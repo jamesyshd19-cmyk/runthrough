@@ -48,12 +48,16 @@ export function controls(page) {
     await page.saveDownloadsHere();
     await click(/^Share or save$/i);
     await click(/^Save (a )?file$/i);
-    const file = await until(async () => {
-      const files = await readdir(page.directory);
-      return files.find(name => name.endsWith(".json"));
+    return until(async () => {
+      const file = (await readdir(page.directory)).find(name => name.endsWith(".json"));
+      if (!file) return null;
+      const path = join(page.directory, file);
+      try {
+        return { path, plan: JSON.parse(await readFile(path, "utf8")) };
+      } catch {
+        return null; // The browser is still writing it.
+      }
     }, "Missing JSON download");
-    const path = join(page.directory, file);
-    return { path, plan: JSON.parse(await readFile(path, "utf8")) };
   }
   async function start() {
     await send("Page.bringToFront");

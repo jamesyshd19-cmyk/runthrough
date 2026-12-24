@@ -47,7 +47,7 @@ const MAX_LINK_DATA = 100_000;
 /** A link can reach people outside the team, so it holds no practice runs and no answers. */
 function forLink(plan) {
   const questions = plan.questions.map((question) => ({ ...question, answer: "" }));
-  return { ...plan, runs: [], deletedRuns: [], questions };
+  return { ...plan, runs: [], deletedRuns: [], questions, edited: {} };
 }
 
 // Base64url is base64 with characters that are safe in a link. `btoa` and `atob` accept only one

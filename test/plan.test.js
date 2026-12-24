@@ -6,6 +6,7 @@ import {
   OUTCOMES,
   PlanError,
   addRun,
+  changedParts,
   createItem,
   createPlan,
   createQuestion,
@@ -14,8 +15,10 @@ import {
   duplicatePlan,
   fingerprint,
   formatTime,
+  mergePlans,
   mergeRuns,
   normalizePlan,
+  stampEdits,
   stepTimes,
   totalSeconds,
   useActualTimes,
@@ -36,6 +39,7 @@ function samplePlan() {
     ],
     runs: [],
     deletedRuns: ["gone"],
+    edited: { name: 5 },
     submission: {
       dueAt: "2026-01-11T12:00:00.000Z",
       items: [{ id: "i1", text: "Record the video", owner: "Ana", done: true }],
@@ -91,6 +95,7 @@ test("createPlan returns the default plan with one empty step", () => {
     deletedRuns: [],
     submission: { dueAt: "", items: [] },
     questions: [],
+    edited: {},
   });
 });
 
@@ -486,11 +491,24 @@ test("addRun does not change the old plan or the run", () => {
 });
 
 test("addRun gives each run a unique id", () => {
-  const once = addRun(samplePlan(), sampleRun());
-  const twice = addRun(once, sampleRun());
+  const once = addRun(samplePlan(), sampleRun({ id: undefined }));
+  const twice = addRun(once, sampleRun({ id: undefined }));
   assert.ok(twice.runs[0].id);
   assert.ok(twice.runs[1].id);
   assert.notEqual(twice.runs[0].id, twice.runs[1].id);
+});
+
+test("addRun does not count one rehearsal twice", () => {
+  const plan = addRun(samplePlan(), sampleRun({ id: "same" }));
+  assert.equal(plan.runs[0].id, "same");
+  assert.equal(addRun(plan, sampleRun({ id: "same" })), plan);
+});
+
+test("addRun keeps the order when the clock of the computer goes back", () => {
+  const first = addRun(samplePlan(), sampleRun({ id: "a", at: "2026-01-10T12:00:00.000Z" }));
+  const both = addRun(first, sampleRun({ id: "b", at: "2026-01-09T12:00:00.000Z" }));
+  assert.equal(both.runs[1].at, "2026-01-10T12:00:00.001Z");
+  assert.deepEqual(mergeRuns(both, first).runs.map((run) => run.id), ["a", "b"]);
 });
 
 test("addRun stores the current fingerprint of the plan on the run", () => {
@@ -500,7 +518,7 @@ test("addRun stores the current fingerprint of the plan on the run", () => {
 
 test("addRun adds at the end and keeps only the newest 50 runs", () => {
   let plan = samplePlan();
-  for (let i = 0; i <= 50; i += 1) plan = addRun(plan, sampleRun({ note: `run ${i}` }));
+  for (let i = 0; i <= 50; i += 1) plan = addRun(plan, sampleRun({ id: undefined, note: `run ${i}` }));
   assert.equal(plan.runs.length, 50);
   assert.equal(plan.runs[0].note, "run 1");
   assert.equal(plan.runs[49].note, "run 50");
@@ -665,6 +683,64 @@ test("duplicatePlan keeps ` copy` on a long name and leaves an empty name empty"
   assert.equal(nameOf("  "), "");
 });
 
+// Two copies of one plan
+
+test("changedParts names the parts that people edited, but not runs, ids or spaces at the ends", () => {
+  const plan = samplePlan();
+  const other = { ...plan, id: "p2", name: ` ${plan.name} `, moment: "New", runs: [sampleRun()], backup: { trigger: "x", action: "y" } };
+  assert.deepEqual(changedParts(plan, other), ["moment", "backup"]);
+  assert.deepEqual(changedParts(plan, plan), []);
+});
+
+test("stampEdits sets the time of the parts that changed since the last save", () => {
+  const saved = { ...samplePlan(), edited: { name: 5, moment: 900 } };
+  const stamped = stampEdits({ ...saved, name: "New", moment: "New" }, saved, 100);
+  assert.deepEqual(stamped.edited, { name: 100, moment: 901 }); // the clock went back, but the edit is still newer
+  assert.deepEqual(stampEdits(saved, saved, 100).edited, saved.edited);
+  assert.equal(Object.keys(stampEdits(createPlan(), null, 100).edited).length, 7);
+});
+
+test("mergePlans keeps edits to different parts from both copies, in both directions", () => {
+  const saved = samplePlan();
+  const one = stampEdits({ ...saved, name: "From one" }, saved, 100);
+  const two = stampEdits({ ...saved, moment: "From two" }, saved, 100);
+  for (const merged of [mergePlans(one, two), mergePlans(two, one)]) {
+    assert.deepEqual([merged.name, merged.moment], ["From one", "From two"]);
+  }
+});
+
+test("mergePlans takes the newest edit of the same part, and both copies agree on a tie", () => {
+  const saved = samplePlan();
+  const edit = (name, now) => stampEdits({ ...saved, name }, saved, now);
+  assert.equal(mergePlans(edit("Old", 100), edit("New", 200)).name, "New");
+  assert.equal(mergePlans(edit("New", 200), edit("Old", 100)).name, "New");
+  assert.equal(mergePlans(edit("A", 100), edit("B", 100)).name, mergePlans(edit("B", 100), edit("A", 100)).name);
+});
+
+test("mergePlans returns the same plan if the other copy has nothing new, and joins the runs", () => {
+  const plan = { ...samplePlan(), runs: [sampleRun()] };
+  assert.equal(mergePlans(plan, samplePlan()), plan);
+  assert.equal(mergePlans(samplePlan(), plan).runs.length, 1);
+});
+
+test("mergePlans gives the same result for any order of three copies", () => {
+  const saved = samplePlan();
+  const copies = [
+    stampEdits({ ...saved, name: "One", moment: "One" }, saved, 100),
+    stampEdits({ ...saved, name: "Two", backup: { trigger: "Two", action: "" } }, saved, 150),
+    stampEdits({ ...saved, moment: "Three", limitSeconds: 60 }, saved, 100),
+  ];
+  const results = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]]
+    .map((order) => order.map((index) => copies[index]).reduce(mergePlans));
+  for (const result of results) assert.deepEqual(changedParts(result, results[0]), []);
+});
+
+test("normalizePlan keeps only real edit times", () => {
+  const edited = { name: 5, moment: "7", steps: -1, backup: 1.5, limitSeconds: Infinity, runs: 5, other: 5 };
+  assert.deepEqual(normalizePlan({ ...samplePlan(), edited }).edited, { name: 5 });
+  for (const bad of [undefined, null, "text", []]) assert.deepEqual(normalizePlan({ ...samplePlan(), edited: bad }).edited, {});
+});
+
 // stepTimes and useActualTimes
 
 // Adds one run of the current version with these seconds for each step.
@@ -672,7 +748,7 @@ function practise(plan, actual, outcome = "worked") {
   const steps = plan.steps.map((step, i) => ({
     title: step.title, owner: step.owner, planned: step.seconds, actual: actual[i],
   }));
-  return addRun(plan, sampleRun({ outcome, steps }));
+  return addRun(plan, sampleRun({ id: undefined, outcome, steps }));
 }
 
 test("stepTimes gives null when there are no runs", () => {

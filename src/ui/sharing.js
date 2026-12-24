@@ -2,7 +2,7 @@
 import { createPlan, formatTime } from "../plan.js";
 import { fromLink, toFile, toLink, toText } from "../share.js";
 import { $, download, make } from "./dom.js";
-import { app, readyToLeave, savedInFile, say, switchTo } from "./state.js";
+import { app, readyToLeave, say, switchTo } from "./state.js";
 
 async function copy(text, message) {
   try {
@@ -34,9 +34,8 @@ function copyLink() {
 function saveFile() {
   const name = app.plan.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "demo";
   download(toFile(app.plan), `${name}-runthrough.json`);
-  savedInFile();
   $("share-dialog").close();
-  say("File saved. Look in your downloads.");
+  say("Look for the file in your downloads.");
 }
 
 // ---------- Opening a shared link ----------

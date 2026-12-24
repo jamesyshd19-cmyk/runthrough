@@ -2,7 +2,7 @@
 import { LIMITS, createStep, formatTime, totalSeconds } from "../plan.js";
 import { examplePlan } from "../starters.js";
 import { $, connectNumber, field, lineBox, make, makeButton } from "./dom.js";
-import { app, changed, onDraw, replacePlan, replaceWithUndo, switchTo } from "./state.js";
+import { app, changed, onDraw, readyToLeave, replacePlan, replaceWithUndo, switchTo } from "./state.js";
 import { paint, people } from "./people.js";
 
 // ---------- Drawing ----------
@@ -151,7 +151,8 @@ export function connectDemo() {
     replacePlan({ ...app.plan, steps: [...app.plan.steps, step] });
     $(`title-${step.id}`).focus();
   });
-  $("example").addEventListener("click", () => {
+  $("example").addEventListener("click", async () => {
+    if (!await readyToLeave()) return;
     switchTo(examplePlan(), "This is an example. Change it to match your demo.", { saveNow: true });
     $("moment").focus();
   });

@@ -31,6 +31,7 @@ function samplePlan() {
     deletedRuns: ["r0"],
     submission: { dueAt: "2026-01-11T12:00:00.000Z", items: [] },
     questions: [{ id: "q1", text: "Who is it for?", answer: "Private answer", owner: "Ben" }],
+    edited: { name: 5 },
   };
 }
 
@@ -127,6 +128,7 @@ test("a plan opens again from its link, without the private parts", () => {
   const expected = samplePlan();
   expected.runs = [];
   expected.deletedRuns = [];
+  expected.edited = {};
   expected.questions[0].answer = "";
   const plan = samplePlan();
   assert.deepEqual(fromLink(hashOf(toLink(plan, BASE))), expected);

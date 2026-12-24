@@ -51,8 +51,12 @@ export function createPlan() {
     deletedRuns: [],
     submission: { dueAt: "", items: [] },
     questions: [],
+    edited: {},
   };
 }
+
+/** The parts of a plan that people edit. Practice runs are not here, because they have their own rules. */
+const PARTS = ["name", "moment", "limitSeconds", "backup", "steps", "submission", "questions"];
 
 // ---------- Cleaning untrusted data ----------
 
@@ -147,6 +151,13 @@ function withoutCopies(runs) {
   });
 }
 
+const isEditTime = (time) => Number.isSafeInteger(time) && time > 0;
+
+function cleanEdited(value) {
+  const times = isObject(value) ? value : {};
+  return Object.fromEntries(PARTS.filter((part) => isEditTime(times[part])).map((part) => [part, times[part]]));
+}
+
 const isUsableRun = (run) => OUTCOMES.includes(run.outcome) && isDate(run.at);
 
 /** Builds a clean plan from a file or saved data. Never trust what is inside `value`. */
@@ -182,6 +193,7 @@ export function normalizePlan(value) {
       items: cleanList(submission.items, LIMITS.items, cleanItem),
     },
     questions: cleanList(value.questions, LIMITS.questions, cleanQuestion),
+    edited: cleanEdited(value.edited),
   };
 }
 
@@ -200,6 +212,7 @@ export function duplicatePlan(plan) {
     steps: plan.steps.map(withNewId),
     runs: [],
     deletedRuns: [],
+    edited: {},
     submission: { ...plan.submission, items: plan.submission.items.map(withNewId) },
     questions: plan.questions.map(withNewId),
   };
@@ -236,9 +249,17 @@ export function fingerprint(plan) {
 
 // ---------- Practice runs ----------
 
-/** `practised` is the version the team ran. It differs from `plan` if another tab changed the plan during the run. */
+/**
+ * `practised` is the version the team ran. It differs from `plan` if another tab changed the plan during the run.
+ * A run can have an id from when it started. If that id is here already, a copy of the tab saved the same run.
+ */
 export function addRun(plan, run, practised = plan) {
-  const saved = { ...run, id: newId(), fingerprint: fingerprint(practised) };
+  const id = isUsableId(run.id) ? run.id : newId();
+  if (plan.runs.some((saved) => saved.id === id)) return plan;
+  // The clock of a computer can go back. A new run must still come after the one before it.
+  const lastTime = plan.runs.length > 0 ? Date.parse(plan.runs.at(-1).at) : -Infinity;
+  const at = Date.parse(run.at) > lastTime ? run.at : new Date(lastTime + 1).toISOString();
+  const saved = { ...run, id, at, fingerprint: fingerprint(practised) };
   return { ...plan, runs: [...plan.runs, saved].slice(-LIMITS.runs) };
 }
 
@@ -282,6 +303,44 @@ export function mergeRuns(plan, other) {
 
   const nothingChanged = isSameList(runs, plan.runs) && isSameList(deletedRuns, plan.deletedRuns);
   return nothingChanged ? plan : { ...plan, runs, deletedRuns };
+}
+
+// ---------- Two copies of one plan ----------
+// Two tabs can edit the same project. Each part keeps the time of its last edit, and the newest edit
+// wins. So two copies join in the same way in every tab, and it does not matter which tab saved first.
+
+/** Names the parts that differ. Spaces at the ends of text do not count. */
+export function changedParts(plan, other) {
+  const [one, two] = [normalizePlan(plan), normalizePlan(other)];
+  return PARTS.filter((part) => JSON.stringify(one[part]) !== JSON.stringify(two[part]));
+}
+
+const pick = (values, parts) => Object.fromEntries(parts.map((part) => [part, values[part]]));
+
+/** Returns `plan` with some parts from `other`. */
+export const takeParts = (plan, other, parts) => ({ ...plan, ...pick(other, parts) });
+
+/** Sets the edit time of each part that changed since `saved`, the last saved copy. It is null if there is none. */
+export function stampEdits(plan, saved, now = Date.now()) {
+  const edited = { ...saved?.edited };
+  for (const part of saved ? changedParts(plan, saved) : PARTS) {
+    edited[part] = Math.max(now, (edited[part] ?? 0) + 1); // the clock can go back
+  }
+  return { ...plan, edited };
+}
+
+/** Combines two copies of the same project. Returns the same `plan` object if `other` has nothing new. */
+export function mergePlans(plan, other) {
+  const isNewer = (part) => {
+    const [ours, theirs] = [plan.edited[part] ?? 0, other.edited[part] ?? 0];
+    if (ours !== theirs) return theirs > ours;
+    // Two edits in the same millisecond. Every tab must choose the same one, so compare the text.
+    return ours > 0 && JSON.stringify(other[part]) > JSON.stringify(plan[part]);
+  };
+  const merged = mergeRuns(plan, other);
+  const parts = PARTS.filter(isNewer);
+  if (parts.length === 0) return merged;
+  return { ...takeParts(merged, other, parts), edited: { ...plan.edited, ...pick(other.edited, parts) } };
 }
 
 // ---------- Planned and actual times ----------

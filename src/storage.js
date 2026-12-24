@@ -1,6 +1,6 @@
 // Saving plans in the browser. The caller passes the storage in, so a test can use a fake one.
 // Any call to the storage can throw: the browser can block it, or it can be full.
-import { LIMITS, createPlan, mergeRuns, normalizePlan } from "./plan.js";
+import { LIMITS, OUTCOMES, createPlan, mergePlans, mergeRuns, normalizePlan } from "./plan.js";
 import { fromFile } from "./share.js";
 
 const PLAN_START = "runthrough:plan:";
@@ -32,14 +32,14 @@ function writePlan(storage, plan, now) {
 }
 
 /**
- * Another tab can save this plan at any time. So this reads the saved copy first, and keeps its runs.
+ * Another tab can save this plan at any time. So this reads the saved copy first, and joins the two.
  * It does not write over a copy that it cannot read.
  */
 export function savePlan(storage, plan, now = Date.now()) {
   return worked(() => {
     const saved = openPlan(storage, plan.id);
     if (saved.problem !== null && saved.problem !== "missing") throw new Error(`The saved copy is ${saved.problem}`);
-    writePlan(storage, saved.plan ? mergeRuns(plan, saved.plan) : plan, now);
+    writePlan(storage, saved.plan ? mergePlans(plan, saved.plan) : plan, now);
     storage.setItem(LAST_KEY, plan.id);
   });
 }
@@ -200,8 +200,17 @@ export function loadRunInProgress(tabStorage, now) {
     const isRecent = now - savedAt.getTime() <= MAX_RUN_AGE; // false for a date we cannot read
     if (!session || !isRecent || typeof value.planId !== "string" || value.planId === "") return null;
 
-    const presenter = typeof value.presenter === "string" ? value.presenter.trim().slice(0, LIMITS.shortText) : "";
-    return { planId: value.planId, plan, presenter, session, savedAt: savedAt.toISOString() };
+    const text = (entry, limit) => (typeof entry === "string" ? entry.trim().slice(0, limit) : "");
+    return {
+      planId: value.planId,
+      plan,
+      runId: text(value.runId, LIMITS.shortText),
+      presenter: text(value.presenter, LIMITS.shortText),
+      outcome: OUTCOMES.includes(value.outcome) ? value.outcome : null, // null: the user has not picked one
+      note: text(value.note, LIMITS.longText),
+      session,
+      savedAt: savedAt.toISOString(),
+    };
   } catch {
     return null; // blocked storage, no saved run, or data that is not a run
   }

@@ -392,7 +392,10 @@ test("the move stops if the browser blocks the plan's own key", () => {
 const SAVED_RUN = {
   planId: "p1",
   plan: planNamed("Plant Pal", "p1"),
+  runId: "run-1",
   presenter: "Ana",
+  outcome: "broke",
+  note: "Charge the phone",
   session: { index: 0, spent: [4500.5], since: null, broke: true },
   savedAt: "2026-01-10T12:00:00.000Z",
 };
@@ -459,6 +462,8 @@ test("a saved run is cleaned", () => {
     session: { index: 0, spent: [1], since: null, broke: false },
   });
   assert.equal(loadedRun({ presenter: 5 }).presenter, "");
+  assert.equal(loadedRun({ note: 5 }).note, "");
+  assert.equal(loadedRun({ outcome: "won" }).outcome, null);
 });
 
 test("a run in progress never makes the page fail", () => {

@@ -1,7 +1,7 @@
 // The plan on the screen, and the only code that changes which plan that is.
 // It saves, keeps one Undo, and stays in step with other tabs.
-import { createPlan, mergeRuns } from "../plan.js";
-import { openPlan, planKey, removePlan, savePlan, startPlan } from "../storage.js";
+import { changedParts, createPlan, mergePlans, stampEdits, takeParts } from "../plan.js";
+import { openPlan, planKey, readSaved, removePlan, savePlan, startPlan } from "../storage.js";
 import { $, ask, keepFocus } from "./dom.js";
 
 const TAB_KEY = "runthrough:tab"; // In sessionStorage, so each tab remembers its own plan.
@@ -35,11 +35,10 @@ const started = startPlan(storage, readText(tabStorage, TAB_KEY));
 /** `app.plan` is the plan on the screen. `app.running` is true during a practice run. */
 export const app = { plan: started.plan, running: false };
 
-let undo = null;             // { plan } to swap back, or { deleted } to restore a whole plan.
-let unsaved = false;          // The last save failed, so the edits are only on this screen.
-let hiding = null;            // The timer that hides a message.
-let changedElsewhere = false; // Another tab saved this plan during a run.
-let lastText = readText(storage, planKey(app.plan.id)); // What this tab last read or saved.
+let undo = null;     // { plan, parts } to put back what an edit changed, or { deleted } to restore a whole plan.
+let unsaved = false; // The last save failed, so the edits are only on this screen.
+let hiding = null;   // The timer that hides a message.
+let saved = readStored(); // The last saved copy that this tab saw. It shows what the user changed since then.
 
 // ---------- Drawing ----------
 
@@ -86,21 +85,37 @@ function readStored() {
   return openPlan(storage, app.plan.id).plan;
 }
 
+/** Saves the edits on this screen. Call it after each edit. */
 export function save() {
-  const key = planKey(app.plan.id);
-  // If another tab saved since we last looked, keep its practice runs.
-  if (readText(storage, key) !== lastText) {
-    const stored = readStored();
-    if (stored) app.plan = mergeRuns(app.plan, stored);
-  }
-  unsaved = !savePlan(storage, app.plan);
-  if (unsaved) {
-    // It also refuses to write over a saved copy that nobody can read.
-    say(openPlan(storage, app.plan.id).problem === "unreadable" ? CANNOT_READ : CANNOT_SAVE, { stay: true });
-    return;
-  }
-  lastText = readText(storage, key);
+  app.plan = stampEdits(app.plan, saved);
+  sync();
   rememberInTab();
+}
+
+/** Joins this screen with the saved copy, and with `other` if there is one. Then saves, if the saved copy misses something. */
+function sync(other = null) {
+  const before = app.plan;
+  const stored = readStored();
+  for (const copy of [stored, other]) {
+    if (copy) app.plan = mergePlans(app.plan, copy);
+  }
+  saved = stored;
+  const isSaved = stored && mergePlans(stored, app.plan) === stored;
+  unsaved = !isSaved && !savePlan(storage, app.plan);
+  if (!isSaved && !unsaved) saved = readStored();
+  if (app.plan !== before) {
+    dropOldUndo(changedParts(before, app.plan));
+    redrawAll();
+  }
+  // It also refuses to write over a saved copy that nobody can read.
+  if (unsaved) say(openPlan(storage, app.plan.id).problem === "unreadable" ? CANNOT_READ : CANNOT_SAVE, { stay: true });
+}
+
+/** Undo must not remove an edit from another tab, so it forgets the parts that the other tab changed. */
+function dropOldUndo(parts) {
+  if (!undo?.parts) return;
+  const left = undo.parts.filter((part) => !parts.includes(part));
+  undo = left.length > 0 ? { ...undo, parts: left } : null;
 }
 
 function rememberInTab() {
@@ -111,18 +126,13 @@ function rememberInTab() {
   }
 }
 
-/** The user has the plan in a file, so nothing is lost if they leave it. */
-export function savedInFile() {
-  unsaved = false;
-}
-
 /** Call this before another plan opens. It asks first if this plan could not be saved. */
 export async function readyToLeave() {
   if (unsaved) save(); // There may be space again.
   if (!unsaved) return true;
   return await ask({
     title: "Leave this plan? It is not saved",
-    text: "This browser could not save your last changes. They are lost if you open another plan. To keep them, stay here and use “Share or save” to save a file.",
+    text: "This browser could not save your last changes. They are lost if you open another plan, unless you have them in a file. To save a file, stay here and use “Share or save”.",
     yes: "Leave without saving",
     no: "Stay here",
   }) === true;
@@ -149,7 +159,8 @@ export function replacePlan(next, text = "") {
 
 /** Like `replacePlan`, but for edits that remove something, so the user can undo them. */
 export function replaceWithUndo(next, text, before = app.plan) {
-  undo = { plan: before };
+  const parts = changedParts(before, next);
+  undo = parts.length > 0 ? { plan: before, parts } : null;
   app.plan = next;
   redrawAll();
   say(text);
@@ -158,10 +169,10 @@ export function replaceWithUndo(next, text, before = app.plan) {
 
 /** Shows another plan. The plan that was open does not change. */
 export function switchTo(plan, text, { saveNow = false } = {}) {
-  if (undo?.plan) undo = null; // It belongs to the plan we leave. A deleted plan can still come back.
+  if (undo?.parts) undo = null; // It belongs to the plan we leave. A deleted plan can still come back.
   app.plan = plan;
   unsaved = false;
-  lastText = readText(storage, planKey(plan.id));
+  saved = readStored();
   rememberInTab();
   redrawAll();
   say(text);
@@ -173,12 +184,13 @@ export function newPlan() {
 }
 
 export function deletePlan(id, name) {
-  const text = readText(storage, planKey(id));
+  const wasOpen = id === app.plan.id;
+  // Undo must also bring back edits that could not be saved.
+  const text = wasOpen && unsaved ? JSON.stringify(app.plan) : readText(storage, planKey(id));
   if (!removePlan(storage, id)) {
     say("This browser could not delete the plan.", { stay: true });
     return;
   }
-  const wasOpen = id === app.plan.id;
   undo = { deleted: { id, text, wasOpen } };
   const message = `“${name}” deleted.`;
   if (wasOpen) switchTo(startPlan(storage).plan, message);
@@ -188,13 +200,13 @@ export function deletePlan(id, name) {
 export function undoLast() {
   if (!undo) return;
   if (undo.deleted) restorePlan(undo.deleted);
-  else swapPlans(undo.plan);
+  else swapPlans(undo);
 }
 
-/** Undo changes the plan, but it never removes a practice run. Pressing it again goes back. */
-function swapPlans(before) {
-  undo = { plan: app.plan };
-  app.plan = mergeRuns(before, app.plan);
+/** Puts back only what the edit changed, so practice runs and other edits stay. Pressing it again goes back. */
+function swapPlans({ plan: before, parts }) {
+  undo = { plan: app.plan, parts };
+  app.plan = takeParts(app.plan, before, parts);
   redrawAll();
   say("Undone.");
   save();
@@ -202,8 +214,9 @@ function swapPlans(before) {
 
 function restorePlan({ id, text, wasOpen }) {
   try {
-    // Another tab may have saved the plan again. Then its copy is newer, so keep it.
-    if (text !== null && storage.getItem(planKey(id)) === null) storage.setItem(planKey(id), text);
+    // Another tab may have saved the plan again. Then join the two copies, so that no practice run is lost.
+    if (storage.getItem(planKey(id)) !== null) savePlan(storage, { ...readSaved(text), id });
+    else if (text !== null) storage.setItem(planKey(id), text);
   } catch {
     say("This browser could not bring the plan back. Try Undo again.");
     return;
@@ -216,52 +229,29 @@ function restorePlan({ id, text, wasOpen }) {
 
 // ---------- Two tabs ----------
 
-/**
- * Another tab changed the plan after an edit that can be undone.
- * Undo then puts back only what that edit changed. If the other tab changed the same part, there is nothing to undo.
- */
-function undoOnTopOf(latest) {
-  const isSame = (a, b, key) => JSON.stringify(a[key]) === JSON.stringify(b[key]);
-  const before = undo.plan;
-  const after = app.plan;
-  const parts = Object.keys(before).filter((key) =>
-    !["runs", "deletedRuns"].includes(key) && !isSame(before, after, key) && isSame(latest, after, key));
-  if (!parts.length) return null;
-  return { plan: { ...latest, ...Object.fromEntries(parts.map((key) => [key, before[key]])) } };
-}
-
-/** Shows the version another tab saved, with the runs of both copies. */
-export function showOtherTab() {
-  changedElsewhere = false;
-  const stored = readStored();
-  if (!stored) return;
-  const latest = mergeRuns(stored, app.plan);
-  if (undo?.plan) undo = undoOnTopOf(latest);
-  app.plan = latest;
-  lastText = readText(storage, planKey(latest.id));
-  redrawAll();
-  say(undo ? $("message-text").textContent : "Updated from another tab.");
-  if (latest !== stored) save(); // Give the other tab the runs it did not have.
+/** Shows what another tab saved. `text` is what that tab wrote. A save at the same moment may have replaced it. */
+function showOtherTab(text) {
+  const before = app.plan;
+  let other = null;
+  try {
+    other = { ...readSaved(text), id: app.plan.id };
+  } catch {
+    // Then there is only the saved copy to look at.
+  }
+  sync(other);
+  if (app.plan !== before && !unsaved) say(undo ? $("message-text").textContent : "Updated from another tab.");
 }
 
 /** The newest copy of this plan, for a run that just ended. */
 export function newestPlan() {
-  const stored = changedElsewhere ? readStored() : null;
-  changedElsewhere = false;
-  return stored ? mergeRuns(stored, app.plan) : app.plan;
-}
-
-/** Puts back the plan that was on the screen when the page closed during a run. */
-export function returnToRunningPlan(plan) {
-  switchTo(plan, "");
-  // The saved copy can be newer. Then look at it when the run ends.
-  const stored = readStored();
-  changedElsewhere = stored !== null && JSON.stringify(stored) !== JSON.stringify(plan);
+  saved = readStored();
+  return saved ? mergePlans(app.plan, saved) : app.plan;
 }
 
 /** After a run that was not saved, show what another tab did in the meantime. */
 export function catchUp() {
-  if (changedElsewhere) showOtherTab();
+  const text = readText(storage, planKey(app.plan.id));
+  if (text !== null) showOtherTab(text);
 }
 
 export function listenForOtherTabs() {
@@ -269,12 +259,11 @@ export function listenForOtherTabs() {
     // The key is null when another tab clears everything.
     if (event.storageArea !== storage || (event.key !== null && event.key !== planKey(app.plan.id))) return;
     if (event.newValue === null) {
-      lastText = null;
+      saved = null;
       if (!app.running) say("Another tab deleted this plan. It is still on this screen. Your next edit saves it again.", { stay: true });
       return;
     }
-    if (app.running) changedElsewhere = true; // Wait until the run ends.
-    else showOtherTab();
+    if (!app.running) showOtherTab(event.newValue); // During a run, wait until it ends.
   });
   window.addEventListener("beforeunload", (event) => {
     if (unsaved) event.preventDefault();

@@ -22,7 +22,10 @@ const executable = [
     ["google-chrome", "chromium", "chromium-browser", "microsoft-edge"].map(name => join(dir, name))),
 ].find(path => path && existsSync(path));
 
-export async function until(check, message, timeout = 4000) {
+// These limits are long because a busy computer is slow. A test that passes does not wait for them.
+const PATIENCE = 20_000;
+
+export async function until(check, message, timeout = PATIENCE) {
   const end = Date.now() + timeout;
   do {
     const value = await check();
@@ -46,7 +49,7 @@ before(async () => {
   const [port, path] = await until(async () => {
     const text = await readFile(join(profile, "DevToolsActivePort"), "utf8").catch(() => "");
     return text.split("\n").length > 1 && text.split("\n");
-  }, "Browser did not start. Check CHROME_PATH.", 6000);
+  }, "Browser did not start. Check CHROME_PATH.");
   endpoint = "http://127.0.0.1:" + port;
   browserSend = await connect(`ws://127.0.0.1:${port}${path}`, () => {});
 });
@@ -74,7 +77,7 @@ async function connect(address, event) {
   };
   return function send(method, params = {}) {
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(Error("Timed out: " + method)), 4000);
+      const timer = setTimeout(() => reject(Error("Timed out: " + method)), PATIENCE);
       pending.set(++id, reply => {
         clearTimeout(timer);
         if (reply.error) reject(Error(method + ": " + reply.error.message));
@@ -115,7 +118,7 @@ async function open(t, url, errors, init, address) {
     loaded = false;
     const { errorText } = await send("Page.navigate", { url: address });
     assert.ifError(errorText);
-    await until(() => loaded, "Page did not load", 6000);
+    await until(() => loaded, "Page did not load");
   }
   async function key(key) {
     const code = key === " " ? "Space" : key.length === 1 ? "Key" + key.toUpperCase() : key;
@@ -133,7 +136,7 @@ async function open(t, url, errors, init, address) {
 
 export function scenario(name, run) {
   const skip = executable ? false : "Install Chrome, Chromium or Edge, or set CHROME_PATH.";
-  test(name, { skip, timeout: 15000 }, async t => {
+  test(name, { skip, timeout: 90_000 }, async t => {
     const { server, url } = await serve();
     const errors = [];
     t.after(() => {

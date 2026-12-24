@@ -20,7 +20,8 @@ There is no server and no login. Plans stay in the browser until someone exports
   runs: [run],         // practice runs, oldest first
   deletedRuns: [id],   // so a deleted run does not come back from another tab
   submission: { dueAt: "", items: [{ id, text, owner, done }] },
-  questions: [{ id, text, answer, owner }] // questions judges may ask
+  questions: [{ id, text, answer, owner }], // questions judges may ask
+  edited: { name: 1766541600000 } // when each part was edited last, so two tabs can join their copies
 }
 ```
 
@@ -29,7 +30,7 @@ A run is `{ id, at, presenter, outcome, seconds, steps: [{ title, owner, planned
 - `at` and `dueAt` are ISO date strings. An empty `dueAt` means no deadline. All times inside a run are whole seconds.
 - `outcome` is `"worked"` (the live demo worked), `"broke"` (something failed and the team used the backup) or `"drill"` (the team practised the backup on purpose).
 
-Files from older versions do not have `notes`, `deletedRuns`, `submission` or `questions`. They open with empty values.
+Files from older versions do not have `notes`, `deletedRuns`, `submission`, `questions` or `edited`. They open with empty values.
 
 Exports:
 
@@ -48,13 +49,19 @@ Exports:
   - An `id` that is missing, empty, not a string or longer than `shortText` is replaced with a new unique id. A repeated id stays on the first entry of that list that used it. Runs have a different rule for repeated ids.
   - Runs with an unknown `outcome`, or an `at` that `Date.parse` cannot read, are dropped. Runs listed in `deletedRuns` are dropped. A run that repeats the `id` of an earlier run is a copy, so it is dropped too. Then only the last `LIMITS.runs` runs are kept, in order. `at` is saved as an ISO string.
   - `deletedRuns` keeps the last `LIMITS.deletedRuns` usable ids, without repeats.
+  - `edited` keeps only the parts below, with a positive whole number.
   - A list that is not an array (except `steps`) becomes `[]`. Unknown fields are removed.
 - `totalSeconds(plan)` returns the sum of the planned step times.
 - `fingerprint(plan)` returns a short string. It changes if the moment, time limit, backup, or any step's title, owner, seconds or order changes. It does not change if the project name, ids, notes, submission, questions or runs change. Spaces at the ends of text do not count.
-- `addRun(plan, run, practised = plan)` returns a new plan with the run at the end. It gives the run a unique `id` and the `fingerprint` of the `practised` plan, and keeps the newest `LIMITS.runs` runs. `practised` is the version the team ran. It differs from `plan` only if another tab changed the plan during the run.
+- `addRun(plan, run, practised = plan)` returns a new plan with the run at the end. It gives the run the `fingerprint` of the `practised` plan, and a new `id` if it has none. If the plan already has a run with that `id`, it returns the same plan object: a copied browser tab saved the same run twice. If `at` is not later than the run before it, the clock of the computer went back, so `at` becomes one millisecond after that run. It keeps the newest `LIMITS.runs` runs. `practised` is the version the team ran. It differs from `plan` only if another tab changed the plan during the run.
 - `deleteRun(plan, runId)` returns a new plan without that run, and adds its id to `deletedRuns`. An unknown id returns the same plan object.
 - `mergeRuns(plan, other)` is for two copies of the same project. It returns `plan` with the runs that only `other` has, and with the `deletedRuns` of both. A run deleted in either copy is gone. Runs are matched by `id`, sorted by `at` and then `id`, and cut to the newest `LIMITS.runs`. Merging in the other direction gives the same runs. `deletedRuns` is cut to `LIMITS.deletedRuns`, but an id that has just removed a run is kept. It returns the same `plan` object if nothing changes.
-- `duplicatePlan(plan)` returns a copy with a new plan `id`, new ids for all entries, the name plus ` copy` (cut to fit, with ` copy` kept), and no runs or `deletedRuns`. An empty name stays empty.
+- The parts of a plan are `name`, `moment`, `limitSeconds`, `backup`, `steps`, `submission` and `questions`.
+- `changedParts(plan, other)` returns the names of the parts that differ. Spaces at the ends of text do not count.
+- `takeParts(plan, other, parts)` returns `plan` with those parts from `other`.
+- `stampEdits(plan, saved, now)` returns `plan` with a new time in `edited` for each part that differs from `saved`, the last saved copy. The other times come from `saved`. A new time is always later than the old one, even if the clock went back. If `saved` is `null`, every part gets a time.
+- `mergePlans(plan, other)` joins two copies of the same project. For each part, the newest edit wins. If the times are equal, it compares the text, so both directions give the same result. Parts with no time stay as they are in `plan`. Runs follow `mergeRuns`. It returns the same `plan` object if `other` has nothing new.
+- `duplicatePlan(plan)` returns a copy with a new plan `id`, new ids for all entries, the name plus ` copy` (cut to fit, with ` copy` kept), and no runs, `deletedRuns` or `edited` times. An empty name stays empty.
 - `stepTimes(plan)` returns one entry per step: `{ planned, actual, runs }`. It uses the runs of the current version that worked and are full runs (see `isFullRun` below). `runs` is how many there are. `actual` is the average whole seconds, or `null` with no runs. A run without a time for that step does not count for that step.
 - `useActualTimes(plan)` returns a new plan where each step's `seconds` is its `actual`, rounded up to the next 5 seconds and held inside the limits. Steps with `null` stay the same. With no runs, it returns the same plan object.
 - `formatTime(seconds)` returns `m:ss`. It rounds to the nearest second. Negative times start with `-`, for example `-0:05`. It never returns `-0:00`. A value that is not a finite number returns `0:00`.
@@ -105,7 +112,7 @@ A good run worked, finished inside the time limit and is a full run. "Inside the
 
 - `toText(plan)` returns a Markdown run sheet to paste into a chat: name, moment, time limit, numbered steps with owner and time, and the backup plan. If there are written submission items, it adds them as `- [ ]` or `- [x]` lines with their owners. Empty fields read `not decided yet`. An empty name reads `Untitled demo`. It does not include practice runs, notes or questions. Times read `m:ss`. Line breaks inside a field become spaces, so each field stays on its own line.
 - `toFile(plan)` returns formatted JSON. `fromFile(text)` parses it and returns `normalizePlan(...)`. Text that is not valid JSON throws `PlanError`.
-- `toLink(plan, base)` returns `base` with any old `#` part replaced by `#plan=` and the plan as base64url of its UTF-8 JSON. The link has no practice runs, no `deletedRuns` and no question answers. Browsers do not send the part after `#` to a server. If the data is longer than `fromLink` accepts, it throws `PlanError` with a message that says to use a file.
+- `toLink(plan, base)` returns `base` with any old `#` part replaced by `#plan=` and the plan as base64url of its UTF-8 JSON. The link has no practice runs, no `deletedRuns`, no `edited` times and no question answers. Browsers do not send the part after `#` to a server. If the data is longer than `fromLink` accepts, it throws `PlanError` with a message that says to use a file.
 - `fromLink(hash)` returns the plan in a `#plan=` hash, or `null` if the hash is something else. It removes runs, `deletedRuns` and answers that someone added to the link by hand. Data that is too long (over 100,000 characters) or broken throws `PlanError`.
 
 ## Saving (`src/storage.js`)
@@ -114,7 +121,7 @@ Each plan has its own key, `runthrough:plan:<id>`, so two projects can never ove
 
 - `planKey(id)` returns the key for a plan.
 - `savePlan(storage, plan, now = Date.now())` returns `true` or `false`. It never throws. It also remembers the plan as the last one opened, in `runthrough:last`.
-  - It first reads the copy that is saved now, and writes `mergeRuns(plan, copy)`. So two tabs that save one after the other keep the runs of both, and a deleted run stays deleted. The text comes from `plan`. The `plan` of the caller does not change.
+  - It first reads the copy that is saved now, and writes `mergePlans(plan, copy)`. So two tabs that save one after the other keep the newest text and the runs of both, and a deleted run stays deleted. The `plan` of the caller does not change.
   - It returns `false` if the storage throws. It also returns `false`, and leaves the saved text as it is, if it cannot read that text.
 - `readSaved(text)` returns the plan in saved text, or throws `PlanError`.
 - `openPlan(storage, id)` returns `{ plan, problem }`. `problem` is `null`, or `plan` is `null` and `problem` is `"missing"`, `"unreadable"` or `"blocked"` (the storage throws). The plan always gets the `id` from its key, even if the saved text says something else.
@@ -126,7 +133,7 @@ Each plan has its own key, `runthrough:plan:<id>`, so two projects can never ove
   3. `problem` is `"blocked"` if the storage throws, `"unreadable"` if the wanted or last plan could not be read, or `null`. Nothing unreadable is ever changed or removed.
 - `loadSettings(storage)` returns `{ sound: boolean }`. The default is `false`. `saveSettings(storage, settings)` returns `true` or `false`. The key is `runthrough:settings`.
 
-A run in progress survives a reload. It uses `sessionStorage` (`tabStorage` below), which belongs to one tab. The key is `runthrough:run`. The value is `{ planId, plan, presenter, session, savedAt }`. `plan` is the version the team is practising. `savedAt` is an ISO date string; milliseconds also work.
+A run in progress survives a reload. It uses `sessionStorage` (`tabStorage` below), which belongs to one tab. The key is `runthrough:run`. The value is `{ planId, plan, runId, presenter, outcome, note, session, savedAt }`. `plan` is the version the team is practising. `runId` becomes the `id` of the saved run. `outcome` and `note` are the answers in the finish form. `outcome` is `null` until the user picks one. `savedAt` is an ISO date string; milliseconds also work.
 
 - `saveRunInProgress(tabStorage, value)` returns `true` or `false`. It always saves the session as paused (`since: null`). The caller must first use `pause`, or the time since the last start is lost.
 - `loadRunInProgress(tabStorage, now)` returns the cleaned value, or `null`. It returns `null` if the data is broken, if the session does not have one time for each step, if the index is not a step, if a time is negative or not a finite number, or if the data is more than 12 hours old. It never throws.
@@ -134,9 +141,9 @@ A run in progress survives a reload. It uses `sessionStorage` (`tabStorage` belo
 
 ## The screen (`src/app.js` and `src/ui/`)
 
-- **Undo** appears after a change that removes something from this plan, such as deleting a step. It stays until the next edit in that tab. Pressing Undo swaps the two versions, so pressing it again goes back. Undo never removes a practice run and never brings back a deleted one. Deleting a run asks first, because it cannot be undone. Deleting a whole plan can be undone.
-- **New plan, open, duplicate and example** switch to another plan. They never change the plan that was open. A new plan is not saved until the first edit.
-- **Two tabs** can show the same plan. When another tab saves it, this tab shows the new version. During a run, it waits until the run ends. Runs of both copies are combined with `mergeRuns`, so no run is dropped. If another tab deletes the plan that is open here, this tab keeps it on screen and saves it again only after the next edit.
+- **Undo** appears after a change that removes something from this plan, such as deleting a step. It stays until the next edit in that tab. It puts back only the parts that the change touched. Pressing it again goes back. If another tab then changes the same part, Undo goes away. Undo never removes a practice run and never brings back a deleted one. Deleting a run asks first, because it cannot be undone. Deleting a whole plan can be undone.
+- **New plan, open, duplicate and example** switch to another plan. They never change the plan that was open. A new plan is not saved until the first edit. If the browser could not save the open plan, the app asks before it opens another one.
+- **Two tabs** can show the same plan. Each edit sets the time of its part with `stampEdits`. When another tab saves, this tab joins the two copies with `mergePlans` and saves again if the saved copy misses something. So edits to different parts at the same moment both stay, and so does text that this tab could not save yet. If both tabs edit the same part, such as the steps, the newest edit wins. During a run, the tab waits until the run ends. If another tab deletes the plan that is open here, this tab keeps it on screen and saves it again only after the next edit.
 - **Opening a file** with the `id` of a plan that is already saved replaces that plan's text, keeps the runs of both, and offers Undo. Any other file becomes another plan.
 - **Opening a shared link** shows what is inside and asks first. It always becomes another plan with a new `id`. The page then removes the link from the address bar.
 - Text from a plan is always added as text, never as HTML.
