@@ -50,12 +50,14 @@ function readText(source, key, where, { limit = LIMITS.longText, lines = false }
   return text;
 }
 
-/** Reads 90, "90", "90 s", "2 min" and "1:30". `unit` is the number of seconds in a number without a unit. */
+/** Reads 90, "90", "90 s", "2 min", "1 min 30 s" and "1:30". `unit` is the number of seconds in a number without a unit. */
 function toSeconds(value, unit) {
   if (typeof value === "number") return value * unit;
   if (typeof value !== "string") return NaN;
   const clock = /^(\d{1,4}):([0-5]\d)$/.exec(value.trim());
   if (clock) return Number(clock[1]) * 60 + Number(clock[2]);
+  const both = /^(\d{1,4}) ?(?:m|mins?|minutes?) ?([0-5]?\d) ?(?:s|secs?|seconds?)$/i.exec(value.trim());
+  if (both) return Number(both[1]) * 60 + Number(both[2]);
   const amount = /^(\d{1,6}(?:\.\d{1,6})?) ?(?:(s|secs?|seconds?)|(m|mins?|minutes?))?$/i.exec(value.trim());
   if (!amount) return NaN;
   return Number(amount[1]) * (amount[2] ? 1 : amount[3] ? 60 : unit);
@@ -63,7 +65,10 @@ function toSeconds(value, unit) {
 
 function readTime(source, key, where, { unit, min, max, missing }) {
   const value = get(source, key);
-  if (value === undefined || value === "") return missing;
+  if (value === undefined || value === "") {
+    if (missing === undefined) throw new PlanError(`${where} has no "${key}".`);
+    return missing;
+  }
   const seconds = Math.round(toSeconds(value, unit));
   if (!Number.isFinite(seconds)) throw new PlanError(`${where}: "${key}" must be a number.`);
   if (seconds < min || seconds > max) {
@@ -81,9 +86,7 @@ function readStep(step, index) {
   return createStep({
     title,
     owner: readText(step, "owner", where, { limit: LIMITS.shortText }),
-    seconds: readTime(step, "seconds", where, {
-      unit: 1, min: LIMITS.minStepSeconds, max: LIMITS.maxStepSeconds, missing: createStep().seconds,
-    }),
+    seconds: readTime(step, "seconds", where, { unit: 1, min: LIMITS.minStepSeconds, max: LIMITS.maxStepSeconds }),
     notes: readText(step, "notes", where, { lines: true }),
   });
 }
@@ -169,15 +172,32 @@ const MAX_ANSWER = 100_000;  // The largest draft is less than half of this.
 const MAX_WORK = 2_000_000;  // The most characters to look at. A text full of brackets must not freeze the page.
 const QUOTES = "\"“”„";
 
+/** Returns the index after a comment that starts at `index`, or `index` if there is none. */
+function skipComment(text, index) {
+  const end = { "//": "\n", "/*": "*/" }[text.slice(index, index + 2)];
+  if (!end) return index;
+  const at = text.indexOf(end, index + 2);
+  return at === -1 ? text.length : at + end.length;
+}
+
 /**
  * Reads one JSON object that starts at `start`. Returns null if it has no end.
- * `repaired` has plain quotes, no comma before a closing bracket, and no real line breaks inside text.
+ * `repaired` has plain quotes, no comments, no comma before a closing bracket, and no real line breaks inside text.
  */
 function cutObject(text, start) {
   let depth = 0;
   let opener = ""; // The quote that started the text we are in.
   const repaired = [];
-  const nextMark = (index) => /\S|$/.exec(text.slice(index, index + 200))[0];
+  const nextMark = (from) => {
+    let index = from;
+    for (let step = 0; step < 5; step += 1) { // Comments can stand between a comma and the bracket.
+      while (index < from + 1000 && /\s/.test(text[index] ?? "")) index += 1;
+      const after = skipComment(text, index);
+      if (after === index) break;
+      index = after;
+    }
+    return text[index] ?? "";
+  };
   for (let index = start; index < text.length; index += 1) {
     const character = text[index];
     if (opener) {
@@ -194,6 +214,8 @@ function cutObject(text, start) {
     } else if (QUOTES.includes(character)) {
       opener = character;
       repaired.push("\"");
+    } else if (character === "/" && skipComment(text, index) > index) {
+      index = skipComment(text, index) - 1;
     } else if (character === "," && ["}", "]"].includes(nextMark(index + 1))) {
       // Leave this comma out.
     } else {
@@ -220,46 +242,64 @@ function parseObject(text, start, found) {
 
 const isExample = (value) => value.goal === EXAMPLE.goal || get(value, "questions")?.[0]?.text === EXAMPLE.questions[0].text;
 
+/** A problem that the user must solve. To send it to the AI does not help. */
+const userError = (text) => Object.assign(new PlanError(text), { canFix: false });
+
 /**
  * Finds the JSON in a whole answer, with or without text around it.
- * `list` is the list that the answer must have: "steps" or "questions". The last object with that list wins.
+ * `list` is the list that the answer must have: "steps" or "questions". The last object with "steps" wins.
+ * If there are more objects with "questions", they join. The messages do not say "JSON", because a user may not know it.
  */
 export function readAnswer(text, list = "steps") {
   const answer = typeof text === "string" ? text : "";
-  if (!answer.trim()) throw new PlanError("There is no answer yet. Paste the whole answer from your AI.");
-  if (answer.length > MAX_ANSWER) throw new PlanError("This text is too long. Paste only the last answer from your AI.");
+  if (!answer.trim()) throw userError("There is no answer yet. Paste the whole answer from your AI.");
+  if (answer.length > MAX_ANSWER) throw userError("This text is too long. Paste only the last answer from your AI.");
 
+  const hasList = new RegExp(`${list}["“”„]?\\s*:`);
   let best = null;
   let other = null;
-  let isCut = false;
+  let isPrompt = false;
+  let isDamaged = false; // True if the last object with the list is cut off or broken.
   let start = answer.indexOf("{");
   for (let work = 0; start !== -1 && work < MAX_WORK;) {
     const found = cutObject(answer, start);
-    work += (found?.end ?? answer.length) - start;
+    const end = found?.end ?? answer.length;
+    work += end - start;
     const value = found && parseObject(answer, start, found);
     const isWanted = value && Array.isArray(get(value, list));
-    if (isWanted) best = value;
-    else if (value) other ??= value;
-    if (!found && answer.slice(start).includes(list)) isCut = true;
+    if (isWanted && isExample(value)) {
+      best = null; // This is the end of the prompt. The answer can only be after it.
+      isPrompt = true;
+      isDamaged = false;
+    } else if (isWanted) {
+      best = best && list === "questions" ? { ...best, questions: [...best.questions, ...value.questions] } : value;
+      isDamaged = false;
+    } else if (value) other ??= value;
+    else if (hasList.test(answer.slice(start, end))) isDamaged = true;
     // The plan can be inside another object, so look there too.
-    start = answer.indexOf("{", isWanted ? found.end : start + 1);
+    start = answer.indexOf("{", isWanted ? end : start + 1);
   }
-  if (best && isExample(best)) throw new PlanError("This is the prompt, not the answer. Send it to your AI, then copy what your AI writes back.");
+  // Never use an older draft in place of a newer one that is broken.
+  if (isDamaged) throw new PlanError("Part of this answer is missing or damaged. Copy the whole answer, or ask your AI to send it again.");
   if (best) return best;
-  if (isCut) throw new PlanError("The answer has no end, or its JSON is damaged. Copy the whole answer, or ask for it again.");
-  if (other) throw new PlanError(`The answer has no list of "${list}".`);
-  if (answer.includes("{")) throw new PlanError("The JSON in this answer is damaged.");
-  throw new PlanError("There is no JSON in this text. Copy the whole answer, with the part between { and }.");
+  if (isPrompt) throw userError("This is the text that you copied from Runthrough. Send it to your AI, then paste here what your AI writes back.");
+  if (other) throw new PlanError(`This answer has no list of "${list}".`);
+  throw userError(`There ${list === "steps" ? "is no plan" : "are no questions"} in this text. If your AI asked you something, answer it there first. Then copy its whole last answer.`);
 }
 
 // ---------- Prompts ----------
 
 export const JOBS = ["draft", "questions", "review"];
 
-const shapeOf = (job) => (job === "questions" ? QUESTIONS_SHAPE : DRAFT_SHAPE);
+const inMinutes = (plan) => Number((plan.limitSeconds / 60).toFixed(2));
+const shapeOf = (job, plan) => (job === "questions" ? QUESTIONS_SHAPE
+  : DRAFT_SHAPE.replace(/"timeLimitMinutes": \d+/, `"timeLimitMinutes": ${inMinutes(plan)}`));
 
 /** Text from a user must not close the block that marks it as data. */
-const asData = (text) => text.trim().replace(/<\s*\/?\s*(about|plan)\b[^>]*>/gi, "");
+function asData(text) {
+  const clean = text.replace(/<\s*\/?\s*(about|plan)\b[^>]*>/gi, "");
+  return clean === text ? text.trim() : asData(clean); // What is left can form a new tag.
+}
 
 /** True if somebody has written part of this plan. */
 export function hasContent(plan) {
@@ -276,7 +316,7 @@ export function draftFromPlan(plan, { includeNotes = false } = {}) {
     runthrough: 1,
     name: plan.name,
     goal: plan.moment,
-    timeLimitMinutes: Number((plan.limitSeconds / 60).toFixed(2)),
+    timeLimitMinutes: inMinutes(plan),
     steps: plan.steps.map(({ title, owner, seconds, notes }) => ({ title, owner, seconds, ...(includeNotes ? { notes } : {}) })),
     backup: { when: plan.backup.trigger, then: plan.backup.action },
     questions: plan.questions.filter((question) => question.text.trim()).map(({ text, owner }) => ({ text, owner })),
@@ -304,7 +344,6 @@ function draftPrompt(plan, about, includeNotes) {
   const { limitSeconds } = plan;
   const [low, high] = [Math.ceil(limitSeconds * 0.85), Math.floor(limitSeconds * 0.9)];
   const isImproved = hasContent(plan);
-  const shape = DRAFT_SHAPE.replace(/"timeLimitMinutes": \d+/, `"timeLimitMinutes": ${draftFromPlan(plan).timeLimitMinutes}`);
   return [
     `${INTRO} ${isImproved ? "Write a better version of our demo plan." : "Write our demo plan."}`,
     dataBlocks(plan, about, includeNotes),
@@ -322,7 +361,7 @@ function draftPrompt(plan, about, includeNotes) {
       `- ${ONLY_FACTS}`,
       `- "name" and "owner" have at most ${LIMITS.shortText} characters. All other text has at most ${LIMITS.longText}.`,
     ].join("\n"),
-    answerIn(shape),
+    answerIn(shapeOf("draft", plan)),
   ].join("\n\n");
 }
 
@@ -340,7 +379,7 @@ function questionsPrompt(plan, about, includeNotes) {
       `- ${ONLY_FACTS}`,
       `- A question has at most ${LIMITS.longText} characters.`,
     ].join("\n"),
-    answerIn(QUESTIONS_SHAPE),
+    answerIn(shapeOf("questions", plan)),
   ].join("\n\n");
 }
 
@@ -370,10 +409,10 @@ export function makePrompt(job, plan, { about = "", includeNotes = false } = {})
 }
 
 /** Writes a message that asks the assistant to repair its answer. */
-export function makeFix(job, reason) {
+export function makeFix(job, reason, plan) {
   return [
     "Runthrough cannot use your last answer. This is the reason:",
     reason,
-    `Correct this, and keep the rest. Send the whole answer again as one JSON code block in exactly this shape, and nothing else:\n\n${shapeOf(job)}`,
+    `Correct this, and keep the rest. Send the whole answer again as one JSON code block in exactly this shape, and nothing else:\n\n${shapeOf(job, plan)}`,
   ].join("\n\n");
 }

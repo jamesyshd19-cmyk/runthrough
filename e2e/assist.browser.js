@@ -220,3 +220,28 @@ scenario("the AI dialog fits on a phone and does not open during a run", async o
   await p.evaluate('document.getElementById("ask-ai").click()');
   assert.equal(await p.isOpen("ai-dialog"), false);
 });
+
+scenario("a blocked copy never puts the repair message in place of the prompt", async open => {
+  const p = assistant(await open(blockedClipboard));
+  await p.click("#ask-ai");
+  await p.paste("#ai-answer", '{"steps": [');
+  await p.click("#ai-use");
+  await p.click("#ai-copy-fix");
+  await until(async () => /cannot use your last answer/.test(await p.prompt()), "The repair message is not there to copy");
+  await p.click("#ai-copy");
+  await until(async () => /Write our demo plan/.test(await p.prompt()), "The prompt did not come back");
+});
+
+scenario("the dialog says when the prompt holds the plan, and a question from the AI is not an error to repair", async open => {
+  const p = assistant(await open(goodClipboard));
+  await p.click("#ask-ai");
+  assert.equal(await p.visible("#ai-sends"), false);
+  await p.paste("#ai-answer", "What did you build, and who is on the team?");
+  await p.click("#ai-use");
+  assert.match(await p.text("#ai-problem"), /answer it there first/);
+  assert.equal(await p.visible("#ai-copy-fix"), false);
+  await p.send("Page.reload");
+  await p.type("#moment", "A lamp turns on");
+  await p.click("#ask-ai");
+  assert.equal(await p.visible("#ai-sends"), true);
+});

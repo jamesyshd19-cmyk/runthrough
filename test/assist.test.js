@@ -44,28 +44,28 @@ test("a draft does not change its input", () => {
 });
 
 test("safe differences in a draft are accepted", () => {
-  const times = [90, "90", "90 s", "90 seconds", "1:30", "1.5 min", " 90 "];
+  const times = [90, "90", "90 s", "90 seconds", "1:30", "1.5 min", " 90 ", "1m 30s", "1 min 30 sec"];
   for (const seconds of times) {
     assert.equal(planFromDraft({ steps: [{ title: "Show it", seconds }] }).steps[0].seconds, 90, String(seconds));
   }
   for (const time of [1.5, "1.5", "1:30", "90 s", "1.5 minutes"]) {
-    assert.equal(planFromDraft({ timeLimitMinutes: time, steps: [{ title: "Show it" }] }).limitSeconds, 90, String(time));
+    assert.equal(planFromDraft({ timeLimitMinutes: time, steps: [{ title: "Show it", seconds: 5 }] }).limitSeconds, 90, String(time));
   }
-  const small = planFromDraft({ name: null, steps: [{ title: "  Show\n it ", owner: null }], backup: null, questions: ["Why?"] });
+  const small = planFromDraft({ name: null, steps: [{ title: "  Show\n it ", owner: null, seconds: 30 }], backup: null, questions: ["Why?"] });
   assert.equal(small.limitSeconds, 180);
   assert.equal(small.steps[0].title, "Show it");
-  assert.equal(small.steps[0].seconds, 30);
   assert.equal(small.questions[0].text, "Why?");
 });
 
 test("a wrong draft is refused, and the message names the wrong part", () => {
-  const withStep = (step) => () => planFromDraft({ steps: [{ title: "Good" }, step] });
+  const withStep = (step) => () => planFromDraft({ steps: [{ title: "Good", seconds: 5 }, step] });
   refuses(withStep({ owner: "Nia" }), /^Step 2 has no "title"/);
   refuses(withStep({ title: "   " }), /^Step 2 has no "title"/);
   refuses(withStep("Show it"), /^Step 2 must have/);
   refuses(withStep(null), /^Step 2 must have/);
   refuses(withStep({ title: { a: 1 } }), /^Step 2: "title" must be text/);
   refuses(withStep({ title: "x", owner: ["Nia"] }), /^Step 2: "owner" must be text/);
+  refuses(withStep({ title: "x", duration: 60 }), /^Step 2 has no "seconds"/); // A guess would be wrong, and nobody would see it.
   refuses(withStep({ title: "x", seconds: "a while" }), /^Step 2: "seconds" must be a number/);
   refuses(withStep({ title: "x", seconds: {} }), /^Step 2: "seconds" must be a number/);
   refuses(withStep({ title: "x", seconds: true }), /^Step 2: "seconds" must be a number/);
@@ -97,7 +97,7 @@ test("a draft cannot claim practice, finished tasks, answers, ids or edit times"
   const plan = planFromDraft({
     ...draft(), id: "mine", version: 1, ready: true, runs: [run, run], deletedRuns: ["r"], edited: { name: 9 }, checks: [{ ok: true }],
     submission: { dueAt: "2026-01-01", items: [{ text: "Send it", done: true }] },
-    steps: [{ id: "s", title: "Show it", done: true, ready: true }],
+    steps: [{ id: "s", title: "Show it", seconds: 9, done: true, ready: true }],
     questions: [{ id: "q", text: "Why?", answer: "Because", done: true }],
   });
   assert.notEqual(plan.id, "mine");
@@ -112,7 +112,7 @@ test("a draft cannot claim practice, finished tasks, answers, ids or edit times"
 
 test("__proto__ and HTML in an answer are only text", () => {
   const plan = planFromDraft(readAnswer(`{"__proto__": {"name": "Bad", "polluted": 1}, "constructor": 1,
-    "steps": [{"title": "<img src=x onerror=alert(1)>", "__proto__": {"owner": "Bad"}}]}`));
+    "steps": [{"seconds": 9, "title": "<img src=x onerror=alert(1)>", "__proto__": {"owner": "Bad"}}]}`));
   assert.equal(plan.name, "");
   assert.equal(plan.steps[0].owner, "");
   assert.equal(plan.steps[0].title, "<img src=x onerror=alert(1)>");
@@ -150,13 +150,44 @@ test("quotes inside the text stay as they are", () => {
 test("an answer without a usable plan gets a plain reason", () => {
   refuses(() => readAnswer(""), /no answer yet/);
   refuses(() => readAnswer(undefined), /no answer yet/);
-  refuses(() => readAnswer("I cannot help with that."), /no JSON in this text/);
-  refuses(() => readAnswer(JSON.stringify(draft()).slice(0, -20)), /has no end/);
+  refuses(() => readAnswer("I cannot help with that."), /^There is no plan in this text. If your AI asked you something/);
+  refuses(() => readAnswer(JSON.stringify(draft()).slice(0, -20)), /missing or damaged/);
   refuses(() => readAnswer('{"questions": []}'), /no list of "steps"/);
-  refuses(() => readAnswer("{steps}"), /damaged/);
-  refuses(() => readAnswer(makePrompt("draft", createPlan())), /This is the prompt/);
-  refuses(() => readAnswer(makePrompt("draft", examplePlan())), /This is the prompt/);
-  refuses(() => readAnswer(makePrompt("questions", examplePlan()), "questions"), /This is the prompt/);
+  refuses(() => readAnswer('{"steps": [{"title": "A "big" bus" "seconds": 5}]}'), /missing or damaged/);
+  refuses(() => readAnswer(makePrompt("draft", createPlan())), /This is the text that you copied/);
+  refuses(() => readAnswer(makePrompt("draft", examplePlan())), /This is the text that you copied/);
+  refuses(() => readAnswer(makePrompt("questions", examplePlan()), "questions"), /This is the text that you copied/);
+});
+
+test("an older draft never opens in place of a newer one that is damaged", () => {
+  const old = '{"steps": [{"title": "Old", "seconds": 5}]}';
+  const cut = JSON.stringify(draft()).slice(0, -20);
+  refuses(() => readAnswer(`${old}\nHere is a better one:\n${cut}`), /missing or damaged/);
+  refuses(() => readAnswer(`${old}\n{"steps": [{"title": "New" "seconds": 5}]}`), /missing or damaged/);
+  assert.equal(readAnswer(`${cut}\nSorry, here it is again:\n${old}`).steps[0].title, "Old");
+});
+
+test("comments in the JSON are left out, and links in the text stay", () => {
+  const answer = readAnswer(`{ // The plan
+    "steps": [ /* two steps */
+      {"title": "Open https://example.com // now", "seconds": 5}, // The last one
+    ],
+  }`);
+  assert.deepEqual(answer, { steps: [{ title: "Open https://example.com // now", seconds: 5 }] });
+});
+
+test("questions in several blocks join", () => {
+  const answer = 'Technical:\n{"questions": [{"text": "Why?"}]}\nBusiness:\n{"questions": [{"text": "Who pays?"}]}';
+  assert.deepEqual(readAnswer(answer, "questions").questions.map(({ text }) => text), ["Why?", "Who pays?"]);
+});
+
+test("the app knows which problems an AI cannot repair", () => {
+  const canFix = (text) => {
+    try { readAnswer(text); } catch (error) { return error.canFix !== false; }
+  };
+  assert.equal(canFix("Who is on the team?"), false);
+  assert.equal(canFix(makePrompt("draft", createPlan())), false);
+  assert.equal(canFix('{"steps": ['), true);
 });
 
 test("a very long or strange answer is refused fast", () => {
@@ -241,7 +272,9 @@ test("text from a plan cannot close its data block", () => {
 });
 
 test("the repair message has the reason and the right shape", () => {
-  assert.match(makeFix("draft", 'Step 2 has no "title".'), /Step 2 has no "title"\./);
-  assert.ok(makeFix("draft", "x").endsWith(DRAFT_SHAPE));
-  assert.ok(makeFix("questions", "x").endsWith(QUESTIONS_SHAPE));
+  const plan = createPlan();
+  assert.match(makeFix("draft", 'Step 2 has no "title".', plan), /Step 2 has no "title"\./);
+  assert.ok(makeFix("draft", "x", plan).endsWith(DRAFT_SHAPE));
+  assert.match(makeFix("draft", "x", { ...plan, limitSeconds: 300 }), /"timeLimitMinutes": 5,/);
+  assert.ok(makeFix("questions", "x", plan).endsWith(QUESTIONS_SHAPE));
 });

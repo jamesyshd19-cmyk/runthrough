@@ -115,6 +115,7 @@ function drawSharedPlan(plan) {
     }, step.notes ? [make("p", { className: "hint", text: step.notes })] : []))),
     make("p", { text: `The steps take ${formatTime(totalSeconds(plan))}. The time limit is ${formatTime(plan.limitSeconds)}.` }),
     make("p", { text: `If it breaks: ${plan.backup.action || "not decided yet"}` }),
+    ...(plan.backup.trigger ? [make("p", { className: "hint", text: `Switch when: ${plan.backup.trigger}` })] : []),
     ...(extras ? [make("p", { className: "hint", text: `Also inside: ${extras}.` })] : []),
   );
 }

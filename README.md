@@ -1,10 +1,10 @@
 # Runthrough
 
-**Practise your hackathon demo until it works twice in a row.**
+**Plan and practise your hackathon demo. Know when you're ready.**
 
-Runthrough is a free, open-source tool for hackathon teams. Plan who shows what, practise against a clock, and practise what to do when the demo breaks. The app then tells you if you are ready, or what to do next.
+Runthrough is a free, open-source tool for hackathon teams. Give each person a step and a time, rehearse with a backup, and see exactly what to fix next.
 
-![A practice run. The whole screen is the timer: Ben has 37 seconds left, and his colour drains as the time runs out.](docs/practice-run.png)
+![The plan. The side panel says that 5 of 6 checks are done and names the next one. A coloured bar shows the time of each speaker.](docs/plan.png)
 
 **[Try it in your browser](https://runthrough-app.vercel.app/app/)** or see the [website](https://runthrough-app.vercel.app/). There is no login.
 
@@ -26,7 +26,7 @@ The app opens in your browser. If it does not, open the address that the termina
 
 ## How it works
 
-![The plan. The side panel says that 5 of 6 checks are done and names the next one. A coloured bar shows the time of each speaker.](docs/plan.png)
+![A practice run. The whole screen is the timer: Ben has 37 seconds left, and his colour drains as the time runs out.](docs/practice-run.png)
 
 1. **Plan.** Write the one thing judges must see. Give each step an owner, a time and notes on what to say.
 2. **Decide on a backup.** Write when you switch to it and what you show then.
@@ -44,7 +44,21 @@ The app opens in your browser. If it does not, open the address that the termina
 
 If you change the demo, the two practice checks start again. A run of the old version proves nothing about the new one.
 
-The app also has a submission list with a deadline, questions that judges can ask with a practice mode, and a run sheet to print. Select **Open a filled-in example** to look around first.
+The app also has a submission list with a deadline, questions that judges can ask with a practice mode, and a run sheet to print. Select **See an example** to look around first.
+
+## Use your own AI
+
+You can use the Claude or ChatGPT subscription that you already have. Runthrough has no AI of its own, and it never sees your login.
+
+- **Copy and paste, with any assistant.** Select **Use your AI** in the app and copy the prompt. Paste the answer back, look at the draft, and open it as a new plan.
+- **Connect Claude Code or Codex.** Add Runthrough to the assistant on your computer, then ask it to plan your demo. It gives you a link that opens the draft.
+
+```sh
+claude mcp add --scope user runthrough -- npx -y github:jamesyshd19-cmyk/runthrough
+codex mcp add runthrough -- npx -y github:jamesyshd19-cmyk/runthrough
+```
+
+[Connect your AI](docs/connect-your-ai.md) has the other apps, what is sent where, and how to remove it.
 
 ## Saving and sharing
 
@@ -71,6 +85,7 @@ Runthrough relies on your report of what worked. It cannot test your demo or rec
 | `src/session.js`, `src/readiness.js` | Timing and readiness checks |
 | `src/submission.js` | Checklist progress and deadline |
 | `src/share.js`, `src/storage.js` | Files, links and browser storage |
+| `src/assist.js`, `scripts/mcp.mjs` | Prompts, AI answers and the connection to Claude or Codex |
 | `site/` | Project website |
 | `scripts/` | Local server and build |
 

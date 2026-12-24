@@ -116,6 +116,20 @@ A good run worked, finished inside the time limit and is a full run. "Inside the
 - `toLink(plan, base)` returns `base` with any old `#` part replaced by `#plan=` and the plan as base64url of its UTF-8 JSON. The link has no practice runs, no `deletedRuns`, no `edited` times and no question answers. Browsers do not send the part after `#` to a server. If the data is longer than `fromLink` accepts, it throws `PlanError` with a message that says to use a file.
 - `fromLink(hash)` returns the plan in a `#plan=` hash, or `null` if the hash is something else. It removes runs, `deletedRuns` and answers that someone added to the link by hand. Data that is too long (over 100,000 characters) or broken throws `PlanError`.
 
+## Help from an AI (`src/assist.js`)
+
+The user has their own assistant, such as Claude or ChatGPT. The app writes a prompt and reads the answer. It sends nothing itself, and no login is involved. An answer is untrusted data.
+
+- `makePrompt(job, plan, { about, includeNotes })` returns the text to send. `job` is `"draft"`, `"questions"` or `"review"`. The prompt can contain the plan's name, goal, steps, owners, times, backup and questions. Speaker notes are in it only if `includeNotes` is true. Practice runs, answers to questions and the submission list are never in it.
+- `readAnswer(text, list = "steps")` finds the JSON object in a whole answer. Text around it, code fences, comments, curly quotes and extra commas are fine. The last object with `"steps"` wins. Several objects with `"questions"` join. If the last one is cut off or broken, it throws, so an older draft never opens in its place. A `PlanError` with `canFix: false` is a problem for the user, not for the AI: no text, the prompt itself, or an answer that only asks something.
+- `planFromDraft(value)` returns a new plan. It reads only the fields in `DRAFT_SHAPE` and ignores all others, so a draft can never bring practice runs, finished tasks, answers or ids. Times can be numbers or text such as `"90 s"` or `"1:30"`. Text that is too long and times outside the limits throw `PlanError` with the name of the wrong part. Nothing is cut.
+- `questionsFromDraft(value)` and `addQuestions(plan, questions)` do the same for questions. Questions that are in the plan already do not come in twice.
+- `makeFix(job, reason, plan)` returns a message that asks the assistant to repair its answer.
+
+A draft always opens as a new plan, after a preview. New questions go into the open plan, with Undo.
+
+`scripts/mcp.mjs` is the other way: a small [MCP](https://modelcontextprotocol.io/) server that Claude Code, Claude Desktop or Codex starts on the user's computer. It uses the same `planFromDraft` and the same share link. See [Connect your AI](connect-your-ai.md).
+
 ## Saving (`src/storage.js`)
 
 Each plan has its own key, `runthrough:plan:<id>`, so two projects can never overwrite each other. Saved text is the plan plus `savedAt`, an ISO date string.

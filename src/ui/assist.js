@@ -68,6 +68,7 @@ function connectCommand(name, message) {
 
 let promptStatus;
 let fixStatus;
+let prompt = "";
 let problem = ""; // The reason in the message that asks the AI for a repair.
 
 function drawPrompt() {
@@ -76,11 +77,13 @@ function drawPrompt() {
   $("ai-notes-box").hidden = !hasNotes();
   $("ai-step-answer").hidden = chosen === "review";
   $("ai-review-hint").hidden = chosen !== "review";
-  const prompt = makePrompt(chosen, app.plan, {
+  $("ai-sends").hidden = !hasContent(app.plan);
+  const old = prompt;
+  prompt = makePrompt(chosen, app.plan, {
     about: $("ai-about").value,
     includeNotes: hasNotes() && $("ai-notes").checked,
   });
-  if (prompt === $("ai-prompt").value) return;
+  if (old === prompt && prompt === $("ai-prompt").value) return;
   $("ai-prompt").value = prompt;
   promptStatus.textContent = ""; // The text on the clipboard is old now.
 }
@@ -110,8 +113,8 @@ function openAssistant(chosen = null) {
 
 // ---------- The answer ----------
 
-function finish() {
-  $("ai-answer").value = "";
+function finish({ keepAnswer = false } = {}) {
+  if (!keepAnswer) $("ai-answer").value = "";
   $("ai-dialog").close();
 }
 
@@ -119,7 +122,8 @@ function useDraft() {
   const plan = planFromDraft(readAnswer($("ai-answer").value, "steps"));
   const oldName = app.plan.name.trim() || "Untitled plan";
   const isKept = openPlan(storage, app.plan.id).plan !== null;
-  const extra = hasContent(app.plan) ? " Your practice runs, answers and submission list stay with your old plan." : "";
+  const extra = !isKept && hasContent(app.plan) ? " But it is not saved in this browser, so save it as a file first if you need it."
+    : hasContent(app.plan) ? " Your practice runs, answers and submission list stay with your old plan." : "";
   showPlan(plan, {
     title: "Open this draft?",
     hint: `It becomes a new plan. The plan that you have now does not change.${extra} An AI can be wrong, so check the names and the times.`,
@@ -144,7 +148,7 @@ function useQuestions() {
     return;
   }
   const first = plan.questions[app.plan.questions.length];
-  finish();
+  finish({ keepAnswer: left > 0 }); // The user can make room and try again.
   replaceWithUndo(plan, [
     `${count(added, "question")} added. Write your own answers.`,
     ...(known ? [`${count(known, "question")} ${known === 1 ? "was" : "were"} in your plan already.`] : []),
@@ -161,7 +165,7 @@ function useAnswer() {
     else useDraft();
   } catch (error) {
     if (!(error instanceof PlanError)) throw error;
-    showProblem(error.message, $("ai-answer").value.trim() !== "");
+    showProblem(error.message, error.canFix !== false);
     $("ai-answer").focus();
   }
 }
@@ -188,13 +192,12 @@ export function connectAssistant() {
   $("ai-answer").addEventListener("input", () => showProblem(""));
 
   $("ai-copy").addEventListener("click", () => {
-    const prompt = $("ai-prompt").value;
     const next = job() === "review" ? "Paste it into your AI, and read the answer there."
       : "Paste it into your AI. Then copy the whole answer and paste it below.";
     copy(prompt, promptStatus, `Copied. ${next}`, () => selectPrompt(prompt));
   });
   $("ai-copy-fix").addEventListener("click", () => {
-    const text = makeFix(job(), problem);
+    const text = makeFix(job(), problem, app.plan);
     copy(text, fixStatus, "Copied. Send it to your AI, then paste the new answer here.", () => selectPrompt(text));
   });
   $("ai-use").addEventListener("click", useAnswer);
