@@ -515,7 +515,8 @@ function drawTaskDialog() {
 
 async function changeTask(event) {
   event.preventDefault();
-  const action = event.submitter?.value ?? "hand";
+  // The Enter key presses the first button of the form, also a hidden one.
+  const action = [event.submitter, ...$("task-form").querySelectorAll("button")].find((button) => button?.checkVisibility()).value;
   const task = openTask;
   const { team } = view, item = team.tasks.find(({ id }) => id === task), { branch } = item;
   if (action === "remove" && !await ask({ title: `Remove ${task}?`, text: `The task goes away for the whole team.${branch ? ` Its work stays on GitHub, on the branch ${branch}, only if somebody pushed it. A new task starts without that work.` : ""}`, yes: "Remove it", no: "Keep it" })) return;
