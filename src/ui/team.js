@@ -11,7 +11,7 @@ import { app, onDraw, replaceWithUndo } from "./state.js";
 import { marble } from "./marble.js";
 import { drawBoard, drawMerge, drawMessages, drawPeople, drawPlan, everyone, moodOf, taskFacts, tick } from "./team-board.js";
 import { aloneNote, checked, count, listNames, nextThing, planWords, progress, savedWords, stateOf, theirWork, unread } from "./team-words.js";
-import { currentView, nameProject, onView, openView, setTasks } from "./views.js";
+import { currentView, nameProject, onView, openView, setTasks, stayOnPlan } from "./views.js";
 
 const CHECK_MS = 15_000;
 const WAIT_MS = 60_000; // The server asks GitHub, and the internet at a hackathon can be slow.
@@ -102,6 +102,7 @@ function draw() {
   const hasTasks = Boolean(team?.tasks.length);
   const isMember = Boolean(view?.me);
 
+  if (hasTasks && document.activeElement === $("plan-text")) stayOnPlan(); // Somebody else gave a plan while this person was writing.
   setTasks(hasTasks || !view); // Until the first answer, the address decides.
   $("team-tools").hidden = !isLive || !hasTasks; // The first steps have the same buttons.
   $("team-problem").hidden = !problem;
@@ -148,7 +149,7 @@ function drawSteps(team) {
   for (const id of ["step-connect", "step-invite"]) $(id).classList.toggle("is-later", !me);
   $("step-plan").classList.toggle("is-later", !me || isAlone);
   $("step-build").classList.add("is-later"); // With a plan, the board replaces these steps.
-  for (const id of ["start-connect", "plan-place", "start-words"]) $(id).hidden = !me;
+  for (const id of ["start-connect", "invite-place", "plan-place", "start-words"]) $(id).hidden = !me;
   // One filled button at a time: first the friends, then the plan.
   const hasTasks = Boolean(team?.tasks.length);
   $("copy-invite").classList.toggle("primary", !isLive || hasTasks || isAlone);

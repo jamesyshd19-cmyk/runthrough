@@ -190,7 +190,8 @@ footer { margin-top: 3rem; color: var(--muted); font-size: .9375rem; }
 .tube div:has(> :nth-child(6)) :is(.marble, i) { width: 2.2rem; height: 2.2rem; }
 .tube i { box-shadow: inset 0 0 0 2.5px rgb(255 255 255 / .28); }
 .tube b { font-size: .9375rem; }
-.board + .hint:not(:empty) { margin-top: 1rem; }
+#team-alone { margin-top: 1.5rem; }
+#team-alone:empty { display: none; }
 
 .team-line { display: flex; gap: .5rem; margin-top: -1.25rem; color: var(--muted); font-size: .9375rem; font-variant-numeric: tabular-nums; }
 .merge-list { display: grid; gap: .6rem; margin-top: 1rem; counter-reset: merge; }
@@ -319,7 +320,7 @@ summary { width: fit-content; min-height: var(--control); padding-block: calc((v
 .countdown.none { color: var(--muted); font-size: 1rem; font-weight: 500; line-height: var(--control); letter-spacing: 0; }
 
 .empty { display: grid; gap: 1rem; justify-items: start; margin-top: 1.25rem; }
-.first-run { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); gap: .75rem; counter-reset: run; }
+.first-run { display: grid; width: 100%; grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); gap: .75rem; counter-reset: run; }
 .first-run li { padding: 1.25rem; background: #fff; border-radius: 26px; counter-increment: run; }
 .first-run li::before { display: block; margin-bottom: .4rem; font-size: 2rem; font-weight: 900; line-height: 1; content: counter(run); }
 .lesson { margin: .75rem 0 .25rem; font-size: 1.1875rem; font-weight: 700; }
@@ -365,7 +366,7 @@ th, td { padding: .6rem .6rem .6rem 0; text-align: left; vertical-align: top; bo
 
 dialog { --pad: 1.75rem; width: min(37rem, calc(100vw - 1.5rem)); max-height: calc(100dvh - 1.5rem); margin: auto; padding: var(--pad); color: var(--ink); background: var(--cream); border: 0; border-radius: 34px; box-shadow: 0 30px 90px -20px rgb(27 20 48 / .6); overflow: auto; scroll-padding-bottom: 9rem; }
 dialog[open] { animation: rise .3s cubic-bezier(.2, .9, .3, 1.15); }
-@keyframes rise { from { opacity: 0; transform: translateY(1.5rem) scale(.97); } }
+@keyframes rise { from { opacity: 0; transform: translateY(1.5rem); } }
 dialog::backdrop { background: rgb(27 20 48 / .55); }
 #finish-dialog::backdrop { background: var(--ink); } /* The run is over, so the clock goes away. */
 dialog form { display: grid; gap: .75rem; }
@@ -503,8 +504,8 @@ legend { font-weight: 800; }
   .count { display: none; }
 
   .band-in { grid-template-columns: minmax(0, 1fr); padding-block: 1.1rem 1.5rem; }
-  .band-in > .tools { grid-area: auto; order: 5; flex-wrap: wrap; justify-content: start; justify-self: stretch; margin-top: .75rem; }
-  .tools button { flex: 1 1 auto; padding-inline: .75rem; font-size: .9375rem; }
+  .band-in > .tools { grid-area: auto; order: 5; flex-wrap: wrap; gap: 0 1.25rem; justify-content: start; justify-self: stretch; margin-top: .5rem; }
+  .tools button { padding-inline: 0; background: none; text-decoration: underline 2px; text-underline-offset: .2em; }
   .now { padding-top: .6rem; }
   .now h2 { font-size: clamp(2.1rem, 10.5vw, 2.9rem); }
   .now .actions button { flex: 1 1 auto; }

@@ -10,7 +10,7 @@ async function phone(p) {
 }
 
 async function openQuestions(p) {
-  await p.click('.views a[href="#questions"]');
+  await p.click('.parts a[href="#questions"]');
   await p.wait("#view-questions");
 }
 

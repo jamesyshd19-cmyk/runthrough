@@ -30,6 +30,13 @@ export function nameProject(about, name) {
   drawTitle();
 }
 
+/** The person asked for Build, sees Plan, and writes there. */
+export function stayOnPlan() {
+  if (asked === shown) return;
+  asked = shown;
+  history.replaceState(null, "", `#${shown}`);
+}
+
 /** Without tasks there is nothing to build, so Build shows Plan. When the tasks arrive, the same address shows the lanes. */
 export function setTasks(has) {
   if (has === hasTasks) return;
@@ -54,15 +61,17 @@ function show(name) {
 
 function showFromAddress() {
   const address = location.hash.slice(1);
-  const name = address === "start" ? "plan" : address;
+  const name = address === "start" ? "build" : address;
   if (name && !VIEWS.includes(name)) home = "demo"; // "#example", or a link with a whole demo plan.
   show(VIEWS.includes(name) ? name : home);
 }
 
 /** Opens a part, and moves the keyboard to one field in it. */
 export function openView(name, focusId) {
-  if (location.hash !== `#${name}`) history.pushState(null, "", `#${name}`);
-  show(name);
+  if (name !== shown) {
+    history.pushState(null, "", `#${name}`);
+    show(name);
+  }
   if (focusId) $(focusId)?.focus();
 }
 
