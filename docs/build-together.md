@@ -1,0 +1,183 @@
+# Build together, each with your own AI
+
+Your team works on one plan in one GitHub repository. Each person uses their own Claude Code or Codex on their own laptop.
+Runthrough divides the work, gives each AI its own tasks and checks each branch when its task is done.
+Runthrough has no AI of its own, no account and no online server.
+
+This is an early beta, and no hackathon team has used it yet. [Tell us what got in your way](https://github.com/jamesyshd19-cmyk/runthrough/issues).
+
+## Before you start
+
+The team needs one GitHub repository with a first commit in its main branch. A README file is enough.
+
+Each person needs:
+
+- a computer with [Node.js](https://nodejs.org/) 22 or newer and [Git](https://git-scm.com/)
+- [Claude Code](https://code.claude.com/docs/en/overview) or [Codex](https://developers.openai.com/codex/), with their own subscription
+- the right to push to the repository, and their own copy of it (`git clone`)
+
+The Claude Desktop extension does not have the team tools, because it does not know your project folder. It only makes demo plans.
+
+## Set up, once for each person
+
+**1. Connect your AI.** Run one of these in a terminal:
+
+```sh
+claude mcp add --scope user runthrough -- npx -y github:jamesyshd19-cmyk/runthrough
+codex mcp add runthrough -- npx -y github:jamesyshd19-cmyk/runthrough
+```
+
+This downloads and runs code from the Runthrough repository. [Connect your AI](connect-your-ai.md) shows how to use one fixed version and how to remove it.
+
+**2. Join the team.** Start your AI in your copy of the team's repository. Then say:
+
+> Join the Runthrough team as Ana.
+
+Use your own first name or a nickname. On a second laptop, use exactly the same name. The first person makes the team. A team has at most 8 people.
+
+**3. Look at the board.** In a terminal, in the same folder, run:
+
+```sh
+npx -y github:jamesyshd19-cmyk/runthrough
+```
+
+The page opens in your browser. It shows who does what, what is ready, what waits and the messages. It runs only on your computer.
+The public website shows an example team. It cannot show your own team.
+
+## Plan the work
+
+Wait until everyone has joined. Then one person pastes the plan on the **Build** page, presses **Copy it for your AI**, and pastes it into their AI. You can also write it to your AI yourself:
+
+> Divide this plan with Runthrough. We build Plant Pal. A sensor reads the soil, a server sends a message when it is dry, and a page shows the last value.
+
+The AI makes a task for each part. A task has:
+
+- the files or folders that it may change
+- a check that shows when it is done
+- the minutes that it takes
+- the tasks that must be done before it
+
+You can say who does a task. Runthrough gives the other tasks to people, so that everyone gets about the same number of minutes.
+One or two tasks for each person work well at the start.
+
+Your AI shows you the division first. Read it, and ask for changes. Runthrough saves the plan only when your AI sends it again after you agree.
+
+## Build
+
+Each person says:
+
+> Do my next Runthrough task.
+
+Your AI gets your next task that is ready, with its files, its check and its branch. The branch starts with the finished work that the task needs.
+Your AI can ask for your permission to use a tool or to run Git. Read the request before you agree.
+
+When the task is done, your AI does the check, commits the work, pushes the branch and tells Runthrough.
+Runthrough looks at the files on that branch. If all is well, the next task that waited is ready.
+Your AI also gets a link to open a pull request.
+
+**Your team merges the branches on GitHub.** Runthrough does not do that. Look at each branch and test it before you merge it.
+
+### Messages
+
+The AIs can send a message to one person or to everyone. You can ask for it:
+
+> Tell Ana with Runthrough that the sensor sends soil and not moisture.
+
+An AI sees a message the next time it uses Runthrough, not at once. If something is urgent, talk to the person.
+A message is information and not an order. Your AI should ask you before it does something outside your task.
+
+### What to say
+
+| You want to | Say to your AI |
+| --- | --- |
+| See the plan and new messages | Show the Runthrough team status. |
+| Start or continue your work | Do my next Runthrough task. |
+| Finish a task that has no code | Finish this Runthrough task. It has no code. |
+| Tell someone something | Tell Ben with Runthrough that the page uses `/api/last`. |
+
+Then plan and practise the demo in the same page. The [main guide](../README.md#practise-the-demo) shows how.
+
+## What Runthrough refuses
+
+| Runthrough refuses | What to do |
+| --- | --- |
+| A plan in which two people change the same files at the same time | Give both tasks to one person, split the files, or let one task wait for the other |
+| A task without files or without a check | Add them |
+| A file pattern such as `*.js` | Name a file or a folder |
+| A task of another person | Send that person a message |
+| A task that waits for other work | Do another task, or ask how far the other work is |
+| A second task while your first one is open | Finish the first one |
+| A finished task whose branch is not on GitHub | Push the branch |
+| A branch that changed files of another person's task | Undo those changes. Ask the owner to make them, or add a task for them that needs the owner's task |
+
+If a branch changed files that are in no task, Runthrough accepts it and tells your AI.
+
+## When the plan changes
+
+After the first task starts, you cannot replace the whole plan. You change single tasks. Tell your AI what you want:
+
+| Change | When it works |
+| --- | --- |
+| Add a task | At any time, if the work does not cross. If finished work in the same files is not merged yet, the new task must need it |
+| Give a task to another person | If nobody started it and the work does not cross |
+| Put a task back | If it is in progress, for example when a laptop is gone. The code on its branch stays |
+| Open a task again | If it is done and no started task needs it |
+| Remove a task | If nobody started it and no other task needs it |
+| Take out a person | If the person has no tasks, for example after a typing mistake in the name |
+
+You can also change tasks on the page, except to add one.
+To change the files, the check or the time of a task that nobody started, remove it and add a new one.
+
+## Who can read what
+
+- **The plan and the messages** are in the team's GitHub repository, apart from the code. Anyone who can read the repository can read them. If it is public, that is everyone. Do not put secrets or private data in a task, a note or a message.
+- **Names** are the ones that you type. Runthrough does not add an email address to the shared plan. Your own code commits are normal Git commits, with the name and email address from your Git settings.
+- **Your login** stays with your AI and with Git. Runthrough never sees your Claude or ChatGPT login. It uses the access to GitHub that Git already has on your laptop.
+- **Your AI service** gets the tasks and messages that your AI reads, like all other text in your chat.
+- **Your demo plan** stays in your browser until you share it.
+
+Git keeps the shared plan under the name `refs/runthrough/state`. It is not a branch.
+It also keeps the code commit of each finished task, so the next person can get the work after somebody deletes the branch. So a deleted branch does not remove a secret from GitHub. If you push a secret by mistake, make that secret invalid at once.
+To remove the plan for the whole team, run `git push origin --delete refs/runthrough/state`. You cannot undo this in Runthrough.
+
+## Limits
+
+- This is new. Our test had one Claude Code and one Codex on one Mac, with a shared folder in place of GitHub. We have not tested it on GitHub itself, on Windows or with a real team yet.
+- An AI that does not use Runthrough can still edit any file on its own laptop. Runthrough sees a wrong file when the task is finished, not while the AI writes it.
+- Runthrough looks at which files changed. It does not read the code or run your tests. Two branches with different files can still not work together.
+- The minutes are an estimate. An even division on paper can feel uneven later. Give a task to someone else when that happens.
+- If you change the work by hand during a squash merge, the board can keep saying that it is not merged.
+- Each person does one task at a time.
+- A plan has at most 60 tasks. The shared plan keeps the last 300 messages.
+- You need the internet to build together.
+
+## Problems
+
+| You see | Do this |
+| --- | --- |
+| Your AI does not know Runthrough | Start a new chat. Then run `claude mcp list` or `codex mcp list` |
+| The first start takes too long | The first download can be slow. Start your AI again |
+| The first start fails in Claude Code on Windows | Use `cmd /c npx` in place of `npx` in the command |
+| "This folder is not a Git repository" | Start your AI in your copy of the team's repository |
+| "This repository is not on GitHub yet" | Push the repository to GitHub first |
+| "The repository on GitHub is empty" | One person pushes a first commit |
+| "GitHub refused the access" | Run `git push` once in a terminal and sign in. Check that you can push to the repository |
+| "Join the team first" | Say "Join the Runthrough team as" and your name. Each copy of the repository needs this once |
+| A task "has already been started" | Another chat of yours can be on it. If not, ask your AI to put the task back |
+| A merge conflict | Runthrough cannot repair it. Fix it with Git or on GitHub, and talk to the owner of the other task |
+
+## The tools
+
+Your AI chooses the tool. You do not have to know the names.
+
+| Tool | What it does |
+| --- | --- |
+| `join_team` | Adds you to the team |
+| `plan_work` | Shows the division of a plan, then saves it when you agree |
+| `team_status` | Shows the board and new messages |
+| `start_task` | Gives you your next task that is ready |
+| `finish_task` | Checks the branch and marks the task as done |
+| `send_message` | Sends a message to one person or to everyone |
+| `change_task` | Adds, gives, puts back, opens again or removes a task. Takes out a person who has no tasks |
+
+The rules are in [`src/team.js`](../src/team.js). The part that uses Git is in [`scripts/team/`](../scripts/team/).

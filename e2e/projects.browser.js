@@ -63,7 +63,7 @@ scenario("a share link opens a separate copy without runs or answers", async ope
   assert.ok(link.startsWith(p.url + "#plan="));
   const recipient = controls(await open(null, link));
   await recipient.click(/Open as|Open shared|Open this plan/i);
-  await until(() => recipient.evaluate('location.hash === ""'), "Share link was not cleared");
+  await until(() => recipient.evaluate('location.hash === "#demo"'), "Share link was not cleared");
   const { plan: copy } = await recipient.download();
   assert.notEqual(copy.id, plan.id);
   assert.equal(copy.name, plan.name);
@@ -92,7 +92,7 @@ scenario("a file from a teammate joins the newest edits of both", async open => 
 scenario("a plan that goes to a teammate and back never brings an old text back", async open => {
   // Two addresses have separate storage, like two laptops.
   const a = controls(await open());
-  const b = controls(await open(undefined, a.url.replace("127.0.0.1", "localhost")));
+  const b = controls(await open(undefined, a.url.replace("127.0.0.1", "localhost") + "#demo"));
   await a.click(/example/i);
   const first = await a.download();
   await b.upload(first.path);
@@ -117,9 +117,9 @@ scenario("the example link opens the example for a new visitor, and asks someone
   const follow = () => p.evaluate('location.hash = "#example"');
   await follow();
   await until(async () => /^Plant Pal/.test(await p.value("#name")), "The example did not open");
-  assert.equal(await p.evaluate("location.hash"), "");
+  assert.equal(await p.evaluate("location.hash"), "#demo");
   await follow();
-  await until(async () => await p.evaluate("location.hash") === "", "The address did not change back");
+  await until(async () => await p.evaluate("location.hash") === "#demo", "The address did not change back");
   assert.equal(await p.visible("#shared-open"), false); // The same example is open already.
   await p.fill("#moment", "My own goal");
   await follow();

@@ -37,6 +37,11 @@ scenario("plan, rehearse the backup by keyboard, get ready and change the demo",
     if (note === "First") assert.match(await p.evaluate('document.getElementById("checks-practice").textContent'), /1 of 2 good runs/);
   }
   assert.match(await p.text("#verdict"), /^ready/i);
+  // A ready demo without questions has one thing left: the judges' questions.
+  await p.click("#fix");
+  await p.click("#add-common-questions");
+  assert.equal(await p.visible("#fix"), false);
+  await p.click(/^Demo/i);
   await p.fill("#moment", "Show the watering history");
   assert.match(await p.text("#verdict"), /Practise the backup/i);
   await p.click(/^Practice/i);

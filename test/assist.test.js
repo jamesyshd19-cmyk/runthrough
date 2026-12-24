@@ -218,12 +218,13 @@ test("the app knows which problems an AI cannot repair", () => {
 });
 
 test("a very long or strange answer is refused fast", () => {
-  const started = performance.now();
+  const started = process.cpuUsage(); // The work of this process, so a busy computer does not count.
   refuses(() => readAnswer("x".repeat(10_000_000)), /too long/);
   for (const part of ["{", "{\"a\":", "{,", "{\"", "[{", "{}", "{“", ", "]) {
     assert.throws(() => readAnswer(`{${part.repeat(Math.floor(99_000 / part.length))}`), PlanError, part);
   }
-  assert.ok(performance.now() - started < 5000, "It took too long");
+  const { user, system } = process.cpuUsage(started);
+  assert.ok(user + system < 5_000_000, "It took too long");
 });
 
 test("questions are read from a short answer and from a whole draft", () => {

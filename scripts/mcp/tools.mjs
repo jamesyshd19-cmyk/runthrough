@@ -41,14 +41,14 @@ export const tools = [
 
 // MCP arguments must have the declared shape, even where the paste importer
 // accepts missing fields or converts strings to numbers. It checks plan rules.
-function validate(schema, value, field = "arguments") {
+export function validate(schema, value, field = "arguments") {
   if (schema.type === "object") {
     if (!value || typeof value !== "object" || Array.isArray(value)) throw new PlanError(`${field} must be an object.`);
     for (const key of schema.required) {
       if (!Object.hasOwn(value, key)) throw new PlanError(`Include ${field}.${key}.`);
     }
     for (const [key, part] of Object.entries(value)) {
-      if (!Object.hasOwn(schema.properties, key)) throw new PlanError(`Remove extra fields from ${field}. Use only ${Object.keys(schema.properties).join(", ")}.`);
+      if (!Object.hasOwn(schema.properties, key)) throw new PlanError(`Remove extra fields from ${field}: ${key.slice(0, 40)}. Use only ${Object.keys(schema.properties).join(", ")}.`);
       validate(schema.properties[key], part, field + "." + key);
     }
   } else if (schema.type === "array") {

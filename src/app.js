@@ -2,6 +2,7 @@
 // The rules live in the other files in this folder, so they can be tested without a browser.
 import { listenForOtherTabs, redrawAll, sayStartProblem } from "./ui/state.js";
 import { connectViews } from "./ui/views.js";
+import { connectTeam } from "./ui/team.js";
 import { connectDemo } from "./ui/demo.js";
 import { connectRail } from "./ui/rail.js";
 import { connectPractice } from "./ui/practice.js";
@@ -14,6 +15,7 @@ import { connectPrint } from "./ui/print.js";
 import { connectStage, offerLastRun } from "./ui/stage.js";
 
 connectViews();
+connectTeam();
 connectDemo();
 connectRail();
 connectPractice();

@@ -1,0 +1,719 @@
+// These tests check the rules for a team in src/team.js.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  TEAM_LIMITS, TeamError, addTask, before, branchOf, crossings, divide, emptyTeam, findPerson, findTask, finish, hand, inbox,
+  join, leave, markSeen, minutesOf, nextTask, placesMeet, readPlace, readTeam, release, removeTask, reopen, say, setPlan,
+  start, strayFiles, under, waitsFor,
+} from "../src/team.js";
+
+const NOW = 1_000_000;
+
+/** Frozen input: a rule that changes what it was given throws a TypeError, and the test fails. */
+const freeze = (value) => {
+  if (value !== null && typeof value === "object") Object.values(Object.freeze(value)).forEach(freeze);
+  return value;
+};
+const task = (values = {}) => ({ title: "Work", files: ["work/"], done: "It runs.", minutes: 30, ...values });
+const teamOf = (...names) => freeze(names.reduce((team, name) => join(team, { name }), emptyTeam("Demo")));
+const plan = (tasks, team = teamOf("Ana", "Ben", "Cleo")) => freeze(setPlan(team, freeze({ tasks })));
+const planOne = (values, team) => plan([task(values)], team).tasks[0];
+const refused = (run, pattern) => assert.throws(run, (error) => {
+  assert.ok(error instanceof TeamError, `${error.name}: ${error.message}`);
+  assert.match(error.message, pattern);
+  return true;
+});
+
+/** Ana has T1 and T4. Ben has T2, which needs T1. Cleo has T3. */
+const working = () => plan([
+  task({ id: "T1", title: "Server", owner: "Ana", files: ["server/"] }),
+  task({ id: "T2", title: "Page", owner: "Ben", files: ["page/"], needs: ["T1"] }),
+  task({ id: "T3", title: "Slides", owner: "Cleo", files: ["slides.md"] }),
+  task({ id: "T4", title: "Data", owner: "Ana", files: ["data/"] }),
+]);
+const stateOf = (team, id) => findTask(team, id).state;
+
+// ---------- People ----------
+
+test("a person joins once, and joining again only changes the AI", () => {
+  const team = join(join(emptyTeam(), { name: "Maya", agent: "Claude" }), { name: " maya ", agent: "Codex" });
+  assert.deepEqual(team.people, [{ name: "Maya", agent: "Codex" }]);
+  assert.deepEqual(join(team, { name: "MAYA" }).people, team.people); // no AI given: the old one stays
+});
+
+test("a person needs a name that is not the word for the whole team", () => {
+  for (const name of ["", "  ", "\u200b\n", null, {}, ["Ana"], undefined]) refused(() => join(emptyTeam(), { name }), /who you are/);
+  for (const name of ["everyone", " EVERYONE\n"]) refused(() => join(emptyTeam(), { name }), /another name/);
+});
+
+test("a full team takes no new person, but a member can still join again", () => {
+  const names = Array.from({ length: TEAM_LIMITS.people }, (_, index) => `P${index}`);
+  const team = teamOf(...names);
+  refused(() => join(team, { name: "Late" }), /at most 8 people/);
+  assert.equal(join(team, { name: "p0", agent: "Codex" }).people.length, TEAM_LIMITS.people);
+});
+
+test("a name that is cut at the limit still finds its person", () => {
+  const team = join(emptyTeam(), { name: `${"a".repeat(TEAM_LIMITS.name - 1)} b` });
+  const [{ name }] = team.people;
+  assert.ok(name.length <= TEAM_LIMITS.name);
+  assert.equal(findPerson(team, name).name, name);
+});
+
+test("an unknown person or task is refused with the ones that exist", () => {
+  refused(() => findPerson(teamOf("Ana", "Ben"), "Zed"), /Zed is not in the team\. The team has Ana and Ben\./);
+  refused(() => findPerson(emptyTeam(), "Zed"), /nobody yet/);
+  refused(() => findTask(working(), "T9"), /no task T9\. The tasks are T1, T2, T3 and T4\./);
+  assert.equal(findTask(working(), " t2 ").id, "T2");
+});
+
+// ---------- Reading the plan ----------
+
+test("a task without a title, files or a done check is refused", () => {
+  refused(() => planOne({ title: " \n" }), /Task 1 has no title/);
+  for (const files of [undefined, null, [], {}, 5]) refused(() => planOne({ files }), /which files or folders/);
+  for (const done of [undefined, null, "", " \n ", 5, {}]) refused(() => planOne({ done }), /when it is done/);
+});
+
+test("a plan needs tasks, and not more than the limit", () => {
+  for (const value of [null, undefined, "plan", 5, [], {}, { tasks: [] }, { tasks: {} }]) {
+    refused(() => setPlan(teamOf("Ana"), value), /no tasks/);
+  }
+  const many = (length) => Array.from({ length }, (_, index) => task({ files: [`f${index}`] }));
+  assert.equal(plan(many(TEAM_LIMITS.tasks)).tasks.length, TEAM_LIMITS.tasks);
+  refused(() => plan(many(TEAM_LIMITS.tasks + 1)), /at most 60 tasks/);
+});
+
+test("a plan needs people first", () => {
+  refused(() => plan([task()], emptyTeam()), /Nobody is in the team/);
+});
+
+test("a need must be a task in the plan, in any case", () => {
+  refused(() => planOne({ needs: ["T7"] }), /needs T7, but the plan has no such task/);
+  const { tasks } = plan([task({ id: "a1" }), task({ files: ["x"], needs: ["A1", " a1 "] })]);
+  assert.deepEqual(tasks[1].needs, ["A1"]);
+});
+
+test("an empty need gives a sentence that names no strange blank", () => {
+  for (const need of [null, "", {}]) {
+    assert.throws(() => planOne({ needs: [need] }), (error) => error instanceof TeamError && !/ ,|undefined|object/.test(error.message));
+  }
+});
+
+test("needs that are not in a list are never dropped in silence", () => {
+  let tasks;
+  try {
+    ({ tasks } = plan([task(), task({ files: ["x"], needs: "T1" })]));
+  } catch (error) {
+    assert.ok(error instanceof TeamError, String(error));
+    return;
+  }
+  assert.deepEqual(tasks[1].needs, ["T1"]);
+});
+
+test("a circle of needs is refused, short or long", () => {
+  const circle = (length) => Array.from({ length }, (_, index) =>
+    task({ files: [`f${index}`], needs: [`T${((index + 1) % length) + 1}`] }));
+  for (const length of [1, 2, 3, TEAM_LIMITS.tasks]) refused(() => plan(circle(length)), /T1 waits for itself/);
+  const twoWays = [task(), task({ files: ["b"], needs: ["T1"] }), task({ files: ["c"], needs: ["T1"] }), task({ files: ["d"], needs: ["T2", "T3"] })];
+  assert.deepEqual([...before(plan(twoWays).tasks, "T4")].sort(), ["T1", "T2", "T3"]); // two ways to one task are not a circle
+});
+
+test("two tasks cannot have the same number, also in another case or against a given number", () => {
+  refused(() => plan([task({ id: "a" }), task({ id: "A", files: ["x"] })]), /Two tasks have the number A/);
+  refused(() => plan([task({ id: "T2" }), task({ files: ["x"] })]), /Two tasks have the number T2/);
+});
+
+test("a task number starts with a letter and has only letters and numbers", () => {
+  for (const id of ["T 1", "T/1", "é", "..", "T1;ls", "T-1", 7]) refused(() => planOne({ id }), /not a task number/);
+  assert.equal(planOne({ id: "api2" }).id, "API2");
+});
+
+test("an owner of the wrong type never gives the task to somebody else in silence", () => {
+  for (const owner of [["Ben"], { name: "Ben" }]) refused(() => planOne({ owner }), /./);
+});
+
+test("an unknown owner is refused, and a known owner is found in any case", () => {
+  refused(() => planOne({ owner: "Zed" }), /for Zed, who is not in the team/);
+  assert.equal(planOne({ owner: " cleo" }).owner, "Cleo");
+});
+
+test("minutes that make no sense become sensible minutes", () => {
+  const minutes = (value) => planOne({ minutes: value }).minutes;
+  for (const value of [undefined, null, "soon", {}, -5, 0, NaN, Infinity]) assert.equal(minutes(value), 30, String(value));
+  assert.deepEqual([minutes(1), minutes("45"), minutes(44.6), minutes(1e9)], [5, 45, 45, TEAM_LIMITS.minutes]);
+});
+
+test("minutes that cannot become a number never give a TypeError", () => {
+  assert.equal(planOne({ minutes: JSON.parse('{"toString":1,"valueOf":1}') }).minutes, 30);
+});
+
+test("a new plan starts clean, and nobody can send in work that is already done", () => {
+  const made = planOne({ state: "done", branch: "main", startedAt: 5, finishedAt: 6 });
+  assert.deepEqual([made.state, made.branch, made.startedAt, made.finishedAt], ["todo", "", 0, 0]);
+});
+
+test("a second plan replaces the first only before the work starts", () => {
+  const first = working();
+  const second = setPlan(first, { goal: "Win", tasks: [task()] });
+  assert.deepEqual([second.tasks.length, second.goal, second.planned], [1, "Win", 2]);
+  const started = start(first, "Ana", "T1", NOW);
+  refused(() => setPlan(started, { tasks: [task()] }), /already works on this plan \(T1\)/);
+  refused(() => setPlan(finish(started, "Ana", "T1", {}, NOW), { tasks: [task()] }), /already works/);
+});
+
+// ---------- Places ----------
+
+test("a pattern is refused, but a star for a whole folder is the folder", () => {
+  for (const place of ["*.js", "src/*.js", "**/test.js", "a?.js", "{a,b}/x"]) refused(() => readPlace(place), /not the pattern/);
+  assert.deepEqual(["src/*", "src/**", "./src/", "src//", "src\\"].map(readPlace), Array(5).fill("src/"));
+});
+
+test("the whole repository is not a place for one task", () => {
+  for (const place of ["", " ", ".", "./", "/", "*", "./*", null, {}, []]) refused(() => readPlace(place), /too much for one task/);
+});
+
+test("a path outside the repository is refused", () => {
+  for (const place of ["/etc/passwd", "../other", "src/../../x", "..", "C:\\work", "c:/work", "..\\x", "\\\\host\\x"]) {
+    refused(() => readPlace(place), /not inside the repository/);
+  }
+  assert.equal(readPlace("src/a..b.js"), "src/a..b.js"); // two dots in a name are fine
+});
+
+test("the same place written with extra dots is the same place", () => {
+  assert.equal(readPlace("././src/api.js"), "src/api.js");
+  assert.equal(readPlace("src/./api.js"), "src/api.js");
+  assert.ok(placesMeet(readPlace("src/."), "src/api.js"));
+});
+
+test("two places meet if they are equal or one is inside the other", () => {
+  const meets = [["a.js", "a.js"], ["Server/API.js", "server/api.js"], ["server/", "server/api.js"], ["server/", "SERVER/db/x.js"],
+    ["server", "server/"], ["server", "server/api.js"], ["server/db/", "server/"]];
+  const apart = [["server/", "server2/x"], ["server/", "server.js"], ["a.js", "a.jsx"], ["src/a/", "src/b/"], ["src/a.js", "a.js"]];
+  for (const [a, b] of meets) assert.ok(placesMeet(a, b) && placesMeet(b, a), `${a} and ${b} must meet`);
+  for (const [a, b] of apart) assert.ok(!placesMeet(a, b) && !placesMeet(b, a), `${a} and ${b} must not meet`);
+});
+
+// ---------- Crossing ----------
+
+const pair = (one, two, ...others) => [task({ owner: "Ana", files: [one] }), task({ owner: "Ben", files: [two] }), ...others];
+
+test("two people in the same place at the same time are refused", () => {
+  for (const [one, two] of [["a.js", "a.js"], ["Src/A.js", "src/a.js"], ["server/", "server/db/x.js"], ["server/x.js", "server/"],
+    ["server", "server/"], ["server", "server/x.js"], ["./a.js", "a.js"], ["a\\b.js", "a/b.js"]]) {
+    refused(() => plan(pair(one, two)), /The work crosses\. T1 and T2 both change/);
+  }
+  assert.equal(plan(pair("server/", "server2/")).tasks.length, 2);
+});
+
+test("the same place is fine if one task needs the other, also through a third task", () => {
+  const [one, two] = pair("server/", "server/x.js");
+  assert.ok(plan([one, { ...two, needs: ["T1"] }]));
+  assert.ok(plan([{ ...one, needs: ["T2"] }, two]));
+  assert.ok(plan([one, { ...two, needs: ["T3"] }, task({ owner: "Cleo", files: ["c"], needs: ["T1"] })]));
+  // Both need the same task: they can still run at the same time.
+  const both = pair("server/", "server/x.js", task({ owner: "Cleo", files: ["c"] })).map((item, index) => (index < 2 ? { ...item, needs: ["T3"] } : item));
+  refused(() => plan(both), /T1 and T2 both change/);
+});
+
+test("the same place is fine if one person has both tasks", () => {
+  const { tasks } = plan([task({ owner: "Ana" }), task({ owner: "ana" })]);
+  assert.deepEqual(crossings(tasks), []);
+});
+
+test("files after the limit are never dropped in silence", () => {
+  const files = Array.from({ length: TEAM_LIMITS.files + 1 }, (_, index) => `f${index}.js`);
+  refused(() => plan([task({ owner: "Ana", files }), task({ owner: "Ben", files: [files.at(-1)] })]), /./);
+});
+
+test("needs after the limit are never dropped in silence", () => {
+  const first = Array.from({ length: TEAM_LIMITS.needs + 1 }, (_, index) => task({ files: [`f${index}`] }));
+  const last = task({ files: ["last"], needs: first.map((_, index) => `T${index + 1}`) });
+  let made;
+  try {
+    made = plan([...first, last]);
+  } catch (error) {
+    assert.ok(error instanceof TeamError, String(error));
+    return;
+  }
+  assert.equal(made.tasks.at(-1).needs.length, first.length);
+});
+
+// ---------- The division ----------
+
+/** The same numbers in each run. */
+const seeded = (seed) => () => {
+  seed = (seed + 0x6d2b79f5) | 0;
+  let mixed = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
+  return ((mixed ^ (mixed >>> 14)) >>> 0) / 2 ** 32;
+};
+
+test("the division keeps the owners in the plan and gives each task one owner from the team", () => {
+  const random = seeded(1);
+  const names = ["Ana", "Ben", "Cleo"];
+  for (let round = 0; round < 100; round += 1) {
+    const tasks = freeze(Array.from({ length: 1 + Math.floor(random() * 12) }, (_, index) => ({
+      id: `T${index + 1}`, title: "Work", files: [`f${index}`], needs: [], minutes: 5 + Math.floor(random() * 100),
+      owner: ["", "", "ana", "Ben"][Math.floor(random() * 4)],
+    })));
+    const result = divide(tasks, freeze([...names]));
+    assert.deepEqual(result.map(({ id }) => id), tasks.map(({ id }) => id)); // same tasks, same order
+    const load = Object.fromEntries(names.map((name) => [name, 0]));
+    result.forEach((item, index) => {
+      assert.ok(names.includes(item.owner));
+      if (!tasks[index].owner) return;
+      assert.equal(item.owner.toLowerCase(), tasks[index].owner.toLowerCase());
+      load[item.owner] += item.minutes;
+    });
+    // The rule: the longest free task goes next, to a person with the least work at that time.
+    for (const item of result.filter((_, index) => !tasks[index].owner).sort((a, b) => b.minutes - a.minutes)) {
+      assert.equal(load[item.owner], Math.min(...Object.values(load)));
+      load[item.owner] += item.minutes;
+    }
+  }
+});
+
+test("the division gives equal work when that is possible", () => {
+  const minutes = [10, 60, 20, 50, 30, 40];
+  const team = plan(minutes.map((value, index) => task({ minutes: value, files: [`f${index}`] })));
+  assert.deepEqual(team.people.map(({ name }) => minutesOf(team, name)), [70, 70, 70]);
+});
+
+test("a person with work in the plan gets less of the rest", () => {
+  const { tasks } = plan([task({ owner: "Ana", minutes: 100 }), task({ files: ["b"] }), task({ files: ["c"] })], teamOf("Ana", "Ben"));
+  assert.deepEqual(tasks.map(({ owner }) => owner), ["Ana", "Ben", "Ben"]);
+});
+
+test("two people with equal work: the task goes to the one in the same place or before it", () => {
+  const given = (values) => plan([task({ owner: "Ana", files: ["a"] }), task({ owner: "Ben", files: ["server/"] }), task(values)], teamOf("Ana", "Ben")).tasks[2].owner;
+  assert.equal(given({ files: ["server/x.js"] }), "Ben");
+  assert.equal(given({ files: ["other"], needs: ["T2"] }), "Ben");
+});
+
+// ---------- The work ----------
+
+test("a person starts only their own task", () => {
+  refused(() => start(working(), "Cleo", "T1", NOW), /T1 is Ana's task\. Do not do it/);
+  refused(() => start(working(), "Zed", "T1", NOW), /Zed is not in the team/);
+  const team = start(working(), "ana", "t1", NOW);
+  const { state, startedAt, branch } = findTask(team, "T1");
+  assert.deepEqual([state, startedAt, branch], ["doing", NOW, "t1-server"]);
+  assert.deepEqual(["T2", "T3", "T4"].map((id) => stateOf(team, id)), ["todo", "todo", "todo"]);
+});
+
+test("a task waits until each task that it needs is done, not only started", () => {
+  const started = start(working(), "Ana", "T1", NOW);
+  for (const team of [working(), started]) refused(() => start(team, "Ben", "T2", NOW), /T2 waits for T1 \(Ana\)/);
+  const done = finish(started, "Ana", "T1", {}, NOW);
+  assert.deepEqual(waitsFor(done, findTask(done, "T2")), []);
+  assert.equal(stateOf(start(done, "Ben", "T2", NOW), "T2"), "doing");
+});
+
+test("a person does one task at a time", () => {
+  const team = start(working(), "Ana", "T1", NOW);
+  refused(() => start(team, "Ana", "T4", NOW), /Finish T1 first/);
+  assert.equal(stateOf(start(team, "Cleo", "T3", NOW), "T3"), "doing"); // another person can work at the same time
+});
+
+test("a task cannot start twice or after it is done", () => {
+  const team = start(working(), "Ana", "T1", NOW);
+  refused(() => start(team, "Ana", "T1", NOW), /already been started/);
+  refused(() => start(finish(team, "Ana", "T1", {}, NOW), "Ana", "T1", NOW), /T1 is done/);
+});
+
+test("only the owner finishes a task, once, and only after the start", () => {
+  refused(() => finish(working(), "Ana", "T1", {}, NOW), /Start T1 before you finish it/);
+  const team = start(working(), "Ana", "T1", NOW);
+  refused(() => finish(team, "Ben", "T1", {}, NOW), /Ana's task/);
+  const done = finish(team, "Ana", "T1", { note: "Port 3000", changed: ["server/a.js"] }, NOW + 5);
+  const { state, note, finishedAt } = findTask(done, "T1");
+  assert.deepEqual([state, note, finishedAt], ["done", "Port 3000", NOW + 5]);
+  refused(() => finish(done, "Ana", "T1", {}, NOW), /done already/);
+});
+
+test("a branch with files of another person's open task cannot finish", () => {
+  const team = start(working(), "Ana", "T1", NOW);
+  refused(() => finish(team, "Ana", "T1", { changed: ["server/a.js", "Page/index.html"] }, NOW), /Page\/index\.html \(T2, Ben\)/);
+  assert.equal(stateOf(finish(team, "Ana", "T1", { changed: ["server/a.js", "README.md"] }, NOW), "T1"), "done");
+});
+
+test("a finished task keeps its files until its branch is merged", () => {
+  assert.deepEqual(strayFiles(working(), "T1", ["SERVER/a.js", "slides.md", "README.md"]),
+    { taken: [{ file: "slides.md", id: "T3", owner: "Cleo" }], unplanned: ["README.md"] });
+  const done = finish(start(working(), "Cleo", "T3", NOW), "Cleo", "T3", { commit: "c3" }, NOW);
+  assert.equal(strayFiles(done, "T1", ["slides.md"]).taken[0].id, "T3");
+  assert.deepEqual(strayFiles(done, "T1", ["slides.md"], ["c3"]), { taken: [], unplanned: ["slides.md"] });
+});
+
+test("a task may change the files of a task that it needs", () => {
+  assert.deepEqual(strayFiles(working(), "T2", ["server/a.js"]).taken, []);
+  assert.equal(strayFiles(working(), "T1", ["page/a.js"]).taken[0].id, "T2"); // not the other way round
+});
+
+test("release puts a started task back so that it can start again", () => {
+  refused(() => release(working(), "T1"), /not in progress/);
+  const team = release(start(working(), "Ana", "T1", NOW), "T1", "Laptop is gone");
+  const { state, startedAt, note } = findTask(team, "T1");
+  assert.deepEqual([state, startedAt, note], ["todo", 0, "Laptop is gone"]);
+  assert.equal(stateOf(start(team, "Ana", "T1", NOW), "T1"), "doing");
+  refused(() => release(finish(start(working(), "Ana", "T1", NOW), "Ana", "T1", {}, NOW), "T1"), /not in progress/);
+});
+
+test("only a task that nobody has started goes to another person", () => {
+  assert.equal(findTask(hand(working(), "T1", "cleo"), "T1").owner, "Cleo");
+  refused(() => hand(working(), "T1", "Zed"), /not in the team/);
+  const team = start(working(), "Ana", "T1", NOW);
+  refused(() => hand(team, "T1", "Cleo"), /T1 is in progress, so it stays with Ana/);
+  refused(() => hand(finish(team, "Ana", "T1", {}, NOW), "T1", "Cleo"), /T1 is done/);
+  assert.equal(findTask(hand(release(team, "T1"), "T1", "Cleo"), "T1").owner, "Cleo");
+});
+
+test("a hand over that makes the work cross is refused", () => {
+  const team = plan([task({ owner: "Ana", files: ["server/"] }), task({ owner: "Ana", files: ["server/x.js"] })]);
+  refused(() => hand(team, "T2", "Ben"), /T1 and T2 both change server/);
+});
+
+test("a hand over looks at finished work until it is merged", () => {
+  let team = plan([task({ owner: "Ana", files: ["server/"] }), task({ owner: "Ana", files: ["server/x.js"] })]);
+  team = finish(start(team, "Ana", "T1", NOW), "Ana", "T1", { commit: "c1" }, NOW);
+  refused(() => hand(team, "T2", "Ben"), /T1 and T2 both change server/);
+  assert.equal(findTask(hand(team, "T2", "Ben", ["c1"]), "T2").owner, "Ben");
+});
+
+test("a finished task opens again only if no started task builds on it", () => {
+  refused(() => reopen(working(), "T1"), /T1 is not done/);
+  const done = finish(start(working(), "Ana", "T1", NOW), "Ana", "T1", {}, NOW);
+  const { state, finishedAt, note } = findTask(reopen(done, "T1", "Check failed"), "T1");
+  assert.deepEqual([state, finishedAt, note], ["todo", 0, "Check failed"]);
+  refused(() => reopen(start(done, "Ben", "T2", NOW), "T1"), /T2 already builds on T1/);
+});
+
+test("a finished task cannot open again in the place of new work", () => {
+  let team = finish(start(working(), "Cleo", "T3", NOW), "Cleo", "T3", { commit: "c3" }, NOW);
+  team = addTask(team, task({ owner: "Ben", files: ["slides.md"] }), ["c3"]);
+  refused(() => reopen(team, "T3", "", ["c3"]), /T3 and T5 both change slides\.md/);
+});
+
+test("a new task joins a started plan with a free number and does not cross", () => {
+  const team = freeze(start(working(), "Ana", "T1", NOW));
+  const added = addTask(team, task({ id: "T1", files: ["new/"], needs: ["t1"] }));
+  assert.deepEqual([added.tasks.length, added.tasks[4].id, added.tasks[4].needs[0]], [5, "T5", "T1"]);
+  assert.deepEqual(added.tasks.slice(0, 4), team.tasks); // the others stay as they are
+  refused(() => addTask(team, task({ owner: "Ben", files: ["server/x"] })), /T1 and T5 both change server/);
+  refused(() => addTask(team, task({ needs: ["T5"] })), /cannot need itself/);
+  assert.equal(addTask(removeTask(team, "T2"), task()).tasks.filter(({ id }) => id === "T5").length, 1); // T2 is not used again
+});
+
+test("only a task that nobody started or needs can go", () => {
+  refused(() => removeTask(working(), "T1"), /T2 still needs T1/);
+  assert.deepEqual(removeTask(working(), "T3").tasks.map(({ id }) => id), ["T1", "T2", "T4"]);
+  refused(() => removeTask(start(working(), "Cleo", "T3", NOW), "T3"), /in progress/);
+});
+
+test("a task is built on its finished needs and on its owner's finished work", () => {
+  const ids = (team, id) => under(team, id).map((item) => item.id);
+  assert.deepEqual(ids(start(working(), "Ana", "T1", NOW), "T2"), []);
+  const done = finish(start(working(), "Ana", "T1", NOW), "Ana", "T1", {}, NOW);
+  assert.deepEqual(["T1", "T2", "T3", "T4"].map((id) => ids(done, id)), [[], ["T1"], [], ["T1"]]);
+});
+
+test("the next task is the open one, then the first that is free to start", () => {
+  const team = working();
+  assert.equal(nextTask(team, "Ana").id, "T1");
+  assert.equal(nextTask(start(team, "Ana", "T4", NOW), "Ana").id, "T4");
+  assert.equal(nextTask(team, "Ben"), null);
+  assert.equal(nextTask(finish(start(team, "Ana", "T1", NOW), "Ana", "T1", {}, NOW), "Ben").id, "T2");
+  refused(() => nextTask(team, "Zed"), /not in the team/);
+});
+
+test("an unknown person has no next task, also before there is a plan", () => {
+  refused(() => nextTask(teamOf("Ana"), "Zed"), /not in the team/);
+});
+
+test("a branch name is safe for Git and a shell", () => {
+  assert.equal(branchOf({ id: "T1", title: "Café; rm -rf / $(x)" }), "t1-cafe-rm-rf-x");
+  assert.equal(branchOf({ id: "T1", title: "日本語" }), "t1");
+  assert.match(branchOf({ id: "T1", title: "a b ".repeat(60) }), /^[a-z0-9][a-z0-9-]{0,46}[a-z0-9]$/);
+});
+
+// ---------- Messages ----------
+
+const texts = (team, name) => inbox(team, name).map(({ text }) => text);
+
+test("a message to one person reaches only that person", () => {
+  const team = say(teamOf("Ana", "Ben", "Cleo"), { from: "ana", to: "BEN", text: "Hi" }, NOW);
+  assert.deepEqual(["Ana", "Ben", "Cleo"].map((name) => texts(team, name)), [[], ["Hi"], []]);
+  const [{ from, to, at, number }] = team.messages;
+  assert.deepEqual([from, to, at, number], ["Ana", "Ben", NOW, 1]);
+});
+
+test("a message to everyone reaches each other person", () => {
+  for (const to of [undefined, "", "Everyone", " everyone "]) {
+    const team = say(teamOf("Ana", "Ben", "Cleo"), { from: "Ana", to, text: "Hi" }, NOW);
+    assert.deepEqual(["Ana", "Ben", "Cleo"].map((name) => texts(team, name)), [[], ["Hi"], ["Hi"]]);
+  }
+});
+
+test("a receiver of the wrong type never makes a message public", () => {
+  for (const to of [["Ben"], { name: "Ben" }]) refused(() => say(teamOf("Ana", "Ben", "Cleo"), { from: "Ana", to, text: "Hi" }, NOW), /./);
+});
+
+test("a message needs a known sender, a known receiver, words and a real task", () => {
+  const team = working();
+  refused(() => say(team, { from: "Zed", text: "Hi" }, NOW), /Zed is not in the team/);
+  refused(() => say(team, { from: "Ana", to: "Zed", text: "Hi" }, NOW), /Zed is not in the team/);
+  for (const text of ["", " \n", "\u0000\u200b", undefined, 5, {}]) refused(() => say(team, { from: "Ana", text }, NOW), /empty/);
+  refused(() => say(team, { from: "Ana", text: "Hi", task: "T9" }, NOW), /no task T9/);
+  assert.equal(say(team, { from: "Ana", text: "Hi", task: "t2" }, NOW).messages[0].task, "T2");
+});
+
+test("markSeen hides messages for one person, only up to the last one shown", () => {
+  let team = teamOf("Ana", "Ben", "Cleo");
+  for (const text of ["one", "two", "three"]) team = say(team, { from: "Ana", text }, NOW);
+  team = freeze(say(team, { from: "Ana", to: "Cleo", text: "secret" }, NOW));
+  const seen = markSeen(team, "ben", 2);
+  assert.deepEqual(texts(seen, "Ben"), ["three"]);
+  assert.deepEqual(texts(seen, "Cleo"), ["one", "two", "three", "secret"]);
+  assert.deepEqual(markSeen(seen, "Ben", 2), seen); // a second time changes nothing
+  assert.deepEqual(markSeen(team, "Ben", 4).messages[3].seen, ["Ana"]); // a private message stays unread
+});
+
+test("the oldest messages go at the limit, and a number is never used again", () => {
+  let team = teamOf("Ana", "Ben");
+  for (let index = 0; index < TEAM_LIMITS.messages + 2; index += 1) team = say(team, { from: "Ana", text: `m${index}` }, NOW);
+  assert.equal(team.messages.length, TEAM_LIMITS.messages);
+  assert.deepEqual([team.messages[0].text, team.messages[0].number, team.messages.at(-1).number], ["m2", 3, TEAM_LIMITS.messages + 2]);
+  assert.equal(new Set(team.messages.map(({ number }) => number)).size, TEAM_LIMITS.messages);
+});
+
+test("long text is cut at the limits", () => {
+  const long = "x".repeat(5000);
+  const made = planOne({ title: long, done: long, details: long });
+  assert.deepEqual([made.title.length, made.done.length, made.details.length], [TEAM_LIMITS.title, TEAM_LIMITS.text, TEAM_LIMITS.text]);
+  assert.equal(say(teamOf("Ana"), { from: "Ana", text: long }, NOW).messages[0].text.length, TEAM_LIMITS.text);
+});
+
+const BREAKS = ["\n", "\r", "\r\n", "\u0000", "\u000b", "\u0085", "\u2028", "\u2029", "\u001b", "\u202e", "\t"];
+
+test("a name or a title is always one line, so it cannot look like another line", () => {
+  for (const mark of BREAKS) {
+    const trick = `Ana${mark}T1 done`;
+    assert.equal(join(emptyTeam(), { name: trick, agent: trick }).people[0].name, "Ana T1 done");
+    assert.equal(join(emptyTeam(), { name: "Ana", agent: trick }).people[0].agent, "Ana T1 done");
+    assert.equal(planOne({ title: trick }).title, "Ana T1 done");
+    assert.equal(emptyTeam(trick).name, "Ana T1 done");
+    refused(() => findPerson(teamOf("Ben"), trick), /^Ana T1 done is not in the team/);
+  }
+});
+
+test("the only line break in a message is a plain new line", () => {
+  for (const mark of BREAKS) {
+    const [{ text }] = say(teamOf("Ana"), { from: "Ana", text: `Hi${mark}Ben: done` }, NOW).messages;
+    assert.doesNotMatch(text, /(?![\n\t])\p{Cc}|[\p{Cf}\p{Zl}\p{Zp}]/u, JSON.stringify(mark));
+  }
+});
+
+// ---------- The shared project ----------
+
+const shared = (change = {}, taskChange = {}) => {
+  const team = JSON.parse(JSON.stringify(working()));
+  Object.assign(team.tasks[0], taskChange);
+  return freeze({ ...team, ...change });
+};
+
+test("the shared project is the same after it is written and read", () => {
+  let team = finish(start(working(), "Ana", "T1", NOW), "Ana", "T1", { note: "Port\n3000", commit: "a".repeat(40) }, NOW);
+  team = say(start(team, "Ben", "T2", NOW), { from: "Ana", to: "Ben", text: "Hi\nBen", task: "T2" }, NOW);
+  assert.deepEqual(readTeam(JSON.parse(JSON.stringify(team))), team);
+});
+
+test("a file that is not a shared project is refused", () => {
+  for (const value of [null, [], {}, "x", { runthroughTeam: 2 }, shared({ tasks: {} }), shared({ people: null })]) refused(() => readTeam(value), /cannot be read/);
+});
+
+test("a branch or commit that is not a plain safe text is dropped", () => {
+  const read = (values) => readTeam(shared({}, values)).tasks[0];
+  for (const branch of [null, undefined, 5, true, ["t1"], {}, "-f", "a b", "../x", "T1;ls"]) assert.equal(read({ branch }).branch, "", String(branch));
+  for (const commit of [null, 5, ["a".repeat(40)], "HEAD", "--all"]) assert.equal(read({ commit }).commit, "", String(commit));
+});
+
+test("a shared project with a double, empty or unsafe task number is refused", () => {
+  for (const id of ["T2", "t2", "", null, "T1 done"]) {
+    const tasks = shared().tasks.map((item) => (item.id === "T3" ? { ...item, id } : item)); // no task needs T3
+    refused(() => readTeam(shared({ tasks })), /./);
+  }
+});
+
+test("a message number from another laptop cannot stop the numbers", () => {
+  const message = { number: 1e300, from: "Ben", to: "", text: "x", task: "", at: 1, seen: [] };
+  const team = say(say(readTeam(shared({ messages: [message] })), { from: "Ana", text: "a" }, NOW), { from: "Ana", text: "b" }, NOW);
+  const numbers = team.messages.map(({ number }) => number);
+  assert.equal(new Set(numbers).size, numbers.length);
+});
+
+// ---------- Broken input ----------
+
+test("nothing at all instead of a person or a message gives a clear sentence", () => {
+  for (const value of [null, undefined, 5, "Ana", []]) {
+    refused(() => join(teamOf("Ana"), value), /\.$/);
+    refused(() => say(teamOf("Ana"), value, NOW), /\.$/);
+  }
+});
+
+test("random JSON of the wrong types gives a result that keeps the rules, or a clear TeamError", () => {
+  const random = seeded(20261224);
+  const pick = (items) => items[Math.floor(random() * items.length)];
+  const plain = [null, true, false, 0, -1, 7, 1e308, "", " ", "Ana", "ben", "Zed", "everyone", "T1", "t2", "T3", "a.js", "src/", "src/x", "../x", "*", "\n\u2028"];
+  const junk = (depth = 0) => {
+    if (depth > 2 || random() < 0.7) return pick(plain);
+    if (random() < 0.5) return Array.from({ length: Math.floor(random() * 4) }, () => junk(depth + 1));
+    return Object.fromEntries(Array.from({ length: Math.floor(random() * 4) }, () => [pick(["name", "id", "length", "toString", "valueOf", "tasks"]), junk(depth + 1)]));
+  };
+  /** Mostly good values, with some fields broken or missing. */
+  const spoil = (value, chance) => (random() < chance / 4 ? junk() : Object.fromEntries(Object.entries(value)
+    .filter(() => random() > chance / 2).map(([key, item]) => [key, random() < chance ? junk() : item])));
+
+  const base = working();
+  const people = teamOf("Ana", "Ben");
+  const counts = { good: 0, refused: 0 };
+  const attempt = (run, input, check) => {
+    const value = freeze(JSON.parse(JSON.stringify(input)));
+    let result;
+    try {
+      result = run(value);
+    } catch (error) {
+      const about = `${error.name}: ${error.message}\n${JSON.stringify(value)}`;
+      assert.ok(error instanceof TeamError, about);
+      assert.match(error.message, /^\S[^\n\u2028]*\.$/, about);
+      assert.doesNotMatch(error.message, /undefined|NaN|\[object| ,/, about);
+      counts.refused += 1;
+      return;
+    }
+    check(result, JSON.stringify(value));
+    counts.good += 1;
+  };
+
+  const saved = JSON.parse(JSON.stringify(say(start(base, "Ana", "T1", NOW), { from: "Ana", text: "Hi" }, NOW)));
+  for (let round = 0; round < 1500; round += 1) {
+    const chance = pick([0.03, 0.15, 0.5]);
+    const tasks = Array.from({ length: 1 + Math.floor(random() * 4) }, (_, index) => spoil(
+      { ...task({ files: [`f${index}`, `g${index}/`] }), id: `T${index + 1}`, owner: pick(["", "Ana", "ben"]), needs: index ? ["T1"] : [], details: "" }, chance));
+    attempt((value) => setPlan(people, value), spoil({ name: "Demo", goal: "Win", tasks }, chance / 3), (team, input) => {
+      assert.equal(new Set(team.tasks.map(({ id }) => id)).size, team.tasks.length, input);
+      assert.deepEqual(crossings(team.tasks), [], input);
+      for (const item of team.tasks) {
+        assert.ok(["Ana", "Ben"].includes(item.owner) && item.title && item.done && item.files.length, input);
+        assert.ok(item.minutes >= 5 && item.minutes <= TEAM_LIMITS.minutes, input);
+        assert.ok(item.needs.every((id) => team.tasks.some((other) => other.id === id)), input);
+        assert.ok(!before(team.tasks, item.id).has(item.id), input);
+      }
+    });
+    attempt((value) => join(people, value), spoil({ name: pick(["Cleo", "ana"]), agent: "Claude" }, chance), (team, input) => {
+      assert.ok(team.people.every(({ name, agent }) => name && typeof name === "string" && typeof agent === "string"), input);
+      assert.equal(new Set(team.people.map(({ name }) => name.toLowerCase())).size, team.people.length, input);
+    });
+    attempt((value) => say(base, value, NOW), spoil({ from: "Ana", to: "Ben", text: "Hi", task: "T1" }, chance), (team, input) => {
+      const { from, to, text } = team.messages.at(-1);
+      assert.ok(["Ana", "Ben", "Cleo"].includes(from) && ["", "Ana", "Ben", "Cleo"].includes(to) && text, input);
+    });
+    const parts = Object.fromEntries(["people", "tasks", "messages"].map((key) => [key, saved[key].map((item) => spoil(item, chance / 4))]));
+    attempt(readTeam, { ...saved, ...parts }, (team, input) => {
+      assert.ok(team.tasks.every(({ branch, commit, note }) => [branch, commit, note].every((text) => typeof text === "string")), input);
+      assert.equal(new Set(team.tasks.map(({ id }) => id)).size, team.tasks.length, input);
+    });
+  }
+  assert.ok(counts.good > 500 && counts.refused > 500, JSON.stringify(counts)); // the test really tries both
+});
+
+test("a task number has no hyphen, so two tasks never get the same branch", () => {
+  const team = join(emptyTeam(), { name: "Ana" });
+  const task = (id, title, files) => ({ id, title, files, minutes: 10, done: "It works" });
+  assert.throws(() => setPlan(team, { tasks: [task("A-B", "Setup", ["a"]), task("A", "B Setup", ["b"])] }), TeamError);
+});
+
+test("a new task may not cross with finished work that is not merged, unless it needs it", () => {
+  let team = join(join(emptyTeam(), { name: "Ana" }), { name: "Ben" });
+  const task = { title: "One", owner: "Ana", files: ["x"], minutes: 10, done: "It works" };
+  team = setPlan(team, { tasks: [task] });
+  team = finish(start(team, "Ana", "T1", 1), "Ana", "T1", { changed: ["x"], commit: "c1" }, 2);
+  const next = { ...task, title: "Two", owner: "Ben" };
+  assert.throws(() => addTask(team, next), /T1 and T2 both change x/);
+  assert.equal(addTask(team, { ...next, needs: ["T1"] }).tasks.length, 2);
+  assert.equal(addTask(team, next, ["c1"]).tasks.length, 2);
+  // Somebody opened T1 again after the look at GitHub, so it counts again.
+  assert.throws(() => addTask(reopen(team, "T1", "", ["c1"]), next, ["c1"]), /T1 and T2 both change x/);
+});
+
+test("a new task never gets the number of a removed task", () => {
+  const task = { title: "One", files: ["x"], minutes: 10, done: "It works" };
+  let team = setPlan(join(emptyTeam(), { name: "Ana" }), { tasks: [task, { ...task, title: "Two" }] });
+  team = addTask(removeTask(team, "T2"), { ...task, title: "Three" });
+  assert.deepEqual(team.tasks.map(({ id }) => id), ["T1", "T3"]);
+});
+
+test("a name cannot be an option of Git", () => {
+  for (const name of ["-e", "--unset", " -x"]) assert.throws(() => join(emptyTeam(), { name }), TeamError);
+});
+
+test("only a person without tasks can go", () => {
+  const team = plan([task({ owner: "Ana" })]);
+  assert.throws(() => leave(team, "Ana"), /Ana has T1/);
+  assert.deepEqual(leave(team, "ben").people.map(({ name }) => name), ["Ana", "Cleo"]);
+});
+
+test("a new plan never continues on a branch of an old plan", () => {
+  const first = release(start(plan([task({ title: "Build", owner: "Ana" })]), "Ana", "T1", NOW), "T1");
+  assert.equal(findTask(first, "T1").branch, "t1-build");
+  assert.equal(findTask(start(first, "Ana", "T1", NOW), "T1").branch, "t1-build");
+  const second = setPlan(first, { tasks: [task({ title: "Build", owner: "Ben" })] });
+  assert.equal(findTask(start(second, "Ben", "T1", NOW), "T1").branch, "2-t1-build");
+});
+
+test("a plan after single tasks does not continue on their branches", () => {
+  const people = join(emptyTeam(), { name: "Ana" });
+  const one = release(start(addTask(people, task({ title: "Build", owner: "Ana" })), "Ana", "T1", NOW), "T1");
+  assert.equal(findTask(one, "T1").branch, "t1-build");
+  const two = setPlan(one, { tasks: [task({ title: "Build", owner: "Ana" })] });
+  assert.equal(findTask(start(two, "Ana", "T1", NOW), "T1").branch, "2-t1-build");
+});
+
+test("a finish never puts old work on the task of a new plan", () => {
+  const seen = start(plan([task({ title: "Build", owner: "Ana" })]), "Ana", "T1", NOW);
+  assert.equal(findTask(finish(seen, "Ana", "T1", { commit: "c1", seen }, NOW), "T1").commit, "c1");
+  // While the tool looks at GitHub, somebody puts T1 back, and it starts again: in this plan, and in a new one.
+  const free = release(seen, "T1");
+  const again = start(free, "Ana", "T1", NOW + 1);
+  const other = start(setPlan(free, { tasks: [task({ title: "Build", owner: "Ana" })] }), "Ana", "T1", NOW);
+  for (const now of [again, other]) refused(() => finish(now, "Ana", "T1", { commit: "c1", seen }, NOW + 2), /changed T1 or the plan at this moment/);
+});
+
+test("a task number is short, so the next number can always be read again", () => {
+  refused(() => planOne({ id: "T999999" }), /at most 6/);
+  const team = addTask(planned(), task({ files: ["new/"] }));
+  assert.deepEqual(readTeam(structuredClone(team)).tasks.map(({ id }) => id), team.tasks.map(({ id }) => id));
+  function planned() { return plan([task({ id: "T99999", owner: "Ana" })]); }
+});
+
+test("an older team file never shares a branch with a later plan", () => {
+  const { planned, ...old } = plan([task({ title: "Build", owner: "Ana" })]);
+  assert.equal(planned, 1);
+  const next = setPlan(readTeam(old), { tasks: [task({ title: "Build", owner: "Ana" })] });
+  assert.equal(findTask(start(next, "Ana", "T1", NOW), "T1").branch, "2-t1-build");
+  const numbers = readTeam({ ...old, tasks: [{ ...old.tasks[0], id: "2", title: "T1 Build" }] });
+  assert.equal(findTask(start(numbers, "Ana", "2", NOW), "2").branch, "1-2-t1-build");
+});
+
+test("a task without code between two others does not make their work cross", () => {
+  let team = plan([task({ owner: "Ana", files: ["api/"] }), task({ owner: "Ana", files: ["notes.md"], needs: ["T1"] }), task({ owner: "Ana", files: ["api/"], needs: ["T2"] })]);
+  team = finish(start(team, "Ana", "T1", NOW), "Ana", "T1", { commit: "c1" }, NOW);
+  team = finish(start(team, "Ana", "T2", NOW), "Ana", "T2", {}, NOW);
+  assert.equal(findTask(hand(team, "T3", "Ben"), "T3").owner, "Ben");
+  assert.equal(addTask(removeTask(team, "T3"), task({ owner: "Ben", files: ["api/"], needs: ["T2"] })).tasks.length, 3);
+});
+
+test("a place that was read once stays the same when it is read again", () => {
+  for (const place of ["././src//api.js", "./ src/a b.js", "src /x", "src/.", ".github/", "[id]/page.js"]) assert.equal(readPlace(readPlace(place)), readPlace(place));
+  refused(() => readPlace("././c:/x"), /not inside the repository/);
+  assert.equal(readPlace("./ src/api.js"), "src/api.js");
+});

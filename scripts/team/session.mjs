@@ -1,0 +1,139 @@
+// One person, in one repository: joins the rules in src/team.js to Git.
+// The assistant's tools and the page on this computer both use it, so they always agree.
+import { createHash } from "node:crypto";
+import {
+  TeamError, addTask, findPerson, findTask, finish, hand, join, leave, nextTask, release, removeTask, reopen, say, setPlan, start, strayFiles, under, waitsFor,
+} from "../../src/team.js";
+import { findRemote, openBranches, openProject, openRepository, pullRequestLink } from "./git.mjs";
+
+const ME = "runthrough.me";
+
+export function openSession(folder = process.cwd()) {
+  const git = openRepository(folder);
+  const project = openProject(git);
+  const branches = openBranches(git);
+
+  // The name stays in this copy of the repository, in its own Git settings.
+  const who = () => git(["config", "--local", "--default", "", "--get", ME]);
+  async function me() {
+    const name = await who();
+    if (!name) throw new TeamError("Join the team first. Say who you are, for example Maya.");
+    return name;
+  }
+  const theTeam = (team) => team ?? (() => { throw new TeamError("This repository has no team yet. The first person joins, then the others."); })();
+
+  /** All that the board needs. `maxAge` allows an older answer about merges. `merged` has the finished tasks whose work is in the main branch. */
+  async function view(known, { maxAge = 0 } = {}) {
+    const team = known ?? await project.read();
+    const name = await who();
+    const address = await git(["remote", "get-url", await findRemote(git)]);
+    const page = pullRequestLink(address, "x", "x");
+    const isMember = Boolean(team?.people.some((person) => person.name === name));
+    return {
+      me: isMember ? name : "", repository: page ? page.split("/").slice(3, 5).join("/") : "", team,
+      merged: team ? await mergedTasks(team, { maxAge }) : [],
+      waits: Object.fromEntries((team?.tasks ?? []).map((task) => [task.id, waitsFor(team, task)]).filter(([, needs]) => needs.length)),
+      next: team && isMember ? nextTask(team, name)?.id ?? "" : "",
+      checkedAt: Date.now(),
+    };
+  }
+
+  const finished = (team) => team.tasks.filter((task) => task.state === "done" && task.commit);
+
+  /** The commits of finished tasks that are in the main branch. */
+  async function mergedCommits(team, options) {
+    const commits = finished(team).map((task) => task.commit);
+    return commits.length ? [...await branches.merged(commits, options)] : [];
+  }
+
+  async function mergedTasks(team, options) {
+    const merged = await mergedCommits(team, options);
+    return finished(team).filter((task) => merged.includes(task.commit)).map((task) => task.id);
+  }
+
+  async function mergedNow() {
+    await me();
+    return mergedCommits(theTeam(await project.read()));
+  }
+
+  /** The division that a plan would give now, with a code for exactly this division in exactly this team and its present plan. */
+  function dividePlan(team, plan) {
+    const next = setPlan(theTeam(team), plan);
+    const code = createHash("sha256").update(JSON.stringify([team.tasks, next.planned, next.people.map((person) => person.name), next.name, next.goal, next.tasks])).digest("hex").slice(0, 8);
+    return { team: next, code, replaces: theTeam(team).tasks.length };
+  }
+
+  /** Saves a plan only if it is the division that the person saw. Someone else can have saved a plan in the meantime. */
+  async function savePlan(plan, code) {
+    await me();
+    return project.update((team) => {
+      const now = dividePlan(team, plan);
+      if (now.code !== code) throw new TeamError("This is not the division that the user agreed to. The team or the plan changed. Call plan_work without division, and show the new division to the user.");
+      return now.team;
+    }, "Plan the work");
+  }
+
+  const actions = {
+    async join({ name, agent }) {
+      const team = await project.update((old) => join(old, { name, agent }), "Join the team");
+      const known = findPerson(team, name).name;
+      await git(["config", "--local", ME, known]);
+      return team;
+    },
+    add: async ({ task }) => { const merged = await mergedNow(); return project.update((team) => addTask(theTeam(team), task, merged), "Add a task"); },
+    remove: async ({ task }) => { await me(); return project.update((team) => removeTask(theTeam(team), task), "Remove a task"); },
+    hand: async ({ task, to }) => { const merged = await mergedNow(); return project.update((team) => hand(theTeam(team), task, to, merged), "Hand a task over"); },
+    leave: async ({ name }) => { await me(); return project.update((team) => leave(theTeam(team), name), "Take a person out"); },
+    release: async ({ task, note }) => { await me(); return project.update((team) => release(theTeam(team), task, note), "Put a task back"); },
+    reopen: async ({ task, note }) => { const merged = await mergedNow(); return project.update((team) => reopen(theTeam(team), task, note, merged), "Open a task again"); },
+    say: async ({ to, text, task }) => { const from = await me(); const at = Date.now(); return project.update((team) => say(theTeam(team), { from, to, text, task }, at), "Send a message"); },
+  };
+
+  /** Takes a task for this person. Gives the Git commands for the right starting point. */
+  async function startTask(id) {
+    const name = await me();
+    const old = theTeam(await project.read());
+    const next = nextTask(old, name);
+    const wanted = id ? findTask(old, id).id : next?.id;
+    if (!wanted) return { team: old, task: null, commands: [], push: "", again: false };
+    const again = findTask(old, wanted).state === "doing" && findTask(old, wanted).owner === findPerson(old, name).name;
+    // Check the repository first, so that a task is not taken when the work cannot start.
+    await branches.check();
+    const now = Date.now();
+    const team = again ? old : await project.update((current) => start(theTeam(current), name, wanted, now), `Start ${wanted}`);
+    const task = findTask(team, wanted);
+    return { team, task, again, ...await branches.startCommands(task, under(team, wanted)) };
+  }
+
+  /** Marks a task as done, after a look at what its branch on GitHub really changed. */
+  async function finishTask({ task: id, note, withoutCode = false }) {
+    const name = await me();
+    const old = theTeam(await project.read());
+    const wanted = id ? findTask(old, id).id : old.tasks.find((task) => task.state === "doing" && task.owner === findPerson(old, name).name)?.id;
+    if (!wanted) throw new TeamError("You have no task in progress. Start one first. If you worked on one, somebody may have put it back: look at team_status.");
+    const task = findTask(old, wanted);
+    // Someone else's task, or one that nobody started, gets the clear answer of the rule before a look at Git.
+    finish(old, name, wanted, {}, 0);
+    const work = withoutCode ? { files: [], commit: "", link: "" } : await branches.pushedWork(task, under(old, wanted));
+    const now = Date.now();
+    const merged = await mergedCommits(old);
+    const team = await project.update((current) => {
+      const next = finish(theTeam(current), name, wanted, { note, changed: work.files, commit: work.commit, merged, seen: old }, now);
+      // The people whose work waited for this hear it from their own AI.
+      const waiting = new Set(next.tasks.filter((item) => item.needs.includes(wanted) && item.owner !== task.owner).map((item) => item.owner));
+      return [...waiting].reduce((all, to) => say(all, { from: name, to, task: wanted, text: `${wanted} is done. ${note ?? ""}` }, now), next);
+    }, `Finish ${wanted}`, work.commit);
+    return { team, task: findTask(team, wanted), link: work.link, unplanned: strayFiles(team, wanted, work.files, merged).unplanned };
+  }
+
+  return {
+    me, view, startTask, finishTask, savePlan,
+    previewPlan: async (plan) => { await me(); return dividePlan(await project.read(), plan); },
+    read: () => project.read(),
+    update: project.update,
+    async act(action, values) {
+      if (!Object.hasOwn(actions, action)) throw new TeamError("Runthrough does not know this action.");
+      return actions[action](values);
+    },
+  };
+}
