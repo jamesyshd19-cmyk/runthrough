@@ -22,12 +22,20 @@ A new look:
 - A name never breaks in the middle on a tablet, or on a phone when something broke in a practice run.
 - “See an example” asks first when your plan has only a backup, a note or a question.
 - The first start downloads about half as much.
+- The tools of your AI are faster, most of all on slow Wi-Fi: a start of a task asks GitHub 2 times and not 6 times, and an end 3 times and not 7 times.
+- A plan that only version 0.1.0 saved does not move to the new format any more.
 - A screen reader says when your next step changed, when a message came, and how a check ended. The keyboard keeps its place after each action.
 - With a contrast theme, each button has a line, and you see which page is open. With a very large zoom, the practice run scrolls.
-- An AI cannot finish a task "without code" any more while its branch on GitHub has work that is not in the main branch.
+- An AI cannot finish a task "without code" any more while its branch has work that is not in the main branch, on GitHub or only on your computer.
 - A deleted branch with a similar name, such as `fix` and `fix/login`, no longer stops the board or the start of a task.
 - A task never starts on the main branch or on the branch of another task.
 - A file name with line breaks cannot look like a line from Runthrough any more.
+- A task does not end while its files are not committed. Your AI names them, and you can decide to leave them out.
+- The board no longer says that everything is in the main branch when newer work came to a branch after its merge.
+- The merge list leaves out branches that are already inside another one, so you solve a conflict only once.
+- Your AI says which commit the team uses, which files belong to other tasks, and which work is only on this computer.
+- A person whose task went to somebody else hears how to save their work.
+- `plan_work` gives a hint if no task has the package file.
 - The guides say what the team tools read and send, that old messages and removed tasks stay in Git, and how to bring back a shared plan that nobody can read.
 - The page says if GitHub shows your repository to everyone, and so who can read the plan. The guide has a new part, [At a hackathon, on the same Wi-Fi](docs/build-together.md#at-a-hackathon-on-the-same-wi-fi).
 - When you come back to the page after a merge, it shows the merge at once.

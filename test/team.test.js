@@ -5,9 +5,9 @@ import { readFileSync } from "node:fs";
 import {
   checkBranch, NAME_TAKEN, TEAM_LIMITS, TeamError, addTask, before, branchOf, checkName, checkSeen, crossings, divide, emptyTeam, findPerson, findTask, finish, hand, helpTasks, inbox,
   join, leave, markSeen, minutesOf, nextTask, openToMerge, packagesOfOthers, placesMeet, readPlace, readTeam, release, removeTask, reopen, say, seenTask, setPlan,
-  isAllMerged, spareTasks, start, strayFiles, under, waitsFor, weakPoints,
+  isAllMerged, nobodyStarted, spareTasks, start, strayFiles, under, waitsFor, weakPoints,
 } from "../src/team.js";
-import { nextThing, taskIn } from "../src/ui/team-words.js";
+import { aloneNote, nextThing, stateOf as taskState, taskIn } from "../src/ui/team-words.js";
 
 const NOW = 1_000_000;
 
@@ -433,10 +433,40 @@ test("the README shows the refusal with the words that an AI gets", () => {
 
 test("a finished task keeps its files until its branch is merged", () => {
   assert.deepEqual(strayFiles(working(), "T1", ["SERVER/a.js", "slides.md", "README.md"]),
-    { taken: [{ file: "slides.md", id: "T3", owner: "Cleo" }], unplanned: ["README.md"] });
+    { taken: [{ file: "slides.md", id: "T3", owner: "Cleo" }], others: [], unplanned: ["README.md"] });
   const done = finish(start(working(), "Cleo", "T3", NOW), "Cleo", "T3", { commit: "c3" }, NOW);
   assert.equal(strayFiles(done, "T1", ["slides.md"]).taken[0].id, "T3");
-  assert.deepEqual(strayFiles(done, "T1", ["slides.md"], ["c3"]), { taken: [], unplanned: ["slides.md"] });
+  assert.deepEqual(strayFiles(done, "T1", ["slides.md"], ["c3"]), { taken: [], others: [{ file: "slides.md", id: "T3", owner: "Cleo" }], unplanned: [] });
+});
+
+test("a file of a task that this one needs, or of an own task, is not called a file in no task", () => {
+  assert.deepEqual(strayFiles(working(), "T2", ["server/a.js", "package.json"]), { taken: [], others: [{ file: "server/a.js", id: "T1", owner: "Ana" }], unplanned: ["package.json"] });
+  assert.deepEqual(strayFiles(working(), "T1", ["data/a.js"]).others, [{ file: "data/a.js", id: "T4", owner: "Ana" }]);
+});
+
+test("a person whose started task went to somebody else hears how to save the work", () => {
+  const taken = hand(release(start(working(), "Ana", "T1", NOW), "T1"), "T1", "Cleo");
+  refused(() => finish(taken, "Ana", "T1", {}, NOW), /^T1 is Cleo's task\. Ana worked on it before\. .*open the Build page and then T1 on it: it shows how to save the work for Cleo\. Call team_status/);
+  refused(() => finish(taken, "Ben", "T1", {}, NOW), /^T1 is Cleo's task\.$/);
+});
+
+test("a plan is untouched only before the first start, also after somebody put the work back", () => {
+  const fresh = plan([task({ owner: "Ana" })], teamOf("Ana")), back = release(start(fresh, "Ana", "T1", NOW), "T1");
+  assert.deepEqual([fresh, back].map(nobodyStarted), [true, false]);
+  assert.match(aloneNote({ team: fresh, me: "Ana" }), /needs a new division/);
+  assert.match(aloneNote({ team: back, me: "Ana" }), /give them tasks that nobody started/);
+});
+
+test("the page names the work that the last branches bring, and work that came after a merge", () => {
+  let team = working();
+  for (const [name, id] of [["Ana", "T1"], ["Ben", "T2"], ["Cleo", "T3"], ["Ana", "T4"]]) team = finish(start(team, name, id, NOW), name, id, { commit: `c${id}` }, NOW);
+  const last = nextThing({ team, me: "Ana", merged: ["T3"], inside: ["T1", "T4"] }, NOW);
+  assert.equal(last.title, "Merge 1 branch");
+  assert.match(last.hint, /The work of T1 and T4 is in this branch already\./);
+  const late = { team, me: "Ana", merged: ["T1", "T2", "T4"], newer: ["T3"] };
+  assert.equal(nextThing(late, NOW).title, "Merge 1 branch");
+  assert.match(nextThing(late, NOW).hint, /T3 was merged, but newer work came to the branch after that\. Merge it again\./);
+  assert.equal(taskState(late, findTask(team, "T3"), NOW).text, "Merged, but newer work is not");
 });
 
 test("a task may change the files of a task that it needs", () => {
@@ -937,6 +967,7 @@ test("open branches have the order in which they ended, without the merged ones 
   for (const [name, id, commit, at] of [["Ben", "T2", "c2", 5], ["Ana", "T1", "c1", 9], ["Ben", "T3", "", 7]]) team = finish(start(team, name, id, at), name, id, { commit }, at);
   assert.deepEqual(openToMerge(team).map(({ id }) => id), ["T2", "T1"]);
   assert.deepEqual(openToMerge(team, ["T2"]).map(({ id }) => id), ["T1"]);
+  assert.deepEqual(openToMerge(team, [], ["T2"]).map(({ id }) => id), ["T1"]); // The branch of T1 brings T2 too.
   // T3 needs T2 and T1, but its computer has a clock that is late.
   const chain = plan([task({ owner: "Ana" }), task({ owner: "Ben", files: ["b/"], needs: ["T1"] }), task({ owner: "Ana", files: ["c/"], needs: ["T2"] })]);
   const ended = { ...chain, tasks: chain.tasks.map((item, index) => ({ ...item, state: "done", commit: `c${index}`, finishedAt: 9 - index })) };

@@ -1,7 +1,7 @@
 // The tools that a person's own assistant uses to work in a team. Each answer is short text:
 // what happened, what to do now, and what the teammates said.
 import { PlanError } from "../../src/plan.js";
-import { NAME_TAKEN, TEAM_LIMITS, TeamError, fileName, findTask, helpTasks, inbox, isAllMerged, isFileOf, markSeen, minutesOf, nextTask, openToMerge, spareTasks, waitsFor, weakPoints } from "../../src/team.js";
+import { NAME_TAKEN, TEAM_LIMITS, TeamError, fileName, findTask, helpTasks, inbox, isAllMerged, isFileOf, isPackageFile, list, markSeen, minutesOf, nextTask, nobodyStarted, openToMerge, spareTasks, waitsFor, weakPoints } from "../../src/team.js";
 import { openSession } from "../team/session.mjs";
 import { validate } from "./tools.mjs";
 
@@ -60,17 +60,18 @@ export const teamTools = [
   },
   {
     name: "finish_task",
-    description: "Marks this person's task as done. First do the check of the task, commit, and push the branch. Runthrough looks at the files on that branch and refuses it if they belong to another person's task.",
+    description: "Marks this person's task as done. First do the check of the task, commit, and push the branch. Runthrough looks at the files on that branch and refuses it if they belong to another person's task, or if files of this task are not committed.",
     inputSchema: record({
       task: number,
       note: text("What the next person must know: names, addresses, shapes, how to run it. One to three sentences."),
       withoutCode: { type: "boolean", description: "true only if the task has no files in the repository, for example slides" },
+      unsaved_ok: { type: "boolean", description: "true only if the user says that files of this task may stay only on this computer, without a commit. Never decide this yourself: the team does not get these files." },
     }, ["task", "note"]),
     annotations: answer,
   },
   {
     name: "send_message",
-    description: "Sends a message to a teammate, or to everyone. Their assistant sees it when it looks at the team or starts a task. Use it when a name or a shape that others use changes, when you are blocked, or when you need a file of another person.",
+    description: "Sends a message to a teammate, or to everyone. Their assistant sees it when it uses Runthrough, for example when it starts or finishes a task. Use it when a name or a shape that others use changes, when you are blocked, or when you need a file of another person.",
     inputSchema: record({ to: person("A name, or leave it out for everyone"), text: text("The message"), task: number }, ["text"]),
     annotations: answer,
   },
@@ -94,20 +95,21 @@ const ago = (then, now) => {
   return minutes < 1 ? "just now" : minutes < 60 ? `${minutes} min ago` : `${Math.floor(minutes / 60)} h ${minutes % 60} min ago`;
 };
 
-function stateOf(team, task, merged, now) {
+function stateOf(team, task, merged, now, newer = []) {
   if (task.state === "done" && !task.commit) return "done, without code on a branch";
   if (task.state === "done" && !merged) return `done, on branch ${task.branch}. GitHub did not say if it is merged`;
+  if (newer.includes(task.id)) return `done and merged, but ${task.branch} has newer work that is not in the main branch`;
   if (task.state === "done") return merged.includes(task.id) ? "done, in the main branch" : `done, on branch ${task.branch}, not merged yet`;
   if (task.state === "doing") return `in progress on ${task.branch}, started ${ago(task.startedAt, now)}`;
   const waits = waitsFor(team, task);
   return waits.length ? `waits for ${waits.map((id) => `${id} (${findTask(team, id).owner})`).join(", ")}` : "ready to start";
 }
 
-function board(team, me, merged = [], now = Date.now()) {
+function board(team, me, merged = [], newer = [], now = Date.now()) {
   const people = [...team.people].sort((a, b) => (b.name === me) - (a.name === me));
   return people.flatMap(({ name, agent }) => [
     `${name}${name === me ? " (you)" : ""}${agent ? `, ${agent}` : ""}: ${minutesOf(team, name)} min planned`,
-    ...team.tasks.filter((task) => task.owner === name).map((task) => `  ${task.id} ${task.title}: ${stateOf(team, task, merged, now)}. Files: ${task.files.join(", ")}`),
+    ...team.tasks.filter((task) => task.owner === name).map((task) => `  ${task.id} ${task.title}: ${stateOf(team, task, merged, now, newer)}. Files: ${task.files.join(", ")}`),
   ]).join("\n");
 }
 
@@ -135,18 +137,24 @@ function noTask(team, me, merged) {
     "You have no task yet. Ask the user what they want, and do not take a task yourself.",
     spare.length ? `A teammate can give the user a task that nobody started, for example ${named(spare)}. After they agree, call change_task with give.` : "No open task of a teammate can move to the user now.",
     "Or the user asks for a new task, and you call change_task with add.",
-    team.tasks.every((task) => task.state === "todo") && "Nobody has started yet, so the team can also divide the whole plan again with plan_work.",
+    nobodyStarted(team) && "Nobody has started yet, so the team can also divide the whole plan again with plan_work.",
   ].filter(Boolean).join(" ");
 }
 
-function headline(team, me, merged = [], main = "") {
+/** The two pages have separate plans, because a browser keeps them for each address. */
+const DEMO = "plan the demo: in Demo on the page of the team, or with create_demo_plan. The link of create_demo_plan opens on the website, so practise it there.";
+
+/** Work that came to a branch after its merge, for example a repair. Nobody would miss it before the demo. */
+const newerWork = (team, { newer = [] } = {}) => newer.map((id) => findTask(team, id)).map((task) => `${task.id} (${task.owner}) was merged, but its branch ${task.branch} has newer commits that are not in the main branch. Tell the user: merge this branch again. If nobody needs these commits, the user deletes the branch on GitHub.`).join("\n");
+
+function headline(team, me, { merged = [], main = "", inside = [] } = {}) {
   if (!team.tasks.length) return askToPlan(team);
   const next = nextTask(team, me);
   const mine = team.tasks.filter((task) => task.owner === me);
   const done = team.tasks.filter((task) => task.state === "done").length;
-  if (main && isAllMerged(team, merged)) return `All ${done} tasks are done, and the main branch has all the code. Tell the user to get it with: git switch ${main} and then git pull. If there is work that is not committed, ask the user what to do with it first. Then try the whole project, plan the demo with create_demo_plan and practise it in the app.`;
+  if (main && isAllMerged(team, merged)) return `All ${done} tasks are done, and the main branch has all the code. Tell the user to get it with: git switch ${main} and then git pull. If there is work that is not committed, ask the user what to do with it first. Then try the whole project, ${DEMO}`;
   if (done === team.tasks.length && !merged) return `All ${done} tasks are done. GitHub did not say if the branches are merged. Call team_status in a minute to see it.`;
-  if (done === team.tasks.length) return `All ${done} tasks are done. The people merge these branches on GitHub in this order: ${openToMerge(team, merged).map((task) => `${task.branch} (${task.id}, ${task.owner})`).join(", ")}. Then they try the whole project. Then plan the demo with create_demo_plan and practise it in the app.`;
+  if (done === team.tasks.length) return `All ${done} tasks are done. The people merge these branches on GitHub in this order: ${openToMerge(team, merged, inside).map((task) => `${task.branch} (${task.id}, ${task.owner})`).join(", ")}. ${inside.length ? `The work of ${list(inside)} is in these branches already, so nobody merges ${inside.length === 1 ? "it" : "them"} alone. ` : ""}Then they try the whole project. Then ${DEMO}`;
   const now = next ? `${next.state === "doing" ? "You work on" : "Next for you:"} ${next.id} ${next.title}.`
     : !mine.length ? noTask(team, me, merged)
     : mine.every((task) => task.state === "done") ? `All your tasks are done.${offer(team, me, merged)}`
@@ -174,13 +182,23 @@ async function news(session, team, me) {
  */
 const look = (session, team) => session.view(team).catch(async () => ({ me: await session.me(), merged: null, main: "" }));
 
+const some = (files) => `${files.slice(0, 10).map(fileName).join(", ")}${files.length > 10 ? ` and ${files.length - 10} more` : ""}`;
+
+/** After a person put back their own task: the work that the next person would not get. */
+async function stillHere(session, task, me) {
+  if (task.owner !== me) return "";
+  const { files, commits, isOn } = await session.onlyHere(task).catch(() => ({ files: [], commits: 0 })); // The change is saved already.
+  const what = [commits && `${commits} ${commits === 1 ? "commit" : "commits"}`, files.length && `files without a commit (${some(files)})`].filter(Boolean);
+  return what.length ? `This work is only on this computer: ${what.join(" and ")}. The next person on ${task.id} does not get it. Save what belongs to ${task.id} now, before other work: ${[files.length && "commit it", isOn ? "push" : "bring it to"].filter(Boolean).join(", and ")} the branch ${task.branch}${isOn ? "" : " on GitHub"}. Or the user opens ${task.id} on the Build page, which shows the lines. If the user does not need this work, tell them that it stays here.` : "";
+}
+
 const calls = {
   async team_status(session) {
-    const { team, me, repository, merged, empty, main } = await session.view();
+    const { team, me, repository, empty, ...code } = await session.view();
     const noFiles = empty && NO_FILES;
     if (!team) return ["This repository has no team yet. Ask the user for their name, then call join_team.", noFiles];
     if (!me) return [`The team has ${team.people.map((item) => item.name).join(", ")}. This person has not joined on this computer. Ask for the name, then call join_team.`, noFiles];
-    return [headline(team, me, merged, main), noFiles, team.tasks.length && `Project: ${team.name || repository}. Goal:\n${quote(team.goal || "not written yet")}`, board(team, me, merged), await news(session, team, me)];
+    return [headline(team, me, code), newerWork(team, code), noFiles, team.tasks.length && `Project: ${team.name || repository}. Goal:\n${quote(team.goal || "not written yet")}`, board(team, me, code.merged, code.newer), await news(session, team, me)];
   },
   async join_team(session, values) {
     const team = await session.act("join", values).catch((error) => {
@@ -188,13 +206,13 @@ const calls = {
       throw new TeamError(`${error.message}\nAsk the user which one is true. Then call join_team with again: true, or with the other name.`, error.code);
     });
     const me = await session.me();
-    const { repository, empty, merged, main } = await look(session, team);
+    const { repository, empty, ...code } = await look(session, team);
     return [`${me} is in the team of ${repository || "this repository"}. The team: ${team.people.map((item) => `${item.name} (${item.agent})`).join(", ")}.`,
-      "Everyone who can read this repository can read the plan and the messages.", empty && NO_FILES, headline(team, me, merged, main), await news(session, team, me)];
+      "Everyone who can read this repository can read the plan and the messages.", empty && NO_FILES, headline(team, me, code), newerWork(team, code), await news(session, team, me)];
   },
   async plan_work(session, { division, ...plan }) {
     if (!division) {
-      const { team: next, code, replaces, old, unmerged, renamed, hasIgnore } = await session.previewPlan(plan);
+      const { team: next, code, replaces, old, unmerged, renamed, hasIgnore, hasPackages } = await session.previewPlan(plan);
       const idle = next.people.map((item) => item.name).filter((name) => !minutesOf(next, name));
       const weak = weakPoints(next);
       return ["Not saved yet. This is the division:", board(next, await session.me()),
@@ -205,6 +223,7 @@ const calls = {
         old.length && `Tell the user: THIS REPLACES THE WHOLE PLAN. Every old task goes from the board (${replaces}), also the finished ones. If the user wants to add or change only some tasks, use change_task. Pushed branches stay on GitHub, and code in the main branch stays there. Everyone gets a message with the old branches. Work that somebody did not push is only on the computer of that person.`,
         unmerged.length && `${unmerged.map((task) => `${task.id} (${task.owner})`).join(", ")}: has work that is not in the main branch. If the new plan needs this work, merge it first.`,
         !hasIgnore && !isAlone(next) && !next.tasks.some((task) => isFileOf(task, ".gitignore")) && "Tell the user: the project has no .gitignore, and no task has it. If two people add it, their work conflicts. Put it into the files of the task that comes first, and call plan_work again without division.",
+        !hasPackages && !isAlone(next) && !next.tasks.some((task) => task.files.some(isPackageFile)) && "If the project installs packages: it has no package file yet, for example package.json, and no task names one. If two people add it, their work conflicts. Put it into the files of the task that comes first, and call plan_work again without division.",
         renamed.length && `The tasks have new numbers: ${renamed.map(([was, id]) => `${was} is now ${id}`).join(", ")}. The needs are right already. If a title, a check or details name a task by its number, write the new numbers in the plan, also as id and in needs, and call plan_work again without division.`,
         `Show it to the user. If they agree, call plan_work again with the same plan and division: "${code}".`];
     }
@@ -214,11 +233,10 @@ const calls = {
     return [`The plan is saved. Ready to start: ${ready.join(", ")}.`, board(team, me), isAlone(team) && ALONE, headline(team, me)];
   },
   async start_task(session, { task: id, begin_again: beginAgain = false }) {
-    const { team, task, commands, push, again, before, isThere, base, stopped, ready, packages = [] } = await session.startTask(id, { beginAgain });
+    const { team, task, commands, push, again, before, isThere, base, stopped, ready, isHere, packages = [] } = await session.startTask(id, { beginAgain });
     const me = await session.me();
     if (!task) {
-      const { merged, main } = await look(session, team);
-      return [headline(team, me, merged, main), await news(session, team, me)];
+      return [headline(team, me, await look(session, team)), await news(session, team, me)];
     }
     const [one, any] = ["and", "or"].map((word) => before.join(", ").replace(/, (?=[^,]*$)/, ` ${word} `));
     const start = (words) => words[0].toUpperCase() + words.slice(1);
@@ -234,6 +252,7 @@ const calls = {
       `${again ? "You are already on" : "You have"} ${task.id} ${task.title}.${again ? " If another session works on it now, stop here. If the last session stopped in the middle, go on with its work." : ""}`,
       before.length && isThere && `${start(one)} worked on this task before you. The branch has the work that was pushed. Newer work can still be on the computer of ${any}. After the commands below, look at the branch before you change anything: git log --stat ${base}..HEAD\nThe list can also have finished work of other tasks. Look at the commits that change the files of this task. Tell the user what is there and what is missing. Keep what works, and go on from it. Do not begin again.`,
       again && before.length && !isThere && !task.commit && `${start(one)} worked on this task before you, but GitHub has no branch for it yet. If the user has not decided to begin again without that work, ask them first. Otherwise go on with your work.`,
+      again && !before.length && !isThere && !isHere && !task.commit && `GitHub has no branch for ${task.id} yet, and this folder has none. If the user worked on ${task.id} on another computer, stop here: they push that work first, and then you call start_task again. Ask the user if you are not sure.`,
       `Change only: ${task.files.join(", ")}`,
       ...packages.slice(0, 3).map(({ file, id: other, owner }) => `${fileName(file)} belongs to ${other} (${owner}). If this task needs a new package, ask ${owner} with send_message before you install it.`),
       packages.length > 3 && `There are ${packages.length - 3} more such files. Look at team_status before you install a package.`,
@@ -249,20 +268,23 @@ const calls = {
   async finish_task(session, values) {
     // An old session of the same person could finish a new task by mistake.
     if (!values.task) throw new TeamError("Say which task is done, for example T2.");
-    const { team, task, link, unplanned } = await session.finishTask(values);
-    const { me, merged, main } = await look(session, team);
+    const { team, task, link, others, unplanned, open } = await session.finishTask(values);
+    const { me, ...code } = await look(session, team);
     const free = team.tasks.filter((other) => other.state === "todo" && other.needs.includes(task.id) && !waitsFor(team, other).length);
     return [
       `${task.id} is done.`,
       free.length && `Ready now: ${free.map((other) => `${other.id} (${other.owner})`).join(", ")}.`,
-      unplanned.length && `These files were in no task: ${unplanned.slice(0, 10).map(fileName).join(", ")}. Tell the user.`,
+      task.commit && `The team uses exactly the commit ${task.commit.slice(0, 7)} of ${task.branch}. A later commit on this branch does not reach the next tasks. For a repair, ask the user, and then use change_task: open_again, or add if another task builds on ${task.id} already.`,
+      open.length && `These files are not committed, so they are only on this computer: ${some(open)}. Tell the user. The team does not have them.`,
+      others.length && `This branch also changes files of other tasks: ${others.slice(0, 10).map(({ file, id, owner }) => `${fileName(file)} (${id}, ${owner})`).join(", ")}. Tell the user${others.some(({ owner }) => owner !== me) ? ", and tell the owner with send_message" : ""}.`,
+      unplanned.length && `These files were in no task: ${some(unplanned)}. Tell the user.`,
       link && `The user can open a pull request here: ${link}\nThe best way to merge it is “Create a merge commit”. After “Squash and merge”, a branch that builds on this work can conflict.`,
-      headline(team, me, merged, main), await news(session, team, me),
+      headline(team, me, code), newerWork(team, code), await news(session, team, me),
     ];
   },
   async send_message(session, values) {
     const team = await session.act("say", values);
-    return [`Sent to ${team.messages.at(-1).to || "everyone"}. They see it when their assistant looks at the team or starts a task.`, await news(session, team, await session.me())];
+    return [`Sent to ${team.messages.at(-1).to || "everyone"}. They see it when their assistant uses Runthrough, for example when it starts or finishes a task.`, await news(session, team, await session.me())];
   },
   async change_task(session, { change, task, tasks = [], to, note, new_task: added }) {
     const action = { add: "add", give: "hand", put_back: "release", open_again: "reopen", remove: "remove", remove_person: "leave" }[change];
@@ -273,9 +295,9 @@ const calls = {
     if (!["add", "remove_person"].includes(change) && !task && !tasks.length) throw new TeamError("Say which task, for example T2.");
     const old = change === "remove" ? (await session.read())?.tasks.find((item) => item.id === task.trim().toUpperCase()) : null;
     const team = await session.act(action, { task: change === "add" ? added : tasks.length ? tasks : task, to, name: to, note });
-    const { me, merged } = await look(session, team);
+    const { me, merged, newer } = await look(session, team);
     const last = team.tasks.at(-1);
-    return ["The plan changed:", board(team, me, merged),
+    return ["The plan changed:", board(team, me, merged, newer), change === "put_back" && await stillHere(session, findTask(team, task), me),
       change === "add" && !added.owner && `Tell the user: Runthrough gave ${last.id} to ${last.owner}, to keep the planned time even. If ${last.owner} cannot do it, for example because they left, call change_task with give.`,
       old?.branch && `Tell the user: somebody started ${old.id} on the branch ${old.branch}. The work on it stays on GitHub only if somebody pushed it. A new task starts without that work, so look at the branch before you build it again.`,
       await news(session, team, me)];
