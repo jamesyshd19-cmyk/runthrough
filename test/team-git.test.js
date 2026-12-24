@@ -485,16 +485,29 @@ test("only one clone of the same person wins a simultaneous start", async (t) =>
 });
 
 test("a Git error gets the right sentence, whatever the names and numbers in it", () => {
+  const sshEnd = "\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository exists.";
   const says = (message, ...errors) => { for (const text of errors) assert.match(explain({}, text), message, text); };
   says(/^GitHub refused the access/,
     "fatal: could not read Username for 'https://github.com': terminal prompts disabled",
     "remote: Permission to team/app.git denied to someone.\nfatal: unable to access 'https://github.com/team/app.git/': The requested URL returned error: 403",
     "remote: Repository not found.\nfatal: repository 'https://github.com/team/app.git/' not found",
-    "git@github.com: Permission denied (publickey).\nfatal: Could not read from remote repository.");
+    "fatal: repository 'https://github.com/team/app.git/' not found",
+    "git@github.com: Permission denied (publickey)." + sshEnd,
+    "ERROR: Repository not found." + sshEnd,
+    "fatal: 'team/app' does not appear to be a git repository" + sshEnd);
   says(/^GitHub cannot be reached/,
     "fatal: unable to access 'https://github.com/team/app.git/': Could not resolve host: github.com",
-    "ssh: connect to host github.com port 22: Network is unreachable");
+    ...["ssh: connect to host github.com port 22: Network is unreachable", "ssh: connect to host github.com port 22: Connection refused",
+      "ssh: connect to host github.com port 22: Operation timed out", "ssh: connect to host github.com port 22: No route to host",
+      "ssh: Could not resolve hostname github.com: nodename nor servname provided, or not known", "Connection closed by 140.82.112.3 port 22",
+      "Connection to github.com closed by remote host.", "client_loop: send disconnect: Broken pipe",
+    ].map((line) => line + sshEnd));
+  says(/^Git does not trust this folder/, "fatal: detected dubious ownership in repository at 'C:/Projects/Team Network'");
   says(/^Git could not do this/,
+    "fatal: Unable to create '/home/ana/My network files/app/.git/x.lock': File exists.",
+    "error: cannot open '.git/FETCH_HEAD': Permission denied",
+    "warning: unable to access '/Users/ana/.config/git/attributes': Permission denied",
+    "error: cannot open '.git/FETCH_HEAD' in 'C:/Ana's Network connection/app'",
     "error: cannot lock ref 'refs/remotes/origin/fix/connection': is at a403403 but expected 1234567",
     "error: cannot lock ref 'refs/remotes/origin/ben's-network': is at a40 but expected 1234567",
     "error: fetching ref refs/remotes/origin/feature/network failed: incorrect old value provided",

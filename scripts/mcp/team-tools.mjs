@@ -64,7 +64,7 @@ export const teamTools = [
   },
   {
     name: "send_message",
-    description: "Sends a message to a teammate, or to everyone. Their assistant shows it the next time that it uses Runthrough. Use it when a name or a shape that others use changes, when you are blocked, or when you need a file of another person.",
+    description: "Sends a message to a teammate, or to everyone. Their assistant sees it when it looks at the team or starts a task. Use it when a name or a shape that others use changes, when you are blocked, or when you need a file of another person.",
     inputSchema: record({ to: person("A name, or leave it out for everyone"), text: text("The message"), task: number }, ["text"]),
     annotations: answer,
   },
@@ -191,7 +191,7 @@ const calls = {
   },
   async send_message(session, values) {
     const team = await session.act("say", values);
-    return [`Sent to ${team.messages.at(-1).to || "everyone"}. They see it the next time that their assistant uses Runthrough.`, await news(session, team, await session.me())];
+    return [`Sent to ${team.messages.at(-1).to || "everyone"}. They see it when their assistant looks at the team or starts a task.`, await news(session, team, await session.me())];
   },
   async change_task(session, { change, task, to, note, new_task: added }) {
     const action = { add: "add", give: "hand", put_back: "release", open_again: "reopen", remove: "remove", remove_person: "leave" }[change];
