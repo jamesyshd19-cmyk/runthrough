@@ -92,7 +92,7 @@ The AI makes a task for each part. A task has:
 You can say who does a task. Runthrough gives the other tasks to people, so that everyone gets about the same number of minutes.
 One or two tasks for each person work well at the start.
 
-Your AI shows you the division first. Read it, and ask for changes. Runthrough saves the plan only when your AI sends it again after you agree.
+Your AI shows you the division first. Read it, and ask for changes. It also says what is weak: uneven time, more than two tasks for one person, or a person who cannot start at once. You decide if that is good. Runthrough saves the plan only when your AI sends it again after you agree.
 
 ## Build
 
