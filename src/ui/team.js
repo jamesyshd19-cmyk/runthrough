@@ -1,16 +1,16 @@
 // The Build part: who does what, what is next, and the messages between the people and their AIs.
 // On a person's own computer it asks the small server in their repository, and nothing else.
 // On the public website it asks nobody: there it shows an example.
-import { CONNECT_COMMANDS, hasContent } from "../assist.js";
+import { CONNECT_COMMANDS } from "../assist.js";
 import { accessPage, invitation, joinCommand, joinPage, readRepository, repositoryName } from "../invite.js";
-import { LIMITS, createStep } from "../plan.js";
+import { LIMITS, createPlan, createStep } from "../plan.js";
 import { exampleTeam } from "../team-example.js";
 import { NAME_TAKEN, isAllMerged, seenTask, waitsFor } from "../team.js";
 import { $, ask, isLive, keepFocus, make, project } from "./dom.js";
 import { app, onDraw, replaceWithUndo } from "./state.js";
 import { marble } from "./marble.js";
 import { drawBoard, drawMerge, drawMessages, drawPeople, drawPlan, everyone, moodOf, taskFacts, tick } from "./team-board.js";
-import { aloneNote, checked, count, listNames, nextThing, planWords, progress, savedWords, stateOf, taskIn, theirWork, unread } from "./team-words.js";
+import { aloneNote, checked, count, listNames, nextThing, planWords, progress, savedWords, stateOf, taskIn, theirWork, unread, whoReads } from "./team-words.js";
 import { currentView, nameProject, onView, openView, setTasks, stayOnPlan } from "./views.js";
 
 const CHECK_MS = 15_000;
@@ -25,6 +25,7 @@ const TEST = "Show the Runthrough team status.";
 let view = null;      // The last answer of the server, or the example.
 let problem = "";     // Why the last check failed. The board stays as it was.
 let isChecking = false;
+let asksAgain = false; // A person asked while a check was on its way. Its answer can be too old for them.
 let sending = 0;      // Actions that wait for an answer. A check then could show the team without them.
 let turn = 0;         // An answer to an old question must not replace a newer one.
 let timer = null;
@@ -34,6 +35,7 @@ let openTask = "";
 let work = null;      // Is the work on the open task on GitHub? The last answer about it.
 let looks = 0;        // Each question about the work gets a number, so that an old answer never replaces a newer one.
 let lastLook = 0;
+let demoWasOpen = false;
 
 // ---------- Asking the server ----------
 
@@ -49,21 +51,25 @@ async function request(body, path = "/api/team") {
   return answer.ok ? answer : { ok: false, problem: String(answer.problem || NO_ANSWER), code: answer.code };
 }
 
-async function check() {
+/** `now`: a person asks, so the answer may not be an old one. */
+async function check(now = false) {
   clearTimeout(timer);
+  if (isChecking) asksAgain ||= now;
   if (isChecking || sending || !isLive) return;
   isChecking = true;
+  asksAgain = false;
   const mine = ++turn;
   drawChecked();
-  const answer = await request();
+  const answer = await request(undefined, now ? "/api/team?now" : undefined);
   isChecking = false;
   if (mine === turn) use(answer);
   plan();
 }
 
-/** The next check. A hidden page does not ask. */
+/** The next check: at once if a person waits for it. Otherwise later, and a hidden page does not ask. */
 function plan() {
   clearTimeout(timer);
+  if (asksAgain && !isChecking && !sending) return check(true);
   if (document.visibilityState === "visible") timer = setTimeout(check, CHECK_MS);
 }
 
@@ -85,14 +91,12 @@ async function send(form, problemId, body) {
   const answer = await request(body);
   sending--;
   drawChecked();
-  plan();
   buttons.forEach((button) => { button.disabled = false; });
   if (!answer.ok) {
     $(problemId).textContent = answer.problem;
     $(problemId).hidden = false;
-    return answer;
-  }
-  if (mine === turn) use(answer);
+  } else if (mine === turn) use(answer);
+  plan(); // Last, because a new check would make this answer an old one.
   return answer;
 }
 
@@ -112,21 +116,24 @@ function draw() {
   const name = team?.name || view?.repository?.split("/").at(-1) || "";
   $("team-name").textContent = name || "Your team";
   nameProject("team", name);
-  $("team-footer").textContent = isLive
-    ? `The board is kept in ${view?.repository || "your team’s Git repository"}. Everyone who can read the repository can read it.`
-    : "This is an example. The page sends nothing.";
+  $("team-footer").textContent = isLive ? whoReads(view ?? {}) : "This is an example. The page sends nothing.";
+  // A screen reader reads this with the field, also when it is hidden. So it has words only when they are true.
+  $("plan-public").textContent = view?.isPublic ? "Your repository is public, so everyone can read the plan. Leave out passwords and private data." : "";
+  $("plan-public").hidden = !view?.isPublic;
 
   // The form keeps its text, because it only moves between the first step and its own place.
-  const place = team && hasTasks ? $("team-join") : $("join-place");
-  $("team-join").hidden = !view || isMember || !hasTasks;
+  const hasLanes = hasTasks || currentView() === "build";
+  const place = hasLanes ? $("team-join") : $("join-place");
+  $("team-join").hidden = !view || isMember || !hasLanes;
   if ($("join-form").parentElement !== place) keepFocus(() => place.append($("join-form")));
   $("join-form").hidden = isMember;
   $("team-start").hidden = !view || hasTasks;
   $("team-joined").hidden = !isLive || !team?.people.length;
-  $("team-build").hidden = $("team-plan").hidden = !hasTasks;
-  $("team-alone").textContent = isLive && hasTasks ? aloneNote(view) : "";
+  $("team-plan").hidden = !hasTasks;
+  $("team-build").hidden = !team?.people.length;
+  $("team-alone").textContent = !hasTasks ? "Each person has a lane. The tasks come with the plan." : isLive ? aloneNote(view) : "";
   $("team-invite").hidden = !isMember;
-  $("team-messages").hidden = currentView() !== "build" && (hasTasks || !team?.messages.length);
+  $("team-messages").hidden = !(currentView() === "build" && (hasTasks || isMember)) && (hasTasks || !team?.messages.length);
   $("team-line").hidden = !isLive || !view;
   $("say-form").hidden = !isLive || !isMember;
   drawDemoLink();
@@ -245,6 +252,7 @@ function fillSelect(select, options) {
 function drawNow() {
   const { title, hint = "", act = "", button = "" } = whatNext();
   if ($("team-act").dataset.act !== act) $("team-copied").textContent = "";
+  $("team-verdict").closest(".band-in").classList.toggle("is-loading", isLive && !view && !problem);
   $("team-verdict").textContent = title;
   $("team-hint").textContent = hint;
   $("team-act").textContent = button;
@@ -274,24 +282,30 @@ function whatNext() {
 
 function drawChecked() {
   if (!isLive) return;
-  $("team-check").disabled = isChecking || sending > 0;
+  $("team-check").disabled = sending > 0;
   if (view) $("team-checked").textContent = isChecking ? "Checking…" : checked(view.checkedAt, Date.now());
   else $("team-checked").textContent = "";
 }
 
-/** A team with people and a demo plan with nothing in it: one button joins the two. */
+/** On the first visit, an empty demo starts with the goal and the people of the team. Later a button does it: then somebody may be typing, or the empty demo is a choice, for example after “Delete”. */
 function drawDemoLink() {
-  $("team-demo").hidden = !isLive || currentView() !== "demo" || !view?.team?.tasks.length || !isNewDemo(app.plan);
+  const isDemo = isLive && !["plan", "build"].includes(currentView());
+  const isEmpty = isDemo && Boolean(view?.team?.tasks.length) && isNewDemo(app.plan);
+  $("team-demo").hidden = !isEmpty || currentView() !== "demo";
+  if (!isDemo || demoWasOpen) return;
+  demoWasOpen = true;
+  if (isEmpty && $("message").hidden) fillDemo(); // The message can be a problem, or an “Undo” that somebody needs.
 }
 
-/** Nobody changed anything in this demo, also no time and no number of steps. */
-const isNewDemo = (plan) => !hasContent(plan) && !plan.runs.length && plan.steps.every((step, index) => index === 0 && step.seconds === createStep().seconds);
+/** Nobody changed anything in this demo, also no time, no date and no answer. */
+const isNewDemo = (plan) => bare(plan) === bare(createPlan());
+const bare = ({ name, moment, limitSeconds, backup, steps, submission, questions, runs }) => JSON.stringify(
+  [name, moment, limitSeconds, backup.trigger, backup.action, steps.map(({ title, owner, notes, seconds }) => [title, owner, notes, seconds]), submission.dueAt, submission.items, questions, runs]);
 
-function planDemo() {
+function fillDemo() {
   const { team } = view;
   const steps = team.people.slice(0, LIMITS.steps).map(({ name }) => createStep({ owner: name }));
   replaceWithUndo({ ...app.plan, name: team.name.slice(0, LIMITS.shortText), moment: team.goal.slice(0, LIMITS.longText), steps }, "The demo has the goal and the people of the team.");
-  openView("demo", `title-${steps[0].id}`);
 }
 
 // ---------- One task ----------
@@ -524,7 +538,7 @@ function connectInvite() {
 }
 
 function connectCopy(buttonId, sourceId, text, statusId) {
-  $(sourceId).textContent = text;
+  $(sourceId).replaceChildren(...text.split(/( )/).map((word) => (word.length > 1 && word.length < 12 ? make("span", { className: "whole", text: word }) : word))); // “-y” never breaks into two lines.
   $(buttonId).addEventListener("click", () => copy(text, $(statusId), $(sourceId)));
 }
 
@@ -554,7 +568,7 @@ export function openApp() {
 
 /** After the setup, a reload shows the board. It is not a new step in the history, so Back leaves the page. */
 function leaveStart() {
-  if (["#start", "#install"].includes(location.hash)) history.replaceState(null, "", `${location.pathname}${location.search}#build`);
+  if (["#start", "#install"].includes(location.hash)) history.replaceState(null, "", `${location.pathname}${location.search}${view?.team?.tasks.length ? "#build" : ""}`);
 }
 
 function act() {
@@ -563,8 +577,13 @@ function act() {
     case "invite": openView("plan"); copyInvitation(); break;
     case "merge": $("merge-list").querySelector("a")?.click(); break;
     case "next": copy(NEXT, $("team-copied")); break;
-    case "demo": isLive && isNewDemo(app.plan) ? planDemo() : openView("demo"); break;
-    case "check": check(); break;
+    case "demo": openView("demo"); break;
+    case "write":
+      openView("build");
+      $("say-to").value = nextThing(view, Date.now()).to;
+      $("say-text").focus();
+      break;
+    case "check": check(true); break;
     case "stopped": openTaskDialog(view.next); break;
   }
 }
@@ -580,7 +599,7 @@ async function joinTeam({ again = false } = {}) {
   const { ok, code } = await send($("join-form"), "join-problem", { do: "join", name, agent: $("join-agent").value.trim(), ...(again && { again }) });
   if (ok) {
     clearTaken();
-    $(view.team.tasks.length ? "team-check" : "start-connect").focus(); // The form goes away, so the keyboard needs another place.
+    $("team-verdict").focus(); // The form goes away. This sentence always shows, and it says what comes next.
   } else if (again) {
     $("join-again").focus(); // Another problem, for example with the connection. The person can try again.
   } else if (code === NAME_TAKEN && $("join-name").value.trim() === name) { // The person may have written another name in the meantime.
@@ -638,8 +657,11 @@ export function connectTeam() {
   $("get-app").addEventListener("click", openApp);
   $("app-remove").textContent = "--remove";
   $("team-act").addEventListener("click", act);
-  $("team-check").addEventListener("click", check);
-  $("team-to-demo").addEventListener("click", planDemo);
+  $("team-check").addEventListener("click", () => check(true));
+  $("team-to-demo").addEventListener("click", () => {
+    fillDemo();
+    $(`title-${app.plan.steps[0].id}`).focus();
+  });
   $("team-unread").addEventListener("click", () => {
     openView("build");
     $("messages-heading").focus();
@@ -663,6 +685,6 @@ export function connectTeam() {
     if (!isChecking) drawChecked();
   }, 1000);
   if (!isLive) return;
-  document.addEventListener("visibilitychange", () => (document.visibilityState === "visible" ? check() : clearTimeout(timer)));
+  document.addEventListener("visibilitychange", () => (document.visibilityState === "visible" ? check(true) : clearTimeout(timer)));
   check();
 }

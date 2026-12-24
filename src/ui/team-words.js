@@ -66,7 +66,7 @@ export function nextThing(view, now) {
   if (isAllMerged(team, view.merged)) return { title: "Everything is in the main branch", hint: `Get it with “git switch ${view.main || "main"}” and “git pull”. If you have work that is not committed, save it first. Try the whole project, then practise the demo.`, act: "demo", button: "Go to the demo" };
   if (team.tasks.every((item) => item.state === "done")) {
     const branches = openToMerge(team, view.merged);
-    return { title: `Merge ${count(branches.length, "branch", "branches")}`, hint: "All tasks are done. Bring the branches together in the order that Build shows, and then practise the demo.", ...(repositoryName(view.repository) && branches[0]?.branch && { act: "merge", button: "Open the first one" }) };
+    return { title: `Merge ${count(branches.length, "branch", "branches")}`, hint: "All tasks are done. Bring the branches together in the order that Build shows, and then practise the demo.", ...(repositoryName(view.repository) && branches[0]?.branch && { act: "merge", button: `Open ${branches[0].id} on GitHub` }) };
   }
   const take = (item) => `Nobody works on “${item.title}” now. ${item.owner} can open it here and give it to you.`;
   const [help] = helpTasks(team, me, view.merged);
@@ -76,7 +76,7 @@ export function nextThing(view, now) {
   const waiting = mine.find((item) => blockers(item).length && blockers(item).length === waits[item.id].length);
   if (waiting) {
     const first = blockers(waiting);
-    return { title: `You wait for ${listNames([...new Set(first.map((item) => item.owner))])}`, hint: `${listNames(first.map((item) => `“${item.title}”`))} must be done first. Then you can start “${waiting.title}”.${more}` };
+    return { title: `You wait for ${listNames([...new Set(first.map((item) => item.owner))])}`, hint: `${listNames(first.map((item) => `“${item.title}”`))} must be done first. Then you can start “${waiting.title}”.${more}`, act: "write", to: first[0].owner, button: `Write to ${first[0].owner}` };
   }
   if (mine.length) return { title: "Your tasks are done", hint: `${count(team.tasks.filter((item) => item.state !== "done").length, "task")} of the team ${team.tasks.filter((item) => item.state !== "done").length === 1 ? "is" : "are"} still open.${more}` };
   const [spare] = spareTasks(team, me, view.merged);
@@ -91,6 +91,14 @@ export function aloneNote({ team, me }) {
   if (!team.tasks.length) return "The others are not here yet. You can plan now, but when they join, the work needs a new division.";
   return `The others are not here yet, so every task is yours. When they join, ${team.tasks.some((task) => task.state !== "todo")
     ? "give them tasks that nobody started, or add new ones." : "the work needs a new division: use “Give another plan” before anyone starts."}`;
+}
+
+/** Who can read the board. `isPublic` is the last look at GitHub without a login, and `null` when nobody knows it yet. A repository can change at any time, so nothing here promises that it is private. */
+export function whoReads({ repository = "", isPublic = null } = {}) {
+  const place = repository || "your team’s Git repository";
+  if (isPublic) return `${place} is public. Everyone on the internet can read the plan and the messages.`;
+  if (isPublic === false) return `Without a login, GitHub did not show ${place} at the last look. Everyone who has access to it can read the plan and the messages.`;
+  return `The board is kept in ${place}. Everyone who can read the repository can read it.`;
 }
 
 /** Is the work on a task safe? For the person who can have it in this folder. `lines` has what to type in a terminal. `work` is null before the first answer. */

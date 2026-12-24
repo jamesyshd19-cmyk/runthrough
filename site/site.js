@@ -1,21 +1,10 @@
 // Small things on the page. The marble run is a large file, so it comes last and the page does not wait for it.
-const button = document.getElementById("copy");
-button.addEventListener("click", async () => {
-  try {
-    await navigator.clipboard.writeText(document.getElementById("command").textContent);
-    button.textContent = "Copied";
-  } catch {
-    getSelection().selectAllChildren(document.getElementById("command")); // The browser said no, so the visitor can copy the selected text.
-    button.textContent = "Select and copy";
-  }
-  setTimeout(() => { button.textContent = "Copy"; }, 2000);
-});
 
 // ---------- One plan for a team of any size ----------
 
-const TASKS = ["Read the sensor", "Send the message", "Build the page", "Save the values", "Draw the chart", "Film a backup"];
+// The longest first, in minutes.
+const TASKS = [["Send the message", 45], ["Read the sensor", 45], ["Build the page", 30], ["Save the values", 30], ["Draw the chart", 15], ["Film a backup", 15]];
 const TEAM = [["Ana", "red"], ["Ben", "blue"], ["Chloe", "green"], ["Dev", "pink"], ["Eli", "amber"], ["Fay", "teal"]];
-const MINUTES = 30;
 const svg = (name) => {
   const picture = document.createElementNS("http://www.w3.org/2000/svg", "svg"), use = document.createElementNS("http://www.w3.org/2000/svg", "use");
   picture.setAttribute("class", "marble");
@@ -30,13 +19,23 @@ function split(count) {
   document.getElementById("people").textContent = people;
   document.getElementById("fewer").disabled = people === 2;
   document.getElementById("more").disabled = people === TEAM.length;
-  document.getElementById("split").replaceChildren(...TEAM.slice(0, people).map(([name, colour], i) => {
-    const tasks = TASKS.filter((_, task) => task % people === i), row = document.createElement("li");
+  const team = TEAM.slice(0, people).map(([name, colour]) => ({ name, colour, tasks: [], minutes: 0 }));
+  for (const [task, minutes] of TASKS) {
+    const friend = team.reduce((least, one) => (one.minutes < least.minutes ? one : least)); // Who has the least time gets the next task.
+    friend.tasks.push(task);
+    friend.minutes += minutes;
+  }
+  document.getElementById("split").replaceChildren(...team.map(({ name, colour, tasks, minutes }) => {
+    const row = document.createElement("li");
     row.className = colour;
     const [who, what, time] = ["b", "span", "i"].map((tag) => document.createElement(tag));
     who.textContent = name;
-    what.textContent = tasks.join(", ");
-    time.textContent = `${tasks.length * MINUTES} min`;
+    tasks.forEach((task, i) => {
+      const words = document.createElement("span"); // A line can end between two tasks, but not in one.
+      words.textContent = task + (i < tasks.length - 1 ? "," : "");
+      what.append(words, " ");
+    });
+    time.textContent = `${minutes} min`;
     row.append(svg(colour), who, what, time);
     return row;
   }));
@@ -48,6 +47,22 @@ for (const [id, step] of [["fewer", -1], ["more", 1]]) {
   });
 }
 split(people);
+
+// ---------- "It broke" shows the backup in its place ----------
+
+const line = document.getElementById("line"), words = line.textContent, broke = document.createElement("button");
+let isBroken = false;
+broke.type = "button";
+broke.className = "button broke";
+broke.textContent = "It broke";
+broke.addEventListener("click", () => {
+  isBroken = !isBroken;
+  line.classList.toggle("backup", isBroken);
+  line.textContent = isBroken ? "Plan B: Ben plays the video." : words;
+  broke.textContent = isBroken ? "It works again" : "It broke";
+});
+document.getElementById("broke").replaceWith(broke); // Without JavaScript, the link to the example stays.
+broke.id = "broke";
 
 // Without 3D in the browser, the large file stays away, and one marble looks at the visitor.
 const test = document.createElement("canvas").getContext("webgl2");

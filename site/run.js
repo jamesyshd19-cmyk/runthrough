@@ -33,7 +33,7 @@ sun.shadow.radius = 7;
 sun.shadow.bias = -0.0006;
 scene.add(sun, sun.target);
 // The floor shows only the shadow. The colour comes from the page.
-const floor = new Mesh(new PlaneGeometry(400, 400), new ShadowMaterial({ color: "#3a1d00", opacity: 0.1 }));
+const floor = new Mesh(new PlaneGeometry(400, 400), new ShadowMaterial({ color: "#1b1430", opacity: 0.1 }));
 floor.receiveShadow = true;
 scene.add(floor);
 
@@ -221,11 +221,12 @@ function build() {
   ribbon.geometry = sweep(way.frames, outline);
 
   for (const marble of [...rolling, ...resting]) scene.remove(marble);
-  const end = way.frames.at(-1), r = half * 0.95 + width * 0.65;
+  const end = way.frames.at(-1), r = half * 0.95 + width * 0.8;
   bowl.scale.setScalar(r);
-  bowl.position.copy(end.p).addScaledVector(end.along, r * 0.72).addScaledVector(up, -r * 0.42);
+  bowl.position.copy(end.p).addScaledVector(end.along, r * 0.4).addScaledVector(up, -r * 0.42);
+  bowl.position.y += r * 0.14; // It leans back, so its far edge looks nearer. Now each lane ends above the bowl.
   // Through the air to the middle of the bowl. There a marble waits, until the next one pushes it down.
-  fall = { far: r * 1.44, deep: r * 0.68 };
+  fall = { far: r * 0.8, deep: r * 0.68, high: r * 0.14 };
   const each = Math.round((way.length + fall.far) / EVERY);
   fall.wait = (way.length + fall.far) / (each * people - 1);
   const order = [0, 3, 1, 4, 2, 5].filter((lane) => lane < people); // They come to the bowl one after the other.
@@ -252,15 +253,18 @@ let last = performance.now(), clock = 0, seen = scrollY, push = 0;
 
 function draw(now) {
   const dt = MathUtils.clamp((now - last) / 1000, 0, 0.05), size = width * 0.42;
-  slow = Math.max(0, slow + (now - last > 24 ? 1 : -1));
-  if (slow > 60 && sharp === 2) renderer.setPixelRatio(sharp = Math.min(devicePixelRatio, 1.5)); // This computer is not fast enough.
+  if (!isStill()) slow = Math.max(0, slow + (now - last > (sharp === 2 ? 24 : 40) ? Math.min(20, (now - last) / 24) : -1)); // A run that stands still waits between two pictures.
+  if (slow > 90 && sharp > 1) { // This computer is not fast enough. Fewer pixels, and then one for each pixel of the page.
+    renderer.setPixelRatio(sharp = sharp === 2 ? Math.min(devicePixelRatio, 1.5) : 1);
+    slow = 0;
+  }
   last = now;
   push += (Math.min(6, Math.abs(scrollY - seen) / 60) - push) * 0.1; // The run goes faster while the visitor scrolls.
   seen = scrollY;
   if (!isStill()) clock += dt * (SPEED + push);
   camera.position.y = -(scrollY + innerHeight / 2) / UNIT;
   sun.target.position.set(camera.position.x, camera.position.y, 0);
-  sun.position.set(camera.position.x - 5, camera.position.y + 8, 16);
+  sun.position.set(camera.position.x - 3, camera.position.y + 5, 17); // Nearly from the front, so that the shadow stays near the track.
   const mouse = { x: pointer.x / UNIT, y: -(pointer.y + scrollY) / UNIT }, reach = innerHeight / UNIT * 0.6;
 
   // At the start the ribbon runs into the page.
@@ -289,6 +293,7 @@ function draw(now) {
     marble.visible = Math.abs(frame.p.y - camera.position.y) < reach + 1 && far < drawn * way.length + (drawn === 1 ? lap : 0);
     if (!marble.visible) continue;
     marble.position.copy(frame.p).addScaledVector(frame.side, laneAt(marble.lane) * (1 - air) ** 2).addScaledVector(frame.top, width * 0.26 + marble.hop).addScaledVector(frame.along, fall.far * air * (1 - air / 2)).addScaledVector(up, -fall.deep * air ** 3 - (air === 1 ? push : 0));
+    marble.position.y += fall.high * air; // As the bowl.
     marble.body.quaternion.setFromAxisAngle(frame.side, -far / size);
     see(marble, frame.along.x, frame.along.y, !over);
   }
@@ -303,17 +308,32 @@ function draw(now) {
 }
 
 /** A run that stands still needs a new picture only when the page moves. */
-const drawStill = () => { if (isStill()) requestAnimationFrame(draw); };
+let isAsked = false;
+const drawStill = () => {
+  if (!isStill() || isAsked) return;
+  isAsked = true;
+  requestAnimationFrame((now) => { isAsked = false; draw(now); });
+};
 
 addEventListener("pointermove", (event) => { if (event.pointerType === "mouse") Object.assign(pointer, { x: event.clientX, y: event.clientY }); }, { passive: true });
 addEventListener("team", (event) => { people = event.detail; build(); drawStill(); });
 
 await document.fonts.ready; // The words decide how long the page is.
 build();
-let wait;
-new ResizeObserver(() => { clearTimeout(wait); wait = setTimeout(() => { build(); drawStill(); }, 150); }).observe(document.body);
+const size = () => [innerWidth, innerHeight, document.body.offsetHeight].join();
+let wait, built = size();
+new ResizeObserver(() => {
+  clearTimeout(wait);
+  wait = setTimeout(() => {
+    if (built === size()) return; // The observer also reports the first size, and that run is there.
+    built = size();
+    build();
+    drawStill();
+  }, 150);
+}).observe(document.body);
 
 function go() {
+  last = performance.now(); // The time that the run stood still is not a slow picture.
   renderer.setAnimationLoop(isStill() ? null : draw);
   stop.hidden = calm.matches; // Then nothing moves, so there is nothing to stop.
   stop.setAttribute("aria-pressed", isStopped);

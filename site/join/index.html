@@ -32,7 +32,7 @@
 </head>
 <body class="join-page">
   <header class="in">
-    <a class="wordmark" href="../"><img src="../app/assets/icon.svg" alt="" width="44" height="44">Runthrough</a>
+    <a class="wordmark" href="../"><img src="../app/assets/mark.svg" alt="" width="44" height="44">Runthrough</a>
   </header>
 
   <!-- The friends are on their way. The lane of the visitor is the blue one next to the steps. -->
@@ -71,7 +71,7 @@
         <button type="button" id="send" class="button">Send me the link</button>
         <p id="send-status" class="status" role="status"></p>
         <p id="send-link" class="link" hidden></p>
-        <button type="button" id="show-all" class="quiet">Do all the steps here</button>
+        <button type="button" id="show-all" class="quiet">Show all four steps</button>
         <p>You can do step 1 on this phone now.</p>
       </div>
 
@@ -82,7 +82,7 @@
           <li class="step">
             <h2><button type="button"><span class="number"><span class="unseen">Step </span>1</span> Accept on GitHub<span class="state"></span></button></h2>
             <div class="card">
-              <p>Send your GitHub user name to your friend. When they have added you, accept the invitation.</p>
+              <p>Send your GitHub user name to your friend. When they have added you, accept the invitation. Is it your own project? Then you have access already.</p>
               <p class="act">
                 <a id="accept" class="button" target="_blank" rel="noopener">Open the invitation<span class="unseen"> on GitHub (opens a new tab)</span></a>
                 <button type="button" class="button onward">I have access</button>
@@ -93,8 +93,6 @@
                 <p><a href="https://github.com/signup" target="_blank" rel="noopener">Make one<span class="unseen"> (opens a new tab)</span></a> first. Then send your user name.</p>
                 <h3>GitHub does not find the page</h3>
                 <p>Check that you are signed in to the right account. Then ask if the owner of the project added you, under Settings, Collaborators.</p>
-                <h3>You are the owner, or you accepted before</h3>
-                <p>Then you have access. Go to step 2.</p>
               </details>
             </div>
           </li>
@@ -115,14 +113,14 @@
                 <p class="for-windows">Open a terminal: press the <kbd>Windows</kbd> key, type <b>cmd</b> and press <kbd>Enter</kbd>. Do not use PowerShell, because it can block the command in step 3.</p>
                 <p class="for-linux">Open the program <b>Terminal</b>.</p>
               </fieldset>
-              <p>Type each line there. A number means that the program is ready.</p>
+              <p>Type the lines for Node.js, Git and your own AI there. Each answers with a number. Node.js must say 22 or more.</p>
               <table class="programs">
                 <thead class="unseen"><tr><th scope="col">Program</th><th scope="col">Type this to check</th></tr></thead>
                 <tbody>
-                  <tr><td><a href="https://nodejs.org/en/download" target="_blank" rel="noopener">Get Node.js<span class="unseen"> (opens a new tab)</span></a> <span>22+</span></td><td><code>node --version</code></td></tr>
-                  <tr><td><a href="https://git-scm.com" target="_blank" rel="noopener">Get Git<span class="unseen"> (opens a new tab)</span></a></td><td><code>git --version</code></td></tr>
-                  <tr><td><a href="https://code.claude.com/docs/en/overview" target="_blank" rel="noopener">Get Claude Code<span class="unseen"> (opens a new tab)</span></a></td><td><code>claude --version</code></td></tr>
-                  <tr><td><span>or </span><a href="https://developers.openai.com/codex/" target="_blank" rel="noopener">Get Codex<span class="unseen"> (opens a new tab)</span></a></td><td><code>codex --version</code></td></tr>
+                  <tr><td><a href="https://nodejs.org/en/download" target="_blank" rel="noopener">Get Node.js<span class="unseen"> (opens a new tab)</span></a> <span>22+</span></td><td><code>node <span>--version</span></code></td></tr>
+                  <tr><td><a href="https://git-scm.com" target="_blank" rel="noopener">Get Git<span class="unseen"> (opens a new tab)</span></a></td><td><code>git <span>--version</span></code></td></tr>
+                  <tr><td><a href="https://code.claude.com/docs/en/overview" target="_blank" rel="noopener">Get Claude Code<span class="unseen"> (opens a new tab)</span></a></td><td><code>claude <span>--version</span></code></td></tr>
+                  <tr><td><span>or </span><a href="https://developers.openai.com/codex/" target="_blank" rel="noopener">Get Codex<span class="unseen"> (opens a new tab)</span></a></td><td><code>codex <span>--version</span></code></td></tr>
                   <tr><td><span>or </span><a href="https://github.com/jamesyshd19-cmyk/runthrough/blob/main/docs/other-ais.md" target="_blank" rel="noopener">another AI<span class="unseen"> (opens a new tab)</span></a></td><td>See the guide</td></tr>
                 </tbody>
               </table>
@@ -183,16 +181,17 @@
           <li class="step">
             <h2><button type="button"><span class="number"><span class="unseen">Step </span>4</span> Ask for your task<span class="state"></span></button></h2>
             <div class="card">
-              <p>The command offers to start your AI in the project. Say yes. If a task is ready for you, your AI starts with it. You can also say this to your AI at any time:</p>
+              <p>The command offers to start your AI in the project. Say yes. If a task is ready for you, your AI starts with it. Later, say this to it:</p>
               <p class="say">“<span id="say">Do my next Runthrough task.</span>”</p>
               <p class="act"><button type="button" id="copy-say" class="button" aria-describedby="say">Copy the sentence</button></p>
               <p id="say-status" class="status" role="status"></p>
+              <h3>No plan yet?</h3>
+              <p>When everyone has joined, one person opens the page of the team, pastes the plan there and gives the copied text to their AI. This command opens it, in the folder of the project:</p>
+              <code class="command">npx -y github:jamesyshd19-cmyk/runthrough</code>
               <details>
                 <summary>Something is missing?</summary>
                 <h3>Your AI did not start</h3>
                 <p>The command can start Claude Code or Codex when it is connected. Open a different AI yourself, in the folder of the project.</p>
-                <h3>There is no plan yet</h3>
-                <p>Then the command tells you. Tell your team that you are here. When everyone has joined, one person gives the plan to their AI, and each person gets their own tasks.</p>
               </details>
             </div>
           </li>
@@ -203,7 +202,7 @@
 
   <footer class="in">
     <p>The name of your project is after the “#” in the address. Your browser does not send that part, so this website does not learn it.</p>
-    <p><a href="../">What is Runthrough?</a> An early alpha, free and open source. <a href="https://github.com/jamesyshd19-cmyk/runthrough/issues">Tell us what got in your way</a>.</p>
+    <p><a href="../">What is Runthrough?</a> An early alpha, free, with public code. <a href="https://github.com/jamesyshd19-cmyk/runthrough/issues">Tell us what got in your way</a>.</p>
     <p>Runthrough is independent. Anthropic, OpenAI and GitHub do not make or endorse it.</p>
   </footer>
 

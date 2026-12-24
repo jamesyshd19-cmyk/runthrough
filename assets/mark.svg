@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-5 19 490 490">
+  <!-- The icon without its yellow tile, for the top of each page. -->
+  <clipPath id="round"><circle cx="32" cy="32" r="31"/></clipPath>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke="#fff7e6" stroke-width="104" d="M110 452V206a130 130 0 1 1 130 130h-40l97 116"/>
+    <path stroke="#2b3bff" stroke-width="60" d="M110 452V206a130 130 0 1 1 130 130h-40l97 116"/>
+  </g>
+  <g transform="translate(142 108) scale(3.06)">
+    <g clip-path="url(#round)">
+      <path fill="#ff4b2b" d="M0 0h64v64H0z"/>
+      <path fill="#ffb7a3" d="M-2 40Q32 56 66 40V70H-2Z"/>
+      <path fill="#1b1430" fill-opacity=".14" d="M64 0v64H0C34 62 60 42 64 0Z"/>
+      <path fill="none" stroke="#fff" stroke-linecap="round" stroke-opacity=".8" stroke-width="4.5" d="M9 20C13 11 21 6.5 28 5.5"/>
+    </g>
+    <g fill="#fff"><ellipse cx="22" cy="28" rx="9.5" ry="11"/><ellipse cx="42" cy="28" rx="9.5" ry="11"/></g>
+    <g fill="#1b1430"><circle cx="24.5" cy="29" r="5.8"/><circle cx="39.5" cy="29" r="5.8"/></g>
+    <g fill="#fff"><circle cx="26.5" cy="26.8" r="1.9"/><circle cx="41.5" cy="26.8" r="1.9"/></g>
+  </g>
+</svg>

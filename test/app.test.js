@@ -174,6 +174,16 @@ describe("the server of the app window", () => {
     }
   });
 
+  test("another website cannot ask for the team", async (t) => {
+    const folder = temporary(t), { server, url } = await serve(0, folder);
+    t.after(() => { server.close(); server.closeAllConnections(); });
+    for (const path of ["/api/team", "/api/team?now", "/api/work?task=T1"]) {
+      const ask = async (site) => (await status(url, path, site && { headers: { "Sec-Fetch-Site": site } })).status;
+      for (const site of ["cross-site", "same-site"]) assert.equal(await ask(site), 403, `${path} ${site}`);
+      for (const site of ["same-origin", "none", ""]) assert.equal(await ask(site), 200, `${path} ${site}`);
+    }
+  });
+
   test("another website cannot stop it", async (t) => {
     let ended = 0;
     const server = await serveWindows(temporary(t), { first: await freePort(), end: () => ended++ });

@@ -15,6 +15,7 @@ import { connectAssistant } from "./ui/assist.js";
 import { connectPrint } from "./ui/print.js";
 import { connectStage, offerLastRun } from "./ui/stage.js";
 
+document.getElementById("not-started").remove(); // All files are here.
 connectViews();
 connectTeam();
 connectDemo();

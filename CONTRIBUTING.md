@@ -3,6 +3,10 @@
 Clone the repository or extract the ZIP. Use Node.js 22 or newer.
 Run `npm start` in the project folder. No install step is needed.
 
+## Who decides
+
+James Yoshida started Runthrough and maintains it. Everyone can suggest a change with a pull request, and James decides what goes in. Your name stays on your commits.
+
 ## Follow a change through the code
 
 Start with [the rules](docs/how-it-works.md). For example, `src/readiness.js` takes a plan and returns check results.
@@ -82,4 +86,8 @@ Check open issues first. For a new feature, open an idea before you start coding
 
 ## License of your contribution
 
-You keep the copyright of your work. When you send a pull request, you share it under the [MIT license](LICENSE) of this project. Send only work that you have the right to share. If you copy code or pictures from another project, name the source and its license.
+You keep the copyright of your work. Runthrough has the [PolyForm Shield license](LICENSE): everyone can use and change it, but not to offer something that competes with it.
+
+When you send a pull request, you say yes to this: James Yoshida may use, change and publish your work as a part of Runthrough, under this license or a different one, now and later, for free. Without this, one old change could stop a new license for the whole project.
+
+You can make a fork for your pull request, and keep it. Send only work that you have the right to share. If you copy code or pictures from another project, name the source and its license.
