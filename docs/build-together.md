@@ -193,7 +193,7 @@ You can also change tasks on the page, except to add one. The AI of the person w
 
 **A task is too big.** Do not remove a started task, because a new task starts without its work. If its check passes already, the owner pushes and finishes it. Then add a task for each other part, and let it need the finished one. If the check does not pass yet, the task stays with its owner, because the tasks that wait for it need all of it. A part in other files can be a new task at once.
 
-**You wait, or your tasks are done.** Your AI and the page name a task of a teammate that nobody started and that you can take over. You and the teammate decide.
+**You wait, or your tasks are done.** Your AI and the page name a task of a teammate that nobody works on now and that you can take over. You and the teammate decide.
 
 **An urgent repair** cannot wait until your present task is done. Push your work, ask your AI to put your task back, and start the repair. After that, your AI goes on with the first task.
 

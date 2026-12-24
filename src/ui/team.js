@@ -363,8 +363,9 @@ async function changeTask(event) {
   // What the person sees here decides. If the task starts or ends in the meantime, the rule refuses this.
   const more = action === "hand" ? { to: $("task-to").value, owner: item.owner, ...(rest.length && { task: [task, ...rest.map(({ id }) => id)] }), ...(doing.length && { stopped: rest.length ? doing : true, note: $("task-note").value }) } : action === "remove" ? {} : { note: $("task-note").value };
   const isOpen = branch && !(work?.ok && (work.isSafe || !work.isMine));
-  if (["hand", "release"].includes(action) && (isOpen || rest.some((other) => other.branch))
-    && !await ask({ title: "Go on without saving?", text: !isOpen ? `Runthrough looked only at the work on ${task}. Of the other tasks, the next person gets only the work that is on GitHub.` : work?.ok ? "Work in this folder is not on GitHub. The next person does not get it." : "Runthrough does not know if the work is on GitHub. The next person gets only the work that is there.", yes: "Go on", no: "Go back" })) return;
+  const others = rest.some((other) => other.branch) ? ` Runthrough looked only at the work on ${task}. Of the other tasks, the next person gets only the work that is on GitHub.` : "";
+  if (["hand", "release"].includes(action) && (isOpen || others)
+    && !await ask({ title: "Go on without saving?", text: !isOpen ? others.trim() : work?.ok ? `Work in this folder is not on GitHub. The next person does not get it.${others}` : "Runthrough does not know if the work is on GitHub. The next person gets only the work that is there.", yes: "Go on", no: "Go back" })) return;
   if ((await send($("task-form"), "task-problem", { do: action, task, ...more })).ok && openTask === task) $("task-dialog").close();
 }
 
