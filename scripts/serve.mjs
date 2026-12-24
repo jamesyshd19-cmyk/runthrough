@@ -21,7 +21,8 @@ export function firstPort() {
 }
 
 /** The folder of a project, as the person writes it in a command. So npx can start outside of it, where no file of a teammate has a say in what runs. */
-export function folderOf(name = ".") {
+export function folderOf(name = ".", ...more) {
+  if (more.length) throw new TeamError(`Write only one folder. A name with a space needs quotation marks: "${[name, ...more].join(" ")}"`);
   const folder = resolve(name);
   if (!statSync(folder, { throwIfNoEntry: false })?.isDirectory()) throw new TeamError(`There is no folder ${folder}. Write the name of your project's folder, or go to the place where it is.`);
   return realpathSync.native(folder);

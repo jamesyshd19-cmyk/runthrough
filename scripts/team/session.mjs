@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import {
   TeamError, addTask, checkBranch, checkName, checkSeen, findPerson, findTask, finish, hand, isAllMerged, isFileOf, join, leave, list, nextTask, isPackageFile, numbersOf, packagesOfOthers, release, removeTask, reopen, say, setPlan, start, startersOf, strayFiles, under, waitsFor,
 } from "../../src/team.js";
+import { linesTo } from "./connect.mjs";
 import { findRemote, openBranches, openProject, openRepository, repositoryOf } from "./git.mjs";
 
 const ME = "runthrough.me";
@@ -285,11 +286,8 @@ export function openSession(folder = process.cwd()) {
       left: (files) => (isBusy && task.starters.includes(name) ? files.filter((file) => isFileOf(task, file) && !isFileOf(now, file)) : []),
     });
     if (!found.commands.length) return found;
-    // The terminal of the person is mostly in another folder. A folder with a character that a terminal reads as a command
-    // gets no line. Then the page shows its name, and the person goes there first.
-    const isPlain = !(process.platform === "win32" ? /["%$`\n]/ : /["$`\\!\n]/).test(folder);
-    const drive = process.platform === "win32" ? /^[a-z]:/i.exec(folder) ?? [] : []; // In the Command Prompt, "cd" stays on its drive.
-    return { ...found, folder: isPlain ? "" : folder, commands: [...(isPlain ? [...drive, `cd "${folder}"`] : []), ...found.commands] };
+    const way = linesTo(folder); // The terminal of the person is mostly in another folder.
+    return { ...found, folder: way.length ? "" : folder, commands: [...way, ...found.commands] };
   }
 
   return {
