@@ -430,7 +430,8 @@ export function markEdits(plan, before, newTime = (key) => plan.edited[partOf(ke
         else times[key] = newTime(key);
       });
       // The user keeps a deleted entry: with Undo, or with an edit beside the last step (see mergeList). Then it is not deleted any more.
-      if (isEdited && seen?.every((time, index) => times[keys[index]] <= time)) times[keys[0]] = Math.max(newTime(keys[0]), seen[0] + 1);
+      // The time is only just later than the deletion, so a text that another tab wrote in the meantime still wins.
+      if (isEdited && seen?.every((time, index) => times[keys[index]] <= time)) times[keys[0]] = seen[0] + 1;
     }
     for (const { id } of oldEntries.filter(({ id }) => !find(entries, id))) {
       const key = entryKey(list, id);

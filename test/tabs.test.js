@@ -438,6 +438,18 @@ test("when two tabs delete the last steps, a deleted step comes back only if the
     replace(two.tabs[0], withStep("y"));
     assert.equal(settle(two).steps[0].id, left.id);
   }
+
+  // One tab writes in that step, and the other one adds a step before it can see the text. Both stay.
+  const late = await start(2);
+  replace(late.tabs[0], withoutStep("a"));
+  replace(late.tabs[1], withoutStep("b"));
+  const [{ id }] = settle(late).steps;
+  wait(1000);
+  write((plan) => { plan.steps[0].title = "Written"; })(late.tabs[1]);
+  wait(3);
+  draw(withStep("z"))(late.tabs[0]);
+  const { steps } = settle(late);
+  assert.deepEqual([ids(steps).sort(), steps.find((step) => step.id === id).title], [[id, "z"], "Written"]);
 });
 
 // ---------- Random edits ----------
