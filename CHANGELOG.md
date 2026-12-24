@@ -4,6 +4,9 @@
 
 - `runthrough join owner/name` brings a friend into the team with one command: it copies the project, adds the name and connects their Claude Code or Codex. It shows what it will do and asks first.
 - `runthrough setup` writes two files for the team's repository that connect the AI of each teammate.
+- The **Build** page has **Copy the invitation**: a message for the team chat with the join command in it. The left column shows what each person does now.
+- The website makes the join command for your own repository.
+- The first visit is clearer: the website names the problem, the example explains itself, and the setup starts without a repository.
 
 ## 0.3.0
 

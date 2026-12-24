@@ -3,7 +3,7 @@
 import { spareTasks } from "../team.js";
 import { app } from "./state.js";
 import { $, keepFocus, make, makeButton } from "./dom.js";
-import { ago, duration, stateOf, unread } from "./team-words.js";
+import { ago, duration, nowOf, stateOf, unread } from "./team-words.js";
 
 const COLOURS = 6; // --owner-0 to --owner-5 in styles.css
 const FEW_MESSAGES = 5;
@@ -93,14 +93,34 @@ function drawPerson(view, person, colours, onChange) {
   ]), colours, person.name);
 }
 
-/** Your own row comes first. `onChange` gets the number of a task. Without it, the board has no buttons. */
-export function drawBoard(view, onChange) {
-  const { team, me } = view;
+/** Everyone with a colour. Your own row comes first. */
+function everyone({ team, me }) {
   // A person can be missing only if somebody wrote the shared file by hand. Their tasks must not disappear.
   const missing = [...new Set(team.tasks.map((task) => task.owner))].filter((name) => !team.people.some((person) => person.name === name));
   const people = [...team.people, ...missing.map((name) => ({ name, agent: "" }))];
-  const colours = teamColours(people.map((person) => person.name));
-  const sorted = [...people.filter((person) => person.name === me), ...people.filter((person) => person.name !== me)];
+  return {
+    colours: teamColours(people.map((person) => person.name)),
+    sorted: [...people.filter((person) => person.name === me), ...people.filter((person) => person.name !== me)],
+  };
+}
+
+/** The short lists: who joined, for the invitation, and what each person does now, for the left side. */
+export function drawPeople(view) {
+  const { sorted, colours } = everyone(view);
+  $("team-joined").replaceChildren(...sorted.map(({ name, agent }) => withColour(
+    make("li", {}, [make("b", { text: name }), `${name === view.me ? " (you)" : ""}${agent ? `, with ${agent}` : ""}`]), colours, name)));
+  $("rail-people").replaceChildren(...sorted.map(({ name, agent }) => withColour(make("li", {}, [
+    make("p", { className: "rail-person" }, [
+      make("b", { text: name }), ...(name === view.me ? [" ", make("span", { className: "you", text: "You" })] : []),
+      ...(agent ? [" ", make("span", { className: "rail-agent", text: agent })] : []),
+    ]),
+    make("p", { text: nowOf(view.team, name) }),
+  ]), colours, name)));
+}
+
+/** `onChange` gets the number of a task. Without it, the board has no buttons. */
+export function drawBoard(view, onChange) {
+  const { sorted, colours } = everyone(view);
   lines.board = [];
   const open = [...document.querySelectorAll("#team-people details[open]")].map(({ id }) => id);
   keepFocus(() => $("team-people").replaceChildren(...sorted.map((person) => drawPerson(view, person, colours, onChange))));

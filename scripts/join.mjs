@@ -74,10 +74,17 @@ async function clone(repository, path, folder) {
   }
 }
 
-async function chooseAi(talk) {
+/** Without an AI, the plan would give this person tasks that nobody does. So this comes before anything changes. */
+function findAis() {
   const programs = Object.fromEntries(Object.keys(AI_NAMES).map((ai) => [ai, findProgram(ai)]).filter(([, path]) => path));
+  if (Object.keys(programs).length) return programs;
+  throw new TeamError(["Claude Code and Codex are not on this computer. Install one of them, then run the same command again. Nothing changed.",
+    "- Claude Code: https://code.claude.com/docs/en/overview", "- Codex: https://developers.openai.com/codex/"].join("\n"));
+}
+
+async function chooseAi(talk, programs) {
   const found = Object.keys(programs);
-  if (found.length < 2) return { ai: found[0] ?? "", program: programs[found[0]] ?? "" };
+  if (found.length < 2) return { ai: found[0], program: programs[found[0]] };
   const answer = await talk.ask("Your AI: 1 Claude Code, 2 Codex [1] ");
   const ai = /^(2|co)/i.test(answer) ? "codex" : "claude";
   return { ai, program: programs[ai] };
@@ -141,6 +148,7 @@ export async function joinCommand(repositoryText, { folder = process.cwd(), inpu
   const repository = readRepository(repositoryText);
   const talk = openTalk(input, output);
   try {
+    const programs = findAis();
     const copy = await findCopy(repository, folder);
     talk.say([`Join ${repository.full}`, "", "This will:",
       copy.isNew ? `- copy the project to ${copy.path}` : `- use your copy in ${copy.path}`,
@@ -149,7 +157,7 @@ export async function joinCommand(repositoryText, { folder = process.cwd(), inpu
       "Continue only if you know the people of this repository.", ""].join("\n"));
     let name = "";
     while (!name) name = await talk.ask(copy.name ? `Your first name [${copy.name}]: ` : "Your first name: ") || copy.name;
-    const chosen = await chooseAi(talk);
+    const chosen = await chooseAi(talk, programs);
     if (!await talk.agree("Continue?")) return talk.say("Stopped. Nothing changed.");
     talk.say();
 
@@ -159,18 +167,16 @@ export async function joinCommand(repositoryText, { folder = process.cwd(), inpu
     }
     const session = openSession(copy.path);
     // Joining writes to GitHub, so it also shows now that the person can push.
-    name = await joinTeam(talk, session, name, AI_NAMES[chosen.ai] ?? "");
+    name = await joinTeam(talk, session, name, AI_NAMES[chosen.ai]);
     const team = await session.read();
     talk.say(`✓ You are in the team: ${team.people.map((person) => person.name).join(", ")}`);
 
-    if (!chosen.ai) {
-      return talk.say("\nClaude Code and Codex are not on this computer. Install one of them, then run the same command again.");
-    }
     const isConnected = await connect(talk, chosen, copy.path);
     const task = nextTask(team, name);
     const words = task ? "Do my next Runthrough task." : "Show the Runthrough team status.";
     talk.say(`\n${task ? `Your next task is ${task.id}, ${task.title}.` : team.tasks.length ? "The plan has no task for you that is ready. Tell your team that you are here." : "There is no plan yet. Tell your team that you are here."}`);
-    const byHand = `\nStart your AI any time:\n  cd "${copy.path}"\n  ${chosen.ai} "${words}"\nSee the board of your team:\n  npx -y ${RUNTHROUGH}`;
+    talk.say(`\nThe board of your team opens in the browser with these two commands:\n  cd "${copy.path}"\n  npx -y ${RUNTHROUGH}`);
+    const byHand = `\nStart your AI in the same folder at any time:\n  ${chosen.ai} "${words}"`;
     if (!isConnected || !await talk.agree(`Start ${AI_NAMES[chosen.ai]} here now, and ask it: "${words}"`)) return talk.say(byHand);
     talk.close();
     const { ok } = await runProgram(chosen.program, [words], { cwd: copy.path, show: true });
