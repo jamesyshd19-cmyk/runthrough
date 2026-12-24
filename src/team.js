@@ -295,7 +295,9 @@ export function start(team, name, id, now) {
   const waits = waitsFor(team, task);
   if (waits.length) refuse(`${task.id} waits for ${list(waits.map((need) => `${need} (${findTask(team, need).owner})`))}.`);
   // The last one is the present one. The others stay, because their work can still be only on their own computer.
-  const starters = [...task.starters.filter((other) => !same(other, person.name)), person.name].slice(-TEAM_LIMITS.people);
+  // An older Runthrough in the team drops the names. A branch without a start time still says that somebody put the task back.
+  const others = task.branch && !task.starters.length && !task.startedAt ? ["another person"] : task.starters;
+  const starters = [...others.filter((other) => !same(other, person.name)), person.name].slice(-TEAM_LIMITS.people);
   return change(team, task.id, { state: "doing", starters, startedAt: now, branch: task.branch || branchOf(task, team.planned) }); // The note stays: it can say why the task is open again.
 }
 
