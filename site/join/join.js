@@ -23,10 +23,10 @@ function draw() {
   $("incomplete").hidden = Boolean(repository);
   writeTitle(repository && readRepository(repository).name);
   $("lead").textContent = repository ? LEAD : "A good link ends with the owner and the name of a project on GitHub, for example ana/plant-pal. Ask your friend to send the link again, or write the name here.";
-  for (const id of ["copy-status", "say-status", "send-status"]) $(id).textContent = "";
+  for (const id of ["copy-status", "say-status", "open-status", "send-status"]) $(id).textContent = "";
   $("send-link").hidden = true;
   clearProblem();
-  $("command").textContent = repository ? joinCommand(repository) : "";
+  writeCommand($("command"), repository ? joinCommand(repository) : "");
   drawDevice();
   if (!repository) return;
   const { owner, name } = readRepository(repository);
@@ -38,26 +38,36 @@ function draw() {
   $("send-link").textContent = joinPage(repository);
 }
 
-/** "Join" and the name, in the largest letters that fit. */
+const LINE = 14; // A name with more letters gets a second line, and does not become small.
+
+/** "Join" and the name, in the largest letters that fit. A long name can go on in a new line after "-", "_" and ".", and before a capital letter. */
 function writeTitle(name) {
+  const words = name.replace(/[-_.]+(?=.)|[a-z0-9](?=[A-Z])/g, "$&\n").split("\n");
   $("title").firstChild.data = name ? "Join " : "This link is not complete";
-  $("name").textContent = name;
-  $("title").style.setProperty("--letters", name.length || 14);
+  $("name").textContent = "";
+  if (name) $("name").append(...words.flatMap((word) => [word, document.createElement("wbr")]));
+  $("title").style.setProperty("--letters", Math.max(Math.min(name.length || LINE, LINE), ...words.map((word) => word.length)));
 }
 
-/** Opens one step and closes the others. The browser remembers the number after a reload, but not for another link. */
-function openStep(now) {
-  history.replaceState({ step: now }, "");
+/** Each part of a command stays in one line. A long name of a project can also go on after "/". */
+function writeCommand(place, command) {
+  place.replaceChildren(...(command.match(/ |[^ /]+\/?/g) ?? []).map((part) => part === " " ? part : Object.assign(document.createElement("span"), { textContent: part })));
+}
+
+/** Opens one step and closes the others. "Done" is only for a step that the person confirmed.
+ * The browser remembers both after a reload, but not for another link. */
+function openStep(now, done = history.state?.done ?? []) {
+  history.replaceState({ step: now, done }, "");
   $("steps").style.setProperty("--at", now);
   steps.forEach((step, i) => {
-    step.classList.toggle("is-done", i < now);
-    step.querySelector(".state").textContent = i < now ? "Done" : "";
+    step.classList.toggle("is-done", done.includes(i));
+    step.querySelector(".state").textContent = done.includes(i) ? "Done" : "";
     step.querySelector(".card").hidden = i !== now;
     heading(step).setAttribute("aria-expanded", i === now);
   });
 }
-function goToStep(now) {
-  openStep(now);
+function goToStep(now, done) {
+  openStep(now, done);
   heading(steps[now]).focus({ preventScroll: true });
   steps[now].scrollIntoView({ block: "nearest" });
 }
@@ -116,7 +126,7 @@ async function send() {
 
 steps.forEach((step, i) => {
   heading(step).addEventListener("click", () => goToStep(i));
-  step.querySelector(".onward")?.addEventListener("click", () => goToStep(i + 1));
+  step.querySelector(".onward")?.addEventListener("click", () => goToStep(i + 1, [...new Set([...(history.state?.done ?? []), i])]));
 });
 const nextOf = (id) => $(id).parentElement.querySelector(".onward");
 $("accept").addEventListener("click", () => highlight(nextOf("accept")));
@@ -125,6 +135,7 @@ $("copy").addEventListener("click", async () => {
   highlight(nextOf("copy"));
 });
 $("copy-say").addEventListener("click", () => copy($("say"), $("say-status"), "Copied. Now paste it to your AI."));
+$("copy-open").addEventListener("click", () => copy($("open-command"), $("open-status"), "Copied. Now paste it in the terminal."));
 $("send").addEventListener("click", send);
 if (!navigator.share) $("send").textContent = "Copy the link";
 
@@ -157,4 +168,5 @@ window.addEventListener("hashchange", () => {
 });
 
 chooseSystem();
+writeCommand($("open-command"), $("open-command").textContent);
 draw();
