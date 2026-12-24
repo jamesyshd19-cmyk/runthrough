@@ -27,7 +27,7 @@
   --check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.5 10.5l4 4 7.5-8.5'/%3E%3C/svg%3E");
 }
 
-/* The people. `--fill` is for large areas with ink words on them, so blue is lighter there. */
+/* The people. `--fill` is for large areas with ink words on them, so blue and brown are lighter there. */
 [data-owner] { --owner: #a39db0; --tint: #e7e4ec; --fill: var(--owner); --on-owner: var(--ink); }
 [data-owner="0"] { --owner: #ff4b2b; --tint: #ffd9cf; }
 [data-owner="1"] { --owner: #2b3bff; --tint: #d9dcff; --fill: #98a2ff; --on-owner: #fff; }
@@ -35,6 +35,8 @@
 [data-owner="3"] { --owner: #ff6fbf; --tint: #ffdff0; }
 [data-owner="4"] { --owner: #ff9f0a; --tint: #ffe7bf; }
 [data-owner="5"] { --owner: #12b5cb; --tint: #cdf3f8; }
+[data-owner="6"] { --owner: #a96bff; --tint: #ecdfff; }
+[data-owner="7"] { --owner: #8a4a1f; --tint: #f3dcc6; --fill: #cf9566; --on-owner: #fff; }
 
 /* ---------- Basics ---------- */
 
