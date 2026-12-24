@@ -4,7 +4,7 @@ This part needs only a browser. It works without an AI and without GitHub. Look 
 
 ![A practice run after someone pressed “It broke”. The backup plan is on the screen. Ben has 37 seconds left, and the colour goes down with the time.](images/practice-run.png)
 
-Open **Demo** at the top of the page. It has four parts: **Steps**, **Practice**, **Questions** and **Submission**.
+Open **Demo** at the top of the page. It has four parts: **Steps**, **Practice**, **Questions** and **Submission**. If your demo is still empty and the page has your team’s plan, the first visit fills in the goal and one step for each person. **Undo** takes that away.
 
 1. **Plan.** In **Steps**, write the one thing judges must see. Give each step an owner, a time and notes on what to say.
 2. **Decide on a backup.** Write when you switch to it and what you show then.

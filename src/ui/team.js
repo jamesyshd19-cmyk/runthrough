@@ -1,9 +1,9 @@
 // The Build part: who does what, what is next, and the messages between the people and their AIs.
 // On a person's own computer it asks the small server in their repository, and nothing else.
 // On the public website it asks nobody: there it shows an example.
-import { CONNECT_COMMANDS, hasContent } from "../assist.js";
+import { CONNECT_COMMANDS } from "../assist.js";
 import { accessPage, invitation, joinCommand, joinPage, readRepository, repositoryName } from "../invite.js";
-import { LIMITS, createStep } from "../plan.js";
+import { LIMITS, createPlan, createStep } from "../plan.js";
 import { exampleTeam } from "../team-example.js";
 import { NAME_TAKEN, isAllMerged, seenTask, waitsFor } from "../team.js";
 import { $, ask, isLive, keepFocus, make, project } from "./dom.js";
@@ -23,7 +23,6 @@ const NEXT = "Do my next Runthrough task.";
 const TEST = "Show the Runthrough team status.";
 const BLOCKED = "This browser blocked the copy. The text is selected. Copy it with Ctrl+C or ⌘C.";
 
-let demoIsPlanned = false;
 let view = null;      // The last answer of the server, or the example.
 let problem = "";     // Why the last check failed. The board stays as it was.
 let isChecking = false;
@@ -36,6 +35,7 @@ let openTask = "";
 let work = null;      // Is the work on the open task on GitHub? The last answer about it.
 let looks = 0;        // Each question about the work gets a number, so that an old answer never replaces a newer one.
 let lastLook = 0;
+let demoWasOpen = false;
 
 // ---------- Asking the server ----------
 
@@ -130,7 +130,7 @@ function draw() {
   $("team-build").hidden = !team?.people.length;
   $("team-alone").textContent = !hasTasks ? "Each person has a lane. The tasks come with the plan." : isLive ? aloneNote(view) : "";
   $("team-invite").hidden = !isMember;
-  $("team-messages").hidden = hasTasks ? currentView() !== "build" : !team?.messages.length;
+  $("team-messages").hidden = !(currentView() === "build" && (hasTasks || isMember)) && (hasTasks || !team?.messages.length);
   $("team-line").hidden = !isLive || !view;
   $("say-form").hidden = !isLive || !isMember;
   drawDemoLink();
@@ -249,6 +249,7 @@ function fillSelect(select, options) {
 function drawNow() {
   const { title, hint = "", act = "", button = "" } = whatNext();
   if ($("team-act").dataset.act !== act) $("team-copied").textContent = "";
+  $("team-verdict").closest(".band-in").classList.toggle("is-loading", isLive && !view && !problem);
   $("team-verdict").textContent = title;
   $("team-hint").textContent = hint;
   $("team-act").textContent = button;
@@ -283,17 +284,20 @@ function drawChecked() {
   else $("team-checked").textContent = "";
 }
 
-/** A demo plan with nothing in it starts with the goal and the people of the team. After “Undo”, a button does the same. */
+/** On the first visit, an empty demo starts with the goal and the people of the team. Later a button does it: then somebody may be typing, or the empty demo is a choice, for example after “Delete”. */
 function drawDemoLink() {
-  const isEmpty = isLive && currentView() === "demo" && Boolean(view?.team?.tasks.length) && isNewDemo(app.plan);
-  $("team-demo").hidden = !isEmpty;
-  if (!isEmpty || demoIsPlanned) return;
-  demoIsPlanned = true;
-  fillDemo();
+  const isDemo = isLive && !["plan", "build"].includes(currentView());
+  const isEmpty = isDemo && Boolean(view?.team?.tasks.length) && isNewDemo(app.plan);
+  $("team-demo").hidden = !isEmpty || currentView() !== "demo";
+  if (!isDemo || demoWasOpen) return;
+  demoWasOpen = true;
+  if (isEmpty && $("message").hidden) fillDemo(); // The message can be a problem, or an “Undo” that somebody needs.
 }
 
-/** Nobody changed anything in this demo, also no time and no number of steps. */
-const isNewDemo = (plan) => !hasContent(plan) && !plan.runs.length && plan.steps.every((step, index) => index === 0 && step.seconds === createStep().seconds);
+/** Nobody changed anything in this demo, also no time, no date and no answer. */
+const isNewDemo = (plan) => bare(plan) === bare(createPlan());
+const bare = ({ name, moment, limitSeconds, backup, steps, submission, questions, runs }) => JSON.stringify(
+  [name, moment, limitSeconds, backup.trigger, backup.action, steps.map(({ title, owner, notes, seconds }) => [title, owner, notes, seconds]), submission.dueAt, submission.items, questions, runs]);
 
 function fillDemo() {
   const { team } = view;
@@ -586,7 +590,7 @@ async function joinTeam({ again = false } = {}) {
   const { ok, code } = await send($("join-form"), "join-problem", { do: "join", name, agent: $("join-agent").value.trim(), ...(again && { again }) });
   if (ok) {
     clearTaken();
-    $(view.team.tasks.length ? "team-check" : "start-connect").focus(); // The form goes away, so the keyboard needs another place.
+    $("team-verdict").focus(); // The form goes away. This sentence always shows, and it says what comes next.
   } else if (again) {
     $("join-again").focus(); // Another problem, for example with the connection. The person can try again.
   } else if (code === NAME_TAKEN && $("join-name").value.trim() === name) { // The person may have written another name in the meantime.

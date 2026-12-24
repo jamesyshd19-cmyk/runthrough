@@ -220,11 +220,12 @@ function build() {
   ribbon.geometry = sweep(way.frames, outline);
 
   for (const marble of [...rolling, ...resting]) scene.remove(marble);
-  const end = way.frames.at(-1), r = half * 0.95 + width * 0.65;
+  const end = way.frames.at(-1), r = half * 0.95 + width * 0.8;
   bowl.scale.setScalar(r);
-  bowl.position.copy(end.p).addScaledVector(end.along, r * 0.72).addScaledVector(up, -r * 0.42);
+  bowl.position.copy(end.p).addScaledVector(end.along, r * 0.4).addScaledVector(up, -r * 0.42);
+  bowl.position.y += r * 0.14; // It leans back, so its far edge looks nearer. Now each lane ends above the bowl.
   // Through the air to the middle of the bowl. There a marble waits, until the next one pushes it down.
-  fall = { far: r * 1.44, deep: r * 0.68 };
+  fall = { far: r * 0.8, deep: r * 0.68 };
   const each = Math.round((way.length + fall.far) / EVERY);
   fall.wait = (way.length + fall.far) / (each * people - 1);
   const order = [0, 3, 1, 4, 2, 5].filter((lane) => lane < people); // They come to the bowl one after the other.
@@ -251,8 +252,11 @@ let last = performance.now(), clock = 0, seen = scrollY, push = 0;
 
 function draw(now) {
   const dt = MathUtils.clamp((now - last) / 1000, 0, 0.05), size = width * 0.42;
-  slow = Math.max(0, slow + (now - last > 24 ? 1 : -1));
-  if (slow > 60 && sharp === 2) renderer.setPixelRatio(sharp = Math.min(devicePixelRatio, 1.5)); // This computer is not fast enough.
+  if (!isStill()) slow = Math.max(0, slow + (now - last > 24 ? Math.min(20, (now - last) / 24) : -1)); // A run that stands still waits between two pictures.
+  if (slow > 90 && sharp > 1) { // This computer is not fast enough. Fewer pixels, and then one for each pixel of the page.
+    renderer.setPixelRatio(sharp = sharp === 2 ? Math.min(devicePixelRatio, 1.5) : 1);
+    slow = 0;
+  }
   last = now;
   push += (Math.min(6, Math.abs(scrollY - seen) / 60) - push) * 0.1; // The run goes faster while the visitor scrolls.
   seen = scrollY;

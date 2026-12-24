@@ -263,6 +263,9 @@ scenario("a new team: join, see the steps, then the plan arrives", async open =>
   await p.click(/^Build$/);
   await see(p, "#team-people", /Maya[^]*No task yet/);
   assert.equal(await p.visible("#team-start"), false);
+  await p.fill("#say-text", "I can bring a sensor."); // A team talks before there is a plan.
+  await p.click(/^Send$/);
+  await see(p, "#messages", /I can bring a sensor\./);
   await p.evaluate("history.back()"); // The address without a name: Plan now, and Build when the tasks arrive.
   await p.wait("#team-start");
 
@@ -293,7 +296,7 @@ Give each person one or two tasks and about the same time.
 --- Our plan starts here ---
 ${plan}
 --- Our plan ends here ---`);
-  assert.equal(empty.state.posts.length, 2); // The two tries to join. The plan is not sent.
+  assert.equal(empty.state.posts.length, 3); // The two tries to join, and the message. The plan is not sent.
   assert.equal(await p.evaluate('JSON.stringify([{ ...localStorage }, { ...sessionStorage }]).includes("Garden")'), false);
   assert.equal(await p.visible("#plan-fold summary"), false); // With friends the field stays open, so the button at the top always finds it.
   await p.click("#team-act");
@@ -303,6 +306,7 @@ ${plan}
   empty.state.team = setPlan(empty.state.team, { goal: "Water the plant", tasks: [{ title: "Read the sensor", files: ["sensor/"], done: "A value prints." }] });
   await p.click("#team-check");
   await p.wait("#team-build");
+  await see(p, "#messages", /I can bring a sensor\./); // The plan keeps the messages.
   assert.match(await task(p, "T1"), /Ready to start/);
   await p.click("#open-T1"); // The lane has the title and the state. The rest is one step away.
   assert.match(await p.text("#task-facts"), /^Done when\s*A value prints\.\s*Files\s*sensor\/$/);
@@ -346,6 +350,31 @@ ${plan}
   await p.click("#team-to-demo");
   assert.equal(await p.value("#moment"), "Water the plant");
   assert.equal(await p.value('[id^="owner-"]'), "Maya");
+
+  // Only the first visit fills it. A deleted plan stays away, and its “Undo” brings it back.
+  await p.fill("#moment", "Our own goal");
+  await p.click("#plans");
+  await p.click(/^Delete: /);
+  await p.key("Escape");
+  await p.click('.views a[href="#build"]');
+  await p.click('.views a[href="#demo"]');
+  assert.equal(await p.value("#moment"), "");
+  await p.click("#undo");
+  assert.equal(await p.value("#moment"), "Our own goal");
+
+  // A demo with only a time or an answer is not empty.
+  await p.click("#plans");
+  await p.click("#new-plan");
+  assert.equal(await p.visible("#team-demo"), true);
+  await p.fill("#limit", "5");
+  await p.key("Tab");
+  await until(async () => !await p.visible("#team-demo"), "A demo with its own time was called empty");
+
+  // The answer of the team comes later than the page: the person may be typing, so only the button shows.
+  await p.evaluate("localStorage.clear(); sessionStorage.clear()");
+  await p.go(`${p.url}?later#demo`);
+  await p.wait("#team-to-demo");
+  assert.equal(await p.value("#moment"), "");
 }, empty.serve);
 
 const busy = teamServer({ team: exampleTeam(Date.now()), me: "Chloe", merged: ["T1"] });
@@ -559,6 +588,10 @@ scenario("a plan that arrives while a person types their name takes nothing away
   await p.evaluate('document.querySelector("#team-check").click()');
   await p.wait("#team-build");
   assert.deepEqual(await p.evaluate('[document.activeElement.id, document.activeElement.value, document.activeElement.selectionStart, document.activeElement.checkVisibility()]'), ["join-name", "Ma", 1, true]);
+  await p.click('.views a[href="#plan"]'); // Joining works there too, and the keyboard gets a place that shows.
+  await p.fill("#join-name", "Maya");
+  await p.click(/^Join the team$/);
+  await until(() => p.evaluate('document.activeElement.id === "team-verdict"'), "The keyboard lost its place");
 }, typing.serve);
 
 const taken = teamServer({ team: join(emptyTeam("Garden"), { name: "Ana", agent: "Claude Code" }) });
@@ -601,7 +634,7 @@ scenario("a name in use is refused, and only the extra button makes a person the
   await p.click("#join-again");
   await see(p, "#team-joined", /Ana \(you\), with Codex/);
   assert.deepEqual(taken.state.posts.at(-1).body, { do: "join", name: "Ana", agent: "Codex", again: true });
-  assert.equal(await p.evaluate("document.activeElement.id"), "start-connect");
+  assert.equal(await p.evaluate("document.activeElement.id"), "team-verdict");
 }, taken.serve);
 
 const single = teamServer({ team: join(emptyTeam("Garden"), { name: "Ana", agent: "Codex" }), me: "Ana", empty: true });
@@ -704,8 +737,12 @@ scenario("the first step invites friends, and after the plan a button opens the 
   await p.wait("#join-form");
   assert.equal(await p.visible("#copy-invite"), false); // First you join, so that the invitation has your name.
   assert.equal(await p.visible("#team-invite"), false);
+  await p.evaluate('location.hash = "#build"'); // The form is on Build too, and the keyboard keeps a place there.
+  await p.wait("#team-join #join-form");
   await p.fill("#join-name", "Maya");
   await p.click(/^Join the team$/);
+  await until(() => p.evaluate('document.activeElement.id === "team-verdict"'), "The keyboard lost its place");
+  await p.evaluate("history.back()");
   await p.wait("#invite-actions");
   assert.match(await p.text("#invite-note"), /gives no access by itself.*GitHub/);
   assert.deepEqual(await p.evaluate('(({ href, target, rel }) => [href, target, rel])(document.querySelector("#invite-access"))'), ["https://github.com/team/garden/settings/access", "_blank", "noopener"]);

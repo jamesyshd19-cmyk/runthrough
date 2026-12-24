@@ -48,7 +48,7 @@ h1:focus { outline: 0; }
 .steps h2 button:disabled { cursor: default; }
 .number { display: grid; place-items: center; flex: none; width: 2.25rem; height: 2.25rem; margin: 0 1.625rem 0 .625rem; border-radius: 50%; background: var(--cream); font-size: 1.1rem; letter-spacing: 0; transition: transform .25s var(--spring); }
 .steps h2 button:enabled:hover .number { transform: scale(1.15); }
-.state { margin-left: auto; padding-left: 1rem; font-size: 1rem; font-weight: 700; letter-spacing: 0; }
+.state { flex: none; margin-left: auto; overflow-wrap: normal; padding-left: 1rem; font-size: 1rem; font-weight: 700; letter-spacing: 0; }
 .is-done .number { background: #8ce9c0; }
 .step > .card { width: auto; margin: 0 0 1rem calc(var(--lane) + 1.25rem); }
 .you { position: absolute; z-index: 1; top: calc((var(--row) - 2.75rem) / 2); left: calc((var(--lane) - 2.75rem) / 2); width: 2.75rem; padding: .1875rem; border-radius: 50%; background: var(--cream); pointer-events: none; transform: translateY(calc(var(--at, 0) * var(--row))) rotate(calc(var(--at, 0) * 360deg)); transition: transform .7s cubic-bezier(.3, 0, .2, 1); }
@@ -81,7 +81,7 @@ details ul { display: grid; gap: .5rem; padding-left: 1.1rem; list-style: disc; 
 
 /* One of three. */
 .systems { display: flex; flex-wrap: wrap; min-width: 0; padding: 0; border: 0; }
-.systems label { display: grid; flex: 1; place-items: center; min-height: 2.75rem; padding-inline: .5rem; background: var(--cream); font-weight: 800; cursor: pointer; }
+.systems label { display: grid; flex: 1; place-items: center; min-height: 2.75rem; padding-inline: .5rem; background: var(--cream); font-weight: 800; overflow-wrap: normal; cursor: pointer; }
 .systems label:first-of-type { border-radius: 99px 0 0 99px; }
 .systems label:last-of-type { border-radius: 0 99px 99px 0; }
 .systems label:hover { background: #ffe9b8; }
@@ -115,4 +115,5 @@ details ul { display: grid; gap: .5rem; padding-left: 1.1rem; list-style: disc; 
 @media (max-width: 23rem) {
   .programs td:last-child { width: 6.5rem; }
   .programs code { white-space: normal; }
+  .programs code span { white-space: nowrap; }
 }
