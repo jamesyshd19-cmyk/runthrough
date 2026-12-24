@@ -1335,10 +1335,11 @@ test("a person who looks after a merge sees it at once", async (t) => {
   await a.finishTask({ task: "T1", note: "Ready." });
   const { server, url } = await serve(0, a.folder);
   t.after(() => server.close());
-  const merged = async (more = "") => (await (await fetch(`${url}api/team${more}`)).json()).merged;
+  const merged = async (more = "", headers = {}) => (await (await fetch(`${url}api/team${more}`, { headers })).json()).merged;
   assert.deepEqual(await merged(), []);
   await a.git("push", "-q", "origin", `${branch}:main`);
   assert.deepEqual(await merged(), []); // The checks in the background get a short memory.
+  assert.deepEqual(await merged("?now", { "Sec-Fetch-Site": "cross-site" }), []);
   assert.deepEqual(await merged("?now"), ["T1"]);
 });
 
