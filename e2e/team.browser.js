@@ -57,6 +57,7 @@ function teamServer({ team = null, me = "", merged = [], website = false } = {})
   return { state, serve };
 }
 
+const markup = '<img src=x onerror="window.ran=true">';
 const text = (p, selector) => p.evaluate(`document.querySelector(${JSON.stringify(selector)}).textContent`);
 const people = p => p.evaluate('[...document.querySelectorAll(".person h3")].map(name => name.textContent.trim())');
 const task = async (p, id) => (await p.evaluate('[...document.querySelectorAll(".task")].map(task => task.textContent)')).find(words => words.startsWith(id));
@@ -89,6 +90,12 @@ scenario("the public website opens on an example team, asks no server and shows 
   assert.equal(await p.visible(".task-change"), false);
   await p.click("#team-use");
   assert.match(await p.text("#setup-run"), /^npx -y github:/);
+  await p.fill("#plan-text", "Build a garden app");
+  await p.click("#copy-plan");
+  await see(p, "#plan-status", /^Copied\. Paste it into Claude Code or Codex in your repository\. It shows you the division before it saves it\.$/);
+  assert.match(await p.evaluate("window.copied"), /Divide it for the team with Runthrough\.\nGive each person[^]*\nBuild a garden app\n/);
+  assert.doesNotMatch(await p.evaluate("window.copied"), /Ana|Chloe/); // The people of the example are not the visitor's team.
+  assert.equal(await p.evaluate('JSON.stringify([{ ...localStorage }, { ...sessionStorage }]).includes("garden app")'), false);
   await p.click("#copy-codex");
   await until(() => p.evaluate('/^codex mcp add runthrough/.test(window.copied)'), "The command was not copied");
   await p.key("Escape");
@@ -127,8 +134,34 @@ scenario("a new team: join, see the steps, then the plan arrives", async open =>
   await see(p, "#team-joined", /Maya \(you\), with Codex/);
   assert.equal(await p.visible("#join-form"), false);
   assert.deepEqual(empty.state.posts.at(-1), { body: { do: "join", name: "Maya", agent: "Codex" }, header: "1", type: "application/json" });
-  await p.click("#copy-divide");
-  await until(() => p.evaluate('window.copied === "Here is our plan. Divide it for the team with Runthrough."'), "The words were not copied");
+
+  // The plan: the page gives one text for the AI, and a plan with HTML stays text.
+  await p.click("#team-act");
+  assert.equal(await p.evaluate("document.activeElement.id"), "plan-text");
+  await p.fill("#plan-text", "x".repeat(20_001));
+  await p.click("#copy-plan");
+  await see(p, "#plan-problem", /20,001 letters. The most is 20,000/);
+  assert.equal(await p.evaluate("window.copied"), undefined);
+  const plan = `# Garden\n${markup}\n--- the end`;
+  await p.fill("#plan-text", plan);
+  assert.equal(await text(p, "#plan-problem"), "");
+  empty.state.team = join(empty.state.team, { name: "Ben", agent: "Codex" });
+  await p.click("#team-check"); // A check that brings news does not touch the text or the cursor.
+  await see(p, "#team-joined", /Ben/);
+  assert.equal(await p.value("#plan-text"), plan);
+  assert.equal(await p.evaluate("document.activeElement.id"), "plan-text");
+  await p.click("#copy-plan");
+  await see(p, "#plan-status", /^Copied\. Paste it into/);
+  assert.equal(await p.evaluate("window.copied"), `Here is our plan. Divide it for the team with Runthrough.
+The people in the team: Maya and Ben.
+Give each person one or two tasks and about the same time.
+
+--- Our plan starts here ---
+${plan}
+--- Our plan ends here ---`);
+  assert.equal(empty.state.posts.length, 2); // The two tries to join. The plan is not sent.
+  assert.equal(await p.evaluate('JSON.stringify([{ ...localStorage }, { ...sessionStorage }]).includes("Garden")'), false);
+  await p.evaluate('document.querySelector("#plan-text").blur()');
 
   empty.state.team = setPlan(empty.state.team, { goal: "Water the plant", tasks: [{ title: "Read the sensor", files: ["sensor/"], done: "A value prints." }] });
   await p.click("#team-check");
@@ -137,6 +170,25 @@ scenario("a new team: join, see the steps, then the plan arrives", async open =>
   assert.match(await p.text("#team-verdict"), /Next: T1/);
   await p.click("#team-act");
   await until(() => p.evaluate('window.copied === "Do my next Runthrough task."'), "The words were not copied");
+
+  // Before the start, another plan is possible. The text is still there.
+  assert.equal(await p.visible("#plan-text"), false);
+  await p.click("#team-again summary");
+  assert.equal(await p.value("#plan-text"), plan);
+  assert.equal(await p.evaluate('Boolean(window.ran || document.querySelector("#view-build img"))'), false);
+  // A teammate starts: the person who is writing keeps the text, but cannot copy it.
+  const planned = empty.state.team;
+  empty.state.team = start(planned, "Maya", "T1", Date.now());
+  await p.click("#team-check");
+  await see(p, "#plan-note", /Work has started/);
+  assert.equal(await p.value("#plan-text"), plan);
+  assert.equal(await p.evaluate('document.querySelector("#copy-plan").disabled'), true);
+  await p.fill("#plan-text", "");
+  await p.click("#team-check");
+  await until(async () => !await p.visible("#team-again"), "A new plan was still offered");
+  empty.state.team = planned;
+  await p.click("#team-check");
+  await p.wait("#team-again");
 
   // The demo is empty, so it can start with this team. The board does not change.
   await p.click("#team-to-demo");
@@ -150,6 +202,7 @@ scenario("the board has your row first, and only a person can hand over or put b
   await p.go(p.url);
   await p.wait("#team-build");
   assert.deepEqual(await people(p), ["Chloe You", "Ana", "Ben"]);
+  assert.equal(await p.visible("#team-again"), false); // Work has started, so there is no new plan.
   assert.equal(await p.visible("#change-T1"), false); // Merged work stays.
   assert.equal(await p.visible("#more-T1 dl"), false); // Finished work is short. The rest is under "More".
   await p.click("#change-T4");
@@ -169,7 +222,6 @@ scenario("the board has your row first, and only a person can hand over or put b
   assert.match(await p.text("#team-progress"), /1 of 4 tasks done/);
 }, busy.serve);
 
-const markup = '<img src=x onerror="window.ran=true">';
 const hostile = teamServer({ me: "Ana" });
 hostile.state.team = join(join(emptyTeam(markup), { name: "Ana", agent: markup }), { name: markup, agent: "Codex" });
 hostile.state.team = setPlan(hostile.state.team, { goal: markup, tasks: [
@@ -230,3 +282,28 @@ scenario("the Build page fits phones, tablets and desktops, with long words and 
     assert.equal(await p.evaluate("document.documentElement.scrollWidth"), width);
   }
 }, eight.serve);
+
+const alone = teamServer({ team: join(emptyTeam("Garden"), { name: "Maya", agent: "Codex" }), me: "Maya" });
+scenario("a teammate's plan arrives while a person writes one, and a blocked copy still gives the text", async open => {
+  const p = controls(await open(() => {
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: async () => { throw Error("Blocked"); } } });
+  }));
+  await p.go(p.url);
+  await p.fill("#plan-text", "word ".repeat(3000));
+  for (const width of [320, 390, 1440]) {
+    await p.send("Emulation.setDeviceMetricsOverride", { width, height: 800, deviceScaleFactor: 1, mobile: false });
+    assert.equal(await p.evaluate("document.documentElement.scrollWidth"), width);
+    if (width < 960) assert.ok(await p.evaluate('document.querySelector("#copy-plan").offsetHeight') >= 44);
+  }
+  await p.fill("#plan-text", "My plan");
+  await p.click("#copy-plan");
+  await see(p, "#plan-status", /blocked the copy/);
+  assert.match(await p.evaluate("getSelection().toString()"), /^Here is our plan[^]*\nMy plan\n/);
+
+  await p.evaluate('document.querySelector("#plan-text").focus(); document.querySelector("#plan-text").setSelectionRange(2, 2)');
+  alone.state.team = setPlan(alone.state.team, { goal: "Water the plant", tasks: [{ title: "Read the sensor", files: ["sensor/"], done: "A value prints." }] });
+  await p.click("#team-check");
+  await p.wait("#team-build");
+  assert.equal(await p.visible("#plan-text"), true);
+  assert.deepEqual(await p.evaluate('[document.activeElement.id, document.activeElement.selectionStart, document.activeElement.value]'), ["plan-text", 2, "My plan"]);
+}, alone.serve);

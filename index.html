@@ -129,8 +129,18 @@
               </li>
               <li>
                 <h3>One person gives the plan to their AI</h3>
-                <p class="hint">Write this, and paste your plan below it. The AI divides the work, so that each person has about the same minutes and no two tasks change the same files.</p>
-                <div class="command"><span id="start-divide"></span><button type="button" id="copy-divide" aria-label="Copy the words for the plan">Copy</button></div>
+                <p class="hint">Wait until everyone has joined. Then this person’s AI divides the work, so that each person has about the same minutes and no two people change the same files at the same time.</p>
+                <div id="plan-place">
+                  <form id="plan-form" class="give-plan">
+                    <label for="plan-text">Paste your plan</label>
+                    <textarea id="plan-text" class="grow" rows="4" autocomplete="off" placeholder="Our app tells you when your plant is dry. A sensor reads the soil. A server sends a message to your phone. A page shows the last value." aria-describedby="plan-note plan-problem" required></textarea>
+                    <p id="plan-note" class="hint" role="status"></p>
+                    <p id="plan-problem" class="form-problem" role="alert"></p>
+                    <button type="submit" id="copy-plan">Copy it for your AI</button>
+                    <p id="plan-status" class="plan-status" role="status"></p>
+                    <textarea id="plan-copy" rows="4" readonly aria-label="The text for your AI" hidden></textarea>
+                  </form>
+                </div>
               </li>
               <li>
                 <h3>Each person asks for their next task</h3>
@@ -145,6 +155,9 @@
             <h2 id="team-goal" class="team-goal"></h2>
             <p id="team-progress" class="team-progress"></p>
             <ol id="team-people" class="team-people"></ol>
+            <details id="team-again" class="team-again" hidden>
+              <summary>Give another plan</summary>
+            </details>
           </section>
 
           <section id="team-messages" aria-labelledby="messages-heading" hidden>
@@ -315,7 +328,7 @@
       <li>
         <h3>In your team’s repository, run</h3>
         <div class="command"><code id="setup-run"></code><button type="button" id="copy-run" aria-label="Copy the command that starts Runthrough">Copy</button></div>
-        <p class="hint">This page opens again, with your own team. Join there.</p>
+        <p id="setup-run-hint" class="hint">This page opens again, with your own team. Join there.</p>
       </li>
       <li>
         <h3>Add Runthrough to your AI</h3>
@@ -325,9 +338,9 @@
         </dl>
         <p class="hint">Then start your AI in the same repository.</p>
       </li>
-      <li>
+      <li id="setup-plan">
         <h3>One person gives the plan to their AI</h3>
-        <div class="command"><span id="setup-divide"></span><button type="button" id="copy-setup-divide" aria-label="Copy the words for the plan">Copy</button></div>
+        <p class="hint">Do this when everyone has joined. The text stays on this page until you copy it.</p>
       </li>
       <li>
         <h3>Each person asks for their next task</h3>

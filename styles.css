@@ -387,6 +387,15 @@ footer { margin-top: 3rem; padding-top: 1rem; color: var(--muted); font-size: 0.
 .team-steps h3 { margin-bottom: 0; }
 .team-steps .join { margin: 0.75rem 0; }
 .team-joined { font-weight: 500; overflow-wrap: anywhere; }
+.give-plan { display: grid; gap: 0; justify-items: start; margin-top: 0.75rem; }
+.give-plan > label:has(+ textarea) { margin-bottom: 0.25rem; }
+#plan-text { min-height: 6rem; max-height: min(24rem, 50vh); } /* A long plan scrolls, so that the button stays near. */
+/* An empty status takes no space, but it stays on the page: a screen reader misses a status that was hidden. */
+.give-plan > :is(p, button):not(:empty) { margin-top: 0.5rem; }
+#plan-copy { margin-top: 0.5rem; }
+.plan-status { font-size: 0.9375rem; font-weight: 500; }
+.team-again { max-width: 44rem; margin-top: 0.75rem; }
+.team-again summary { width: fit-content; min-height: var(--control); padding: calc((var(--control) - 1.5rem) / 2) 0; color: var(--muted); font-size: 0.875rem; font-weight: 500; cursor: pointer; }
 .task-hand { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.5rem; align-items: end; }
 #task-form { margin-top: 0.75rem; }
 #task-form .actions:not(:has(button:not([hidden]))) { display: none; }

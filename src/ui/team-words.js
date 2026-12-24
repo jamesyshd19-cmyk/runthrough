@@ -1,4 +1,4 @@
-// How the board says things: times, states, and the next thing for one person. No page and no clock here.
+// How the board says things: times, states, the next thing for one person, and the words for an AI. No page and no clock here.
 import { inbox } from "../team.js";
 
 export const listNames = (names) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
@@ -23,6 +23,14 @@ export function checked(at, now) {
   const seconds = Math.max(0, Math.round((now - at) / 1000));
   return seconds < 60 ? `Checked ${seconds} s ago` : `Checked ${ago(at, now)}`;
 }
+
+/** What a person gives to their AI. The tool in the AI divides the plan, and the page does not. */
+export const planWords = (plan, names) => [
+  "Here is our plan. Divide it for the team with Runthrough.",
+  ...(names.length ? [`The people in the team: ${listNames(names)}.`] : []),
+  "Give each person one or two tasks and about the same time.",
+  "", "--- Our plan starts here ---", plan, "--- Our plan ends here ---",
+].join("\n");
 
 /** "T1 (Ben) and T2 (Ana)" */
 const withOwners = (team, ids) => listNames(ids.map((id) => {
@@ -56,7 +64,7 @@ export function nextThing(view, now) {
   const { team, me, next, waits = {} } = view;
   const mine = team ? team.tasks.filter((task) => task.owner === me) : [];
   if (!team || !me) return { title: "Join the team", hint: "Say who you are and which AI you use." };
-  if (!team.tasks.length) return { title: "Make the plan together", hint: "When everyone is here, one person gives the plan to their AI.", act: "divide", button: "Copy the words for your AI" };
+  if (!team.tasks.length) return { title: "Make the plan together", hint: "When everyone is here, one person gives the plan to their AI.", act: "plan", button: "Paste your plan" };
   const task = team.tasks.find((item) => item.id === next);
   if (task?.state === "doing") return { title: `${task.id}: ${task.title}`, hint: `Your AI has this task. ${stateOf(view, task, now).text}.` };
   if (task) return { title: `Next: ${task.id}, ${task.title}`, hint: "It is ready. Copy the words, and give them to your AI.", act: "next", button: "Copy “Do my next task”" };

@@ -5,10 +5,10 @@ import { CONNECT_COMMANDS, hasContent } from "../assist.js";
 import { LIMITS, createStep } from "../plan.js";
 import { exampleTeam } from "../team-example.js";
 import { waitsFor } from "../team.js";
-import { $, ask, make } from "./dom.js";
+import { $, ask, keepFocus, make } from "./dom.js";
 import { app, onDraw, replaceWithUndo } from "./state.js";
 import { drawBoard, drawMessages, tick } from "./team-board.js";
-import { checked, count, listNames, nextThing, progress, stateOf, unread } from "./team-words.js";
+import { checked, count, listNames, nextThing, planWords, progress, stateOf, unread } from "./team-words.js";
 import { currentView, onView, openView } from "./views.js";
 
 const isLive = document.querySelector('meta[name="runthrough-team"]')?.content === "on";
@@ -17,7 +17,8 @@ const LONG_GOAL = 80; // Letters. A longer goal is smaller, so that the board st
 const WAIT_MS = 60_000; // The server asks GitHub, and the internet at a hackathon can be slow.
 const NO_ANSWER = "Runthrough does not answer. Look at the terminal where you started it, and start it again if it stopped.";
 const RUN = CONNECT_COMMANDS.claude.split(" -- ")[1]; // The command that the assistants run also opens this page.
-const DIVIDE = "Here is our plan. Divide it for the team with Runthrough.";
+const PLAN_LETTERS = 20_000;
+const GIVE = "Paste it into Claude Code or Codex in your repository. It shows you the division before it saves it.";
 const NEXT = "Do my next Runthrough task.";
 
 let view = null;      // The last answer of the server, or the example.
@@ -117,11 +118,40 @@ function draw() {
   $("team-messages").hidden = !hasTasks && !team?.messages.length;
   $("say-form").hidden = !isLive || !isMember;
   drawDemoLink();
+  drawPlanForm(team, isMember);
 
   if (team) drawTeam(team, hasTasks, isMember);
   drawRail();
   drawChecked();
   drawTaskDialog();
+}
+
+/** One field for the plan. It moves with its text: to the first steps, under the board, or to the setup of the website. */
+function drawPlanForm(team, isMember) {
+  const again = $("team-again");
+  const hasTasks = Boolean(team?.tasks.length);
+  const isStarted = hasTasks && team.tasks.some((task) => task.state !== "todo");
+  const place = !isLive ? $("setup-plan") : hasTasks ? again : $("plan-place");
+  if ($("plan-form").parentElement !== place) {
+    keepFocus(() => {
+      if (document.activeElement === $("plan-text")) again.open = true; // Somebody else gave a plan while this person was writing.
+      place.append($("plan-form"));
+    });
+    clearPlanStatus();
+  }
+  // The tool refuses a new plan after the start. Only a person who is writing one still sees the field, so that their text does not disappear.
+  again.hidden = !isLive || !isMember || (isStarted && !(again.open && $("plan-text").value));
+  const isLate = isLive && isStarted;
+  const note = isLate ? "Work has started, so this team cannot get a new plan now. Your text is still here."
+    : isLive && hasTasks ? "Nobody has started yet, so a new plan can still replace this one." : "";
+  if ($("plan-note").textContent !== note) $("plan-note").textContent = note; // A screen reader says it only when it changes.
+  $("copy-plan").disabled = isLate;
+}
+
+function clearPlanStatus() {
+  $("plan-problem").textContent = "";
+  $("plan-status").textContent = "";
+  $("plan-copy").hidden = true;
 }
 
 function drawTeam(team, hasTasks, isMember) {
@@ -259,6 +289,31 @@ async function copy(text, status, source) {
   }
 }
 
+/** The page has no AI, so it gives the plan to the person as one text. It sends and keeps nothing. */
+async function copyPlan(event) {
+  event.preventDefault();
+  clearPlanStatus();
+  const plan = $("plan-text").value.trim();
+  if (!plan || plan.length > PLAN_LETTERS) {
+    // The field takes a longer text, because a browser would cut off the end and say nothing.
+    $("plan-problem").textContent = plan
+      ? `Your plan has ${plan.length.toLocaleString("en")} letters. The most is ${PLAN_LETTERS.toLocaleString("en")}. Make it shorter.`
+      : "Paste your plan first.";
+    $("plan-text").focus();
+    return;
+  }
+  const words = planWords(plan, isLive ? (view?.team?.people ?? []).map(({ name }) => name) : []); // The example team is not the visitor's team.
+  try {
+    await navigator.clipboard.writeText(words);
+    $("plan-status").textContent = `Copied. ${GIVE}`;
+  } catch {
+    $("plan-copy").value = words;
+    $("plan-copy").hidden = false;
+    $("plan-copy").select();
+    $("plan-status").textContent = `This browser blocked the copy. The text is selected. Copy it with Ctrl+C or ⌘C. ${GIVE}`;
+  }
+}
+
 function connectCopy(buttonId, sourceId, text, statusId) {
   $(sourceId).textContent = text;
   $(buttonId).addEventListener("click", () => copy(text, $(statusId), $(sourceId)));
@@ -267,12 +322,14 @@ function connectCopy(buttonId, sourceId, text, statusId) {
 function openSetup() {
   $("setup-title").textContent = isLive ? "Connect your AI" : "Use it with your team";
   $("setup-status").textContent = "";
+  if (isLive) $("setup-run-hint").textContent = "You already did this. Each teammate runs it too, on their own computer.";
+  $("setup-plan").hidden = isLive; // The page itself has the field.
   $("setup-dialog").showModal();
 }
 
 function act() {
   switch ($("team-act").dataset.act) {
-    case "divide": copy(DIVIDE, $("team-copied")); break;
+    case "plan": $("plan-text").focus(); break;
     case "next": copy(NEXT, $("team-copied")); break;
     case "demo": openView("demo"); break;
     case "check": check(); break;
@@ -294,18 +351,18 @@ function connectForms() {
     if ($("say-text").value === text) $("say-text").value = ""; // The user may have written more in the meantime.
     $("say-status").textContent = "Sent.";
   });
+  $("plan-form").addEventListener("submit", copyPlan);
+  $("plan-text").addEventListener("input", clearPlanStatus); // The text on the clipboard is old now.
   $("task-form").addEventListener("submit", changeTask);
   $("task-dialog").addEventListener("close", () => { if (!$("task-dialog").open) openTask = ""; });
 }
 
 export function connectTeam() {
   connectForms();
-  connectCopy("copy-divide", "start-divide", DIVIDE, "start-status");
   connectCopy("copy-next", "start-next", NEXT, "start-status");
   connectCopy("copy-run", "setup-run", RUN, "setup-status");
   connectCopy("copy-claude", "setup-claude", CONNECT_COMMANDS.claude, "setup-status");
   connectCopy("copy-codex", "setup-codex", CONNECT_COMMANDS.codex, "setup-status");
-  connectCopy("copy-setup-divide", "setup-divide", DIVIDE, "setup-status");
   connectCopy("copy-setup-next", "setup-next", NEXT, "setup-status");
   for (const id of ["team-use", "team-connect", "start-connect"]) $(id).addEventListener("click", openSetup);
   $("team-act").addEventListener("click", act);
