@@ -263,6 +263,7 @@ scenario("a new team: join, see the steps, then the plan arrives", async open =>
   await p.click(/^Build$/);
   await see(p, "#team-people", /Maya[^]*No task yet/);
   assert.equal(await p.visible("#team-start"), false);
+  assert.equal(await p.visible("#say-form"), true); // A team talks before there is a plan.
   await p.evaluate("history.back()"); // The address without a name: Plan now, and Build when the tasks arrive.
   await p.wait("#team-start");
 

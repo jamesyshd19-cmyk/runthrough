@@ -129,7 +129,7 @@ function draw() {
   $("team-build").hidden = !team?.people.length;
   $("team-alone").textContent = !hasTasks ? "Each person has a lane. The tasks come with the plan." : isLive ? aloneNote(view) : "";
   $("team-invite").hidden = !isMember;
-  $("team-messages").hidden = hasTasks ? currentView() !== "build" : !team?.messages.length;
+  $("team-messages").hidden = !(currentView() === "build" && (hasTasks || isMember)) && (hasTasks || !team?.messages.length);
   $("team-line").hidden = !isLive || !view;
   $("say-form").hidden = !isLive || !isMember;
   drawDemoLink();
@@ -248,6 +248,7 @@ function fillSelect(select, options) {
 function drawNow() {
   const { title, hint = "", act = "", button = "" } = whatNext();
   if ($("team-act").dataset.act !== act) $("team-copied").textContent = "";
+  $("team-verdict").closest(".band-in").classList.toggle("is-loading", isLive && !view && !problem);
   $("team-verdict").textContent = title;
   $("team-hint").textContent = hint;
   $("team-act").textContent = button;
