@@ -124,7 +124,7 @@ const NO_FILES = "Tell the user: the repository on GitHub has no files yet. One 
 const named = (tasks) => tasks.slice(0, 3).map((task) => `${task.id} ${task.title} (${task.owner})`).join(", ");
 function offer(team, me, merged) {
   const help = helpTasks(team, me, merged ?? []);
-  return help.length ? ` Nobody started ${named(help)}. Offer the user to help with ${help.length === 1 ? "it" : "one of these"}, and do not take it yourself. After the owner agrees, call change_task with give.` : "";
+  return help.length ? ` Nobody works on ${named(help)} now. Offer the user to help with ${help.length === 1 ? "it" : "one of these"}, and do not take it yourself. After the owner agrees, call change_task with give.` : "";
 }
 
 /** A person who joined after the plan. The AI may not take a task for them, because people decide who does what. */
@@ -265,11 +265,11 @@ const calls = {
     const action = { add: "add", give: "hand", put_back: "release", open_again: "reopen", remove: "remove", remove_person: "leave" }[change];
     if (change === "add" && !added) throw new TeamError("Write the new task in new_task.");
     if (change === "remove_person" && !to) throw new TeamError("Say which person, with to.");
+    if (task && tasks.length) throw new TeamError("Name the tasks in task or in tasks, not in both.");
     if (tasks.length && change !== "give") throw new TeamError("Only give takes several tasks. Name one in task.");
     if (!["add", "remove_person"].includes(change) && !task && !tasks.length) throw new TeamError("Say which task, for example T2.");
     const old = change === "remove" ? (await session.read())?.tasks.find((item) => item.id === task.trim().toUpperCase()) : null;
-    const moved = [task, ...tasks].filter(Boolean);
-    const team = await session.act(action, { task: change === "add" ? added : change === "give" ? moved : task, to, name: to, note });
+    const team = await session.act(action, { task: change === "add" ? added : tasks.length ? tasks : task, to, name: to, note });
     const { me, merged } = await look(session, team);
     const last = team.tasks.at(-1);
     return ["The plan changed:", board(team, me, merged),

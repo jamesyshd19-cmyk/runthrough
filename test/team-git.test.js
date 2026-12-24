@@ -1363,7 +1363,8 @@ test("the tasks of a person who leaves move in one step, with one message for ea
   await refused(c.act("hand", { task: ["T2", "T3"], to: "Ana" }), /T2 is in progress, so it stays with Ben/);
   await refused(c.act("hand", { task: ["T2", "T3"], to: "Ana", stopped: ["T3"] }), /T3 is not in progress/);
   const before = await a.git("ls-remote", "origin", ref);
-  await c.act("hand", { task: ["T2", "T3"], to: "ana", note: "Ben went home", stopped: ["T2"] });
+  await refused(c.act("hand", { task: ["T2", "T3"], to: "Ana", owner: "Cleo", stopped: ["T2"] }), /T2 is Ben's task now\. Nothing moved/);
+  await c.act("hand", { task: ["T2", "T3"], to: "ana", owner: "Ben", note: "Ben went home", stopped: ["T2"] });
   const team = await a.read();
   assert.equal(await a.git("rev-parse", `${(await a.git("ls-remote", "origin", ref)).split(/\s/)[0]}^`), before.split(/\s/)[0], "It is one save");
   assert.deepEqual(team.tasks.map(({ owner, state }) => `${owner} ${state}`), ["Ana todo", "Ana todo", "Ana todo", "Cleo todo"]);
@@ -1387,7 +1388,7 @@ test("a started task that is too big is finished, and the new tasks begin with i
   const { commands, push } = await a.startTask();
   await a.follow(commands);
   const chart = { ...page, title: "Chart", owner: "Ben" };
-  await refused(b.act("add", { task: chart }), /T1 is in progress\. To divide it, push and finish the part that works now/);
+  await refused(b.act("add", { task: chart }), /T1 is in progress\. To divide it: if its check passes already, push and finish it/);
   await a.commit("page", "the first part");
   await a.git(...push.split(" ").slice(1));
   await a.finishTask({ note: "Only the first part" });

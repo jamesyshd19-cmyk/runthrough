@@ -389,7 +389,7 @@ test("the assistant offers work to a person who waits or is finished, and moves 
 
   await ana.call("start_task");
   const waits = (await ben.call("start_task")).text;
-  assert.match(waits, /You wait\. T2 waits for T1 \(Ana\)\. Nobody started T5 Video \(Cem\)\. Offer the user to help with it, and do not take it yourself\. After the owner agrees, call change_task with give\./);
+  assert.match(waits, /You wait\. T2 waits for T1 \(Ana\)\. Nobody works on T5 Video \(Cem\) now\. Offer the user to help with it, and do not take it yourself\. After the owner agrees, call change_task with give\./);
   await cem.call("start_task");
   assert.match((await cem.call("finish_task", { task: "T5", note: "ok", withoutCode: true })).text, /All your tasks are done\.$/m); // T3 and T4 move only together, so they are no offer.
 
