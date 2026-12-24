@@ -176,7 +176,7 @@ test("the assistant that takes over half-finished work looks at it first, or ask
   await ana.call("plan_work", { ...plan, division });
 
   const first = (await ben.call("start_task")).text;
-  assert.match(first, /After each part that works, commit and push with: git push -u origin t2-meal-page\n[^]*only the pushed work is safe\. At the end, do the check, push the last commit, and call finish_task/);
+  assert.match(first, /After the first file and after each part that works, commit and push with: git push -u origin t2-meal-page\nDo not wait until the task is finished\. [^]*only the pushed work is safe\. At the end, do the check, push the last commit, and call finish_task/);
   assert.doesNotMatch(first, /before you/);
   assert.match((await ben.call("start_task")).text, /^You are already on T2 Meal page\.[^]*stopped in the middle, go on with its work\.[^]*it can be from the last session on this task\. Do not remove it/);
 
@@ -194,9 +194,14 @@ test("the assistant that takes over half-finished work looks at it first, or ask
   await ana.call("change_task", { change: "put_back", task: "T2" });
   await ana.call("change_task", { change: "give", task: "T2", to: "Ana" });
   const none = (await ana.call("start_task", { task: "T2" })).text;
-  assert.match(none, /Stop before you run the commands\. Ben worked on this task before you, but GitHub has no branch for it\.[^]*ask Ben to open the Build page and to press “Change” at T2\.[^]*When the work is on GitHub, call start_task again/);
-  // A second start still says it, until GitHub has the branch.
-  assert.match((await ana.call("start_task")).text, /^You are already on T2[^]*Stop before you run the commands\. Ben worked on this task before you[^]*If the user has decided this already, go on with your work\./);
+  assert.match(none, /^T2 is not started\. Ben worked on it before, but GitHub has no branch for it\.[^]*ask Ben to open the Build page and to press “Change” at T2\.[^]*When the work is on GitHub, call start_task again\.[^]*call start_task with task T2 and begin_again\.[^]*can start in the meantime: T1\./);
+  assert.doesNotMatch(none, /git |Change only/);
+  const states = async () => (await (await fetch(`${url}api/team`)).json()).team.tasks.map((task) => task.state);
+  assert.deepEqual(await states(), ["todo", "todo"]);
+  // The user decides to begin again. After that, nobody asks a second time.
+  assert.match((await ana.call("start_task", { task: "T2", begin_again: true })).text, /^You have T2 Meal page\.\n\nChange only/);
+  assert.deepEqual(await states(), ["todo", "doing"]);
+  assert.match((await ana.call("start_task")).text, /^You are already on T2[^]*Ben worked on this task before you, but GitHub has no branch for it yet\. The user decided to begin again\./);
 
   // Ben saves it, and Ana puts the task back and starts again.
   git("stop ben", "switch", "-q", "-c", "t2-meal-page");
@@ -208,7 +213,7 @@ test("the assistant that takes over half-finished work looks at it first, or ask
   await ben.call("change_task", { change: "give", task: "T2", to: "Ben" });
   const there = (await ben.call("start_task")).text;
   assert.match(there, /Ana worked on this task before you\. The branch has the work that was pushed\.[^]*look at the branch before you change anything: git log --stat origin\/main\.\.HEAD\n[^]*Do not begin again\./);
-  assert.doesNotMatch(there, /Stop before you run/);
+  assert.match(there, /The list can also have finished work of other tasks\./);
 });
 
 test("wrong arguments give a clear sentence", async (t) => {

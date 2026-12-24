@@ -51,6 +51,8 @@ export function placesMeet(a, b) {
   return x === y || x.startsWith(`${y}/`) || y.startsWith(`${x}/`);
 }
 
+export const isFileOf = (task, file) => task.files.some((place) => placesMeet(file, place));
+
 // ---------- The plan ----------
 
 export const emptyTeam = (name = "") => ({ runthroughTeam: 1, name: line(name, TEAM_LIMITS.title), goal: "", people: [], tasks: [], messages: [], planned: 0, highest: 0 });
@@ -284,6 +286,9 @@ export function nextTask(team, name) {
 export const isAllMerged = (team, merged = []) => team.tasks.length > 0 && team.tasks.every((task) => task.state === "done" && (!task.commit || merged.includes(task.id)));
 
 /** One task at a time, only your own, and only when the work before it is done. */
+/** Who started a task until now. An older Runthrough in the team drops the names. A branch without a start time still says that somebody put the task back. */
+export const startersOf = (task) => (task.branch && !task.starters.length && !task.startedAt ? ["another person"] : task.starters);
+
 export function start(team, name, id, now) {
   const person = findPerson(team, name);
   const task = findTask(team, id);
@@ -295,9 +300,7 @@ export function start(team, name, id, now) {
   const waits = waitsFor(team, task);
   if (waits.length) refuse(`${task.id} waits for ${list(waits.map((need) => `${need} (${findTask(team, need).owner})`))}.`);
   // The last one is the present one. The others stay, because their work can still be only on their own computer.
-  // An older Runthrough in the team drops the names. A branch without a start time still says that somebody put the task back.
-  const others = task.branch && !task.starters.length && !task.startedAt ? ["another person"] : task.starters;
-  const starters = [...others.filter((other) => !same(other, person.name)), person.name].slice(-TEAM_LIMITS.people);
+  const starters = [...startersOf(task).filter((other) => !same(other, person.name)), person.name].slice(-TEAM_LIMITS.people);
   return change(team, task.id, { state: "doing", starters, startedAt: now, branch: task.branch || branchOf(task, team.planned) }); // The note stays: it can say why the task is open again.
 }
 
@@ -318,9 +321,9 @@ export function under(team, id) {
 export function strayFiles(team, id, changed, merged = []) {
   const task = findTask(team, id);
   const needed = before(team.tasks, task.id);
-  const outside = changed.filter((file) => !task.files.some((place) => placesMeet(file, place)));
+  const outside = changed.filter((file) => !isFileOf(task, file));
   const taken = outside.flatMap((file) => {
-    const other = team.tasks.find((item) => !same(item.owner, task.owner) && !needed.has(item.id) && !isIn(merged, item) && item.files.some((place) => placesMeet(file, place)));
+    const other = team.tasks.find((item) => !same(item.owner, task.owner) && !needed.has(item.id) && !isIn(merged, item) && isFileOf(item, file));
     return other ? [{ file, id: other.id, owner: other.owner }] : [];
   });
   return { taken, unplanned: outside.filter((file) => !taken.some((item) => item.file === file)) };

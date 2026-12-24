@@ -2,7 +2,7 @@
 // The assistant's tools and the page on this computer both use it, so they always agree.
 import { createHash } from "node:crypto";
 import {
-  TeamError, addTask, checkName, findPerson, findTask, finish, hand, isAllMerged, join, leave, nextTask, release, removeTask, reopen, say, setPlan, start, strayFiles, under, waitsFor,
+  TeamError, addTask, checkName, findPerson, findTask, finish, hand, isAllMerged, isFileOf, join, leave, nextTask, release, removeTask, reopen, say, setPlan, start, startersOf, strayFiles, under, waitsFor,
 } from "../../src/team.js";
 import { findRemote, openBranches, openProject, openRepository, pullRequestLink } from "./git.mjs";
 
@@ -133,10 +133,13 @@ export function openSession(folder = process.cwd()) {
   };
 
   /** The people who worked on a task before its owner. Anyone can write the shared plan, so only names of the team count. */
-  const earlier = (team, task) => [...new Set(task.starters.filter((name) => name !== task.owner).map((name) => team.people.some((person) => person.name === name) ? name : "another person"))];
+  const earlier = (team, task) => [...new Set(startersOf(task).filter((name) => name !== task.owner).map((name) => team.people.some((person) => person.name === name) ? name : "another person"))];
 
-  /** Takes a task for this person. Gives the Git commands for the right starting point. */
-  async function startTask(id) {
+  /**
+   * Takes a task for this person. Gives the Git commands for the right starting point. If another person started the task and
+   * GitHub has no work of it, nobody takes it (`stopped`) before a person decides to begin again (`beginAgain`).
+   */
+  async function startTask(id, { beginAgain = false } = {}) {
     const name = await me();
     const old = theTeam(await project.read());
     const next = nextTask(old, name);
@@ -146,6 +149,13 @@ export function openSession(folder = process.cwd()) {
     // Check the repository first, so that a task is not taken when the work cannot start.
     await branches.check();
     const now = Date.now();
+    if (!again) start(old, name, wanted, now); // A task that cannot start gets the reason of the rule first.
+    const known = findTask(old, wanted);
+    // A finished task that opened again can have no branch any more, because its work is in the main branch.
+    if (!again && !beginAgain && !known.commit && earlier(old, known).length && !await branches.isOnGitHub(known)) {
+      const ready = old.tasks.filter((task) => task.id !== wanted && task.state === "todo" && task.owner === known.owner && !waitsFor(old, task).length).map((task) => task.id);
+      return { team: old, task: known, stopped: true, ready, before: earlier(old, known), commands: [], push: "", again };
+    }
     const team = again ? old : await project.update((current) => start(theTeam(current), name, wanted, now), `Start ${wanted}`);
     const task = findTask(team, wanted);
     return { team, task, again, before: earlier(team, task), ...await branches.startCommands(task, under(team, wanted)) };
@@ -184,7 +194,14 @@ export function openSession(folder = process.cwd()) {
     // After a hand-over, the open files of the first person still count, until that person works on another task.
     const isBusy = team.tasks.some((other) => other !== task && other.state === "doing" && other.owner === name);
     const isMine = (task.state === "doing" && task.owner === name) || (task.starters.includes(name) && !isBusy);
-    const found = await branches.unsaved(task, { isMine, finished: finished(team) });
+    const now = team.tasks.find((other) => other.state === "doing" && other.owner === name);
+    const merged = await mergedCommits(team, { maxAge: 60_000 });
+    const found = await branches.unsaved(task, {
+      isMine, finished: finished(team),
+      foreign: (files) => strayFiles(team, id, files, merged).taken,
+      // This person works on another task now. Open files of this one get no lines, but nobody may lose them from view.
+      left: (files) => (isBusy && task.starters.includes(name) ? files.filter((file) => isFileOf(task, file) && !isFileOf(now, file)) : []),
+    });
     if (!found.commands.length) return found;
     // The terminal of the person is mostly in another folder. A folder with a character that a terminal reads as a command
     // gets no line. Then the page shows its name, and the person goes there first.

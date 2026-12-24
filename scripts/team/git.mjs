@@ -213,11 +213,14 @@ export function openBranches(git) {
     return { commands, push: `git push -u ${remote} ${task.branch}`, isThere: Boolean(await findRef(git, remote, old[0])), base };
   }
 
+  const isOnGitHub = async (task) => Boolean(await findRef(git, await findRemote(git), `refs/heads/${task.branch}`));
+
   /**
    * What this folder has for a task and its branch on GitHub does not, with the commands that save it. It changes no file,
    * index or own branch. `isMine` says that the open files here can be work for this task. `finished` has all finished tasks.
+   * Of the open files, `foreign` finds the ones of other tasks, and `left` the ones of this task when the person works on another one.
    */
-  async function unsaved({ id, branch, files }, { isMine = true, finished = [] } = {}) {
+  async function unsaved({ id, branch, files }, { isMine = true, finished = [], foreign = () => [], left: findLeft = () => [] } = {}) {
     const remote = await findRemote(git);
     const ref = `refs/heads/${branch}`;
     // One question to GitHub, because this computer can still remember a branch that somebody deleted.
@@ -243,17 +246,32 @@ export function openBranches(git) {
     const elsewhere = [];
     const names = counts ? (await git(["for-each-ref", "--count=100", "--sort=-committerdate", "--format=%(refname:lstrip=2)", "refs/heads"])).split("\n") : [];
     for (const name of names) if (name && ![here, branch, ...saves].includes(name) && !await isSent(`refs/heads/${name}`, files)) elsewhere.push(name);
-    const answer = (commands, conflicts = []) => ({ isMine: counts || !isLocalSent || waiting.length > 0, isThere, here: isOn ? "" : here, isSafe: !commands.length && !conflicts.length && !elsewhere.length, conflicts, elsewhere, commands });
+    let others = [], left = [], isStuck = false;
+    const answer = (commands, conflicts = []) => ({
+      isMine: counts || !isLocalSent || waiting.length > 0 || left.length > 0, isThere, here: isOn ? "" : here,
+      isSafe: !commands.length && !conflicts.length && !elsewhere.length && !left.length && !isStuck, conflicts, elsewhere, others, left, isStuck, commands,
+    });
 
     const conflicts = counts ? (await git(["diff", "--name-only", "--diff-filter=U", "-z"])).split("\0").filter(Boolean) : [];
     if (conflicts.length) return answer([], [...new Set(conflicts)]);
     const isMerging = await has("MERGE_HEAD");
     // No lock: the assistant can use Git in this folder at the same moment. The other two options keep a personal setting out.
-    const isDirty = counts && (isMerging || Boolean(await git(["--no-optional-locks", "status", "--porcelain", "--untracked-files=normal", "--ignore-submodules=dirty"])));
+    const open = (await git(["--no-optional-locks", "status", "--porcelain", "-z", "--no-renames", "--untracked-files=all", "--ignore-submodules=dirty"]))
+      .split("\0").filter(Boolean).map((row) => ({ file: row.slice(3), isStaged: !" ?".includes(row[0]) }));
+    // In the middle of a merge, the files of other tasks come from the merge.
+    if (!isMerging && counts) others = foreign(open.map(({ file }) => file));
+    if (!isMerging && !counts) left = findLeft(open.map(({ file }) => file));
+    const isOther = ({ file }) => others.some((other) => other.file === file);
+    const isDirty = counts && (isMerging || !open.every(isOther));
     const isHereSent = !counts || (!isDirty && await isSent("HEAD"));
     if (isHereSent && isLocalSent && !waiting.length) return answer([]);
 
-    const commit = isDirty ? ["git add -A", `git commit -m "Unfinished work on ${id}"`] : [];
+    // The files of other tasks stay out of the commit. If a terminal could read one of the names wrong, or if there are many, the person moves them first.
+    isStuck = isDirty && (others.length > 10 || !others.every(({ file }) => /^[\p{L}\p{N}_.][\p{L}\p{N} _.,/@+()[\]-]*$/u.test(file)));
+    if (isStuck) return answer([]);
+    const add = [...(open.some((item) => item.isStaged && isOther(item)) ? ["git reset -q"] : []),
+      others.length ? `git add -A -- ":(top)" ${others.map(({ file }) => `":(top,literal,exclude)${file}"`).join(" ")}` : "git add -A"];
+    const commit = isDirty ? [...add, `git commit -m "Unfinished work on ${id}"`] : [];
     // GitHub refuses a push that does not have the newest work of the branch.
     const isBehind = isThere && isLocal && !await isIn(there, ref);
     const end = [...(isBehind ? [`git fetch ${remote}`, `git merge --no-edit ${remote}/${branch}`] : []), ...waiting.map((name) => `git merge --no-edit ${name}`), `git push -u ${remote} ${branch}`];
@@ -381,7 +399,7 @@ export function openBranches(git) {
   /** The name of the main branch on GitHub. */
   const mainName = async () => main ?? (await refresh(), main);
 
-  return { check, startCommands, unsaved, pushedWork, merged, mainName };
+  return { check, startCommands, isOnGitHub, unsaved, pushedWork, merged, mainName };
 }
 
 /** The page on GitHub that opens a pull request. Never contains a login from the address. */
