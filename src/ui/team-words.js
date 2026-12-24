@@ -108,7 +108,7 @@ export function aloneNote({ team, me }) {
 export function savedWords(work, id) {
   if (!work) return { title: "Looking at your work…", about: "", lines: "" };
   if (!work.ok) return { title: "Runthrough cannot see if your work is on GitHub", about: work.problem, lines: "" };
-  const { isThere, isSafe, here, folder = "", conflicts = [], commands } = work;
+  const { isThere, isSafe, here, folder = "", conflicts = [], elsewhere = [], commands } = work;
   if (conflicts.length) return {
     title: "Repair these files first", lines: "", place: conflicts.join("\n"),
     about: "They have two versions that do not fit together. Open each file. Keep the lines that you want, and remove the lines that start with <<<<<<<, ======= or >>>>>>>. Then run “git add -A” in the folder of your project. After that, this window shows the next lines.",
@@ -116,9 +116,11 @@ export function savedWords(work, id) {
   if (isSafe) return isThere
     ? { title: "Your work is on GitHub", about: "The work in this folder is there. The next person can go on from it.", lines: "" }
     : { title: "There is nothing to save", about: "This folder has no new work for this task.", lines: "" };
+  const others = elsewhere.length ? `${elsewhere.map((name) => `“${name}”`).join(", ")} ${elsewhere.length === 1 ? "is a branch" : "are branches"} in this folder with changes in the files of ${id} that the next person does not get. If you need them, merge them into the branch of ${id} and push it.` : "";
+  if (!commands.length) return { title: "Look at your other branches first", about: others, lines: "" };
   return {
     title: "Save your work first", lines: commands.join("\n"), place: folder,
-    about: `You need no AI for this. First take passwords and keys out of the files, because everyone who can read the repository can read the branch. Then open a new terminal window${folder ? ", and go to the folder of your project. Its name is below. Run these lines only in that folder" : " and run these lines"}. Press Enter after the last one. They put your work on GitHub, on the branch of ${id}.${here ? ` Now this folder is on “${here}”.` : ""}`,
+    about: `You need no AI for this. First take passwords and keys out of the files, because everyone who can read the repository can read the branch. Then open a new terminal window${folder ? ", and go to the folder of your project. Its name is below. Run these lines only in that folder" : " and run these lines"}. Press Enter after the last one. They put your work on GitHub, on the branch of ${id}.${here ? ` Now this folder is on “${here}”.` : ""}${others && ` ${others}`}`,
   };
 }
 
