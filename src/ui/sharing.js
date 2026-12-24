@@ -141,7 +141,7 @@ function drawSharedPlan(plan) {
     make("h3", { text: plan.name || "Untitled plan" }),
     make("p", { text: plan.moment || "It does not say what judges must see." }),
     make("ol", {}, plan.steps.map((step) => make("li", {
-      text: `${step.title || "Untitled step"} (${step.owner || "no owner"}, ${formatTime(step.seconds)})`,
+      text: `${step.title || "Untitled step"} (${step.owner || "no owner"},\u00a0${formatTime(step.seconds)})`,
     }, step.notes ? [make("p", { className: "hint", text: step.notes })] : []))),
     make("p", { text: `The steps take ${formatTime(totalSeconds(plan))}. The time limit is ${formatTime(plan.limitSeconds)}.` }),
     make("p", { text: `If it breaks: ${plan.backup.action || "not decided yet"}` }),

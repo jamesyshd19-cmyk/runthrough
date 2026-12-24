@@ -37,8 +37,9 @@ page("a visitor changes the size of the team and stops the marbles", async (open
   await p.click("#stop");
   assert.equal(await p.evaluate('document.getElementById("stop").getAttribute("aria-pressed")'), "true");
   assert.ok(await drawn(p) <= 2, "The run still draws");
+  const before = await p.evaluate("window.pictures");
   await p.click("#stop");
-  await until(async () => await drawn(p) > 2, "The run did not go on");
+  await until(() => p.evaluate(`window.pictures > ${before + 4}`), "The run did not go on"); // A computer without a graphics card draws a few pictures in a second.
 });
 
 page("“It broke” shows the backup in its place, and goes back", async (open) => {
