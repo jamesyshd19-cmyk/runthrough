@@ -328,10 +328,13 @@ describe("the real launcher of this system", { concurrency: 1 }, () => {
   });
 
   test("it is made, starts one server for the project, and goes away with it", async () => {
-    for (const time of ["new", "again"]) { // Once from outside of the project, as in the guide, and once in it.
-      const { status, stdout, stderr } = await (time === "new" ? run(cli, [basename(project)], top) : run(cli, []));
+    const inside = join(project, "src");
+    mkdirSync(inside);
+    // From outside of the project, as in the guide, then from a folder in it, and then again.
+    for (const [words, place] of [[[basename(project)], top], [["src"], project], [[], inside]]) {
+      const { status, stdout, stderr } = await run(cli, words, place);
       assert.equal(status, 0, stderr);
-      assert.ok(stdout.includes(project), time);
+      assert.ok(stdout.includes(`It opens this project:\n  ${project}\n`), stdout);
     }
     assert.equal(JSON.parse(readFileSync(join(places.data, "launcher.json"), "utf8")).folder, project);
     assert.deepEqual(readdirSync(dirname(places.top)).filter((name) => name.startsWith(".runthrough-")), []);
