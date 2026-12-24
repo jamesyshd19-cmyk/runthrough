@@ -169,7 +169,7 @@ function drawMessage(message, { me, colours, news }) {
         ...(news.has(message.number) ? [make("span", { className: "new", text: "New" })] : []),
       ]),
       make("p", { className: "message-words", text: message.text }),
-      make("i", { "data-number": message.number }), // The end of the message. When it was on the screen, the person saw the message.
+      make("i", { "data-message": `${message.number} ${message.at}` }), // The end of the message. When it was on the screen, the person saw the message.
     ]),
   ]), message.from, colours.get(message.from));
 }

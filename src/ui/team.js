@@ -41,7 +41,7 @@ let draftTo = "";      // The person that a message was for, before a reload.
 let emptyDemo = "";    // The empty demo that this page showed last. What a person writes into it is for this team.
 let heard = null;      // What a screen reader knows of the top: { title, news }. Nothing before the first board.
 let isAsked = false;   // The person pressed “Check now” and waits for an answer.
-const onScreen = new Set(); // The numbers of the messages that were on the screen during this visit.
+const onScreen = new Set(); // The messages that were on the screen during this visit: number and time, because a new team begins at 1 again.
 let newFrom = null;    // Messages after this number have the mark "New". It stays the same during one visit of Build.
 
 // ---------- Asking the server ----------
@@ -258,7 +258,7 @@ function drawTeam(team, hasTasks) {
   // Not on every check: a new board would close a menu or lose a selection of text.
   const { checkedAt, ...rest } = view;
   if (currentView() !== "build") newFrom = null;
-  newFrom ??= lastRead();
+  if (newFrom === null || lastRead() < newFrom) newFrom = lastRead(); // It only falls when another team has this address.
   const now = JSON.stringify([rest, showAll, newFrom, app.plan.steps.map((step) => step.owner)]);
   if (now === drawn) return;
   drawn = now;
@@ -285,11 +285,11 @@ function lastRead() {
   return last.at > readAt ? 0 : last.number; // Another team has this address now, or another tab knows more messages.
 }
 
-const unseen = () => unread(view, lastRead()).filter(({ number }) => !onScreen.has(number));
+const unseen = () => unread(view, lastRead()).filter(({ number, at }) => !onScreen.has(`${number} ${at}`));
 
 /** A message counts when its end was on the screen, also a very long one. One that arrives above or below the screen stays new. */
 const watch = isLive && new IntersectionObserver((entries) => {
-  for (const { target, isIntersecting } of entries) if (isIntersecting) onScreen.add(Number(target.dataset.number));
+  for (const { target, isIntersecting } of entries) if (isIntersecting) onScreen.add(target.dataset.message);
   const [first] = unseen();
   const last = first ? first.number - 1 : newest().number; // After a reload, only what comes after the last message without a gap is new.
   if (last > lastRead()) writeText(storage, readKey(), `${last} ${Date.now()}`);
@@ -298,7 +298,7 @@ const watch = isLive && new IntersectionObserver((entries) => {
 
 function watchMessages() {
   watch.disconnect();
-  $("messages").querySelectorAll("[data-number]").forEach((end) => watch.observe(end));
+  $("messages").querySelectorAll("[data-message]").forEach((end) => watch.observe(end));
 }
 
 // A plan or a message that is only half written stays after a reload, but only in this tab.
