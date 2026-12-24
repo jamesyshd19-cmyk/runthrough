@@ -1511,6 +1511,13 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     await a.follow((await a.startTask("T1")).commands);
     await a.commit("a", "Ana's code");
     await refused(a.finishTask({ withoutCode: true }), /^The branch t1-build-a on this computer has work that the team would not get: a\./);
+    // No answer of Git is not the same as "no work", at both ends of a task.
+    const real = openRepository(a.folder);
+    const branches = openBranches((args, options) => (args.at(-1).startsWith(`refs/heads/${T1}`) ? Promise.reject(new TeamError("No answer in time")) : real(args, options)));
+    const task = { id: "T1", branch: T1, files: ["a"] };
+    await refused(branches.noWork(task, [], []), /^No answer in time/);
+    await a.git("push", "-q", "origin", `HEAD~1:refs/heads/${T1}`);
+    await refused(branches.pushedWork(task, [], []), /^No answer in time/);
   });
 
   test("a task ends without code if its branch has no work of its own, or if the main branch has it", async () => {
