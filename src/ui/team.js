@@ -6,7 +6,7 @@ import { accessPage, invitation, joinCommand, joinPage, readRepository, reposito
 import { LIMITS, createStep } from "../plan.js";
 import { exampleTeam } from "../team-example.js";
 import { NAME_TAKEN, isAllMerged, seenTask, waitsFor } from "../team.js";
-import { $, ask, isLive, keepFocus, make } from "./dom.js";
+import { $, ask, isLive, keepFocus, make, project } from "./dom.js";
 import { app, onDraw, replaceWithUndo } from "./state.js";
 import { marble } from "./marble.js";
 import { drawBoard, drawMerge, drawMessages, drawPeople, drawPlan, everyone, moodOf, taskFacts, tick } from "./team-board.js";
@@ -41,7 +41,8 @@ async function request(body, path = "/api/team") {
   const response = await fetch(path, {
     signal: AbortSignal.timeout(WAIT_MS),
     cache: "no-store",
-    ...(body && { method: "POST", headers: { "Content-Type": "application/json", "X-Runthrough": "1" }, body: JSON.stringify(body) }),
+    headers: { "X-Runthrough-Project": project, ...(body && { "Content-Type": "application/json", "X-Runthrough": "1" }) },
+    ...(body && { method: "POST", body: JSON.stringify(body) }),
   }).catch(() => null);
   const answer = await response?.json().catch(() => null);
   if (!answer || typeof answer !== "object") return { ok: false, problem: NO_ANSWER };
@@ -117,9 +118,9 @@ function draw() {
 
   // The form keeps its text, because it only moves between the first step and its own place.
   const place = team && hasTasks ? $("team-join") : $("join-place");
-  if ($("join-form").parentElement !== place) place.append($("join-form"));
-  $("join-form").hidden = isMember;
   $("team-join").hidden = !view || isMember || !hasTasks;
+  if ($("join-form").parentElement !== place) keepFocus(() => place.append($("join-form")));
+  $("join-form").hidden = isMember;
   $("team-start").hidden = !view || hasTasks;
   $("team-joined").hidden = !isLive || !team?.people.length;
   $("team-build").hidden = $("team-plan").hidden = !hasTasks;
@@ -170,7 +171,7 @@ function drawPlanForm(team, isMember) {
     clearPlanStatus();
   }
   // The tool refuses a new plan after the start. Only a person who is writing one still sees the field, so that their text does not disappear.
-  again.hidden = !isLive || !isMember || (isStarted && !(again.open && $("plan-text").value));
+  again.hidden = !isLive || !isMember || (isStarted && !$("plan-text").value);
   const isLate = isLive && isStarted;
   const note = isLate ? "Work has started, so this team cannot get a new plan now. Your text is still here."
     : isLive && hasTasks ? "Nobody has started yet, so a new plan can still replace this one."
@@ -346,7 +347,10 @@ function drawTaskDialog() {
   const canChange = isLive && Boolean(view.me);
   $("task-title").textContent = `${task.id}: ${task.title}`;
   $("task-face").replaceChildren(marble(everyone(view).colours.get(task.owner)));
-  $("task-facts").replaceChildren(...taskFacts(view.team, task));
+  // Not on every check: a person can have a name of a file selected here.
+  const facts = JSON.stringify([task, view.team.tasks.map(({ id, title, owner }) => [id, title, owner])]);
+  if ($("task-facts").dataset.now !== facts) $("task-facts").replaceChildren(...taskFacts(view.team, task));
+  $("task-facts").dataset.now = facts;
   const why = {
     todo: "Nobody works on it now, so another person can take it.",
     doing: task.owner === view.me ? "" : "If the work stopped, for example because an AI has no usage left, give it to another person or put it back. The branch does not change.",

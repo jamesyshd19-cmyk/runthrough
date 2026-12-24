@@ -168,7 +168,7 @@ bowl.castShadow = bowl.receiveShadow = true;
 bowl.rotation.x = TILT;
 scene.add(bowl);
 
-let people = 4, width = 0.6, way = { length: 1, frames: [] }, rolling = [], resting = [], drawn = 0;
+let people = Number(document.getElementById("people").textContent), width = 0.6, way = { length: 1, frames: [] }, rolling = [], resting = [], drawn = 0;
 const laneAt = (lane) => (lane - (people - 1) / 2) * width;
 
 function build() {
@@ -228,15 +228,17 @@ function build() {
 
 // ---------- Move it ----------
 
-const pointer = { x: -1e4, y: 0 };
+const pointer = { x: -1e4, y: 0 }, stop = document.getElementById("stop");
+let isStopped = false;
+const isStill = () => isStopped || calm.matches;
 let last = performance.now(), clock = 0, seen = scrollY, push = 0;
 
 function draw(now) {
-  const dt = Math.min(0.05, (now - last) / 1000), size = width * 0.42;
+  const dt = MathUtils.clamp((now - last) / 1000, 0, 0.05), size = width * 0.42;
   last = now;
   push += (Math.min(6, Math.abs(scrollY - seen) / 60) - push) * 0.1; // The run goes faster while the visitor scrolls.
   seen = scrollY;
-  if (!calm.matches) clock += dt * (SPEED + push);
+  if (!isStill()) clock += dt * (SPEED + push);
   camera.position.y = -(scrollY + innerHeight / 2) / UNIT;
   sun.target.position.set(camera.position.x, camera.position.y, 0);
   sun.position.set(camera.position.x - 7, camera.position.y + 11, 16);
@@ -244,7 +246,7 @@ function draw(now) {
 
   // At the start the ribbon runs into the page.
   if (drawn < 1) {
-    drawn = calm.matches ? 1 : Math.min(1, drawn + dt / 1.6 * Math.min(1, 14 / way.length) + drawn * dt * 1.2);
+    drawn = isStill() ? 1 : Math.min(1, drawn + dt / 1.6 * Math.min(1, 14 / way.length) + drawn * dt * 1.2);
     const all = ribbon.geometry.index.count, steps = way.frames.length - 1;
     ribbon.geometry.setDrawRange(0, drawn < 1 ? Math.floor(drawn * steps) * all / steps : all);
   }
@@ -254,7 +256,7 @@ function draw(now) {
     const near = Math.hypot(mouse.x - marble.position.x, mouse.y - marble.position.y);
     goal.set(pointer.x < 0 ? x : mouse.x - marble.position.x, pointer.x < 0 ? y : mouse.y - marble.position.y, 0).clampLength(0, 3);
     look(marble, goal.x, goal.y, dt);
-    if (near < size * 1.4 && marble.hop < 0.01 && !calm.matches) marble.lift = 3.2; // It jumps when you touch it.
+    if (near < size * 1.4 && marble.hop < 0.01 && !isStill()) marble.lift = 3.2; // It jumps when you touch it.
     marble.lift -= dt * 9;
     marble.hop = Math.max(0, marble.hop + marble.lift * dt);
     if (!marble.hop) marble.lift = 0;
@@ -280,10 +282,22 @@ function draw(now) {
 }
 
 addEventListener("pointermove", (event) => { if (event.pointerType === "mouse") Object.assign(pointer, { x: event.clientX, y: event.clientY }); }, { passive: true });
-addEventListener("team", (event) => { people = event.detail; build(); });
+addEventListener("team", (event) => { people = event.detail; build(); drawStill(); });
 
 await document.fonts.ready; // The words decide how long the page is.
 build();
 let wait;
-new ResizeObserver(() => { clearTimeout(wait); wait = setTimeout(build, 150); }).observe(document.body);
-renderer.setAnimationLoop(draw);
+new ResizeObserver(() => { clearTimeout(wait); wait = setTimeout(() => { build(); drawStill(); }, 150); }).observe(document.body);
+
+/** A run that stands still needs a new picture only when the page moves. */
+const drawStill = () => { if (isStill()) requestAnimationFrame(draw); };
+function go() {
+  renderer.setAnimationLoop(isStill() ? null : draw);
+  stop.hidden = calm.matches; // Then nothing moves, so there is nothing to stop.
+  stop.setAttribute("aria-pressed", isStopped);
+  drawStill();
+}
+addEventListener("scroll", drawStill, { passive: true });
+calm.addEventListener("change", go);
+stop.addEventListener("click", () => { isStopped = !isStopped; go(); });
+go();

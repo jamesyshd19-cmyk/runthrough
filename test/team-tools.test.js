@@ -238,7 +238,7 @@ test("the page on this computer reads the team, and other websites cannot", asyn
   const opened = await fetch(address);
   assert.match(opened.headers.get("content-security-policy"), /frame-ancestors 'none'/);
   const html = await opened.text();
-  assert.match(html, /<meta name="runthrough-team" content="on">/);
+  assert.match(html, /<meta name="runthrough-team" content="[0-9a-f]{32}">/);
   assert.match(html, /default-src 'none'; connect-src 'self';/);
 
   const board = await (await fetch(team)).json();

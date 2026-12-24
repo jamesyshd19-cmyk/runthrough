@@ -3,7 +3,7 @@
 // local server as "runthrough", without a terminal, and shows the page in a window of its own.
 import { execFile, spawn } from "node:child_process";
 import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
-import { cp, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { posix, win32 } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -224,12 +224,15 @@ const SHORTCUT = `$ErrorActionPreference = 'Stop'; $it = (New-Object -ComObject 
 $it.TargetPath = $env:RUNTHROUGH_TARGET; $it.Arguments = $env:RUNTHROUGH_WORDS; $it.IconLocation = $env:RUNTHROUGH_ICON
 $it.Description = $env:RUNTHROUGH_MARK; $it.WindowStyle = 7; $it.Save()`;
 
+/** "words" is a word of AppleScript itself, so the text comes as "argv". */
+export const ALERT = ["-e", "on run argv", "-e", 'display alert "Runthrough" message (item 1 of argv)', "-e", "end run"];
+
 /** Nobody sees a terminal here, so a problem needs a window too. */
 function tell(text) {
   process.exitCode = 1;
   console.error(text);
   if (wantsNoWindow()) return;
-  if (MAC) run("osascript", ["-e", "on run words", "-e", 'display alert "Runthrough" message (item 1 of words)', "-e", "end run", text]);
+  if (MAC) run("osascript", [...ALERT, text]);
   else if (WINDOWS) run(POWERSHELL, ["-NoProfile", "-Command", MESSAGE], { ...process.env, RUNTHROUGH_TEXT: text });
   else run("notify-send", [NAME, text]);
 }
@@ -255,6 +258,7 @@ function stateOf(path, markFile = path) {
   try { what = lstatSync(path); } catch { return ""; }
   if (what.isSymbolicLink()) return "other";
   try {
+    if (markFile !== path) return JSON.parse(readFileSync(markFile, "utf8")).madeBy === MARK ? "ours" : "other";
     const bytes = readFileSync(markFile);
     return bytes.includes(MARK) || bytes.includes(Buffer.from(MARK, "utf16le")) ? "ours" : "other"; // A shortcut has UTF-16.
   } catch { return "other"; }
@@ -266,6 +270,28 @@ function check({ top, data, entry }) {
   const other = found.find(([, state]) => state === "other");
   if (other) throw new TeamError(`${other[0]} is there already, and Runthrough did not make it. Nothing has changed. Move it or give it a different name first.`);
   return found.some(([, state]) => state === "ours");
+}
+
+const OURS = new Set(["app", "launcher.json", "launch", `${NAME}.ico`, `${NAME}.icns`, "Contents", "Info.plist", "MacOS", "Resources", NAME, ".DS_Store", "desktop.ini"]);
+
+/** We take the whole folder away, so nothing of another person may be in it. */
+async function checkInside({ top, data }) {
+  const { dirname } = WINDOWS ? win32 : posix;
+  for (const place of new Set([top, dirname(data), data])) {
+    if (!place.startsWith(top) || !existsSync(place)) continue;
+    const other = (await readdir(place)).find((name) => !OURS.has(name));
+    if (other) throw new TeamError(`${place} has something that Runthrough did not make: ${other}. Nothing has changed. Move it to another place first.`);
+  }
+}
+
+/** Windows holds a folder for a moment after its program stops. */
+async function move(from, to) {
+  for (let left = 20; ; left--) {
+    try { return await rename(from, to); } catch (error) {
+      if (!left || !["EPERM", "EBUSY", "EACCES"].includes(error.code)) throw error;
+      await delay(100);
+    }
+  }
 }
 
 /** Stops the server of the present app, so that no old program shows new files. */
@@ -280,9 +306,10 @@ async function stopOld(data) {
 async function make(places, folder) {
   const { join, dirname, relative } = WINDOWS ? win32 : posix;
   check(places);
+  await checkInside(places);
   await mkdir(dirname(places.top), { recursive: true });
   // First all of it in a new folder. If something fails, the present app still works.
-  const work = await mkdtemp(join(dirname(places.top), ".runthrough-"));
+  const work = await mkdtemp(join(dirname(places.top), ".runthrough-")), before = `${work}-before`;
   try {
     const inWork = (path) => join(work, relative(places.top, path));
     const data = inWork(places.data), { files, version } = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
@@ -302,24 +329,35 @@ async function make(places, folder) {
     if (WINDOWS) await writeFile(join(data, `${NAME}.ico`), ico(await picture(192), 192));
 
     await stopOld(places.data);
-    await rm(places.top, { recursive: true, force: true, maxRetries: 5 });
-    await rename(work, places.top);
+    if (existsSync(places.top)) await move(places.top, before);
+    await move(work, places.top);
     if (places.entry) await mkdir(dirname(places.entry), { recursive: true });
     if (WINDOWS) {
       const { target, words, icon } = shortcut({ node, top: places.top });
       await promisify(execFile)(POWERSHELL, ["-NoProfile", "-NonInteractive", "-Command", SHORTCUT], { windowsHide: true, timeout: 60_000, env: {
         ...process.env, RUNTHROUGH_ENTRY: places.entry, RUNTHROUGH_TARGET: target, RUNTHROUGH_WORDS: words, RUNTHROUGH_ICON: icon, RUNTHROUGH_MARK: MARK } });
     } else if (places.entry) await writeFile(places.entry, desktopEntry({ launch: places.launch, icon: join(places.data, "app", "assets", "icon-512.png") }));
+  } catch (error) {
+    // The app from before comes back.
+    if (existsSync(before)) {
+      await rm(places.top, { recursive: true, force: true, maxRetries: 5 });
+      await move(before, places.top);
+    }
+    throw error;
   } finally {
-    await rm(work, { recursive: true, force: true, maxRetries: 5 });
+    for (const folder of [work, before]) await rm(folder, { recursive: true, force: true, maxRetries: 5 });
   }
 }
 
 async function remove(places) {
   if (!check(places)) return false;
+  await checkInside(places);
   await stopOld(places.data);
   if (places.entry) await rm(places.entry, { force: true });
-  await rm(places.top, { recursive: true, force: true, maxRetries: 5 });
+  // First another name. If a file cannot go away yet, the app is still gone, and a new one can come.
+  const { join, dirname } = WINDOWS ? win32 : posix, work = await mkdtemp(join(dirname(places.top), ".runthrough-"));
+  await move(places.top, join(work, "old"));
+  await rm(work, { recursive: true, force: true, maxRetries: 10 });
   return true;
 }
 

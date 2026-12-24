@@ -1,6 +1,6 @@
 // Puts the website and the app in one folder. All links are relative, so it works at any address.
 import { realpathSync } from "node:fs";
-import { access, cp, rm } from "node:fs/promises";
+import { access, cp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { buildBundle } from "./bundle.mjs";
 
@@ -15,7 +15,15 @@ export async function build(dist = new URL("dist/", root)) {
   for (const file of app) {
     await cp(new URL(file, root), new URL("app/" + file, dist), { recursive: true });
   }
+  await preload(new URL("app/", dist));
   await buildBundle(new URL("runthrough.mcpb", dist));
+}
+
+/** One script asks for the next one, and each step is a trip over the internet. With this list, the browser gets them all at once. */
+async function preload(folder) {
+  const page = new URL("index.html", folder), html = await readFile(page, "utf8");
+  const scripts = (await readdir(new URL("src/", folder), { recursive: true })).filter((name) => name.endsWith(".js")).map((name) => name.replaceAll("\\", "/")).sort();
+  await writeFile(page, html.replace("</head>", `${scripts.map((name) => `  <link rel="modulepreload" href="src/${name}">\n`).join("")}</head>`));
 }
 
 if (realpathSync(process.argv[1] ?? "") === fileURLToPath(import.meta.url)) {

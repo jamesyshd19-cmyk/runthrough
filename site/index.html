@@ -27,19 +27,21 @@
 <body>
   <a class="skip" href="#main">Skip to the main text</a>
   <canvas id="run" aria-hidden="true"></canvas>
+  <button type="button" id="stop" aria-label="Stop the marbles" hidden></button>
 
   <!-- Each “way” is a place that the marble run goes through. site.css says where. -->
   <div class="part sun" id="top">
     <i class="way w1"></i><i class="way w2"></i><i class="way w3"></i><i class="way w4" data-z="1.2"></i><i class="way w5" data-z="2.2"></i><i class="way w6" data-z="2.2"></i><i class="way w7" data-z=".8"></i>
     <div class="in">
       <header>
-        <a class="wordmark" href="#top">runthrough</a>
+        <a class="wordmark" href="#top"><img src="app/assets/icon.svg" alt="" width="44" height="44">Runthrough</a>
         <nav aria-label="Page">
           <a href="#how">How it works</a>
           <a href="https://github.com/jamesyshd19-cmyk/runthrough">GitHub</a>
           <a class="small button" href="app/#start">Open the app</a>
         </nav>
       </header>
+      <svg id="still" class="marble" aria-hidden="true" hidden><use href="#m-red"/></svg>
       <main id="main" class="hero" tabindex="-1">
         <h1>Hack together. <br>Don’t collide.</h1>
         <p>The free app for hackathon teams. Paste one plan, and everyone’s own AI builds its part in its own lane.</p>

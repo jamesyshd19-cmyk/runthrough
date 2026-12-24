@@ -91,26 +91,26 @@
         <p id="team-problem" class="notice for-team" role="status" hidden></p>
         <p id="team-empty" class="notice for-team" role="status" hidden><b>The repository on GitHub has no files yet.</b> One person adds a README on GitHub, or pushes a first commit. Before that, nobody can start a task.</p>
 
+        <section id="team-join" class="for-team" aria-labelledby="join-heading" hidden>
+          <h2 id="join-heading">Join this team</h2>
+          <form id="join-form" class="join">
+            <div>
+              <label for="join-name">Your name</label>
+              <input id="join-name" maxlength="40" autocomplete="off" placeholder="Maya" aria-describedby="join-problem" required>
+            </div>
+            <div>
+              <label for="join-agent">Your AI</label>
+              <input id="join-agent" maxlength="40" autocomplete="off" list="agents" placeholder="Claude Code">
+            </div>
+            <button type="submit" class="primary">Join the team</button>
+            <p id="join-problem" class="form-problem" role="alert" hidden></p>
+            <button type="button" id="join-again" hidden></button>
+          </form>
+          <datalist id="agents"><option value="Claude Code"></option><option value="Codex"></option><option value="GitHub Copilot"></option><option value="Grok Build"></option></datalist>
+        </section>
+
         <!-- Plan: the steps to start, and then all the tasks to read -->
         <div id="view-plan" class="view" hidden>
-          <section id="team-join" aria-labelledby="join-heading" hidden>
-            <h2 id="join-heading">Join this team</h2>
-            <form id="join-form" class="join">
-              <div>
-                <label for="join-name">Your name</label>
-                <input id="join-name" maxlength="40" autocomplete="off" placeholder="Maya" aria-describedby="join-problem" required>
-              </div>
-              <div>
-                <label for="join-agent">Your AI</label>
-                <input id="join-agent" maxlength="40" autocomplete="off" list="agents" placeholder="Claude Code">
-              </div>
-              <button type="submit" class="primary">Join the team</button>
-              <p id="join-problem" class="form-problem" role="alert" hidden></p>
-              <button type="button" id="join-again" hidden></button>
-            </form>
-            <datalist id="agents"><option value="Claude Code"></option><option value="Codex"></option><option value="GitHub Copilot"></option><option value="Grok Build"></option></datalist>
-          </section>
-
           <section id="team-start" aria-labelledby="start-heading" hidden>
             <h2 id="start-heading" class="visually-hidden">The first steps</h2>
             <ol class="ai-steps team-steps">
