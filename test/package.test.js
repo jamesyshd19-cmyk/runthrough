@@ -32,13 +32,14 @@ describe("the files that npx gets", { concurrency: 1 }, () => {
 
   test("an AI gets the tools for the team and for the demo", () => {
     const ask = (id, method, params = {}) => JSON.stringify({ jsonrpc: "2.0", id, method, params });
-    const { stdout, stderr } = run([], [
+    const { status, stdout, stderr } = run([], [
       ask(1, "initialize", { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "test", version: "1" } }),
       JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }),
       ask(2, "tools/list"), "",
     ].join("\n"));
     const tools = stdout.trim().split("\n").map((line) => JSON.parse(line)).find(({ id }) => id === 2)?.result.tools.map(({ name }) => name);
     assert.ok(tools?.includes("start_task") && tools.includes("read_demo_plan"), stderr || stdout);
+    assert.equal(status, 0, stderr); // It ends by itself when the AI goes away.
   });
 
   test("the page gets each file that it asks for", async () => {
