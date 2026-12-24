@@ -238,15 +238,21 @@ export function openBranches(git) {
     const without = [base, ...earlier.map((item) => item.commit).filter(Boolean)];
     // -c also shows what a person changed by hand while they merged.
     const names = await git(["log", "-c", "--format=", "--name-only", "--no-renames", "-z", ref, "--not", ...without]);
-    // A file that was changed and then put back is not changed. To see it, compare with the versions that moved the file
-    // after this branch started: an earlier task, or the main branch. If none did, compare with the start.
+    // A file that was changed and then put back is not changed. So compare with what the branch is built on:
+    // the main branch at that time, and the newest earlier tasks that were not in it yet.
     const started = await git(["merge-base", base, ref]).catch(() => base);
-    const between = async (from, to) => new Set((await git(["diff", "--name-only", "--no-renames", "-z", from, to])).split("\0"));
-    const isNew = await between(started, ref);
-    const versions = await Promise.all(without.map(async (version) => ({ moved: await between(started, version), other: await between(version, ref) })));
+    const between = async (...range) => new Set((await git(["diff", "--name-only", "--no-renames", "-z", ...range])).split("\0"));
+    let under = [];
+    for (const commit of new Set(without.slice(1))) if (await isMerged(commit, ref) && !await isMerged(commit, started)) under.push(commit);
+    for (const commit of [...under]) {
+      for (const other of under) if (other !== commit && await isMerged(commit, other)) { under = under.filter((item) => item !== commit); break; }
+    }
+    const [isNew, inMain, notInMain, ...tasks] = await Promise.all([between(started, ref), between(started, base), between(base, ref),
+      ...under.map(async (commit) => ({ changed: await between(`${started}...${commit}`), other: await between(commit, ref) }))]);
     const files = [...new Set(names.split(/[\0\n]/).filter(Boolean))].filter((file) => {
-      const moved = versions.filter((version) => version.moved.has(file));
-      return moved.length ? moved.every((version) => version.other.has(file)) : isNew.has(file);
+      if (inMain.has(file) && !notInMain.has(file)) return false; // This work is in the main branch already.
+      const from = tasks.filter((item) => item.changed.has(file));
+      return from.length ? from.every((item) => item.other.has(file)) : isNew.has(file);
     });
     if (!files.length) throw new TeamError(`The branch ${task.branch} on GitHub has no new work. Commit and push it first. If this task has no files, or its work is in the main branch already, finish it with withoutCode.`);
     return { files, commit: ref, link: pullRequestLink(await git(["remote", "get-url", remote]), base.slice(remote.length + 1), task.branch) };
