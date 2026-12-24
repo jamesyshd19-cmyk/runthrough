@@ -31,6 +31,11 @@ When an AI stops in the middle, for example because it has no usage left:
 
 When the plan changes in the middle:
 
+- All open tasks of a person who leaves can go to a teammate in one step, on the page or with the AI. Before, two tasks in the same files blocked each other.
+- To divide a started task, Runthrough says how to keep its work. When somebody removes a started task, they hear on which branch its work is.
+- A person who waits or is finished hears which tasks of teammates they can take over.
+- A person who gets a new task receives a message. If Runthrough chose the person, the AI says who it is.
+- The AI knows how to stop a task for an urgent repair.
 - The person who had a task, or who gets one, receives a message with the reason. The reason stays on the task when somebody starts it again.
 - A task that opens again after a squash merge starts with the newest main branch, so it does not conflict with its own first work.
 - When everything is merged, the page and the AI say how to get the finished project. If GitHub does not answer, they do not guess.

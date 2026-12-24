@@ -367,3 +367,38 @@ test("a person who joins a finished project hears the real name of the main bran
   await ana.call("finish_task", { note: "Nothing to build", withoutCode: true });
   assert.match((await ben.call("join_team", { name: "Ben", agent: "Codex" })).text, /git switch trunk and then git pull/);
 });
+
+test("the assistant offers work to a person who waits or is finished, and moves or removes tasks with clear words", async (t) => {
+  git("", "clone", "-q", "hub.git", "seed");
+  git("", "init", "-q", "--bare", "night.git");
+  git("seed", "push", "-q", join(root, "night.git"), "HEAD:main");
+  for (const name of ["ana", "ben", "cem"]) git("", "clone", "-q", "night.git", `night ${name}`);
+  const [ana, ben, cem] = await Promise.all(["ana", "ben", "cem"].map((name) => assistant(t, `night ${name}`)));
+  for (const [who, name] of [[ana, "Ana"], [ben, "Ben"], [cem, "Cem"]]) await who.call("join_team", { name, agent: "Codex" });
+  const row = (title, owner, files, more) => ({ title, owner, files, minutes: 30, done: "It runs", ...more });
+  const night = { name: "Night", goal: "It works", tasks: [row("Server", "Ana", ["s/"]), row("Page", "Ben", ["w/"], { needs: ["T1"] }), row("Text", "Ana", ["t/"]), row("Style", "Ana", ["t/css/"]), row("Video", "Cem", ["v/"])] };
+  const saved = (await ana.call("plan_work", { ...night, division: /division: "(\w+)"/.exec((await ana.call("plan_work", night)).text)[1] })).text;
+  assert.doesNotMatch(saved, /Offer the user/);
+  assert.doesNotMatch((await ben.call("start_task")).text, /Offer the user/, "Nobody started yet");
+
+  await ana.call("start_task");
+  const waits = (await ben.call("start_task")).text;
+  assert.match(waits, /You wait\. T2 waits for T1 \(Ana\)\. Nobody started T5 Video \(Cem\)\. Offer the user to help with it, and do not take it yourself\. After the owner agrees, call change_task with give\./);
+  await cem.call("start_task");
+  assert.match((await cem.call("finish_task", { note: "ok", withoutCode: true })).text, /All your tasks are done\.$/m); // T3 and T4 move only together, so they are no offer.
+
+  assert.match((await cem.call("change_task", { change: "give", task: "T3", to: "Cem" })).text, /Give T3 and T4 to Cem in one step\.$/);
+  assert.match((await cem.call("change_task", { change: "remove", tasks: ["T3", "T4"] })).text, /^Only give takes several tasks/);
+  assert.match((await cem.call("change_task", { change: "give", tasks: ["T3", "T4"], to: "Cem" })).text, /Cem \(you\)[^]*T3 Text: ready[^]*T4 Style: ready[^]*Ana, Codex/);
+  assert.match((await ana.call("team_status")).text, /Cem to Ana, just now:\n> Cem has T3 and T4 now\. Do not work on them any more\./);
+
+  await cem.call("start_task", { task: "T3" });
+  assert.match((await cem.call("start_task", { task: "T4" })).text, /use put_back for T3, and start T4/);
+  await cem.call("change_task", { change: "put_back", task: "T3" });
+  assert.match((await cem.call("change_task", { change: "remove", task: "t3" })).text, /somebody started T3 on the branch t3-text\. The work on it stays on GitHub only if somebody pushed it\./);
+  assert.doesNotMatch((await cem.call("change_task", { change: "remove", task: "T4" })).text, /on the branch/);
+
+  const { owner, ...free } = row("Login", "", ["l/"], { needs: ["T2"] }); // The minutes are equal, and Ben has the task before it.
+  assert.match((await ana.call("change_task", { change: "add", new_task: free })).text, /Tell the user: Runthrough gave T6 to Ben, to keep the planned time even\. If Ben cannot do it/);
+  assert.match((await ben.call("team_status")).text, /Ana to Ben about T6, just now:\n> You have a new task, T6: Login\./);
+});

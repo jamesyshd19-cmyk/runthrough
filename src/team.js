@@ -28,7 +28,7 @@ const block = (value, limit = TEAM_LIMITS.text) => (typeof value === "string" ? 
 /** A list or an object where a name belongs is a mistake. An empty name would mean "nobody" or "everyone". */
 const nameOf = (value) => value !== null && typeof value === "object" ? refuse("Write each name as plain text.") : line(value, TEAM_LIMITS.name);
 const same = (a, b) => a.toLowerCase() === b.toLowerCase();
-const list = (names) => names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+export const list = (names) => names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 
 /**
  * A place in the repository: one file ("server/api.js") or a whole folder ("server/").
@@ -143,9 +143,9 @@ export function before(tasks, id, seen = new Set()) {
 export function crossings(tasks) {
   const found = [];
   tasks.forEach((a, index) => tasks.slice(index + 1).forEach((b) => {
-    if (same(a.owner, b.owner) || before(tasks, a.id).has(b.id) || before(tasks, b.id).has(a.id)) return;
+    if (same(a.owner, b.owner)) return;
     const place = a.files.find((x) => b.files.some((y) => placesMeet(x, y)));
-    if (place) found.push({ a: a.id, b: b.id, place });
+    if (place && !before(tasks, a.id).has(b.id) && !before(tasks, b.id).has(a.id)) found.push({ a: a.id, b: b.id, place });
   }));
   return found;
 }
@@ -206,7 +206,10 @@ export function addTask(team, value, merged = []) {
   const task = readTask(value, ids.length - 1, ids);
   if (task.needs.includes(task.id)) refuse("A task cannot need itself.");
   const tasks = divide([...team.tasks, task], team.people.map((person) => person.name));
-  refuseCrossing(tasks, task.id, merged);
+  // Without this, people remove the started task to divide it, and the new tasks begin without its work.
+  const busy = [...new Set(crossedWork(tasks, [task.id], merged).flatMap(({ a, b }) => [a, b]))].filter((id) => tasks.find((other) => other.id === id).state === "doing");
+  const it = busy.length === 1 ? "it" : "one of them";
+  refuseCrossing(tasks, [task.id], merged, busy.length ? ` ${list(busy)} ${busy.length === 1 ? "is" : "are"} in progress. To divide ${it}, push and finish the part that works now. Then add a task for each other part, and let it need the finished one. Do not remove ${it}, because a new task starts without its work.` : "");
   return { ...team, tasks, highest, planned: Math.max(team.planned, 1) }; // A first task is a first plan, too.
 }
 
@@ -226,16 +229,22 @@ export function removeTask(team, id) {
 const isIn = (merged, task) => task.state === "done" && (!task.commit || merged.includes(task.commit));
 
 /**
- * A finished task still counts until its work is in the main branch. Until then, a new task
- * in the same place must need it, or it starts from old code.
+ * The crossings of these tasks, or of all tasks. A finished task still counts until its work is in the
+ * main branch. Until then, a new task in the same place must need it, or it starts from old code.
  */
-function refuseCrossing(tasks, id = "", merged = []) {
+function crossedWork(tasks, ids = [], merged = []) {
   // The search needs all tasks, because a merged task can be the link between two others.
   const free = new Set(tasks.filter((task) => isIn(merged, task)).map((task) => task.id));
-  const crossed = crossings(tasks).filter(({ a, b }) => !free.has(a) && !free.has(b) && (!id || a === id || b === id));
+  return crossings(tasks).filter(({ a, b }) => !free.has(a) && !free.has(b) && (!ids.length || ids.includes(a) || ids.includes(b)));
+}
+
+const crossWords = (crossed) => `The work crosses. ${crossed.slice(0, 5).map(({ a, b, place }) => `${a} and ${b} both change ${place}.`).join(" ")}`;
+
+function refuseCrossing(tasks, ids, merged, more = "") {
+  const crossed = crossedWork(tasks, ids, merged);
   if (!crossed.length) return;
   const finished = tasks.filter((task) => task.state === "done" && crossed.some(({ a, b }) => a === task.id || b === task.id)).map((task) => task.id);
-  refuse(`The work crosses. ${crossed.slice(0, 5).map(({ a, b, place }) => `${a} and ${b} both change ${place}.`).join(" ")} ${finished.length ? `${list(finished)} ${finished.length === 1 ? "is" : "are"} finished but not in the main branch. Merge ${list(finished)} first, or: ` : ""}Give both to one person, split the files, or let one need the other.`);
+  refuse(`${crossWords(crossed)} ${finished.length ? `${list(finished)} ${finished.length === 1 ? "is" : "are"} finished but not in the main branch. Merge ${list(finished)} first, or: ` : ""}Give both to one person, split the files, or let one need the other.${more}`);
 }
 
 /**
@@ -296,7 +305,7 @@ export function start(team, name, id, now) {
   if (task.state === "done") refuse(`${task.id} is done.`);
   if (task.state === "doing") refuse(`${task.id} has already been started. Another session of ${person.name} may be on it.`);
   const open = team.tasks.find((other) => other.state === "doing" && same(other.owner, person.name));
-  if (open) refuse(`Finish ${open.id} first. Each person does one task at a time.`);
+  if (open) refuse(`Finish ${open.id} first. Each person does one task at a time. If ${task.id} is urgent, for example because others wait for a repair, ask the user. Then push the work on ${open.id}, use put_back for ${open.id}, and start ${task.id}.`);
   const waits = waitsFor(team, task);
   if (waits.length) refuse(`${task.id} waits for ${list(waits.map((need) => `${need} (${findTask(team, need).owner})`))}.`);
   // The last one is the present one. The others stay, because their work can still be only on their own computer.
@@ -350,7 +359,7 @@ export function reopen(team, id, note = "", merged = []) {
   const later = team.tasks.filter((other) => other.state !== "todo" && before(team.tasks, other.id).has(task.id));
   if (later.length) refuse(`${list(later.map((other) => other.id))} already builds on ${task.id}. Add a new task for the change.`);
   const next = change(team, task.id, { state: "todo", finishedAt: 0, note: block(note) });
-  refuseCrossing(next.tasks, task.id, merged);
+  refuseCrossing(next.tasks, [task.id], merged);
   return next;
 }
 
@@ -361,14 +370,43 @@ export function release(team, id, note = "") {
   return change(team, task.id, { state: "todo", startedAt: 0, note: block(note) || task.note });
 }
 
-/** Another person takes a task that nobody has started. The new split may not cross. Without a new note, the old one stays. */
-export function hand(team, id, name, merged = [], note = "") {
-  const task = findTask(team, id);
+const give = (team, ids, owner, note = "") => ids.reduce((next, id) => change(next, id, { owner, note: note || findTask(next, id).note }), team);
+
+/**
+ * These tasks and the other open tasks of the same people that must move with them, because they have the same files.
+ * Empty if that is not enough, for example because a finished task is in the way too.
+ */
+function movesTogether(team, ids, name, merged) {
+  const owners = ids.map((id) => findTask(team, id).owner);
+  const all = new Set(ids);
+  for (;;) {
+    const more = crossedWork(give(team, [...all], name).tasks, [...all], merged).flatMap(({ a, b }) => [a, b]).filter((id) => !all.has(id));
+    if (!more.length) return team.tasks.map((task) => task.id).filter((id) => all.has(id));
+    if (more.some((id) => findTask(team, id).state === "done" || !owners.includes(findTask(team, id).owner))) return [];
+    more.forEach((id) => all.add(id));
+  }
+}
+
+/**
+ * Another person takes a task that nobody has started, or several in one step. The new split may not cross, after
+ * all of them have moved. Without a new note, the old one stays.
+ */
+export function hand(team, ids, name, merged = [], note = "") {
+  const tasks = [...new Set([ids].flat().map((id) => findTask(team, id)))];
+  if (!tasks.length) refuse("Say which task, for example T2.");
   const person = findPerson(team, name);
-  if (task.state !== "todo") refuse(`${task.id} is ${task.state === "done" ? "done" : "in progress"}, so it stays with ${task.owner}.${task.state === "doing" ? " If the work stopped, put it back first." : ""}`);
-  if (same(task.owner, person.name)) refuse(`${task.id} is ${person.name}'s task already.`);
-  const next = change(team, task.id, { owner: person.name, note: block(note) || task.note });
-  refuseCrossing(next.tasks, task.id, merged);
+  for (const task of tasks) {
+    if (task.state !== "todo") refuse(`${task.id} is ${task.state === "done" ? "done" : "in progress"}, so it stays with ${task.owner}.${task.state === "doing" ? " If the work stopped, put it back first." : ""}`);
+    if (same(task.owner, person.name)) refuse(`${task.id} is ${person.name}'s task already.`);
+  }
+  const moved = tasks.map((task) => task.id);
+  const next = give(team, moved, person.name, block(note));
+  const together = movesTogether(team, moved, person.name, merged);
+  if (together.length > moved.length) {
+    const doing = together.filter((id) => findTask(team, id).state === "doing");
+    refuse(`${crossWords(crossedWork(next.tasks, moved, merged))} These tasks can move together. Give ${list(together)} to ${person.name} in one step.${doing.length ? ` ${list(doing)} ${doing.length === 1 ? "is" : "are"} in progress. If that work stopped, put it back first.` : ""}`);
+  }
+  refuseCrossing(next.tasks, moved, merged);
   return next;
 }
 
@@ -379,6 +417,9 @@ export function spareTasks(team, name, merged = []) {
   const waits = (task) => (waitsFor(team, task).length ? 1 : 0);
   return team.tasks.filter((task) => task.state === "todo" && !same(task.owner, name) && fits(task)).sort((a, b) => waits(a) - waits(b));
 }
+
+/** What a person who waits or is finished can offer to do: spare tasks that are ready. Before the first start, the plan is still new, and nobody needs help. */
+export const helpTasks = (team, name, merged) => (team.tasks.every((task) => task.state === "todo") ? [] : spareTasks(team, name, merged).filter((task) => !waitsFor(team, task).length));
 
 // ---------- Talking ----------
 
