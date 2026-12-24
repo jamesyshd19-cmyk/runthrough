@@ -93,6 +93,14 @@ export function aloneNote({ team, me }) {
     ? "give them tasks that nobody started, or add new ones." : "the work needs a new division: use “Give another plan” before anyone starts."}`;
 }
 
+/** Who can read the board. `isPublic` is `null` when nobody knows it yet. */
+export function whoReads({ repository = "", isPublic = null } = {}) {
+  const place = repository || "your team’s Git repository";
+  if (isPublic) return `${place} is public. Everyone on the internet can read the plan and the messages.`;
+  if (isPublic === false) return `${place} is private. Only people with access to it on GitHub can read the plan and the messages.`;
+  return `The board is kept in ${place}. Everyone who can read the repository can read it.`;
+}
+
 /** Is the work on a task safe? For the person who can have it in this folder. `lines` has what to type in a terminal. `work` is null before the first answer. */
 export function savedWords(work, id) {
   if (!work) return { title: "Looking at your work…", about: "", lines: "" };

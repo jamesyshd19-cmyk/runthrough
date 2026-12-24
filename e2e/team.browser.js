@@ -22,7 +22,7 @@ function teamServer({ team = null, me = "", merged = [], empty = false, website 
     remove: ({ task }) => { state.team = removeTask(state.team, task); },
   };
   const answer = () => state.problem ? { ok: false, problem: state.problem } : {
-    ok: true, me: state.me, repository: state.repository, team: state.team, merged: state.merged, empty: state.empty, checkedAt: Date.now(),
+    ok: true, me: state.me, repository: state.repository, team: state.team, merged: state.merged, empty: state.empty, isPublic: state.isPublic, checkedAt: Date.now(),
     waits: Object.fromEntries((state.team?.tasks ?? []).map(task => [task.id, waitsFor(state.team, task)]).filter(([, needs]) => needs.length)),
     next: state.me ? nextTask(state.team, state.me)?.id ?? "" : "",
   };
@@ -35,6 +35,7 @@ function teamServer({ team = null, me = "", merged = [], empty = false, website 
         if (request.method === "GET") {
           state.gets++;
           state.isNow = request.url.endsWith("?now");
+          await state.holdLook;
           return send("application/json", JSON.stringify(answer()));
         }
         let text = "";
@@ -275,6 +276,11 @@ scenario("a new team: join, see the steps, then the plan arrives", async open =>
   await see(p, "#invite-status", /^Copied/);
   await p.evaluate("window.copied = undefined");
   await p.click("#plan-fold summary"); // A person alone can still write the plan.
+  assert.equal(await p.visible("#plan-public"), false);
+  empty.state.isPublic = true;
+  await p.click("#team-check");
+  await p.wait("#plan-public"); // Before the plan is there, a person hears who can read it.
+  await see(p, "#team-footer", /is public\. Everyone on the internet can read the plan/);
   await p.fill("#plan-text", "x".repeat(20_001));
   await p.click("#copy-plan");
   await see(p, "#plan-problem", /20,001 letters. The most is 20,000/);
@@ -512,6 +518,16 @@ scenario("a check during a slow save does not hide the answer of the save", asyn
   assert.equal(slow.state.gets, gets);
   assert.equal(await p.evaluate('document.querySelector("#team-check").disabled'), false);
   assert.equal(await p.evaluate("Boolean(window.failed)"), false);
+
+  // A person who comes back during a check in the background gets a fresh one after it, for example just after a merge.
+  const more = slow.state.gets;
+  let answer;
+  slow.state.holdLook = new Promise(done => { answer = done; });
+  await p.click("#team-check");
+  await until(() => slow.state.gets === more + 1, "The page did not ask");
+  await p.evaluate('document.dispatchEvent(new Event("visibilitychange"))');
+  answer();
+  await until(() => slow.state.gets === more + 2 && slow.state.isNow, "The page did not ask again");
 }, slow.serve);
 
 const eight = teamServer({ me: "Person 1" });
