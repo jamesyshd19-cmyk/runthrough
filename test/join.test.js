@@ -3,7 +3,7 @@
 import test, { after, before, beforeEach, describe } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { createServer } from "node:http";
 import { createInterface } from "node:readline";
@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { OTHER_AIS, accessPage, folderCommand, invitation, joinCommand, joinPage, readRepository, repositoryName } from "../src/invite.js";
-import { boardLines, findProgram, linesTo, packageAddress, readProjectFiles, withoutProjectPrograms, writeProjectFiles } from "../scripts/team/connect.mjs";
+import { boardLines, findProgram, folderWord, linesTo, packageAddress, readProjectFiles, withoutProjectPrograms, writeProjectFiles } from "../scripts/team/connect.mjs";
 import { readAnswer } from "../scripts/team/sign-in.mjs";
 import { projectKey } from "../scripts/serve.mjs";
 
@@ -232,8 +232,12 @@ describe("runthrough join", { concurrency: 1 }, () => {
   });
 
   test("the page opens from outside of the project, so that npx reads nothing of the team", async () => {
-    const { page, text } = await run("ben", ["open", "plant-pal"], [], { PORT: "0", NO_OPEN: "1" }, [], async (url) => (await fetch(`${url}api/team`)).json());
+    const open = (folder) => run("ben", ["open", folder], [], { PORT: "0", NO_OPEN: "1" }, [], async (url) => (await fetch(`${url}api/team`)).json());
+    const { page, text } = await open("plant-pal");
     assert.equal(page?.me, "Ben", text); // Only the copy knows this.
+    assert.equal(page.folder, "plant-pal");
+    cpSync(join(root, "ben", "plant-pal"), join(root, "ben", "my garden"), { recursive: true });
+    assert.equal((await open("my garden")).page?.folder, folderWord("my garden")); // Its commands need the real folder, and not the name on GitHub.
   });
 
   test("nobody becomes another person by mistake", async () => {
@@ -269,6 +273,14 @@ describe("runthrough join", { concurrency: 1 }, () => {
     assert.deepEqual(linesTo("D:\\hack\\plant-pal", true), ["D:", 'cd "D:\\hack\\plant-pal"']); // The Command Prompt changes the drive only with a line of its own.
     for (const path of ["/home/$HOME", '/home/"a"', "/home/`a`", "/home/a!"]) assert.deepEqual(linesTo(path, false), []);
     assert.deepEqual(linesTo("C:\\100%\\a", true), []);
+  });
+
+  test("the name of a folder is one exact word, and never an option", () => {
+    const names = ["plant-pal", "my garden", "--remove"];
+    assert.deepEqual(names.map((name) => folderWord(name, false)), ["plant-pal", "'my garden'", "'./--remove'"]);
+    assert.deepEqual(names.map((name) => folderWord(name, true)), ["plant-pal", '"my garden"', '"./--remove"']);
+    if (isWindows) return;
+    for (const name of ["it's", "garden!", 'a "b" $HOME `id` \\ *', "ä;b&c|d"]) assert.equal(execFileSync("sh", ["-c", `printf %s ${folderWord(name)}`], { encoding: "utf8" }), name);
   });
 
   test("the board never opens from inside the project, also with a strange path", { skip: isWindows && "The rules for its paths are in the test above" }, () => {
