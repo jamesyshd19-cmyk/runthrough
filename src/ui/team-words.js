@@ -71,9 +71,9 @@ export function nextThing(view, now) {
   const take = (item) => `Nobody works on “${item.title}” now. ${item.owner} can open it here and give it to you.`;
   const [help] = helpTasks(team, me, view.merged);
   const more = help ? ` ${take(help)}` : "";
-  // A task can also wait for a later task of the same person. The friend who must act is behind that one.
+  // A task can also wait for another task of the same person. This is the one that only friends keep closed.
   const blockers = (item) => team.tasks.filter(({ id, owner }) => owner !== me && waits[item.id]?.includes(id));
-  const waiting = mine.find((item) => blockers(item).length);
+  const waiting = mine.find((item) => blockers(item).length && blockers(item).length === waits[item.id].length);
   if (waiting) {
     const first = blockers(waiting);
     return { title: `You wait for ${listNames([...new Set(first.map((item) => item.owner))])}`, hint: `${listNames(first.map((item) => `“${item.title}”`))} must be done first. Then you can start “${waiting.title}”.${more}` };

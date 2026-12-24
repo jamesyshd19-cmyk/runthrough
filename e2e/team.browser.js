@@ -288,6 +288,9 @@ ${plan}
 --- Our plan ends here ---`);
   assert.equal(empty.state.posts.length, 2); // The two tries to join. The plan is not sent.
   assert.equal(await p.evaluate('JSON.stringify([{ ...localStorage }, { ...sessionStorage }]).includes("Garden")'), false);
+  assert.equal(await p.visible("#plan-fold summary"), false); // With friends the field stays open, so the button at the top always finds it.
+  await p.click("#team-act");
+  assert.equal(await p.evaluate("document.activeElement.id"), "plan-text");
   await p.evaluate('document.querySelector("#plan-text").blur()');
 
   empty.state.team = setPlan(empty.state.team, { goal: "Water the plant", tasks: [{ title: "Read the sensor", files: ["sensor/"], done: "A value prints." }] });
@@ -415,7 +418,7 @@ scenario("text of the team stays text, a message arrives, and a typed one is not
   assert.equal(await p.value("#say-text"), "");
   assert.deepEqual(hostile.state.posts.at(-1).body, { do: "say", to: markup, text: markup });
   assert.equal(await text(p, ".message-words"), markup);
-  await p.fill("#say-text", "How far is t2?"); // The name of a task in the text is enough.
+  await p.fill("#say-text", "How far is t2? T1 is ready."); // The first name of a task in the text is enough.
   await p.click(/^Send$/);
   await see(p, "#say-status", /about T2/);
   assert.equal(hostile.state.posts.at(-1).body.task, "T2");

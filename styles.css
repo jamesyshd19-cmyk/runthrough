@@ -609,8 +609,8 @@ legend { font-weight: 800; }
   .stage-next { display: -webkit-box; overflow: hidden; font-size: 1rem; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
   .stage-trigger { margin-bottom: .4rem; }
   /* Next and Back, then the other four. Two rows leave the most space for the notes. */
-  .stage-actions #full-screen { flex-basis: auto; margin-left: 0; }
-  .stage-actions button { flex: 1 1 18%; padding: .25rem; white-space: nowrap; }
+  .stage-actions #full-screen { flex-basis: 28%; margin-left: 0; }
+  .stage-actions button { flex: 1 1 18%; padding: .25rem; }
   .stage-actions .stage-primary { flex-basis: 64%; min-height: 4rem; font-size: 1.25rem; }
 }
 @media (max-width: 40rem) and (max-height: 45rem) { .stage-next:not(.stage-trigger) { -webkit-line-clamp: 1; } } /* The words to say need the space. */
