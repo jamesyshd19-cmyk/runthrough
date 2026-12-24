@@ -3,6 +3,10 @@
 // An assistant starts it without a terminal, and gets the tools.
 const [mode = process.stdin.isTTY ? "open" : "mcp", ...words] = process.argv.slice(2);
 
+const { withoutProjectPrograms } = await import("./team/connect.mjs");
+const PATH = Object.keys(process.env).find((name) => name.toUpperCase() === "PATH"); // Windows writes it as "Path".
+if (PATH) process.env[PATH] = withoutProjectPrograms(process.env[PATH]);
+
 if (mode === "mcp") {
   const [{ serveTools }, demo, team, { closeLinks }] = await Promise.all(
     ["server", "tools", "team-tools", "links"].map((name) => import(`./mcp/${name}.mjs`)));

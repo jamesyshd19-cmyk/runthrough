@@ -1,6 +1,6 @@
 # Report a security problem
 
-Do not write it in a public issue. Use **[Report a vulnerability](https://github.com/jamesyshd19-cmyk/runthrough/security/advisories/new)** on GitHub. Only the maintainer can read it.
+Do not write it in a public issue. Use **[Report a vulnerability](https://github.com/jamesyshd19-cmyk/runthrough/security/advisories/new)** on GitHub. The report is private.
 
 Say what an attacker can do, and how to repeat it. Use sample data. Leave out real names, tokens and private repositories.
 
