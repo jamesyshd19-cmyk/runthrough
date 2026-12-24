@@ -43,7 +43,8 @@
       <div class="wrap welcome">
         <div>
           <h1 id="title" tabindex="-1">Join your team</h1>
-          <p id="lead" class="lead">You are invited to build this project with a team. You use your own AI: Claude Code, Codex or a different one. Runthrough divides the plan, and your AI works only on your tasks. It is free, and it has no AI of its own.</p>
+          <p id="invited" class="lead" hidden>This link invites you to build <b id="invited-name"></b>. The owner on GitHub is <b id="invited-owner"></b>.</p>
+          <p id="lead" class="lead">You use your own AI: Claude Code, Codex or a different one. Runthrough divides the plan, and your AI gets only your tasks. It is free, and it has no AI of its own.</p>
           <noscript><p class="lead">This page needs JavaScript to read the name of the project in your link. Turn it on, or ask the person who sent you the link for the steps.</p></noscript>
         </div>
 
@@ -75,9 +76,9 @@
       <li class="intro">
         <h2 class="name"><span class="number"><span class="unseen">Step </span>1</span> Accept on GitHub</h2>
         <div>
-          <p>Sign in to GitHub and accept the invitation to the project. If you have no account, <a href="https://github.com/signup" target="_blank" rel="noopener">make one<span class="unseen"> (opens a new tab)</span></a> and tell your friend its name.</p>
+          <p>Send your GitHub user name to the person who sent you this link, and wait until they add you. If you have no account, <a href="https://github.com/signup" target="_blank" rel="noopener">make one<span class="unseen"> (opens a new tab)</span></a> first. Then sign in to GitHub and accept the invitation.</p>
           <p class="act"><a id="accept" class="button" target="_blank" rel="noopener">Open the invitation on GitHub<span class="unseen"> (opens a new tab)</span></a></p>
-          <p class="hint">Does GitHub say that it did not find the page? Check that you are signed in to the right account. Then ask the owner of the project to add you, under Settings, Collaborators. If you are the owner, or accepted before, go to step 2.</p>
+          <p class="hint">Does GitHub say that it did not find the page? Check that you are signed in to the right account. Then ask if the owner of the project added you, under Settings, Collaborators. If you are the owner, or accepted before, go to step 2.</p>
         </div>
       </li>
 
@@ -86,25 +87,7 @@
         <p class="at-phone">Node.js, Git, and one AI, for example Claude Code or Codex. Do this on your computer.</p>
         <div class="at-computer">
           <p>You need Node.js, Git, and one AI that works in the files on your computer. Claude or ChatGPT in a browser is not enough.</p>
-          <table class="programs">
-            <thead><tr><th scope="col">Program</th><th scope="col">Is it there already?</th></tr></thead>
-            <tbody>
-              <tr><td><a href="https://nodejs.org" target="_blank" rel="noopener">Get Node.js<span class="unseen"> (opens a new tab)</span></a> <span>22 or newer</span></td><td><code>node --version</code></td></tr>
-              <tr><td><a href="https://git-scm.com" target="_blank" rel="noopener">Get Git<span class="unseen"> (opens a new tab)</span></a></td><td><code>git --version</code></td></tr>
-              <tr><td><a href="https://code.claude.com/docs/en/overview" target="_blank" rel="noopener">Get Claude Code<span class="unseen"> (opens a new tab)</span></a></td><td><code>claude --version</code></td></tr>
-              <tr><td><span>or </span><a href="https://developers.openai.com/codex/" target="_blank" rel="noopener">Get Codex<span class="unseen"> (opens a new tab)</span></a></td><td><code>codex --version</code></td></tr>
-              <tr><td><span>or </span><a href="https://github.com/jamesyshd19-cmyk/runthrough/blob/main/docs/other-ais.md" target="_blank" rel="noopener">Use a different AI<span class="unseen"> (opens a new tab)</span></a></td><td>See the guide</td></tr>
-            </tbody>
-          </table>
-          <p class="hint">To check, type a line from the table in a terminal and press Enter. A number means that the program is there. Step 3 shows how to open a terminal. After you install a program, open a new terminal window.</p>
-        </div>
-      </li>
-
-      <li class="intro">
-        <h2 class="name"><span class="number"><span class="unseen">Step </span>3</span> Run one command</h2>
-        <p class="at-phone">On your computer, this page gives you the command to copy.</p>
-        <div class="at-computer">
-          <!-- The words change without JavaScript. The script only chooses the first one. -->
+          <!-- The choice also changes the words in step 3. It is only CSS. The script makes the first choice. -->
           <fieldset class="systems">
             <legend>Your computer</legend>
             <input type="radio" name="system" id="mac" autocomplete="off" checked>
@@ -113,10 +96,31 @@
             <label for="windows">Windows</label>
             <input type="radio" name="system" id="linux" autocomplete="off">
             <label for="linux">Linux</label>
-            <p class="for-mac">Open a terminal: press <kbd>⌘ Space</kbd>, type <b>Terminal</b> and press <kbd>Return</kbd>. Copy the command below, paste it there with <kbd>⌘ V</kbd>, and press <kbd>Return</kbd>.</p>
-            <p class="for-windows">Open a terminal: press the <kbd>Windows</kbd> key, type <b>cmd</b> and press <kbd>Enter</kbd>. Copy the command below, paste it there with <kbd>Ctrl V</kbd>, and press <kbd>Enter</kbd>. Do not use PowerShell, because it can block the command.</p>
-            <p class="for-linux">Open the program <b>Terminal</b>. Copy the command below, paste it there with <kbd>Ctrl Shift V</kbd>, and press <kbd>Enter</kbd>.</p>
+            <p class="for-mac">Open a terminal: press <kbd>⌘ Space</kbd>, type <b>Terminal</b> and press <kbd>Return</kbd>.</p>
+            <p class="for-windows">Open a terminal: press the <kbd>Windows</kbd> key, type <b>cmd</b> and press <kbd>Enter</kbd>. Do not use PowerShell, because it can block the command in step 3.</p>
+            <p class="for-linux">Open the program <b>Terminal</b>.</p>
           </fieldset>
+          <p>In the terminal, type a line from the table and press Enter. A number means that the program is there.</p>
+          <table class="programs">
+            <thead><tr><th scope="col">Program</th><th scope="col">Type this to check</th></tr></thead>
+            <tbody>
+              <tr><td><a href="https://nodejs.org/en/download" target="_blank" rel="noopener">Get Node.js<span class="unseen"> (opens a new tab)</span></a> <span>22 or newer</span></td><td><code>node --version</code></td></tr>
+              <tr><td><a href="https://git-scm.com" target="_blank" rel="noopener">Get Git<span class="unseen"> (opens a new tab)</span></a></td><td><code>git --version</code></td></tr>
+              <tr><td><a href="https://code.claude.com/docs/en/overview" target="_blank" rel="noopener">Get Claude Code<span class="unseen"> (opens a new tab)</span></a></td><td><code>claude --version</code></td></tr>
+              <tr><td><span>or </span><a href="https://developers.openai.com/codex/" target="_blank" rel="noopener">Get Codex<span class="unseen"> (opens a new tab)</span></a></td><td><code>codex --version</code></td></tr>
+              <tr><td><span>or </span><a href="https://github.com/jamesyshd19-cmyk/runthrough/blob/main/docs/other-ais.md" target="_blank" rel="noopener">Use a different AI<span class="unseen"> (opens a new tab)</span></a></td><td>See the guide</td></tr>
+            </tbody>
+          </table>
+          <p class="hint"><span class="for-mac">For Node.js, download the macOS Installer, open it and keep the standard choices. For Git, type <code>git --version</code>. If Git is not there, your Mac offers to install it. Say yes.</span><span class="for-windows">For Node.js and Git, download the Windows installer, open it and keep the standard choices.</span><span class="for-linux">Get Git from the package manager of your system. For Node.js, follow its download page, because the version of your system can be too old.</span> After you install a program, open a new terminal window.</p>
+          <p class="hint"><a href="https://help.openai.com/en/articles/11369540-using-codex-with-your-chatgpt-plan" target="_blank" rel="noopener">Codex is included in the ChatGPT plans<span class="unseen"> (opens a new tab)</span></a>, also in the free one. <a href="https://code.claude.com/docs/en/setup#authenticate" target="_blank" rel="noopener">You can use Claude Code with a paid Claude plan or a Console account<span class="unseen"> (opens a new tab)</span></a>. You connect a different AI, for example GitHub Copilot, yourself. We have not tested a task with one yet.</p>
+        </div>
+      </li>
+
+      <li class="intro">
+        <h2 class="name"><span class="number"><span class="unseen">Step </span>3</span> Run one command</h2>
+        <p class="at-phone">On your computer, this page gives you the command to copy.</p>
+        <div class="at-computer">
+          <p>Copy the command. Paste it in the terminal with <span class="for-mac"><kbd>⌘ V</kbd>, and press <kbd>Return</kbd></span> <span class="for-windows"><kbd>Ctrl V</kbd>, and press <kbd>Enter</kbd></span> <span class="for-linux"><kbd>Ctrl Shift V</kbd>, and press <kbd>Enter</kbd></span>. Step 2 shows how to open a terminal.</p>
           <div class="run">
             <code id="command"></code>
             <button type="button" id="copy" class="button" aria-describedby="command">Copy the command</button>
@@ -125,11 +129,11 @@
           <h3>What the command does</h3>
           <p>It shows you what it will do. It asks for your first name, and which AI you use. Then it asks if you want to continue. If you say yes:</p>
           <ul class="does">
-            <li>It checks that GitHub lets you push to the project. If you are not signed in, it helps you first.</li>
+            <li>It checks that GitHub lets you send work to the project. This is called “push”. If you are not signed in, it helps you first.</li>
             <li>It copies the project to the folder <b id="folder"></b>, in the place where your terminal is. If your copy is there already, it uses that.</li>
             <li>It adds your first name and the name of your AI to the team’s list on GitHub. Everyone who can read the project can read it.</li>
             <li>It connects Runthrough to your AI: Claude Code only in this project, Codex in all your projects. It asks you again first. For a different AI, it shows you the command and the guide. If your team connected the project already, your AI can ask you too.</li>
-            <li>Your AI can then read the plan and the messages of the whole team. It works only on your tasks.</li>
+            <li>Your AI can then read the plan and the messages of the whole team. It gets only your tasks.</li>
           </ul>
           <p class="hint">The word <code>npx</code> comes with Node.js. It downloads Runthrough from GitHub and runs it. You can <a href="https://github.com/jamesyshd19-cmyk/runthrough" target="_blank" rel="noopener">read the code<span class="unseen"> (opens a new tab)</span></a> first.</p>
           <div class="answers">

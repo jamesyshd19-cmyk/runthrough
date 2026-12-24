@@ -1,6 +1,7 @@
 // These tests check the rules for a team in src/team.js.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   NAME_TAKEN, TEAM_LIMITS, TeamError, addTask, before, branchOf, checkName, crossings, divide, emptyTeam, findPerson, findTask, finish, hand, inbox,
   join, leave, markSeen, minutesOf, nextTask, placesMeet, readPlace, readTeam, release, removeTask, reopen, say, setPlan,
@@ -395,6 +396,15 @@ test("a branch with files of another person's open task cannot finish", () => {
   const team = start(working(), "Ana", "T1", NOW);
   refused(() => finish(team, "Ana", "T1", { changed: ["server/a.js", "Page/index.html"] }, NOW), /Page\/index\.html \(T2, Ben\)/);
   assert.equal(stateOf(finish(team, "Ana", "T1", { changed: ["server/a.js", "README.md"] }, NOW), "T1"), "done");
+});
+
+test("the README shows the refusal with the words that an AI gets", () => {
+  const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8");
+  const team = start(plan([task({ id: "T1", owner: "Ben", files: ["sensor/"] }), task({ id: "T2", owner: "Ana", files: ["server/"] })]), "Ben", "T1", NOW);
+  assert.throws(() => finish(team, "Ben", "T1", { changed: ["sensor/read.py", "server/send.js"] }, NOW), ({ message }) => {
+    assert.ok(readme.includes(`\n> ${message}\n`), message);
+    return true;
+  });
 });
 
 test("a finished task keeps its files until its branch is merged", () => {
