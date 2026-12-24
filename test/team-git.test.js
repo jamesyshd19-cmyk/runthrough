@@ -1313,8 +1313,6 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
   });
 });
 
-// Keep the fake clock out of the concurrent cases. Even if the payload and second
-// are identical, two independent starts must not count as one retried request.
 test("a project that is only half there yet is not an unreadable one", async () => {
   const { a, clone, bare } = await repo();
   const b = await clone("second");
@@ -1344,6 +1342,8 @@ test("a person who looks after a merge sees it at once", async (t) => {
   assert.deepEqual(await merged("?now"), ["T1"]);
 });
 
+// Keep the fake clock out of the concurrent cases. Even if the payload and second
+// are identical, two independent starts must not count as one retried request.
 test("only one clone of the same person wins a simultaneous start", async (t) => {
   const { a, clone, bare } = await repo();
   const b = await clone("second Ana");

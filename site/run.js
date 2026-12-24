@@ -333,6 +333,7 @@ new ResizeObserver(() => {
 }).observe(document.body);
 
 function go() {
+  last = performance.now(); // The time that the run stood still is not a slow picture.
   renderer.setAnimationLoop(isStill() ? null : draw);
   stop.hidden = calm.matches; // Then nothing moves, so there is nothing to stop.
   stop.setAttribute("aria-pressed", isStopped);
