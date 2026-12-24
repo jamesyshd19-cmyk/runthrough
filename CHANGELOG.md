@@ -14,7 +14,7 @@ Joining and the website:
 - `runthrough setup` writes two files for the team's repository that connect the AI of each teammate.
 - One short link invites a friend, for example `https://runthrough-app.vercel.app/join/#ana/plant-pal`. The page shows each step, from GitHub to the first task, with the words for Mac, Windows or Linux. On a phone, it sends the link to a computer. The website does not learn the name of the project.
 - The **Build** page has **Copy the invitation**: a short message for the team chat with this link in it. The left column shows what each person does now.
-- The website makes the link and the join command for your own repository.
+- The website makes the link and the join command for your own repository. The window for this has three short steps, and it shows the rest only when you ask for it.
 - The first visit is clearer: the website names the problem, the example explains itself, and the setup starts without a repository.
 
 When the plan changes in the middle:
