@@ -2,7 +2,7 @@
 // The assistant's tools and the page on this computer both use it, so they always agree.
 import { createHash } from "node:crypto";
 import {
-  TeamError, addTask, checkName, findPerson, findTask, finish, hand, isAllMerged, isFileOf, join, leave, list, nextTask, release, removeTask, reopen, say, setPlan, start, startersOf, strayFiles, under, waitsFor,
+  TeamError, addTask, checkName, findPerson, findTask, finish, hand, isAllMerged, isFileOf, join, leave, list, nextTask, isPackageFile, numbersOf, packagesOfOthers, release, removeTask, reopen, say, setPlan, start, startersOf, strayFiles, under, waitsFor,
 } from "../../src/team.js";
 import { findRemote, openBranches, openProject, openRepository, pullRequestLink } from "./git.mjs";
 
@@ -55,11 +55,10 @@ export function openSession(folder = process.cwd()) {
 
   const finished = (team) => team.tasks.filter((task) => task.state === "done" && task.commit);
 
+  const mergedOf = async (tasks, options) => (tasks.length ? [...await branches.merged(tasks, options)] : []);
+
   /** The commits of finished tasks that are in the main branch. */
-  async function mergedCommits(team, options) {
-    const commits = finished(team).map((task) => task.commit);
-    return commits.length ? [...await branches.merged(commits, options)] : [];
-  }
+  const mergedCommits = (team, options) => mergedOf(finished(team), options);
 
   async function mergedTasks(team, options) {
     const merged = await mergedCommits(team, options);
@@ -75,16 +74,29 @@ export function openSession(folder = process.cwd()) {
   function dividePlan(team, plan) {
     const next = setPlan(theTeam(team), plan);
     const code = createHash("sha256").update(JSON.stringify([team.tasks, next.planned, next.people.map((person) => person.name), next.name, next.goal, next.tasks])).digest("hex").slice(0, 8);
-    return { team: next, code, replaces: theTeam(team).tasks.length };
+    const renamed = numbersOf(plan.tasks).map((was, index) => [was, next.tasks[index].id]).filter(([was, id]) => was !== id);
+    return { team: next, code, replaces: theTeam(team).tasks.length, old: team.tasks.filter((task) => task.branch), renamed };
   }
 
   /** Saves a plan only if it is the division that the person saw. Someone else can have saved a plan in the meantime. */
   async function savePlan(plan, code) {
-    await me();
+    const from = await me(), at = Date.now();
+    const before = (await project.read())?.tasks.filter((task) => task.branch) ?? [];
+    const onGitHub = await branches.pushed(before.map((task) => task.branch)), merged = await mergedOf(before.filter((task) => task.commit)); // Also of a task that somebody opened again.
     return project.update((team) => {
       const now = dividePlan(team, plan);
       if (now.code !== code) throw new TeamError("This is not the division that the user agreed to. The team or the plan changed. Call plan_work without division, and show the new division to the user.");
-      return now.team;
+      if (!now.old.length) return now.team;
+      // A message has a limit, so a long list goes into more than one. No branch may get lost.
+      const isThere = (task) => onGitHub.includes(task.branch), isIn = (task) => merged.includes(task.commit), gone = now.old.filter((task) => !isThere(task));
+      const parts = (start, tasks) => Array.from({ length: Math.ceil(tasks.length / 10) }, (_, index) => `${start} ${tasks.slice(index * 10, index * 10 + 10).map((task) => `${task.branch} (${task.id}, ${task.owner})`).join(", ")}.`);
+      return [
+        "The team has a new plan. The old tasks are not on the board any more. Do not work on them.",
+        ...parts("These old branches stay on GitHub:", now.old.filter(isThere)),
+        ...parts("These old branches are gone, but their finished work is in the main branch:", gone.filter(isIn)),
+        ...parts("These old branches are gone from GitHub, and their finished work is not in the main branch. Ask that person to push the branch again:", gone.filter((task) => task.commit && !isIn(task))),
+        ...parts("These old branches are not on GitHub. If there is work on them, it is only on the computer of that person:", gone.filter((task) => !task.commit)),
+      ].reduce((all, text) => say(all, { from, text }, at), now.team);
     }, "Plan the work");
   }
 
@@ -180,7 +192,9 @@ export function openSession(folder = process.cwd()) {
       return next;
     }, `Start ${wanted}`);
     const task = findTask(team, wanted);
-    return { team, task, again, before: earlier(team, task), ...await branches.startCommands(task, under(team, wanted)) };
+    const commands = await branches.startCommands(task, under(team, wanted));
+    const packages = packagesOfOthers(team, wanted, await branches.filesNamed(isPackageFile), await mergedCommits(team, { maxAge: 60_000 }));
+    return { team, task, again, before: earlier(team, task), packages, ...commands };
   }
 
   /** Marks a task as done, after a look at what its branch on GitHub really changed. */
@@ -220,6 +234,7 @@ export function openSession(folder = process.cwd()) {
     const merged = await mergedCommits(team, { maxAge: 60_000 });
     const found = await branches.unsaved(task, {
       isMine, finished: finished(team),
+      isOwn: (file) => isFileOf(task, file),
       foreign: (files) => strayFiles(team, id, files, merged).taken,
       // This person works on another task now. Open files of this one get no lines, but nobody may lose them from view.
       left: (files) => (isBusy && task.starters.includes(name) ? files.filter((file) => isFileOf(task, file) && !isFileOf(now, file)) : []),
@@ -234,7 +249,11 @@ export function openSession(folder = process.cwd()) {
 
   return {
     me, view, work, startTask, finishTask, savePlan,
-    previewPlan: async (plan) => { await me(); return dividePlan(await project.read(), plan); },
+    async previewPlan(plan) {
+      await me();
+      const team = theTeam(await project.read()), next = dividePlan(team, plan), merged = await mergedOf(next.old.filter((task) => task.commit));
+      return { ...next, unmerged: next.old.filter((task) => task.commit && !merged.includes(task.commit)) };
+    },
     read: () => project.read(),
     update: project.update,
     async act(action, values) {

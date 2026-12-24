@@ -413,12 +413,27 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     const behind = await a.work("T2");
     assert.ok(behind.commands.some((line) => line.startsWith("git merge")));
     await assert.rejects(type(a, behind.commands));
-    const again = await a.work("T2");
-    const [, aside, back] = /run (git stash push .+) in the folder of your project\. Git then keeps them apart\. Open this window again and save your work\. At the end, (git stash pop --index) brings the files back/.exec(savedWords({ ok: true, ...again }, "T2").about);
-    await type(a, [aside]);
+    const aboutT2 = async () => savedWords({ ok: true, ...await a.work("T2") }, "T2").about;
+    const wayOut = async () => /because of these files, run (git .+) in the folder of your project\. Git then keeps them apart\./.exec(await aboutT2())[1];
+    const wayBack = async () => /Git keeps files of other tasks apart in this folder\. When your work is saved, run (git .+) there to bring them back\./.exec(await aboutT2())?.[1];
+    assert.equal(await wayBack(), undefined);
+    await type(a, [await wayOut()]);
     await type(a, (await a.work("T2")).commands);
     assert.equal((await a.work("T2")).isSafe, true);
+    // An own stash on top does not mix with it.
+    a.write("c", "an idea");
+    await a.git("stash", "-q");
+    // The window of T1 never says "safe" while Git keeps a file of T1 apart.
+    const kept = await a.work("T1");
+    assert.deepEqual([kept.isMine, kept.isSafe, kept.apart], [true, false, ["a"]]);
+    const { title, about } = savedWords({ ok: true, ...kept }, "T1");
+    assert.equal(title, "Files of T1 are only in this folder");
+    assert.match(about, /^Git keeps files of T1 apart in this folder: a\. The next person does not get them\. When your other work is saved, run git stash pop --index "stash@\{1\}" there/);
+    const back = await wayBack();
+    assert.equal(back, 'git stash pop --index "stash@{1}"');
     await type(a, [back]); // Both versions are still there.
+    assert.equal(await wayBack(), undefined);
+    await a.git("stash", "drop", "-q");
     assert.deepEqual([await a.git("show", ":a"), readFileSync(join(a.folder, "a"), "utf8")], ["half, and ready for a commit", "half, and newer"]);
     await a.git("rm", "-q", "--cached", "-f", "a");
     await b.git("switch", "-q", "main");
@@ -433,6 +448,35 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     await type(a, merging.commands);
     assert.deepEqual([await a.git("status", "--porcelain"), await a.git("show", `origin/${second.task.branch}:b`), (await a.work("T2")).isSafe], ["?? a", "finished work of Ben", true]);
 
+    // The same with a file of T3 that "git rm" took away.
+    await a.git("rm", "-q", "b");
+    await b.git("switch", "-q", second.task.branch);
+    await b.commit("more of Ben", "y");
+    await b.git("fetch", "-q");
+    await b.git("merge", "-q", "--no-edit", `origin/${second.task.branch}`);
+    await b.git("push", "-q", "origin", second.task.branch);
+    a.write("c", "even newer work on T2");
+    await assert.rejects(type(a, (await a.work("T2")).commands));
+    assert.match(await wayOut(), /^git reset -q -- ":\(top,literal\)b" && git stash push/);
+    await type(a, [await wayOut()]);
+    await type(a, (await a.work("T2")).commands);
+    assert.equal((await a.work("T2")).isSafe, true);
+    await type(a, [await wayBack()]);
+    assert.match(await a.git("status", "--porcelain"), /^ ?D b$/m);
+    await a.git("checkout", "-q", "HEAD", "--", "b");
+
+    // Two such stashes, and only the older one has a file of T1.
+    const aside = (file) => a.git("stash", "push", "-q", "-u", "-m", "Files of other tasks", "--", file);
+    await aside("a");
+    a.write("b", "changed by Ana");
+    await aside("b");
+    const lower = await a.work("T1");
+    assert.deepEqual([lower.isSafe, lower.apart, lower.back], [false, ["a"], 'git stash pop --index "stash@{1}"']);
+    assert.equal(await wayBack(), "git stash pop --index");
+    await type(a, [await wayBack()]);
+    await a.git("checkout", "-q", "HEAD", "--", "b");
+    await type(a, [(await a.work("T1")).back]);
+
     // A name that a terminal can read as a command gets no lines.
     await a.update((team) => ({ ...team, tasks: team.tasks.map((item) => (item.id === "T3" ? { ...item, files: ["b", "docs"] } : item)) }));
     mkdirSync(join(a.folder, "docs"));
@@ -441,6 +485,21 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     const stuck = await a.work("T2");
     assert.deepEqual([stuck.isStuck, stuck.isSafe, stuck.commands], [true, false, []]);
     assert.equal(savedWords({ ok: true, ...stuck }, "T2").title, "Move the files of other tasks first");
+  });
+
+  test("a prepared version that is only in a stash is not safe", async () => {
+    const { a, clone } = await repo();
+    const b = await clone("Ben");
+    await b.act("join", { name: "Ben" });
+    await begin(a, [task("Ana", "a"), task("Ben", "b")]);
+    await a.commit("a", "old");
+    await a.git("push", "-q", "origin", T1);
+    a.write("a", "newer");
+    await a.git("add", "a");
+    a.write("a", "old"); // The open file is as before. Only the prepared one is newer.
+    await a.git("stash", "push", "-q", "-m", "Files of other tasks");
+    const found = await a.work("T1");
+    assert.deepEqual([found.isSafe, found.apart, found.back], [false, ["a"], "git stash pop --index"]);
   });
 
   test("work for the task on another own branch is named, also after the person went back", async () => {
@@ -615,6 +674,69 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     await refused(b.act("hand", { task: "T3", to: "Ben" }), /T1 and T3 both change a\. T1 is finished but not in the main branch\. Merge T1 first, or: /);
   });
 
+  test("a completely new plan waits for the people who work, keeps their branches, and tells everyone", async () => {
+    const { a, clone } = await repo();
+    const b = await clone("Ben");
+    await b.act("join", { name: "Ben" });
+    await begin(a, [{ ...task("Ana", "a"), files: ["a", "package.json"] }, task("Ben", "b")]);
+    const second = await b.startTask();
+    assert.deepEqual(second.packages, [{ file: "package.json", id: "T1", owner: "Ana" }]);
+    const idea = { name: "New idea", goal: "g", tasks: [task("Ana", "x"), task("Ben", "y", ["T1"])] };
+    await refused(b.previewPlan(idea), /works on this plan now: T1 \(Ana\) and T2 \(Ben\)/);
+    await a.commit("a", "finished");
+    await a.git("push", "-q", "origin", T1);
+    await a.finishTask({});
+    await b.act("release", { task: "T2" });
+    const { code, unmerged, old } = await b.previewPlan(idea);
+    assert.deepEqual([unmerged.map(({ id }) => id), old.map(({ id }) => id)], [["T1"], ["T1", "T2"]]);
+    // Somebody starts again after the look: the old code is no yes for that.
+    await b.startTask("T2");
+    await refused(b.savePlan(idea, code), /works on this plan now: T2 \(Ben\)/);
+    await b.act("release", { task: "T2" });
+    const team = await b.savePlan(idea, (await b.previewPlan(idea)).code);
+    assert.deepEqual(team.tasks.map(({ id, needs, state }) => [id, needs, state]), [["T3", [], "todo"], ["T4", ["T3"], "todo"]]);
+    assert.deepEqual(team.messages.slice(-3).map(({ text }) => text), [
+      "The team has a new plan. The old tasks are not on the board any more. Do not work on them.",
+      "These old branches stay on GitHub: t1-build-a (T1, Ana).",
+      "These old branches are not on GitHub. If there is work on them, it is only on the computer of that person: t2-build-b (T2, Ben).",
+    ]);
+    const fresh = await a.startTask();
+    assert.deepEqual([fresh.task.id, fresh.task.branch], ["T3", "2-t3-build-x"]);
+  });
+
+  test("a new plan says where the work of the old branches is, also after somebody deleted them", async () => {
+    const { a, clone } = await repo();
+    const b = await clone("Ben"), c = await clone("Cleo");
+    for (const [session, name] of [[b, "Ben"], [c, "Cleo"]]) await session.act("join", { name });
+    await begin(a, [task("Ana", "a"), task("Ben", "b"), task("Cleo", "c")]);
+    const names = [T1];
+    for (const [session, file] of [[b, "b"], [c, "c"]]) {
+      const { task: { branch }, commands } = await session.startTask();
+      await session.follow(commands);
+      await session.commit(file, "work");
+      names.push(branch);
+    }
+    await a.commit("a", "work");
+    for (const [index, session] of [a, b, c].entries()) await session.git("push", "-q", "origin", names[index]);
+    await a.finishTask({});
+    await b.finishTask({});
+    await c.act("release", { task: "T3" });
+    // T1 is merged, and somebody opens it again. T2 is finished, but not merged. T3 is put back. Then all branches are deleted.
+    await a.git("switch", "-q", "main");
+    await a.git("merge", "-q", T1);
+    await a.git("push", "-q", "origin", "main");
+    await a.act("reopen", { task: "T1" });
+    await b.git("push", "-q", "origin", "--delete", ...names);
+    const idea = { tasks: [task("Ana", "x"), task("Ben", "y", ["T1"])] };
+    const { code, unmerged, renamed } = await a.previewPlan(idea); // This computer still remembers its own branch.
+    assert.deepEqual([unmerged.map(({ id }) => id), renamed], [["T2"], [["T1", "T4"], ["T2", "T5"]]]);
+    assert.deepEqual((await a.savePlan(idea, code)).messages.slice(-3).map(({ text }) => text), [
+      "These old branches are gone, but their finished work is in the main branch: t1-build-a (T1, Ana).",
+      "These old branches are gone from GitHub, and their finished work is not in the main branch. Ask that person to push the branch again: t2-build-b (T2, Ben).",
+      "These old branches are not on GitHub. If there is work on them, it is only on the computer of that person: t3-build-c (T3, Cleo).",
+    ]);
+  });
+
   test("a plan that somebody saw before a new task came is refused", async () => {
     const { a } = await repo();
     await a.act("join", { name: "Ana" });
@@ -669,6 +791,71 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     assert.match(await b.git("log", "-1", "--format=%H"), /Good signature/); // The setting works in this test.
     await b.git("push", "-qf", "origin", second.task.branch);
     assert.equal((await b.finishTask({})).task.state, "done");
+  });
+
+  test("a squash merge counts when a person repaired a conflict on the branch first", async () => {
+    const { a, clone } = await repo();
+    const c = await clone("Cleo");
+    await c.act("join", { name: "Cleo" });
+    await begin(a, [{ ...task("Ana", "a"), files: ["a"] }, task("Cleo", "c")]);
+    await a.commit("a", "of Ana\n");
+    await a.git("push", "-q", "origin", T1);
+    await a.finishTask({});
+    // Somebody changes the same lines in the main branch. "Resolve conflicts" on GitHub then puts the main branch into T1.
+    await c.commit("a", "of Cleo\n");
+    await c.git("push", "-q", "origin", "main");
+    await c.git("fetch", "-q");
+    await c.git("switch", "-q", T1);
+    await assert.rejects(c.git("merge", "-q", "main"));
+    await c.commit("a", "of Cleo\nof Ana\n");
+    await c.git("push", "-q", "origin", T1);
+    assert.deepEqual((await a.view()).merged, []);
+    await c.git("switch", "-q", "main");
+    await c.git("merge", "-q", "--squash", T1);
+    await c.git("commit", "-qm", "Squash");
+    await c.git("push", "-q", "origin", "main");
+    assert.deepEqual((await a.view()).merged, ["T1"]);
+    // Also after later work in the same lines.
+    await c.commit("a", "newer\n");
+    await c.git("push", "-q", "origin", "main");
+    assert.deepEqual((await a.view()).merged, ["T1"]);
+  });
+
+  test("work that somebody takes back on a branch, or in a conflict, never counts as merged", async () => {
+    for (const how of ["on another branch", "on the same branch", "in the conflict", "after the conflict", "in the next conflict"]) {
+      const { a } = await repo();
+      await begin(a);
+      await a.commit("a", "of Ana\n");
+      await a.git("push", "-q", "origin", T1);
+      await a.finishTask({});
+      if (how === "on another branch") await a.git("switch", "-q", "-c", "other");
+      if (how.startsWith("on ")) await a.git("revert", "--no-edit", "HEAD");
+      await a.git("push", "-q", "origin", "HEAD");
+      await a.git("switch", "-q", "main");
+      await a.commit("a", "of Cleo\n");
+      await a.git("push", "-q", "origin", "main");
+      if (how === "in the conflict") {
+        await a.git("switch", "-q", T1);
+        await assert.rejects(a.git("merge", "-q", "main"));
+        await a.commit("a", "of Cleo\n"); // Nothing of Ana is left.
+        await a.git("push", "-q", "origin", T1);
+      }
+      if (["after the conflict", "in the next conflict"].includes(how)) {
+        await a.git("switch", "-q", T1);
+        await assert.rejects(a.git("merge", "-q", "main"));
+        await a.commit("a", "of Cleo\nof Ana\n");
+        if (how === "in the next conflict") {
+          await a.git("switch", "-q", "main");
+          await a.commit("a", "newer, of Cleo\n");
+          await a.git("push", "-q", "origin", "main");
+          await a.git("switch", "-q", T1);
+          await assert.rejects(a.git("merge", "-q", "main"));
+          await a.commit("a", "newer, of Cleo\n");
+        } else await a.commit("a", "of Cleo\n"); // As with "git checkout main -- a".
+        await a.git("push", "-q", "origin", T1);
+      }
+      assert.deepEqual((await a.view()).merged, [], how);
+    }
   });
 
   test("a squash merge still counts after later work changes the same lines", async () => {
