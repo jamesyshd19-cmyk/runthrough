@@ -594,7 +594,7 @@ async function joinTeam({ again = false } = {}) {
   const { ok, code } = await send($("join-form"), "join-problem", { do: "join", name, agent: $("join-agent").value.trim(), ...(again && { again }) });
   if (ok) {
     clearTaken();
-    $(currentView() === "plan" && !view.team.tasks.length ? "start-connect" : "team-check").focus(); // The form goes away, so the keyboard needs another place.
+    $("team-verdict").focus(); // The form goes away. This sentence always shows, and it says what comes next.
   } else if (again) {
     $("join-again").focus(); // Another problem, for example with the connection. The person can try again.
   } else if (code === NAME_TAKEN && $("join-name").value.trim() === name) { // The person may have written another name in the meantime.
