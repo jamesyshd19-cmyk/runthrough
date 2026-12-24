@@ -711,3 +711,9 @@ test("a task without code between two others does not make their work cross", ()
   assert.equal(findTask(hand(team, "T3", "Ben"), "T3").owner, "Ben");
   assert.equal(addTask(removeTask(team, "T3"), task({ owner: "Ben", files: ["api/"], needs: ["T2"] })).tasks.length, 3);
 });
+
+test("a place that was read once stays the same when it is read again", () => {
+  for (const place of ["././src//api.js", "./ src/a b.js", "src /x", "src/.", ".github/", "[id]/page.js"]) assert.equal(readPlace(readPlace(place)), readPlace(place));
+  refused(() => readPlace("././c:/x"), /not inside the repository/);
+  assert.equal(readPlace("./ src/api.js"), "src/api.js");
+});

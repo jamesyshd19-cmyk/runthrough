@@ -28,13 +28,14 @@ const list = (names) => names.length < 2 ? names.join("") : `${names.slice(0, -1
  * No patterns such as "*.js": two patterns can overlap in a way that nobody sees.
  */
 export function readPlace(value) {
-  const raw = line(value, 300).replaceAll("\\", "/").replace(/^\.\//, "").replace(/\/\*\*?$/, "/");
-  if (!raw || raw === "/" || raw === "." || raw === "*") refuse("Name the files or folders of each task. The whole repository is too much for one task.");
+  const parts = line(value, 300).replaceAll("\\", "/").replace(/\/\*\*?$/, "/").split("/").map((part) => part.trim());
+  // "./src/./x" and "src//x" are "src/x". Two names for one place would hide a crossing. An empty first part is the "/" of a full path.
+  const raw = parts.filter((part, index) => part !== "." && (part || index === 0 || index === parts.length - 1)).join("/");
+  if (!raw || raw === "/" || raw === "*") refuse("Name the files or folders of each task. The whole repository is too much for one task.");
   // Square brackets are fine: some frameworks have files such as app/[id]/page.js.
   if (/[*?{}]/.test(raw)) refuse(`Use a file or a folder such as "server/" and not the pattern "${raw}".`);
   if (raw.startsWith("/") || /^[a-z]:/i.test(raw) || raw.split("/").includes("..")) refuse(`"${raw}" is not inside the repository. Start from its main folder.`);
-  // "src/./x" and "src//x" are "src/x". Two names for one place would hide a crossing.
-  return raw.split("/").filter((part, index, all) => part !== "." && (part || index === all.length - 1)).join("/") || refuse("Name a file or a folder.");
+  return raw;
 }
 
 /** Case does not count, because "Server/" and "server/" are the same folder on most laptops. */
