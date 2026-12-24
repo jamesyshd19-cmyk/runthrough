@@ -36,17 +36,17 @@ export function openSession(folder = process.cwd()) {
     return head === ""; // No answer is not the same as no files.
   }
 
-  /** All that the board needs. `maxAge` allows an older answer about merges. `merged` has the finished tasks whose work is in the main branch. `empty` is true when nobody can start yet. */
+  /** All that the board needs. `maxAge` allows an older answer about merges. `merged` has the finished tasks whose work is in the main branch, and `newer` the ones that would be there too, but with newer work on the branch. `inside` has the open ones that come with the branch of another open task. `empty` is true when nobody can start yet. */
   async function view(known, { maxAge = 0 } = {}) {
     const team = known ?? await project.read();
     const name = await who();
-    const address = await git(["remote", "get-url", await findRemote(git)]);
+    const remote = await findRemote(git), address = await git(["remote", "get-url", remote]);
     const page = pullRequestLink(address, "x", "x");
     const isMember = Boolean(team?.people.some((person) => person.name === name));
-    const [merged, empty] = await Promise.all([team ? mergedTasks(team, { maxAge }) : [], isEmpty()]);
+    const [{ merged, newer, inside }, empty] = await Promise.all([team ? mergedTasks(team, { maxAge }) : { merged: [], newer: [], inside: [] }, isEmpty()]);
     return {
-      me: isMember ? name : "", repository: page ? page.split("/").slice(3, 5).join("/") : "", team,
-      merged, empty, main: team && isAllMerged(team, merged) ? await branches.mainName() : "",
+      me: isMember ? name : "", repository: page ? page.split("/").slice(3, 5).join("/") : "", remote, team,
+      merged, newer, inside, empty, main: team && isAllMerged(team, merged) ? await branches.mainName() : "",
       waits: Object.fromEntries((team?.tasks ?? []).map((task) => [task.id, waitsFor(team, task)]).filter(([, needs]) => needs.length)),
       next: team && isMember ? nextTask(team, name)?.id ?? "" : "",
       checkedAt: Date.now(),
@@ -55,14 +55,20 @@ export function openSession(folder = process.cwd()) {
 
   const finished = (team) => team.tasks.filter((task) => task.state === "done" && task.commit);
 
-  const mergedOf = async (tasks, options) => (tasks.length ? [...await branches.merged(tasks, options)] : []);
+  async function mergedOf(tasks, options) {
+    if (!tasks.length) return [];
+    const merged = [...await branches.merged(tasks, options)];
+    return [...merged, ...await branches.within(tasks, merged)];
+  }
 
-  /** The commits of finished tasks that are in the main branch. */
+  /** The commits of finished tasks that are in the main branch, also inside the work of another task. */
   const mergedCommits = (team, options) => mergedOf(finished(team), options);
 
   async function mergedTasks(team, options) {
-    const merged = await mergedCommits(team, options);
-    return finished(team).filter((task) => merged.includes(task.commit)).map((task) => task.id);
+    const commits = await mergedCommits(team, options), isIn = (task) => commits.includes(task.commit), all = finished(team);
+    const newer = await branches.newer(all.filter(isIn)), merged = all.filter((task) => isIn(task) && !newer.includes(task));
+    const inside = await branches.inside(all.filter((task) => !merged.includes(task)));
+    return Object.fromEntries(Object.entries({ merged, newer, inside }).map(([name, tasks]) => [name, tasks.map(({ id }) => id)]));
   }
 
   async function mergedNow() {
@@ -104,6 +110,9 @@ export function openSession(folder = process.cwd()) {
   const tell = (team, from, people, task, text, at) => [...new Set(people)].filter((to) => to && to !== from && team.people.some((person) => person.name === to))
     .reduce((all, to) => say(all, { from, to, task, text }, at), team);
 
+  /** For a person who worked on this task and lost it. Their last work can still be only on their computer. */
+  const SAVE_IT = (id) => `If you have work on ${id} that is not on GitHub, save it now: open the Build page, and then ${id} on it. It shows how, also without an AI.`;
+
   const actions = {
     /** `again` is true only when the person says that they are in the team already, on another computer. */
     async join({ name, agent, again = false }) {
@@ -138,8 +147,8 @@ export function openSession(folder = process.cwd()) {
         const next = hand(halted.reduce((team, { id }) => release(team, id, note), old), ids, to, merged, note), now = findPerson(next, to).name;
         const isOne = ids.length === 1, about = isOne ? ids[0] : "";
         const told = [...new Set(tasks.map(({ owner }) => owner))].reduce((team, owner) => {
-          const theirs = tasks.filter((item) => item.owner === owner).map(({ id }) => id);
-          return tell(team, from, [owner], about, `${now} has ${list(theirs)} now. Do not work on ${theirs.length === 1 ? "it" : "them"} any more. ${note}`, at);
+          const theirs = tasks.filter((item) => item.owner === owner).map(({ id }) => id), begun = tasks.filter((item) => item.owner === owner && item.branch && item.starters.includes(owner)).map(({ id }) => id);
+          return tell(team, from, [owner], about, `${now} has ${list(theirs)} now. Do not work on ${theirs.length === 1 ? "it" : "them"} any more.${note && ` ${note}`}${begun.length ? `\n${SAVE_IT(list(begun))}` : ""}`, at);
         }, next);
         return tell(told, from, [now], about, `You have ${list(ids)} now${isOne ? `: ${tasks[0].title}` : ""}. ${halted.map(({ id, owner }) => `${owner} started ${isOne ? "it" : id}. `).join("")}${note}`, at);
       }, "Hand a task over");
@@ -150,7 +159,7 @@ export function openSession(folder = process.cwd()) {
       return project.update((old) => {
         checkSeen(theTeam(old), seen);
         const { id, owner } = findTask(theTeam(old), task);
-        return tell(release(old, id, note), from, [owner], id, `${id} is not in progress any more. ${note}`, at);
+        return tell(release(old, id, note), from, [owner], id, `${id} is not in progress any more.${note && ` ${note}`}\n${SAVE_IT(id)}`, at);
       }, "Put a task back");
     },
     async reopen({ task, note = "", seen }) {
@@ -203,7 +212,7 @@ export function openSession(folder = process.cwd()) {
   }
 
   /** Marks a task as done, after a look at what its branch on GitHub really changed. */
-  async function finishTask({ task: id, note, withoutCode = false }) {
+  async function finishTask({ task: id, note, withoutCode = false, unsaved_ok: unsavedOk = false }) {
     const name = await me();
     const old = theTeam(await project.read());
     const wanted = id ? findTask(old, id).id : old.tasks.find((task) => task.state === "doing" && task.owner === findPerson(old, name).name)?.id;
@@ -211,7 +220,7 @@ export function openSession(folder = process.cwd()) {
     const task = findTask(old, wanted);
     // Someone else's task, or one that nobody started, gets the clear answer of the rule before a look at Git.
     finish(old, name, wanted, {}, 0);
-    const work = await branches[withoutCode ? "noWork" : "pushedWork"](task, under(old, wanted), finished(old));
+    const work = await branches[withoutCode ? "noWork" : "pushedWork"](task, under(old, wanted), finished(old), { unsavedOk });
     const now = Date.now();
     const merged = await mergedCommits(old);
     const team = await project.update((current) => {
@@ -220,7 +229,8 @@ export function openSession(folder = process.cwd()) {
       const waiting = new Set(next.tasks.filter((item) => item.needs.includes(wanted) && item.owner !== task.owner).map((item) => item.owner));
       return [...waiting].reduce((all, to) => say(all, { from: name, to, task: wanted, text: `${wanted} is done. ${note ?? ""}` }, now), next);
     }, `Finish ${wanted}`, work.commit);
-    return { team, task: findTask(team, wanted), link: work.link, unplanned: strayFiles(team, wanted, work.files, merged).unplanned };
+    const { others, unplanned } = strayFiles(team, wanted, work.files, merged);
+    return { team, task: findTask(team, wanted), link: work.link, others, unplanned, open: work.open };
   }
 
   /**
@@ -254,13 +264,14 @@ export function openSession(folder = process.cwd()) {
   }
 
   return {
-    me, view, work, startTask, finishTask, savePlan,
+    me, view, work, onlyHere: branches.onlyHere, startTask, finishTask, savePlan,
     async previewPlan(plan) {
       await me();
       const team = theTeam(await project.read()), next = dividePlan(team, plan), merged = await mergedOf(next.old.filter((task) => task.commit));
       // If GitHub does not answer, nobody knows, so there is no warning.
-      const hasIgnore = !await isEmpty() && await branches.check().then(() => branches.filesNamed((file) => file === ".gitignore")).then((files) => files.length > 0, () => true);
-      return { ...next, hasIgnore, unmerged: next.old.filter((task) => task.commit && !merged.includes(task.commit)) };
+      const names = await isEmpty() ? [] : await branches.check().then(() => branches.filesNamed((file) => file === ".gitignore" || isPackageFile(file))).catch(() => null);
+      const hasIgnore = !names || names.includes(".gitignore"), hasPackages = !names || names.some(isPackageFile);
+      return { ...next, hasIgnore, hasPackages, unmerged: next.old.filter((task) => task.commit && !merged.includes(task.commit)) };
     },
     read: () => project.read(),
     update: project.update,
