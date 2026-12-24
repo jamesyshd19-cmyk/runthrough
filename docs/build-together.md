@@ -239,7 +239,7 @@ Many teams use one Wi-Fi there. This is safe with Runthrough, because the laptop
 
 - **Each team has its own repository on GitHub.** Your laptop and the laptops of your friends talk only to it, through the encrypted connection of Git. Another team in the same room sees nothing of it, unless your repository is public.
 - **Access comes from GitHub, not from the Wi-Fi.** To change the plan, a person needs their own GitHub login and an invitation from the owner of the repository.
-- **The page works only on your own laptop.** It listens at 127.0.0.1, an address that no other computer can reach. Another website in your browser cannot read the plan from it or change it.
+- **The page works only on your own laptop.** It listens at 127.0.0.1, an address that no other computer can reach. It also refuses requests that another website in your browser sends to it.
 
 You need no VPN and no Tailscale. Three things are your part:
 

@@ -119,6 +119,8 @@ function draw() {
   $("team-name").textContent = name || "Your team";
   nameProject("team", name);
   $("team-footer").textContent = isLive ? whoReads(view ?? {}) : "This is an example. The page sends nothing.";
+  // A screen reader reads this with the field, also when it is hidden. So it has words only when they are true.
+  $("plan-public").textContent = view?.isPublic ? "Your repository is public, so everyone can read the plan. Leave out passwords and private data." : "";
   $("plan-public").hidden = !view?.isPublic;
 
   // The form keeps its text, because it only moves between the first step and its own place.

@@ -79,6 +79,8 @@ function serveTeam(folder, project) {
     const [path, words] = request.url.split("?");
     const isWork = path === "/api/work", query = new URLSearchParams(words);
     if (!["GET", isWork ? "GET" : "POST"].includes(request.method)) return send(405, { ok: false, problem: "Use GET or POST." });
+    // Each browser of today says where a request comes from. Another website could not read the answer, but it could keep Git busy.
+    if (["cross-site", "same-site"].includes(request.headers["sec-fetch-site"])) return send(403, { ok: false, problem: "Only the Runthrough page can do this." });
     // This address can belong to another project now, and an old window can still be open. A change must always say its project.
     const asked = request.headers["x-runthrough-project"] ?? (request.method === "POST" ? "" : project);
     if (asked !== project) return send(409, { ok: false, problem: "This window is from another project. Close it, and open Runthrough again." });
@@ -86,8 +88,7 @@ function serveTeam(folder, project) {
       session ??= openSession(folder);
       // Apart from the board, so that a slow look at the files of a person never holds it up.
       if (request.method === "GET" && isWork) return send(200, { ok: true, ...await session.work(query.get("task")) });
-      const isOurs = request.headers["sec-fetch-site"] === "same-origin"; // Another website can send a question too. It cannot read the answer, and it gives us no extra work.
-      if (request.method === "GET") return send(200, withLook(await session.view(undefined, { maxAge: isOurs && query.has("now") ? 0 : 20_000 }))); // `now`: a person looks, perhaps just after a merge.
+      if (request.method === "GET") return send(200, withLook(await session.view(undefined, { maxAge: query.has("now") ? 0 : 20_000 }))); // `now`: a person looks, perhaps just after a merge.
       // Another website can make a browser send a simple request to this address, but not with this header.
       if (request.headers["x-runthrough"] !== "1" || !/^application\/json\b/.test(request.headers["content-type"] ?? "")) return send(403, { ok: false, problem: "Only the Runthrough page can do this." });
       const { do: action, ...values } = await readBody(request) ?? {};
