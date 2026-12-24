@@ -7,7 +7,8 @@ const JOIN = "https://runthrough-app.vercel.app/join/";
 /** "owner/name" or the address on GitHub. Everything else is refused, because it goes into a command. */
 export function readRepository(value = "") {
   const found = /^(?:(?:https:\/\/)?(?:www\.)?github\.com\/|git@github\.com:)?([A-Za-z0-9][A-Za-z0-9_-]{0,38})\/([A-Za-z0-9_][A-Za-z0-9_.-]{0,99}?)(?:\.git)?\/?$/.exec(String(value).trim());
-  if (!found) throw new TeamError('Write the repository as owner/name, for example "ana/plant-pal".');
+  // GitHub allows no name that ends with ".git". With two of them, the page and the command would show different projects.
+  if (!found || /\.git$/i.test(found[2])) throw new TeamError('Write the repository as owner/name, for example "ana/plant-pal".');
   return { owner: found[1], name: found[2], full: `${found[1]}/${found[2]}` };
 }
 
@@ -36,7 +37,7 @@ export function invitation({ repository, from = "" }) {
     "",
     "Each person uses their own AI, Claude Code or Codex.",
     "",
-    "Do you have Node.js, Git, your AI and access on GitHub? Then run this in a terminal:",
+    "Do you have Node.js 22 or newer, Git, your AI and access on GitHub? Then run this in a terminal (on Windows, Command Prompt):",
     joinCommand(full),
   ].join("\n");
 }

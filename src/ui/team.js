@@ -75,8 +75,10 @@ async function send(form, problemId, body) {
   turn++;
   const mine = turn;
   sending++;
+  drawChecked();
   const answer = await request(body);
   sending--;
+  drawChecked();
   plan();
   buttons.forEach((button) => { button.disabled = false; });
   if (!answer.ok) {
@@ -247,7 +249,7 @@ function whatNext() {
 
 function drawChecked() {
   if (!isLive) return;
-  $("team-check").disabled = isChecking;
+  $("team-check").disabled = isChecking || sending > 0;
   if (view) $("team-checked").textContent = isChecking ? "Checking…" : checked(view.checkedAt, Date.now());
   else $("team-checked").textContent = "";
 }

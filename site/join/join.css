@@ -55,6 +55,7 @@ kbd { font: inherit; font-weight: 600; white-space: nowrap; }
 .systems label + input + label { border-left: 0; }
 .systems label:hover { background: var(--soft); }
 .systems input:checked + label { color: var(--page); background: var(--text); border-color: var(--text); }
+@media (forced-colors: active) { .systems input:checked + label { forced-color-adjust: none; color: HighlightText; background: Highlight; } }
 .systems input:focus-visible + label { z-index: 1; outline: 3px solid var(--focus); outline-offset: 3px; }
 .systems p { display: none; flex: 0 0 100%; margin-top: var(--s2); }
 #mac:checked ~ .for-mac, #windows:checked ~ .for-windows, #linux:checked ~ .for-linux { display: block; }
@@ -63,7 +64,8 @@ kbd { font: inherit; font-weight: 600; white-space: nowrap; }
 .run code { font-size: 1rem; }
 .run .button { justify-self: start; min-width: 14rem; }
 .status { font-weight: 600; }
-.status:empty { display: none; }
+/* Not "display: none": a screen reader must know the place before the words arrive. */
+.status:empty { height: 0; margin-block: 0; }
 .does { display: grid; gap: var(--s1); }
 .does li { position: relative; padding-left: 1.25rem; }
 .does li::before { content: ""; position: absolute; top: 0.625em; left: 0; width: 0.5rem; height: 0.5rem; background: var(--muted); border-radius: 2px; }

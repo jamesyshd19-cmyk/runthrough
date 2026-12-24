@@ -64,11 +64,34 @@
       <div class="intro">
         <h3 class="name" id="plan"><span class="number" aria-hidden="true">1</span> Join and plan</h3>
         <div>
-          <p class="lead">Send your friends one link. It shows each step, and one command brings each person into the team with their own AI.</p>
-          <p class="lead">Then one person gives the plan to their AI, and it makes tasks from it. Each task has its files, its minutes and a check that shows when it is done.</p>
-          <p class="lead">Runthrough divides the tasks evenly by minutes. It refuses a plan in which two people change the same files at the same time.</p>
+          <p class="lead">One link brings everyone in, each with their own AI. Then one person’s plan becomes tasks for the whole team.</p>
         </div>
       </div>
+      <div class="moments">
+        <div class="moment">
+          <div>
+            <h4>Send one link to your team chat</h4>
+            <p>The page behind it shows each friend what to do on their own computer. One command connects their Claude Code or Codex.</p>
+          </div>
+          <div class="panel">
+            <p class="who">Ana in the team chat</p>
+            <p class="said">“Let’s build Plant Pal! Join here:”</p>
+            <p><a class="invite" href="join/#ana/plant-pal">runthrough-app.vercel.app/join/#ana/plant-pal</a></p>
+          </div>
+        </div>
+        <div class="moment">
+          <div>
+            <h4>One person gives the plan to their AI</h4>
+            <p>The AI makes tasks from it. Each task has its files, its minutes and a check that shows when it is done.</p>
+          </div>
+          <div class="panel">
+            <p class="who">Ana says</p>
+            <p class="said">“Divide this plan with Runthrough: a dry plant sends a message to its owner, and the owner waters it.”</p>
+            <p class="who after">You see the division first. Nothing is saved before you agree.</p>
+          </div>
+        </div>
+      </div>
+      <p class="lead even">Runthrough divides the tasks evenly by minutes. It refuses a plan in which two people change the same files at the same time.</p>
       <!-- The tasks, files and minutes are those of src/team-example.js. One column is 15 minutes. -->
       <figure class="divided">
         <figcaption>One plan, divided between three people. <span>Dashed tasks wait for other work.</span></figcaption>
@@ -208,7 +231,7 @@
           <p>Each person needs a computer with Node.js 22 or newer and Git, and must be able to push to the team’s GitHub repository.</p>
           <div class="setup">
           <ol>
-            <li><a href="app/#start">Make the link for your repository</a> and send it to your team. The page shows each person what to do, up to this one command. It copies the project, adds you to the team and connects your AI. It shows you what it will do and asks you first.
+            <li><a href="app/#start">Make the link for your repository</a> and send it to your team. The page brings each person to this command. It shows you what it will do and asks you first.
               <code class="command">npx -y github:jamesyshd19-cmyk/runthrough join ana/plant-pal</code>
             </li>
             <li>One person opens the page in the project, pastes the plan there, and copies it for their AI. Look at the division before you agree.

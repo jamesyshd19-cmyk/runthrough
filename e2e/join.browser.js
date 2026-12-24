@@ -79,7 +79,7 @@ page("the link of an invitation shows the project, the question of trust and the
   assert.match(await p.text("#care"), /Do you know the person who sent you this link\?.*Continue only if you do/s);
   const links = await p.evaluate('["project", "accept"].map((id) => document.getElementById(id)).map(({ href, target, rel }) => [href, target, rel])');
   assert.deepEqual(links, [["https://github.com/ana/plant-pal.v2", "_blank", "noopener"], ["https://github.com/ana/plant-pal.v2/invitations", "_blank", "noopener"]]);
-  assert.deepEqual(await p.evaluate('[...document.querySelectorAll("#steps h2")].map((title) => title.textContent)'), ["1 Accept on GitHub", "2 Get three programs", "3 Run one command", "4 Ask for your task"]);
+  assert.deepEqual(await p.evaluate('[...document.querySelectorAll("#steps h2")].map((title) => title.textContent)'), ["Step 1 Accept on GitHub", "Step 2 Get three programs", "Step 3 Run one command", "Step 4 Ask for your task"]);
   assert.equal(await p.text("#command"), joinCommand("ana/plant-pal.v2"));
   assert.equal(await p.text("#folder"), "plant-pal.v2");
   assert.equal(await p.visible("#incomplete"), false);
@@ -122,6 +122,7 @@ page("a person can write the name, and the page follows the address", async (ope
   assert.equal(await p.text("#command"), joinCommand("ben/garden"));
   assert.equal(await p.evaluate('document.querySelector("#accept").href'), "https://github.com/ben/garden/invitations");
   assert.equal(await text(p, "#copy-status"), ""); // The text on the clipboard is old now.
+  assert.notEqual(await p.evaluate('getComputedStyle(document.querySelector("#copy-status")).display'), "none"); // So a screen reader hears the next words.
   await p.evaluate('location.hash = "#ben"');
   await until(async () => await p.text("#title") === "This link is not complete", "The old project stayed");
   await isIncomplete(p, "changed to a bad name");
@@ -181,8 +182,12 @@ page("a phone sends the link to a computer, and shows short steps", async (open)
   assert.equal(await text(closed, "#send-status"), ""); // The person closed the menu. That is not a problem.
   const nothing = await visit(open, "#ana/plant-pal", { agent: IPHONE, init: () => { delete Navigator.prototype.share; Object.defineProperty(navigator, "clipboard", { value: undefined }); } });
   await nothing.click("#send");
-  await see(nothing, "#send-status", /blocked the copy.*selected/);
+  await see(nothing, "#send-status", /blocked the copy\. Hold your finger on the text and choose Copy/); // A phone has no Ctrl key.
   assert.equal(await nothing.evaluate("getSelection().toString()"), joinPage("ana/plant-pal"));
+  // With all the steps open, it is still a phone.
+  await nothing.click("#show-all");
+  await nothing.click("#copy");
+  await see(nothing, "#copy-status", /Hold your finger on the text/);
 });
 
 page("no width scrolls to the side, and each control is easy to press", async (open) => {
@@ -234,9 +239,22 @@ page("without JavaScript, the page still says how to join", async (open) => {
   await p.send("Emulation.setScriptExecutionDisabled", { value: true });
   await p.go(`${p.url}join/#ana/plant-pal`);
   const { root } = await p.send("DOM.getDocument", { depth: -1 });
-  const { nodeId } = await p.send("DOM.querySelector", { nodeId: root.nodeId, selector: "noscript .command" });
+  const { nodeId } = await p.send("DOM.querySelector", { nodeId: root.nodeId, selector: "noscript" });
   const { model } = await p.send("DOM.getBoxModel", { nodeId }); // It fails if the text does not show.
   assert.ok(model.height > 20);
   const { outerHTML } = await p.send("DOM.getOuterHTML", { nodeId });
-  assert.ok(outerHTML.includes(joinCommand("owner/name")));
+  assert.match(outerHTML, /needs JavaScript/);
+  assert.doesNotMatch(outerHTML, /npx/); // The rule of the app cannot look at the name here, so there is no command.
+});
+
+page("a copy that ends after the link changed does not count for the new project", async (open) => {
+  const p = await visit(open, "#ana/plant-pal", { init: () => {
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: (words) => new Promise((done) => { window.copied = words; window.finish = done; }) } });
+  } });
+  await p.click("#copy");
+  await until(() => p.evaluate("Boolean(window.finish)"), "The page did not copy");
+  await p.evaluate('location.hash = "#ben/other"');
+  await see(p, "#title", /ben\/other/);
+  await p.evaluate("window.finish()");
+  await see(p, "#copy-status", /project changed.*Copy it again/);
 });
