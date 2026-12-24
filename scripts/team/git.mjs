@@ -202,12 +202,14 @@ export function openBranches(git) {
     if (!branch || !tip || tip === work || !await isIn(work, tip)) return false;
     return remember(`repaired ${work} ${tip} ${base}`, async () => {
       if (!(await conflictsOf(base, work)).length || !await isMerged(tip, base)) return false;
+      // The files that still have something of their own at the end of the branch, next to the newest main branch in it.
+      const own = await between(await git(["merge-base", base, tip]), tip);
       for (const row of (await git(["rev-list", "--merges", "--parents", `${work}..${tip}`])).split("\n").filter(Boolean)) {
-        const [merge, own, other] = row.split(" ");
-        if (!await isIn(other, base) || !await isIn(work, own)) continue;
-        const files = await conflictsOf(own, other);
-        const kept = files.length ? await between(other, merge) : new Set();
-        if (files.length && files.every((file) => kept.has(file))) return true;
+        const [, before, other] = row.split(" ");
+        if (!await isIn(other, base) || !await isIn(work, before)) continue;
+        const files = await conflictsOf(before, other);
+        const kept = files.length ? await between(other, tip) : new Set();
+        if (files.length && files.every((file) => own.has(file) && kept.has(file))) return true;
       }
       return false;
     });
@@ -451,9 +453,9 @@ export function openBranches(git) {
   /** Which of these branches are on GitHub. */
   const pushed = async (names) => {
     if (!names.length) return [];
-    const { remote } = await refresh();
-    const found = await Promise.all(names.map((name) => has(`refs/remotes/${remote}/${name}`)));
-    return names.filter((_, index) => found[index]);
+    // This computer can still remember a branch that somebody deleted.
+    const there = (await git(["ls-remote", await findRemote(git), "refs/heads/*"])).split("\n").map((row) => row.split("\t")[1]);
+    return names.filter((name) => there.includes(`refs/heads/${name}`));
   };
 
   /** The files of the project that have one of these names, in the main branch at the last look. */
