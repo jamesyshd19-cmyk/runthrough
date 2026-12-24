@@ -329,6 +329,43 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     await refused(openSession(a.folder).view(), /push|remote/i);
   });
 
+  test("nobody becomes another person by mistake, and a second computer can say who it is", async () => {
+    const { a, clone } = await repo();
+    const b = await clone("Ben");
+    await a.act("join", { name: "Ana", agent: "Claude Code" });
+    await assert.rejects(b.act("join", { name: "ana", agent: "Codex" }), (error) => error instanceof TeamError && error.code === "name-taken" && /^Ana is in the team already/.test(error.message));
+    assert.deepEqual((await a.read()).people, [{ name: "Ana", agent: "Claude Code" }]);
+    assert.equal((await b.view()).me, "");
+    // The same copy joins again without a question, and that changes the AI.
+    assert.deepEqual((await a.act("join", { name: "Ana", agent: "Codex" })).people, [{ name: "Ana", agent: "Codex" }]);
+    await b.act("join", { name: "Ana", agent: "Claude Code", again: true });
+    assert.equal((await b.view()).me, "Ana");
+    await b.act("join", { name: "Ana", agent: "Codex" }); // Now this copy has the name, too.
+  });
+
+  test("two people who choose the same name at the same moment do not become one", async () => {
+    const { a, clone } = await repo();
+    const people = [a, await clone("Ben")];
+    const results = await Promise.allSettled(people.map((p) => p.act("join", { name: "Sam" })));
+    assert.deepEqual(results.map((result) => result.reason?.code ?? "joined").sort(), ["joined", "name-taken"]);
+  });
+
+  test("a repository without files says so before the first task, and only until the first commit", async () => {
+    const { a, remote, root } = await repo(true);
+    assert.equal((await a.view()).empty, true);
+    await a.act("join", { name: "Ana" });
+    await a.plan({ tasks: [task("Ana", "a")] });
+    assert.equal((await a.view()).empty, true);
+    // Somebody adds a README on GitHub. This copy still has no commit.
+    await gitAt(root)("clone", "-q", pathToFileURL(remote).href, "github");
+    const github = person(join(root, "github"));
+    await github.commit("README.md");
+    await github.git("push", "-q", "origin", "HEAD:main");
+    assert.equal((await a.view()).empty, false);
+    await a.follow((await a.startTask()).commands);
+    assert.ok(existsSync(join(a.folder, "README.md")));
+  });
+
   test("server rejects the push and the previous project survives", async () => {
     const { a, remote } = await repo();
     const before = await a.act("join", { name: "Ana" });
@@ -466,7 +503,7 @@ test("only one clone of the same person wins a simultaneous start", async (t) =>
   const { a, clone, bare } = await repo();
   const b = await clone("second Ana");
   await a.act("join", { name: "Ana" });
-  await b.act("join", { name: "Ana" });
+  await b.act("join", { name: "Ana", again: true });
   await a.plan({ tasks: [task("Ana", "a")] });
   const count = Number(await bare("rev-list", "--count", ref));
   await a.onPush("race");

@@ -1,5 +1,5 @@
 // How the board says things: times, states, the next thing for one person, and the words for an AI. No page and no clock here.
-import { inbox } from "../team.js";
+import { inbox, spareTasks } from "../team.js";
 
 export const listNames = (names) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 export const count = (number, one, many = `${one}s`) => `${number} ${number === 1 ? one : many}`;
@@ -64,7 +64,7 @@ export function nextThing(view, now) {
   const { team, me, next, waits = {} } = view;
   const mine = team ? team.tasks.filter((task) => task.owner === me) : [];
   if (!team || !me) return { title: "Join the team", hint: "Say who you are and which AI you use." };
-  if (!team.tasks.length) return { title: "Make the plan together", hint: "When everyone is here, one person gives the plan to their AI.", act: "plan", button: "Paste your plan" };
+  if (!team.tasks.length) return { title: "Make the plan together", hint: `${team.people.length === 1 ? "The others are not here yet. " : ""}When everyone is here, one person gives the plan to their AI.`, act: "plan", button: "Paste your plan" };
   const task = team.tasks.find((item) => item.id === next);
   if (task?.state === "doing") return { title: `${task.id}: ${task.title}`, hint: `Your AI has this task. ${stateOf(view, task, now).text}.` };
   if (task) return { title: `Next: ${task.id}, ${task.title}`, hint: "It is ready. Copy the words, and give them to your AI.", act: "next", button: "Copy “Do my next task”" };
@@ -72,7 +72,18 @@ export function nextThing(view, now) {
   const waiting = mine.find((item) => item.state !== "done");
   if (waiting) return { title: `You wait for ${withOwners(team, waits[waiting.id] ?? [])}`, hint: `Then you can start ${waiting.id}, ${waiting.title}.` };
   if (mine.length) return { title: "Your tasks are done", hint: `${count(team.tasks.filter((item) => item.state !== "done").length, "task")} of the team ${team.tasks.filter((item) => item.state !== "done").length === 1 ? "is" : "are"} still open.` };
-  return { title: "You have no task yet", hint: "A teammate can give you one of theirs. Or ask your AI to add a task." };
+  const [spare] = spareTasks(team, me, view.merged);
+  return { title: "You have no task yet", hint: spare
+    ? `Nobody has started ${spare.id}. ${spare.owner} can press “Change” at ${spare.id} on the board and give it to ${me}. Or ask your AI to add a task.`
+    : "No open task can move to you now. Ask your AI to add a task." };
+}
+
+/** For a team of one. They can plan and build, but the division is only for them. */
+export function aloneNote({ team, me }) {
+  if (!me || team?.people.length !== 1 || (team.tasks.length && team.tasks.every((task) => task.state === "done"))) return "";
+  if (!team.tasks.length) return "The others are not here yet. You can plan now, but when they join, the work needs a new division.";
+  return `The others are not here yet, so every task is yours. When they join, ${team.tasks.some((task) => task.state !== "todo")
+    ? "give them tasks that nobody started, or add new ones." : "the work needs a new division: use “Give another plan” before anyone starts."}`;
 }
 
 export const unread = ({ team, me }) => (team && me ? inbox(team, me) : []);
