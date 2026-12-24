@@ -71,7 +71,7 @@
         <button type="button" id="send" class="button">Send me the link</button>
         <p id="send-status" class="status" role="status"></p>
         <p id="send-link" class="link" hidden></p>
-        <button type="button" id="show-all" class="quiet">Do all the steps here</button>
+        <button type="button" id="show-all" class="quiet">Show all four steps</button>
         <p>You can do step 1 on this phone now.</p>
       </div>
 
@@ -113,7 +113,7 @@
                 <p class="for-windows">Open a terminal: press the <kbd>Windows</kbd> key, type <b>cmd</b> and press <kbd>Enter</kbd>. Do not use PowerShell, because it can block the command in step 3.</p>
                 <p class="for-linux">Open the program <b>Terminal</b>.</p>
               </fieldset>
-              <p>Type each line there. A number means that the program is ready.</p>
+              <p>Type the lines for Node.js, Git and your own AI there. Each answers with a number. Node.js must say 22 or more.</p>
               <table class="programs">
                 <thead class="unseen"><tr><th scope="col">Program</th><th scope="col">Type this to check</th></tr></thead>
                 <tbody>
@@ -181,16 +181,17 @@
           <li class="step">
             <h2><button type="button"><span class="number"><span class="unseen">Step </span>4</span> Ask for your task<span class="state"></span></button></h2>
             <div class="card">
-              <p>The command offers to start your AI in the project. Say yes. If a task is ready for you, your AI starts with it. You can also say this to your AI at any time:</p>
+              <p>The command offers to start your AI in the project. Say yes. If a task is ready for you, your AI starts with it. Later, say this to it:</p>
               <p class="say">“<span id="say">Do my next Runthrough task.</span>”</p>
               <p class="act"><button type="button" id="copy-say" class="button" aria-describedby="say">Copy the sentence</button></p>
               <p id="say-status" class="status" role="status"></p>
+              <h3>No plan yet?</h3>
+              <p>When everyone has joined, one person opens the page of the team and pastes the plan there. This command opens it, in the folder of the project:</p>
+              <code class="command">npx -y github:jamesyshd19-cmyk/runthrough</code>
               <details>
                 <summary>Something is missing?</summary>
                 <h3>Your AI did not start</h3>
                 <p>The command can start Claude Code or Codex when it is connected. Open a different AI yourself, in the folder of the project.</p>
-                <h3>There is no plan yet</h3>
-                <p>Then the command tells you. Tell your team that you are here. When everyone has joined, one person gives the plan to their AI, and each person gets their own tasks.</p>
               </details>
             </div>
           </li>
