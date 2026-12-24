@@ -415,6 +415,10 @@ scenario("text of the team stays text, a message arrives, and a typed one is not
   assert.equal(await p.value("#say-text"), "");
   assert.deepEqual(hostile.state.posts.at(-1).body, { do: "say", to: markup, text: markup });
   assert.equal(await text(p, ".message-words"), markup);
+  await p.fill("#say-text", "How far is t2?"); // The name of a task in the text is enough.
+  await p.click(/^Send$/);
+  await see(p, "#say-status", /about T2/);
+  assert.equal(hostile.state.posts.at(-1).body.task, "T2");
 
   hostile.state.team = say(hostile.state.team, { from: markup, to: "Ana", text: "Newest", task: "T1" }, Date.now());
   await p.click("#team-check");
