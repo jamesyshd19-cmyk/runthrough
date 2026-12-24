@@ -335,6 +335,20 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     await a.git("fetch", "-q");
     await a.git("merge", "--no-edit", "origin/" + branch); // No conflict with its own first work.
     assert.equal(await a.git("show", "HEAD:a"), "all of it, repaired");
+    await a.git("push", "origin", "main");
+
+    // Ana still has her old copy of the branch. She gets the work of Ben too. A third person gives her the task.
+    const c = await clone("Cleo");
+    await c.act("join", { name: "Cleo" });
+    await c.act("reopen", { task: "T1", note: "" });
+    await c.act("hand", { task: "T1", to: "Ana", note: "Ben is ill." });
+    assert.deepEqual([(await news("Ana")).at(-1), (await news("Ben")).at(-1)],
+      [["Cleo", "T1", "You have T1 now: Build a. Ben is ill."], ["Cleo", "T1", "Ana has T1 now. Do not work on it any more. Ben is ill."]]);
+    const back = await a.startTask();
+    assert.equal(back.task.note, "Ben is ill.");
+    assert.deepEqual(back.commands.slice(0, 3), ["git fetch origin", `git switch ${branch}`, `git merge --no-edit origin/${branch}`]);
+    await a.follow(back.commands);
+    assert.equal(await a.git("show", "HEAD:a"), "all of it, repaired");
   });
 
   test("four writers retain every join, message and handoff", async () => {

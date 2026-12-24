@@ -106,11 +106,11 @@ export function openSession(folder = process.cwd()) {
     },
     add: async ({ task }) => { const merged = await mergedNow(); return project.update((team) => addTask(theTeam(team), task, merged), "Add a task"); },
     remove: async ({ task }) => { await me(); return project.update((team) => removeTask(theTeam(team), task), "Remove a task"); },
-    async hand({ task, to }) {
+    async hand({ task, to, note = "" }) {
       const merged = await mergedNow(), from = await me(), at = Date.now();
       return project.update((old) => {
-        const { id, owner } = findTask(theTeam(old), task), next = hand(old, id, to, merged), { owner: now, title } = findTask(next, id);
-        return tell(tell(next, from, [owner], id, `${now} has ${id} now. Do not work on it any more.`, at), from, [now], id, `You have ${id} now: ${title}`, at);
+        const { id, owner } = findTask(theTeam(old), task), next = hand(old, id, to, merged, note), { owner: now, title } = findTask(next, id);
+        return tell(tell(next, from, [owner], id, `${now} has ${id} now. Do not work on it any more. ${note}`, at), from, [now], id, `You have ${id} now: ${title}. ${note}`, at);
       }, "Hand a task over");
     },
     leave: async ({ name }) => { await me(); return project.update((team) => leave(theTeam(team), name), "Take a person out"); },
