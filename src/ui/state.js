@@ -24,12 +24,20 @@ function findStorage(name) {
 export const storage = findStorage("localStorage");
 export const tabStorage = findStorage("sessionStorage");
 
-function readText(store, key) {
+export function readText(store, key) {
   try {
     return store.getItem(key);
   } catch {
     return null;
   }
+}
+
+/** An empty text removes the entry. If the browser blocks this, the page only forgets it after a reload. */
+export function writeText(store, key, text) {
+  try {
+    if (text) store.setItem(key, text);
+    else store.removeItem(key);
+  } catch { /* Nothing here is the only copy of saved work. */ }
 }
 
 const started = startPlan(storage, readText(tabStorage, TAB_KEY));
@@ -163,13 +171,7 @@ function dropOldUndo(parts) {
   undo = left.length > 0 ? { ...undo, parts: left } : null;
 }
 
-function rememberInTab() {
-  try {
-    tabStorage.setItem(TAB_KEY, app.plan.id);
-  } catch {
-    // Then this tab opens the last plan after a reload.
-  }
-}
+const rememberInTab = () => writeText(tabStorage, TAB_KEY, app.plan.id); // Without it, this tab opens the last plan after a reload.
 
 /** Call this before another plan opens. It asks first if this plan could not be saved. */
 export async function readyToLeave() {

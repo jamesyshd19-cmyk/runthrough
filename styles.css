@@ -309,8 +309,9 @@ summary { width: fit-content; min-height: var(--control); padding-block: calc((v
 .limit input { width: 5rem; text-align: center; }
 
 /* Each block is one step. Its width is its share of the time. */
-.timeline { position: relative; display: flex; gap: 3px; height: 4.75rem; margin-top: 1rem; background: var(--soft); border-radius: 99px; overflow: hidden; }
+.timeline { position: relative; display: flex; height: 4.75rem; margin-top: 1rem; background: var(--soft); border-radius: 99px; overflow: hidden; }
 .block { display: flex; flex: none; flex-direction: column; justify-content: center; min-width: 0; padding: .3rem .9rem; color: var(--on-owner); background: var(--owner); line-height: 1.25; container-type: inline-size; overflow: hidden; }
+.block + .block { box-shadow: inset 3px 0 var(--cream); } /* A line and not a gap, because a gap would push the last block out. */
 .block:first-child { padding-left: 1.6rem; }
 .block b { overflow: hidden; font-size: 1.1875rem; white-space: nowrap; }
 .block span { font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -568,7 +569,7 @@ dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after {
   .person-name { justify-content: start; margin-bottom: -.4rem; }
   .person .person-face { order: 0; margin-right: 0; }
   .person .person-face .marble { width: 3.5rem; }
-  .person-name > div { display: flex; flex-wrap: wrap; gap: 0 .6rem; align-items: baseline; }
+  .person-name > div { display: flex; flex-wrap: wrap; gap: 0 .6rem; align-items: baseline; padding-bottom: .5rem; }
   .tasks, .tasks:has(> :nth-child(2)), .tasks.no-tasks { min-height: 0; margin: 0; padding: .6rem; border-radius: 2.3rem; }
   .tasks.no-tasks { padding: .9rem 1.25rem; }
   .task button { min-height: 4.5rem; border-radius: 1.75rem; }
@@ -653,7 +654,7 @@ dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after {
   /* The backup and the notes need the space, so the clock goes next to the name. */
   .is-broken .stage-main { gap: 1rem; }
   .is-broken .stage-now { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto 1fr; column-gap: 1rem; }
-  .is-broken .stage-time { grid-area: 1 / 2 / 3; font-size: min(20vw, 14vh); }
+  .is-broken .stage-time { grid-area: 1 / 2 / 3; padding-right: .06em; font-size: min(20vw, 14vh); }
   .is-broken .stage-state { grid-column: 1 / -1; min-height: 0; }
 }
 

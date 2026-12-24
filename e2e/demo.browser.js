@@ -129,6 +129,9 @@ scenario("blocked storage warns the user and still allows a file backup", async 
 scenario("phone, tablet and desktop layouts fit the screen", async open => {
   const p = controls(await open());
   await p.click(/example/i);
+  await p.fill("#limit", (await p.text("#timeline-text")).match(/^[\d:]+/)[0]); // No time is left, so the last step must still end inside the bar.
+  await p.key("Tab");
+  assert.match(await p.text("#timeline-text"), / 0:00 spare/);
   for (const width of [320, 390, 768, 1440]) {
     await p.send("Emulation.setDeviceMetricsOverride", { width, height: 800, deviceScaleFactor: 1, mobile: false });
     const check = async () => assert.equal(await p.evaluate("document.documentElement.scrollWidth"), width);
@@ -137,6 +140,7 @@ scenario("phone, tablet and desktop layouts fit the screen", async open => {
       await p.wait("#view-" + view);
       await check();
     }
+    assert.ok(await p.evaluate('(bar => bar.lastElementChild.getBoundingClientRect().right <= bar.getBoundingClientRect().right + 1)(document.querySelector("#timeline"))'), width);
     await p.start();
     await check();
     await p.save("Layout check");

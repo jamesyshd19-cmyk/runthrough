@@ -172,10 +172,10 @@ function drawMessage(message, { me, colours, news }) {
 }
 
 /** Newest first. */
-export function drawMessages(view, showAll) {
+export function drawMessages(view, { showAll, newFrom }) {
   const { team, me } = view, { colours } = everyone(view);
   const all = [...team.messages].reverse();
-  const news = new Set(unread(view).map((message) => message.number));
+  const news = new Set(unread(view, newFrom).map((message) => message.number));
   lines.messages = [];
   $("messages").replaceChildren(...(showAll ? all : all.slice(0, FEW_MESSAGES)).map((message) => drawMessage(message, { me, colours, news })));
   $("no-messages").hidden = all.length > 0;
