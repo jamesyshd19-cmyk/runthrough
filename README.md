@@ -1,29 +1,48 @@
 # Runthrough
 
-Plan a hackathon demo, practise it against a clock and check if you are ready to show it.
+**Practise your hackathon demo until it works twice in a row.**
 
-**Early beta.** No hackathon team has tested it yet.
+Runthrough is a free, open-source tool for hackathon teams. Plan who shows what, practise against a clock, and practise what to do when the demo breaks. The app then tells you if you are ready, or what to do next.
 
-![A practice run with a timer and the current speaker](docs/practice-run.png)
+![A practice run. The whole screen is the timer: Ben has 37 seconds left, and his colour drains as the time runs out.](docs/practice-run.png)
+
+**Early beta.** No hackathon team has tested it yet. [Tell us what is wrong or missing](https://github.com/jamesyshd19-cmyk/runthrough/issues).
 
 ## Quick start
 
-1. On GitHub, select **Code → Download ZIP**. Extract the ZIP.
-2. Install [Node.js](https://nodejs.org/) 22 or newer. Open a terminal in the folder with `package.json`.
-3. Run `npm start`. There are no packages to install.
+You need [Node.js](https://nodejs.org/) 22 or newer and a browser. There are no packages to install and no account.
 
-The app opens in your browser. If it does not, open the address in the terminal.
-The server runs only on your computer. It tries port 4173 first, then the next free port.
-Set `NO_OPEN=1` to skip the browser launch. Press Ctrl+C to stop the server.
+```sh
+git clone https://github.com/jamesyshd19-cmyk/runthrough.git
+cd runthrough
+npm start
+```
 
-## Try a demo
+No Git? Select **Code → Download ZIP** on GitHub, extract it, open a terminal in that folder and run `npm start`.
 
-- Start with the example or make your own plan. Write the moment the judges must see.
-- Give each step a speaker, a time and optional notes. Keep the total within the event limit.
-- Decide when to switch to a backup and what to show. Practise the switch.
-- Run the demo. Record what happened. To pass the practice checks, use the backup at least once and finish two successful live runs in a row within the limit. A successful run must take at least half the planned time to count.
-- Change a step, the key moment, the limit or the backup and practise again. Earlier runs stay in the history.
-- Track submission tasks and deadlines. Write answers to questions from judges, then practise with the answers hidden.
+The app opens in your browser. If it does not, open the address that the terminal shows. The server runs only on your computer. It tries port 4173 first, then the next free port. Set `NO_OPEN=1` to keep the browser closed. Press Ctrl+C to stop.
+
+## How it works
+
+![The plan. The side panel says that 5 of 6 checks are done and names the next one. A coloured bar shows the time of each speaker.](docs/plan.png)
+
+1. **Plan.** Write the one thing judges must see. Give each step an owner, a time and notes on what to say.
+2. **Decide on a backup.** Write when you switch to it and what you show then.
+3. **Practise.** Start a run. Press **It broke** to practise the backup. After each run, compare the planned times with the real times.
+4. **Get ready.** The side panel fills with green as you pass six checks:
+
+| Check | It passes when |
+| --- | --- |
+| The one thing to see | You wrote it down |
+| Steps and owners | Each step has a title and an owner |
+| Fits the time limit | The planned time is within the limit |
+| A backup plan | You wrote when to switch and what to do |
+| Backup practised | You used the backup in a run of this version, for at least 10 seconds |
+| Two good runs in a row | Both runs worked, were within the limit and took at least half of the planned time |
+
+If you change the demo, the two practice checks start again. A run of the old version proves nothing about the new one.
+
+The app also has a submission list with a deadline, questions that judges can ask with a practice mode, and a run sheet to print. Select **Show me a filled-in example** to look around first.
 
 ## Saving and sharing
 
