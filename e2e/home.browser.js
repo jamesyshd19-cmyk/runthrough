@@ -38,6 +38,10 @@ page("every link of the page goes to a place that is there", async (open) => {
     assert.equal((await fetch(link)).status, 200, link);
     if (new URL(link).pathname === "/" && hash) assert.equal(await p.evaluate(`Boolean(document.querySelector(${JSON.stringify(hash)}))`), true, link);
   }
+  for (const path of ["", "join/"]) { // The picture that a chat shows next to a link.
+    const [, picture] = (await (await fetch(p.url + path)).text()).match(/og:image" content="https:\/\/[^/]+\/([^"]+)"/);
+    assert.equal((await fetch(p.url + picture)).status, 200, picture);
+  }
   assert.ok(links.some((link) => link.endsWith("app/#start")) && links.some((link) => link.endsWith("app/#install")));
 });
 
