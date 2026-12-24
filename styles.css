@@ -250,6 +250,7 @@ button:disabled:hover { background: var(--page); }
 .bar-actual { height: 0.9rem; background: var(--owner); }
 #use-actual-box { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: center; }
 #use-actual-box .hint { flex: 1 1 18rem; }
+#use-actual-box #use-actual-over { flex-basis: 100%; color: var(--alert); font-weight: 600; }
 
 .runs { margin-top: 1rem; }
 .run { display: grid; align-items: start; grid-template-columns: 5rem minmax(0, 1fr) 2.75rem; gap: 1rem; padding: 0.9rem 0; }
@@ -322,7 +323,7 @@ th:not(:first-child), td:not(:first-child) { width: 5.5rem; text-align: right; }
 .stage-main.has-side { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
 .stage-owner { font: 700 clamp(2rem, min(6vw, 9vh), 4.5rem)/1.05 var(--display); }
 .stage-title { max-width: 32ch; font-size: clamp(1.25rem, min(2.6vw, 4.5vh), 2.25rem); line-height: 1.25; }
-.stage-time { font: 700 clamp(4.5rem, min(23vw, 33vh), 17rem)/0.95 var(--display); font-variant-numeric: tabular-nums; }
+.stage-time { font: 700 clamp(4.5rem, min(23vw, 30vh), 17rem)/0.95 var(--display); font-variant-numeric: tabular-nums; }
 .stage-state { min-height: 1.1em; margin-top: 0.75rem; font: 700 clamp(2rem, min(5vw, 8vh), 4.5rem)/1.1 var(--display); }
 .stage-side { display: grid; gap: 1.5rem; }
 .stage-side h2 { margin-bottom: 0.35rem; font-size: 1.25rem; }
@@ -333,6 +334,7 @@ th:not(:first-child), td:not(:first-child) { width: 5.5rem; text-align: right; }
 /* In the gap below the text, with a line where the text is cut. */
 .stage-more { position: absolute; right: 0; bottom: 100%; left: 0; font-size: 0.9375rem; font-weight: 700; line-height: 1rem; text-align: right; border-top: 2px solid; }
 .stage-next { margin-bottom: 0.75rem; font-size: 1.125rem; overflow-wrap: anywhere; }
+.stage-trigger { margin-bottom: 0.25rem; }
 .stage-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; }
 .stage-actions button { min-height: 3.25rem; color: var(--front); background: var(--back); border-color: var(--front); }
 .stage-actions button:hover { background: color-mix(in srgb, var(--back) 88%, var(--front)); }

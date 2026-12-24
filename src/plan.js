@@ -414,8 +414,9 @@ export const MIN_STEP_PRACTICE = 3;
 
 /** Someone who only clicks through the steps did not practise. A full run takes at least half of the planned time, and skips no step. */
 export function isFullRun(plan, run) {
-  // A file made by hand can have a run without all the steps.
-  const skipsNothing = run.steps.length >= plan.steps.length && run.steps.every((step) => step.actual >= MIN_STEP_PRACTICE);
+  // A file made by hand can have a run without all the steps. An older version can really have had fewer.
+  const isOld = Boolean(run.fingerprint) && run.fingerprint !== fingerprint(plan);
+  const skipsNothing = run.steps.length >= (isOld ? 1 : plan.steps.length) && run.steps.every((step) => step.actual >= MIN_STEP_PRACTICE);
   return skipsNothing && run.seconds >= totalSeconds(plan) / 2;
 }
 

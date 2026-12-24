@@ -155,8 +155,10 @@ function drawClock() {
   const isLast = session.index === steps.length - 1;
   $("stage").classList.toggle("is-over", isOver);
   $("stage-state").textContent = isPaused() ? "Paused" : !isOver ? "" : isLast ? "Over time. Finish." : "Over time. Move on.";
-  const main = $("stage-main");
-  $("stage-more").hidden = main.scrollTop + main.clientHeight > main.scrollHeight - 8;
+  // An empty state line keeps its space, but there is nothing to read in it.
+  const bottomOf = (id) => $(id).getBoundingClientRect().bottom;
+  const textEnd = Math.max(bottomOf($("stage-state").textContent ? "stage-state" : "stage-time"), bottomOf("stage-side"));
+  $("stage-more").hidden = textEnd < bottomOf("stage-main") + 8;
 }
 
 function drawStage() {
