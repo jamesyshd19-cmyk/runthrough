@@ -8,6 +8,9 @@ A new look:
 - The page has three places: **Plan**, **Build** and **Demo**. Demo has Steps, Practice, Questions and Submission.
 - The top has one sentence that says what you do now, and one button. The left column is gone.
 - **Build** has one lane for each person. Press a task to open it. Work that is merged goes into the tube **main**.
+- **Build** also shows before there is a plan. A person who waits can write to the right friend with one press. When all tasks are done, the order to merge is at the top.
+- The first visit to **Demo** starts with the goal and the people of the team. You can undo it.
+- A message that names a task, for example "T2 is ready", belongs to that task.
 - The website is new too.
 - The page behind an invitation shows one step at a time.
 
