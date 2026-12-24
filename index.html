@@ -53,7 +53,7 @@
         <div class="now for-team">
           <h2 id="team-verdict" tabindex="-1"></h2>
           <p id="team-hint" class="lead"></p>
-          <div id="team-buttons" class="actions">
+          <div class="actions">
             <button type="button" id="team-act" hidden></button>
             <button type="button" id="team-use" class="primary" hidden>Use it with your team</button>
             <button type="button" id="team-unread" hidden></button>
@@ -71,7 +71,7 @@
         </div>
         <div id="team-face" class="face for-team" aria-hidden="true"></div>
         <div id="demo-face" class="face for-demo" aria-hidden="true"></div>
-        <details id="check-list" class="check-list for-demo">
+        <details class="check-list for-demo">
           <summary id="next-count"></summary>
           <ul id="checks" class="checks"></ul>
         </details>
@@ -432,7 +432,7 @@
     <p>Runthrough gets its own icon and its own window on your Mac, Windows or Linux computer. Open a terminal in your project and run this:</p>
     <div class="command"><code id="app-command"></code><button type="button" id="copy-app" aria-label="Copy the command that makes the app">Copy</button></div>
     <p id="app-status" class="plan-status" role="status"></p>
-    <p class="hint">You need Node.js 22 or newer, and Git. The app opens this one project. For a new version or a different project, run the command again there. With <code id="app-remove"></code> at the end, it takes the app away.</p>
+    <p class="hint">You need Node.js 22 or newer, and Git. The app opens this one project. For a new version or a different project, run the command again there. With <code class="whole">--remove</code> at the end, it takes the app away.</p>
   </dialog>
 
   <!-- The invitation is in the first step until there is a plan, and then here -->
@@ -548,8 +548,8 @@
           <label id="ai-notes-box" class="tick"><input type="checkbox" id="ai-notes"> Include my speaker notes</label>
           <div class="actions">
             <button type="button" id="ai-copy" class="primary">Copy the prompt</button>
-            <a id="ai-open-claude" class="button" href="https://claude.ai/new" target="_blank" rel="noopener noreferrer">Open Claude</a>
-            <a id="ai-open-chatgpt" class="button" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">Open ChatGPT</a>
+            <a class="button" href="https://claude.ai/new" target="_blank" rel="noopener noreferrer">Open Claude</a>
+            <a class="button" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">Open ChatGPT</a>
           </div>
           <details id="ai-see">
             <summary>See exactly what you will send</summary>

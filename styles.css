@@ -101,6 +101,10 @@ button:disabled { opacity: .5; cursor: not-allowed; transform: none; }
 .wordmark { font-size: 1.5rem; font-weight: 900; letter-spacing: -.05em; }
 .wordmark, .wordmark a { display: flex; gap: .55rem; align-items: center; text-decoration: none; }
 .not-started { position: absolute; inset: 7rem var(--side) auto; animation: appear 0s 5s backwards; } /* Only if a file did not arrive in five seconds. */
+/* Until the script has run, these parts are not right yet. A slow computer would show them first, and then everything would jump. */
+.planner:has(> .not-started) :is(.band-in, .desk) { visibility: hidden; }
+noscript { visibility: visible; }
+.planner:has(noscript p) > .not-started { display: none; } /* Without JavaScript, the other message is the right one. */
 @keyframes appear { from { visibility: hidden; } }
 .wordmark img { width: 2.75rem; height: 2.75rem; }
 .views, .parts { display: flex; gap: .15rem; padding: .25rem; background: var(--soft); border-radius: 99px; }
@@ -111,7 +115,10 @@ button:disabled { opacity: .5; cursor: not-allowed; transform: none; }
 .band { background: var(--sun); overflow: clip; }
 [data-part="team"] .team-ready, [data-part="demo"] .demo-ready, .planner[data-part="team"]:has(.team-ready) .top, .planner[data-part="demo"]:has(.demo-ready) .top { background: var(--mint); }
 .band-in { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) clamp(9rem, 21vw, 19rem); column-gap: 2rem; align-items: center; padding: 1.75rem var(--side) 2.5rem; }
-[data-part="team"] .band-in.is-loading { min-height: 17rem; } /* The board comes in a moment, and then the page below does not jump. */
+/* The board comes in a moment. It gets its space now, so that nothing jumps then. */
+[data-part="team"] .band-in.is-loading { grid-template-rows: var(--control) 1fr; min-height: 18.5rem; }
+[data-part="team"] .is-loading .now { align-self: start; }
+[data-part="team"]:has(.is-loading) .desk { visibility: hidden; }
 .about { display: flex; flex-wrap: wrap; gap: .1rem .9rem; align-items: baseline; min-width: 0; font-weight: 600; }
 .project { font-weight: 800; overflow-wrap: anywhere; }
 input.project { width: min(22rem, 100%); padding: 0; background: none; border-width: 0 0 2px; border-color: transparent; border-radius: 0; text-overflow: ellipsis; }
@@ -146,7 +153,6 @@ input.project:is(:hover, :focus, :placeholder-shown) { border-color: var(--ink);
 @keyframes roll-in { from { transform: translateX(var(--from, 60vw)) rotate(calc(var(--turn, 1) * 1.4turn)); } }
 
 .check-list { grid-column: 1; margin-top: .75rem; }
-.check-list summary { width: fit-content; font-weight: 700; }
 .checks { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .6rem; }
 .check { gap: .55rem; padding: .4rem 1rem .4rem .5rem; font-weight: 600; text-align: left; }
 .check .mark { display: grid; flex: none; place-items: center; width: 1.6rem; height: 1.6rem; border: 2.5px solid var(--ink); border-radius: 50%; }
@@ -191,7 +197,7 @@ footer { display: flex; flex-wrap: wrap; gap: .5rem 2rem; justify-content: space
 .task button:hover { transform: translateY(-3px); }
 .task button:focus-visible { outline-color: var(--ink); outline-offset: -7px; } /* On the button, because blue does not show on a blue lane. */
 .task button::before { grid-area: mark; align-self: center; width: 1.9rem; height: 1.9rem; content: ""; border: 3px solid var(--ink); border-radius: 50%; }
-.task-title { grid-area: title; font-weight: 800; line-height: 1.2; overflow-wrap: anywhere; }
+.task-title { grid-area: title; font-weight: 800; overflow-wrap: anywhere; }
 .task-number { grid-area: number; color: var(--muted); font-size: .875rem; font-weight: 700; }
 .task-state { grid-area: state; color: var(--muted); font-size: .9375rem; font-weight: 600; }
 .task:is(.is-waits, .is-done) button { background: var(--tint); }
@@ -336,8 +342,7 @@ summary { width: fit-content; min-height: var(--control); padding-block: calc((v
 .question, .question-head, .item, .item-head { grid-template-columns: var(--control) minmax(0, 1fr) 11rem var(--control); }
 .question-answer { grid-column: 2 / 4; }
 .question-text textarea { font-weight: 700; }
-:is(.question-head, .items) { margin-top: 1.25rem; }
-.item-head:not([hidden]) { margin-top: 1.25rem; }
+:is(.question-head, .item-head, .items) { margin-top: 1.25rem; }
 .item-head:not([hidden]) + .items { margin-top: 0; }
 .item .item-done { width: 1.75rem; height: 1.75rem; margin: calc((var(--control) - 1.75rem) / 2); cursor: pointer; }
 .is-done textarea { color: var(--muted); text-decoration: line-through; }
@@ -405,7 +410,6 @@ dialog .actions { position: sticky; bottom: calc(-1 * var(--pad)); z-index: 1; m
 .dialog-top { display: flex; gap: 1rem; align-items: start; justify-content: space-between; margin-bottom: 1rem; }
 .dialog-top h2 { flex: 1; padding-top: .35rem; }
 #task-face .marble { width: 3.25rem; }
-#app-remove { white-space: nowrap; }
 #app-dialog > * + *:not(:empty) { margin-top: 1rem; }
 .close { margin: -.25rem -.5rem 0 0; background: var(--soft); }
 fieldset { display: grid; min-width: 0; border: 0; }
@@ -432,7 +436,6 @@ dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after {
 #save-about { overflow-wrap: anywhere; } /* It can have names of files. */
 .ways { display: grid; gap: .5rem; }
 #task-there:not(:empty) { margin-top: .6rem; }
-#task-form .actions:not(:has(button:not([hidden]))) { display: none; }
 
 .plan-list, .choices { display: grid; gap: .6rem; }
 .plan-list li { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; justify-content: space-between; padding: 1rem 1.15rem; background: #fff; border-radius: 24px; }
@@ -535,14 +538,13 @@ dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after {
 
 @media (max-width: 44rem) {
   .top { padding-top: .75rem; }
-  .wordmark span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   :is(.views, .parts) a { padding-inline: 1rem; }
   .parts { width: 100%; margin-bottom: 1.5rem; }
   .parts a { flex: 1; justify-content: center; padding-inline: .7rem; font-size: .9375rem; }
   .count { display: none; }
 
   .band-in { grid-template-columns: minmax(0, 1fr); padding-block: 1.1rem 1.5rem; }
-  [data-part="team"] .band-in.is-loading { min-height: 20rem; }
+  [data-part="team"] .band-in.is-loading { grid-template-rows: auto 1fr; min-height: 23.75rem; }
   .band-in > .tools { grid-area: auto; order: 5; flex-wrap: wrap; gap: 0 1.25rem; justify-content: start; justify-self: stretch; margin-top: .5rem; }
   .tools button { padding-inline: 0; background: none; text-decoration: underline 2px; text-underline-offset: .2em; }
   .now { padding-top: .6rem; }
@@ -554,7 +556,7 @@ dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after {
   .desk { padding-top: 1.25rem; }
 
   /* The name is above its lane, and the tube lies under all lanes. */
-  .board, .person { grid-template-columns: minmax(0, 1fr); }
+  .board, .person, .join, .pair, .choices li { grid-template-columns: minmax(0, 1fr); }
   .lanes { gap: 1.25rem; }
   .person-name { justify-content: start; margin-bottom: -.4rem; }
   .person .person-face { order: 0; margin-right: 0; }
@@ -567,7 +569,6 @@ dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after {
   .tube div { flex-wrap: wrap; justify-content: start; }
   .tube :is(.marble, i) { width: 2.5rem; height: 2.5rem; }
   .tube div:has(> :nth-child(6)) :is(.marble, i) { width: 1.65rem; height: 1.65rem; }
-  .join { grid-template-columns: minmax(0, 1fr); }
   .say { grid-template-columns: minmax(0, 1fr) auto; }
   .say select { grid-column: 1 / -1; }
   .notice .primary { flex: 1 0 auto; }
@@ -589,7 +590,6 @@ dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after {
   .step-notes .link { min-height: var(--control); }
   /* Below the number, so they do not make the step longer. */
   .step .row-buttons { flex-direction: column; grid-row: 2 / 5; grid-column: 1; margin-top: 0; }
-  .pair { grid-template-columns: minmax(0, 1fr); }
   .pair textarea:placeholder-shown { min-height: 4.75rem; } /* Safari does not count the lines of the hint. */
   #ai-copy { flex: 1 0 100%; }
   #ai-about { min-height: 6.5rem; }
@@ -600,8 +600,8 @@ dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after {
   .question-owner, .item-owner { grid-column: 2; }
   .question .row-buttons { grid-column: 3; }
   .deadline div { flex-grow: 1; }
-  /* The number or the box already shows what these fields are. A screen reader still reads the labels. */
-  :is(.item-text, .question-text) label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  /* The logo, the number or the box already shows what these are. A screen reader still reads the words. */
+  .wordmark span, :is(.item-text, .question-text) label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .question .tile { margin-top: 0; }
   .item .item-done { margin-top: calc((var(--control) - 1.75rem) / 2); }
 
@@ -616,7 +616,6 @@ dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after {
 
   dialog { --pad: 1.25rem; border-radius: 28px; }
   dialog .actions button { padding-inline: 1rem; }
-  .choices li { grid-template-columns: minmax(0, 1fr); }
 
   .keys { display: none; }
   .stage-top { font-size: 1.0625rem; }

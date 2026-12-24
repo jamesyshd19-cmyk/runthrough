@@ -6,13 +6,13 @@ import { openPlan } from "../storage.js";
 import { $, make } from "./dom.js";
 import { showPlan } from "./sharing.js";
 import { app, onDraw, replaceWithUndo, storage } from "./state.js";
+import { count } from "./team-words.js";
 import { openView } from "./views.js";
 
 const BLOCKED = "This browser blocked the copy. The text is selected. Copy it with Ctrl+C, ⌘C or the menu of your phone.";
 
 const job = () => document.querySelector('[name="ai-job"]:checked').value;
 const hasNotes = () => app.plan.steps.some((step) => step.notes.trim());
-const count = (number, one) => `${number} ${one}${number === 1 ? "" : "s"}`;
 
 // ---------- Copying ----------
 
