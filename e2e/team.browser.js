@@ -545,8 +545,11 @@ scenario("a check during a slow save does not hide the answer of the save", asyn
   answer();
   await p.evaluate("new Promise(done => setTimeout(done, 200))");
   assert.equal(slow.state.gets, last + 1);
+  slow.state.holdLook = new Promise(done => { answer = done; });
   release();
   await until(() => slow.state.gets === last + 2 && slow.state.isNow, "The page forgot the question");
+  await see(p, "#messages", /I am here\./); // The board has the message before the next answer comes.
+  answer();
 }, slow.serve);
 
 const eight = teamServer({ me: "Person 1" });
