@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { ALERT, desktopEntry, findServer, icns, ico, infoPlist, lastingNode, lastingPath, launchScript, placesFor, putBack, serveWindows, shellWord, shortcut, windowCommand } from "../scripts/app.mjs";
+import { ALERT, desktopEntry, findServer, icns, ico, infoPlist, lastingNode, lastingPath, launchScript, placesFor, putBack, serveWindows, shellWord, shortcut, takeAway, windowCommand } from "../scripts/app.mjs";
 import { projectKey, serve } from "../scripts/serve.mjs";
 
 const cli = fileURLToPath(new URL("../scripts/cli.mjs", import.meta.url));
@@ -249,6 +249,21 @@ describe("the real launcher of this system", { concurrency: 1 }, () => {
     if (places.entry) rmSync(places.top, { recursive: true }); // Only the entry in the menu is left, and it goes away too.
     assert.equal((await run(cli, ["--remove"])).status, 0);
     for (const path of [places.top, places.entry].filter(Boolean)) assert.ok(!existsSync(path), path);
+  });
+
+  test("a file that comes into the folder at the last moment brings the folder back", async () => {
+    const folder = join(top, "late"), away = join(top, "away"), names = ["launcher.json", join("app", "index.html")];
+    mkdirSync(join(folder, "app"), { recursive: true });
+    writeFileSync(join(folder, "launcher.json"), JSON.stringify({ files: names }));
+    for (const name of [names[1], "notes.txt"]) writeFileSync(join(folder, name), "mine");
+    await assert.rejects(takeAway({ top: folder, data: folder }, away), /did not make: notes\.txt\./);
+    assert.ok(existsSync(join(folder, "notes.txt")) && !existsSync(away));
+    rmSync(join(folder, "notes.txt"));
+    await takeAway({ top: folder, data: folder }, away);
+    assert.ok(existsSync(away) && !existsSync(folder));
+    rmSync(join(away, "launcher.json")); // A folder of somebody else has no list.
+    await assert.rejects(takeAway({ top: away, data: away }, folder), /did not make/);
+    assert.ok(existsSync(away));
   });
 
   test("when the app from before cannot come back, it stays, and the person hears where", async () => {
