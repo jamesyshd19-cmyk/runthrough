@@ -142,7 +142,7 @@ To remove the plan for the whole team, run `git push origin --delete refs/runthr
 
 ## Limits
 
-- This is new. Our test had one Claude Code and one Codex on one Mac, with a shared folder in place of GitHub. We have not tested it on GitHub itself, on Windows or with a real team yet.
+- This is new. Our test had one Claude Code and one Codex on one Mac, with a shared folder in place of GitHub. The rule and Git tests run on Linux, Windows and macOS. Nobody has used it with a shared repository on GitHub, on a Windows laptop or in a real team yet.
 - An AI that does not use Runthrough can still edit any file on its own laptop. Runthrough sees a wrong file when the task is finished, not while the AI writes it.
 - Runthrough looks at which files changed. It does not read the code or run your tests. Two branches with different files can still not work together.
 - The minutes are an estimate. An even division on paper can feel uneven later. Give a task to someone else when that happens.

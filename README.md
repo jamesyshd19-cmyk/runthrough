@@ -8,7 +8,7 @@ One person pastes the plan. Runthrough divides the work evenly, gives each task 
 
 ![The Build page with an example team. Ben has finished the soil sensor. Ana and Chloe work on their tasks. The task that connects the parts waits for Ana.](site/images/build-1040.webp)
 
-> **Early beta.** One Claude Code and one Codex built a small test project from one pasted plan, in two copies on one computer, with a shared folder in place of GitHub. It is not tested on GitHub itself, on Windows or with a real team yet. [Tell us what is wrong or missing](https://github.com/jamesyshd19-cmyk/runthrough/issues).
+> **Early beta.** One Claude Code and one Codex built a small test project from one pasted plan, in two copies on one computer, with a shared folder in place of GitHub. The tests run on Linux, Windows and macOS. Nobody has used it with a shared repository on GitHub, on a Windows laptop or in a real team yet. [Tell us what is wrong or missing](https://github.com/jamesyshd19-cmyk/runthrough/issues).
 
 Runthrough is free and open source. It has no AI, no account and no online server. You use the AI that you already have.
 
