@@ -37,7 +37,7 @@ export function followMouse() {
       const { left, top, width, height } = pupils.ownerSVGElement.getBoundingClientRect();
       if (!width) continue;
       const x = clientX - left - width / 2, y = clientY - top - height * 0.42, far = Math.max(Math.hypot(x, y), width);
-      pupils.style.transform = `translate(${(x / far) * 2.2}px, ${(y / far) * 3.4}px)`;
+      pupils.style.transform = `translate(${(x / far) * 2}px, ${(y / far) * 3.2}px)`;
     }
   }, { passive: true });
 }

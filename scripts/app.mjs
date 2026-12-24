@@ -3,6 +3,7 @@
 // local server as "runthrough", without a terminal, and shows the page in a window of its own.
 import { execFile, spawn } from "node:child_process";
 import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { cp, mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { posix, win32 } from "node:path";
@@ -281,7 +282,7 @@ const filesIn = async (folder) => (await readdir(folder, { recursive: true, with
 async function checkInside({ top, data }, now = top) {
   if (!existsSync(now)) return;
   const { join, relative } = WINDOWS ? win32 : posix;
-  const { files = [] } = JSON.parse(await readFile(join(now, relative(top, data), "launcher.json"), "utf8").catch(() => "{}")), ours = new Set(files);
+  const { files = [] } = await readFile(join(now, relative(top, data), "launcher.json"), "utf8").then(JSON.parse).catch(() => ({})), ours = new Set(files);
   const other = (await filesIn(now)).find((file) => !ours.has(file));
   if (other) throw new TeamError(`${top} has a file that Runthrough did not make: ${other}. Nothing has changed. Move that file to another place first.`);
 }
@@ -363,8 +364,10 @@ async function make(places, folder) {
   } catch (error) {
     await rm(work, { recursive: true, force: true, maxRetries: 5 }).catch(() => {}); // A copy that stays must not stop the way back.
     if (existsSync(before)) {
-      if (isIn) await rm(places.top, { recursive: true, force: true, maxRetries: 5 }).catch(() => {});
+      // If a person saved a file in the new folder already, it stays, and `putBack` says where the old one is.
+      if (isIn) await takeAway(places, `${work}-new`).catch(() => {});
       await putBack(before, places.top, error);
+      await rm(`${work}-new`, { recursive: true, force: true, maxRetries: 5 });
     }
     throw error;
   }
@@ -377,10 +380,10 @@ async function remove(places) {
   await stopOld(places.data);
   check(places);
   // First another name. If a file cannot go away yet, the app is still gone, and a new one can come.
-  const old = `${places.top}-old-${process.pid}`;
+  const old = `${places.top}-old-${randomUUID()}`;
   await takeAway(places, old);
   if (places.entry) await rm(places.entry, { force: true });
-  await rm(old, { recursive: true, force: true, maxRetries: 10 });
+  await rm(old, { recursive: true, force: true, maxRetries: 10 }).catch(() => { throw new TeamError(`Runthrough is not with your apps any more, but the computer still uses its files. You can delete this folder later: ${old}`); });
   return true;
 }
 
