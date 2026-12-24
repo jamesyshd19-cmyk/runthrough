@@ -33,7 +33,7 @@ page("a visitor changes the size of the team, stops the marbles and copies the c
   assert.equal(await p.evaluate('document.getElementById("stop").getAttribute("aria-pressed")'), "true");
   assert.ok(await drawn(p) <= 2, "The run still draws");
   await p.click("#stop");
-  assert.ok(await drawn(p) > 3, "The run did not go on");
+  await until(async () => await drawn(p) > 2, "The run did not go on");
   await p.click("#copy");
   await until(() => p.evaluate('window.copied === "npx -y github:jamesyshd19-cmyk/runthrough"'), "The command was not copied");
 });
@@ -55,9 +55,10 @@ page("every link of the page goes to a place that is there", async (open) => {
 });
 
 page("without 3D the page has one still marble, and with less motion it has no button to stop", async (open) => {
-  const p = await visit(open, () => { HTMLCanvasElement.prototype.getContext = () => null; console.error = () => {}; });
+  const p = await visit(open, () => { HTMLCanvasElement.prototype.getContext = () => null; });
   await until(() => p.visible("#still"), "The still marble does not show");
   assert.equal(await p.visible("#stop"), false);
+  assert.equal(await p.evaluate('performance.getEntriesByType("resource").some(({ name }) => name.endsWith("three.js"))'), false);
   const calm = controls(await open(goodClipboard, "about:blank"));
   await calm.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
   await calm.go(calm.url);
