@@ -327,12 +327,13 @@ async function stopOld(data) {
   } catch { /* There is no old app, or its project is gone. */ }
 }
 
-/** Without Git there is no team, and the app could show nothing. A project without an address on GitHub is fine: the page says what to do. */
-async function checkProject(folder) {
-  await openRepository(folder)(["rev-parse", "--git-dir"]).catch((error) => {
+/** The main folder of the project, also from a folder in it. Without Git there is no team, and the app could show nothing. A project without an address on GitHub is fine: the page says what to do. */
+async function projectOf(folder) {
+  const top = await openRepository(folder)(["rev-parse", "--show-toplevel"]).catch((error) => {
     if (!/not a git repository/i.test(error.git)) throw error;
     throw new TeamError(`This folder is not a Git project, so nothing has changed. First start or join a team, with the name of your project on GitHub, for example:\n  ${joinCommand("ana/plant-pal")}\nThen use this command, with the folder of the project:\n  ${COMMAND} plant-pal`);
   });
+  return realpathSync.native(top); // Git on Windows writes "/" in a path.
 }
 
 async function make(places, folder) {
@@ -441,8 +442,7 @@ export async function appCommand([word, ...more] = []) {
     return;
   }
   if (word?.startsWith("-")) throw new TeamError(`Use it like this, with the folder of your project:\n  ${COMMAND} plant-pal\n  ${COMMAND} --remove`);
-  const folder = folderOf(word, ...more);
-  await checkProject(folder);
+  const folder = await projectOf(folderOf(word, ...more));
   await clearly(make(places, folder));
   const where = MAC ? `in ${posix.dirname(places.top)}` : WINDOWS ? "in your Start menu" : "in your list of apps";
   console.log(`Runthrough is now ${where}. It opens this project:\n  ${folder}\n\nWhen you close its window, it stops 2 minutes later. Your AI does not need the window.\nFor a new version or a different project, use the command again: ${COMMAND} plant-pal\nTo take it away: ${COMMAND} --remove`);
