@@ -92,6 +92,7 @@ const ago = (then, now) => {
 
 function stateOf(team, task, merged, now) {
   if (task.state === "done" && !task.commit) return "done, without code on a branch";
+  if (task.state === "done" && !merged) return `done, on branch ${task.branch}. GitHub did not say if it is merged`;
   if (task.state === "done") return merged.includes(task.id) ? "done, in the main branch" : `done, on branch ${task.branch}, not merged yet`;
   if (task.state === "doing") return `in progress on ${task.branch}, started ${ago(task.startedAt, now)}`;
   const waits = waitsFor(team, task);
@@ -117,7 +118,7 @@ const NO_FILES = "Tell the user: the repository on GitHub has no files yet. One 
 
 /** A person who joined after the plan. The AI may not take a task for them, because people decide who does what. */
 function noTask(team, me, merged) {
-  const spare = spareTasks(team, me, merged).slice(0, 3).map((task) => `${task.id} ${task.title} (${task.owner})`);
+  const spare = spareTasks(team, me, merged ?? []).slice(0, 3).map((task) => `${task.id} ${task.title} (${task.owner})`);
   return [
     "You have no task yet. Ask the user what they want, and do not take a task yourself.",
     spare.length ? `A teammate can give the user a task that nobody started, for example ${spare.join(", ")}. After they agree, call change_task with give.` : "No open task of a teammate can move to the user now.",
@@ -131,7 +132,7 @@ function headline(team, me, merged = [], main = "") {
   const next = nextTask(team, me);
   const mine = team.tasks.filter((task) => task.owner === me);
   const done = team.tasks.filter((task) => task.state === "done").length;
-  if (isAllMerged(team, merged)) return `All ${done} tasks are done, and the main branch has all the code. Tell the user to get it with: git switch ${main || "main"} and then git pull. Then try the whole project, plan the demo with create_demo_plan and practise it in the app.`;
+  if (main && isAllMerged(team, merged)) return `All ${done} tasks are done, and the main branch has all the code. Tell the user to get it with: git switch ${main} and then git pull. Then try the whole project, plan the demo with create_demo_plan and practise it in the app.`;
   if (done === team.tasks.length) return `All ${done} tasks are done. The people merge the branches on GitHub and try the whole project. Then plan the demo with create_demo_plan and practise it in the app.`;
   const now = next ? `${next.state === "doing" ? "You work on" : "Next for you:"} ${next.id} ${next.title}.`
     : !mine.length ? noTask(team, me, merged)
@@ -158,7 +159,7 @@ async function news(session, team, me) {
  * The present state after a change that is saved. If GitHub does not answer now, the change still counts.
  * An error here would make the assistant do it a second time.
  */
-const look = (session, team) => session.view(team).catch(async () => ({ me: await session.me(), merged: [], main: "" }));
+const look = (session, team) => session.view(team).catch(async () => ({ me: await session.me(), merged: null, main: "" }));
 
 const calls = {
   async team_status(session) {
@@ -174,7 +175,7 @@ const calls = {
       throw new TeamError(`${error.message}\nAsk the user which one is true. Then call join_team with again: true, or with the other name.`, error.code);
     });
     const me = await session.me();
-    const { repository, empty, merged } = await session.view(team);
+    const { repository, empty, merged } = await look(session, team);
     return [`${me} is in the team of ${repository || "this repository"}. The team: ${team.people.map((item) => `${item.name} (${item.agent})`).join(", ")}.`,
       "Everyone who can read this repository can read the plan and the messages.", empty && NO_FILES, headline(team, me, merged), await news(session, team, me)];
   },
