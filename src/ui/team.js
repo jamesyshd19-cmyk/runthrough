@@ -282,7 +282,7 @@ function whatNext() {
 
 function drawChecked() {
   if (!isLive) return;
-  $("team-check").disabled = isChecking || sending > 0;
+  $("team-check").disabled = sending > 0;
   if (view) $("team-checked").textContent = isChecking ? "Checking…" : checked(view.checkedAt, Date.now());
   else $("team-checked").textContent = "";
 }

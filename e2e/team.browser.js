@@ -519,13 +519,13 @@ scenario("a check during a slow save does not hide the answer of the save", asyn
   assert.equal(await p.evaluate('document.querySelector("#team-check").disabled'), false);
   assert.equal(await p.evaluate("Boolean(window.failed)"), false);
 
-  // A person who comes back during a check in the background gets a fresh one after it, for example just after a merge.
+  // A person who asks during a check gets a fresh one after it, for example just after a merge.
   const more = slow.state.gets;
   let answer;
   slow.state.holdLook = new Promise(done => { answer = done; });
   await p.click("#team-check");
   await until(() => slow.state.gets === more + 1, "The page did not ask");
-  await p.evaluate('document.dispatchEvent(new Event("visibilitychange"))');
+  await p.click("#team-check");
   answer();
   await until(() => slow.state.gets === more + 2 && slow.state.isNow, "The page did not ask again");
 }, slow.serve);

@@ -55,12 +55,12 @@ async function readBody(request) {
   try { return JSON.parse(Buffer.concat(parts)); } catch { throw new TeamError("Runthrough cannot read this request."); }
 }
 
-/** Remembers for ten minutes if a repository is public. The board never waits for GitHub here, so the first answer is `null`. */
+/** Remembers for one minute if a repository is public. The board never waits for GitHub here, so the first answer is `null`. */
 export function openLook(ask = isPublic, now = Date.now) {
   let last = { repository: "", at: 0, answer: null };
   return (repository) => {
     if (!repository) return null;
-    if (repository !== last.repository || now() - last.at > 600_000) {
+    if (repository !== last.repository || now() - last.at > 60_000) {
       const look = last = { repository, at: now(), answer: repository === last.repository ? last.answer : null };
       ask(repository).then((answer) => { look.answer = answer; });
     }
@@ -86,7 +86,7 @@ function serveTeam(folder, project) {
       session ??= openSession(folder);
       // Apart from the board, so that a slow look at the files of a person never holds it up.
       if (request.method === "GET" && isWork) return send(200, { ok: true, ...await session.work(query.get("task")) });
-      const isOurs = ["same-origin", undefined].includes(request.headers["sec-fetch-site"]); // Another website can send a question too, but it gives us no extra work.
+      const isOurs = request.headers["sec-fetch-site"] === "same-origin"; // Another website can send a question too. It cannot read the answer, and it gives us no extra work.
       if (request.method === "GET") return send(200, withLook(await session.view(undefined, { maxAge: isOurs && query.has("now") ? 0 : 20_000 }))); // `now`: a person looks, perhaps just after a merge.
       // Another website can make a browser send a simple request to this address, but not with this header.
       if (request.headers["x-runthrough"] !== "1" || !/^application\/json\b/.test(request.headers["content-type"] ?? "")) return send(403, { ok: false, problem: "Only the Runthrough page can do this." });

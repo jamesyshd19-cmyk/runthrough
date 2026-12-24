@@ -71,7 +71,7 @@ The app opens this one project. Without Chrome or Edge, it opens a browser tab. 
 
 ## What it does not do
 
-- It does not hide the plan. **Everyone who can read the repository can read the plan and the messages.** For a public repository, that is everyone. The page tells you which one you have.
+- It does not hide the plan. **Everyone who can read the repository can read the plan and the messages.** For a public repository, that is everyone. The page tells you if GitHub shows yours to everyone.
 - It does not read your code or run your tests. It looks at which files changed.
 - It does not stop an AI that works without Runthrough.
 
@@ -123,8 +123,9 @@ Runthrough is free, and everyone can read the code. Its license is [PolyForm Shi
 
 - **You can** use it for free, alone or with a team, also for paid work. You can change it for yourself.
 - **You can** make a fork to send us a change.
-- **You cannot** offer a copy, changed or not, that competes with Runthrough. This is also true for a free copy, and for one with a different name.
-- **Your own project stays yours.** The license says nothing about what you build with Runthrough.
+- **You cannot** use it to offer something that competes with Runthrough, for example your own copy of it or a service that is built on it. This is also true if it is free, changed or has a different name.
+- **If you give somebody a copy,** give them the license and its first line with the copyright too.
+- **Your own project stays yours,** as long as it does not compete with Runthrough.
 
 The license text decides, not this short version. If you want to do something else with the code, [ask](https://github.com/jamesyshd19-cmyk/runthrough/issues). Versions from before 24 December 2026 have the MIT license. [Some parts](THIRD-PARTY.md) come from other projects and have their own licenses.
 
