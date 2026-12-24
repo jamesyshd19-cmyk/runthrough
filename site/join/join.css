@@ -6,7 +6,7 @@ h1:focus, .steps h2:focus { outline: none; }
 /* ---------- The project, and the question if you know the sender ---------- */
 
 .welcome { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: var(--s4); align-items: start; padding-block: 2.5rem 3.5rem; }
-.welcome h1 { overflow-wrap: anywhere; }
+.welcome h1, #invited { overflow-wrap: anywhere; }
 .welcome h2, .care label { font-size: 1.125rem; font-weight: 600; line-height: 1.35; letter-spacing: -0.01em; }
 .welcome .command { color: #fff; background: #24342c; border-color: #5a6b63; }
 .care { padding: var(--s3); border: 1px solid #5a6b63; border-radius: 16px; }
@@ -45,7 +45,7 @@ kbd { font: inherit; font-weight: 600; white-space: nowrap; }
 .programs span { color: var(--muted); }
 .programs code { white-space: nowrap; }
 
-/* One of three. The words for it are below. */
+/* One of three. */
 .systems { display: flex; flex-wrap: wrap; min-width: 0; margin: 0; padding: 0; border: 0; }
 .systems legend { margin-bottom: var(--s1); padding: 0; color: var(--muted); font-size: 0.9375rem; }
 .systems input { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
@@ -57,8 +57,11 @@ kbd { font: inherit; font-weight: 600; white-space: nowrap; }
 .systems input:checked + label { color: var(--page); background: var(--text); border-color: var(--text); }
 @media (forced-colors: active) { .systems input:checked + label { forced-color-adjust: none; color: HighlightText; background: Highlight; } }
 .systems input:focus-visible + label { z-index: 1; outline: 3px solid var(--focus); outline-offset: 3px; }
-.systems p { display: none; flex: 0 0 100%; margin-top: var(--s2); }
-#mac:checked ~ .for-mac, #windows:checked ~ .for-windows, #linux:checked ~ .for-linux { display: block; }
+.systems p { flex: 0 0 100%; margin-top: var(--s2); }
+/* The choice is in step 2, and its words are in steps 2 and 3. A browser without ":has()" shows the words for each system. */
+@supports selector(:has(*)) {
+  .steps:not(:has(#mac:checked)) .for-mac, .steps:not(:has(#windows:checked)) .for-windows, .steps:not(:has(#linux:checked)) .for-linux { display: none; }
+}
 
 .run { display: grid; gap: var(--s2); padding: var(--s3); background: var(--soft); border: 1px solid var(--line); border-radius: 16px; }
 .run code { font-size: 1rem; }

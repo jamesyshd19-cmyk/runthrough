@@ -10,9 +10,13 @@ One person pastes the plan. Runthrough divides the work evenly, gives each task 
 
 *The real app, with two copies of one project on one computer. A script did the tasks here in place of the AIs.*
 
-> **Early beta.** One Claude Code and one Codex built a small test project from one pasted plan, in two copies on one computer, with a shared folder in place of GitHub. The rule and Git tests run on Linux, Windows and macOS. Nobody has used it with a shared repository on GitHub, on a Windows laptop or in a real team yet. [Tell us what is wrong or missing](https://github.com/jamesyshd19-cmyk/runthrough/issues).
+> **Early beta.** One Claude Code and one Codex built a small test project from one pasted plan, in two copies on one computer, with a shared folder in place of GitHub. In one more test, a real Claude Code stopped in the middle, and a real Codex finished its task from the saved work. In another run, it was the other way around. These tests also used a shared folder on one computer. The rule and Git tests run on Linux, Windows and macOS. Nobody has used it with a shared repository on GitHub, on a Windows laptop or in a real team yet. [Tell us what is wrong or missing](https://github.com/jamesyshd19-cmyk/runthrough/issues).
 
-Runthrough is free and open source. It has no AI, no account and no online server. You use the AI that you already have.
+Runthrough is free and open source. It has no AI, no account of its own and no online server. You use the AI that you already have.
+
+When a task is done, Runthrough looks at its branch. If the branch changed a file of another person's task, the AI gets this answer:
+
+> This branch changes files of other people: server/send.js (T2, Ana). Undo those changes. Then ask the owner to make them, or add a task for them that needs the task of the owner.
 
 ## Quick start
 
@@ -24,7 +28,9 @@ Your team needs one GitHub repository with a first commit, and each person must 
 npx -y github:jamesyshd19-cmyk/runthrough join ana/plant-pal
 ```
 
-The command copies the project, adds you to the team and connects your AI. It shows you what it will do and asks you first. This downloads and runs code from this repository, and you can [use one fixed version](docs/connect-your-ai.md#terminal-setup-for-claude-code-or-codex).
+The command copies the project, adds you to the team and connects your AI. It shows you what it will do and asks you first.
+
+**For developers:** the command downloads and runs code from this repository. You can read the code first and [use one fixed version](docs/connect-your-ai.md#terminal-setup-for-claude-code-or-codex).
 
 Then send your friends the link that the command shows, for example `https://runthrough-app.vercel.app/join/#ana/plant-pal`. That page shows each friend every step, also a person who never used a terminal. The **Build** page has it too, under **Copy the invitation**. The link gives no access: only GitHub does that.
 

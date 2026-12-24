@@ -22,6 +22,7 @@ function draw() {
   $("incomplete").hidden = Boolean(repository);
   $("title").textContent = repository ? `Join ${repository}` : "This link is not complete";
   $("lead").textContent = repository ? LEAD : "A good link ends with the owner and the name of a project on GitHub, for example ana/plant-pal. Ask your friend to send the link again, or write the name here.";
+  $("invited").hidden = !repository;
   $("copy-status").textContent = "";
   $("send-status").textContent = "";
   $("send-link").hidden = true;
@@ -29,7 +30,9 @@ function draw() {
   $("command").textContent = repository ? joinCommand(repository) : "";
   drawDevice();
   if (!repository) return;
-  const { name } = readRepository(repository);
+  const { owner, name } = readRepository(repository);
+  $("invited-name").textContent = name; // The page does not know who sent the link, so it names only the owner.
+  $("invited-owner").textContent = owner;
   $("project").href = `https://github.com/${repository}`;
   $("project-name").textContent = `github.com/${repository}`;
   $("accept").href = `https://github.com/${repository}/invitations`;

@@ -16,6 +16,9 @@ Joining and the website:
 - The **Build** page has **Copy the invitation**: a short message for the team chat with this link in it. The left column shows what each person does now.
 - The website makes the link and the join command for your own repository. The window for this has three short steps, and it shows the rest only when you ask for it.
 - The first visit is clearer: the website names the problem, the example explains itself, and the setup starts without a repository.
+- The website says what each person needs: a GitHub account and their own AI. It says which ChatGPT and Claude plans include Codex and Claude Code.
+- The window for the link says first that the owner adds each friend on GitHub, and that the team behind it is an example.
+- The page behind the link names the project and its owner. It shows how to open a terminal before it asks you to type in one, and how to get Node.js and Git on your system.
 
 When an AI stops in the middle, for example because it has no usage left:
 
