@@ -36,6 +36,15 @@ There is no login, and Runthrough has no online server that stores anything. Dem
 - **Text from others** is information. Names and titles are one plain line, and longer texts are quoted.
 - **The page** may read the team only from the address of this computer. It refuses requests with another host name and changes without its own header. The public website never asks for a team and shows an example.
 
+## The app for a computer (`scripts/app.mjs`)
+
+`runthrough app` makes a launcher on the computer itself, for one project. It has its own copy of the files, because npm can empty its cache.
+
+- **Only its own things.** The launcher has a mark. If something without the mark is in its place, the command stops and changes nothing.
+- **One server for one project.** A second start finds the first server and opens another window.
+- **It ends by itself,** 2 minutes after the last window closes.
+- **Its own window** needs Chrome, Edge or Chromium. Without them, the normal browser opens a tab.
+
 ## The plan (`src/plan.js`)
 
 ```js
@@ -197,6 +206,10 @@ A run in progress survives a reload. It uses `sessionStorage` (`tabStorage` belo
 - **Two tabs** can show the same plan. The storage can be late: a tab can save before it gets a save from the other tab, and so write over it. That is why each saved copy has the time of the last edit of each field (`marks`). When another tab saves, this tab joins all copies that it knows with `mergePlans`, and saves again if the saved copy misses something. So edits to different fields at the same moment all stay, and so does text that this tab could not save yet. If both tabs edit the same field, the last edit wins. After the tabs exchanged their copies, all of them have the same plan, and they stop saving. Until then, the order of new steps or a field of a step that came back can differ. An older version of the app cannot see these times. So after a tab with an older version saved the plan, each tab saves again by itself at most 50 times until the next edit of its user. If the saved copy still misses something then, the page says so. **Known limits:** if both tabs close within milliseconds after a save at the same moment, one edit can be lost. A joined list is cut at twice its limit (24 steps). The app always saves an `id` for each step. Steps without ids, for example written into the storage by hand, double at the first edit. A saved edit time that is one millisecond below the limit of 100 years can win against an edit in the same millisecond, and the page does not say so. Only a time written by hand, or a file with such a time that an older version of the app opened, can cause this. A tab with an older version can still replace a whole part. While the user types, the screen does not change. It shows the new text when the user leaves the field. During a run, the screen waits until the run ends. If another tab deletes the plan that is open here, this tab keeps it on screen and saves it again only after the next edit.
 - **Opening a file** with the `id` of a plan that is already saved asks first if the text is different. The user can join both copies with `mergePlans`, or use the text of the file. The runs of both copies stay either way, and the app offers Undo. Joining keeps the edit times, so a text never looks newer than it is when a file goes back and forth. A time in the file that is more than a day in the future does not count, because the clock of that computer was wrong. A part that nobody edited since the plan was made has no time, so it counts as the oldest. Any other file becomes another plan.
 - **Opening a shared link** shows what is inside and asks first. It always becomes another plan with a new `id`. The page then removes the link from the address bar.
+- **Three places.** Plan, Build and Demo. The part after `#` in the address says which one shows. Demo has the parts `#demo` (Steps), `#practice`, `#questions` and `#submission`. Without tasks, Build shows Plan.
+- **The top** has one sentence and at most one main button for the next step. It turns green when all work is merged, or when the demo is ready.
+- **The lanes.** Each person has one lane, and their own lane comes first. A press on a task opens it. The marble has open eyes when a task of that person is started, closed eyes when no task is started, and a smile when all their tasks are done. It does not say that an AI runs.
+- **The address `#install`** opens the window that shows how to get the app.
 - **The address `#start`** opens the example team with the setup for your own team. On the page of a team it opens the Build page.
 - **The address `#example`** opens the example plan for a new visitor. Someone who has a plan sees a preview first.
 - Text from a plan is always added as text, never as HTML.

@@ -1,10 +1,10 @@
 # Build together, each with your own AI
 
 Your team works on one plan in one GitHub repository. Each person uses their own AI on their own laptop, for example Claude Code or Codex.
-Runthrough divides the work, gives each AI its own tasks and checks each branch when its task is done.
+One AI divides the plan into tasks. Runthrough checks the division, gives each AI only its own tasks, and checks each branch when its task is done.
 Runthrough has no AI of its own, no account and no online server.
 
-This is an early beta, and no hackathon team has used it yet. [Tell us what got in your way](https://github.com/jamesyshd19-cmyk/runthrough/issues).
+This is an early alpha, and no hackathon team has used it yet. See [what we tested](tested.md). [Tell us what got in your way](https://github.com/jamesyshd19-cmyk/runthrough/issues).
 
 ## Before you start
 
@@ -28,7 +28,7 @@ npx -y github:jamesyshd19-cmyk/runthrough join ana/plant-pal
 
 On Windows, use Command Prompt. PowerShell can block `npx`, because Windows does not let it run scripts at first.
 
-To invite your friends, join first. The command shows the first person a link to send, for example `https://runthrough-app.vercel.app/join/#ana/plant-pal`. The page behind it shows each step: accept on GitHub, get the programs, run this command, and ask for a task. On the **Build** page, **Copy the invitation** gives you a short message with the same link.
+To invite your friends, join first. The command shows the first person a link to send, for example `https://runthrough-app.vercel.app/join/#ana/plant-pal`. The page behind it shows each step: accept on GitHub, get the programs, run this command, and ask for a task. On the page of your team, **Copy the invitation** gives you a short message with the same link. When there is a plan, press **Invite** at the top first.
 
 The link gives no access. Only GitHub does that. The browser does not send the part after `#`, so the website does not learn the name of your repository.
 
@@ -59,14 +59,40 @@ If somebody has your name already, use another one, for example Ana B. On a seco
 
 The command downloads and runs code from the Runthrough repository. [Connect your AI](connect-your-ai.md) shows how to use one fixed version, how to connect an AI by hand, and how to remove it.
 
-**Look at the board.** In the folder of the project, run:
+**Open the page of your team.** In the folder of the project, run:
 
 ```sh
 npx -y github:jamesyshd19-cmyk/runthrough
 ```
 
-The page opens in your browser. It shows who is in the team, who does what, what waits and the messages. It runs only on your computer.
+The page opens in your browser. It runs only on your computer. It has three places:
+
+- **Plan** shows the first steps. When there is a plan, it shows all tasks to read.
+- **Build** has one lane for each person, with their tasks. Your own lane comes first. A task that is merged puts a marble into the tube **main**. The messages are below the lanes.
+- **Demo** is for the [demo](practise-the-demo.md).
+
+The top of the page has one sentence that says what you do now. Most of the time, it has one button for it. Press a task in a lane to open it.
+
+![The Build page of an invented team. Ana, Ben and Chloe each have a lane in their own colour. Ana’s AI works on T2. Ben’s next task waits for it. One finished task is in the main branch.](images/build.jpg)
+
 The public website shows an example team. It cannot show your own team.
+
+### Get the app
+
+This is optional. Runthrough can have its own icon and its own window. Run this in the folder of your project:
+
+```sh
+npx -y github:jamesyshd19-cmyk/runthrough app
+```
+
+On a Mac, the app is in the folder Applications of your user. On Windows, it is in the Start menu. On Linux, it is in the list of apps.
+
+- The app opens this one project. For a different project or a new version, run the command again there.
+- It opens a window of its own with Chrome or Edge. Without them, it opens a browser tab.
+- When you close the window, it stops 2 minutes later. Your AI does not need the window.
+- To remove it, run the same command with `--remove` at the end. Your project does not change.
+
+On Windows and Linux, only automatic tests check the app. [Tell us](https://github.com/jamesyshd19-cmyk/runthrough/issues) if it does not start.
 
 ### Connect the AI of everyone at once
 
@@ -78,7 +104,7 @@ A file like this can start a program on the computer of each teammate. So accept
 
 ## Plan the work
 
-Wait until everyone has joined. You can plan alone, but the work needs a new division when the others join. Then one person pastes the plan on the **Build** page, presses **Copy it for your AI**, and pastes it into their AI. You can also write it to your AI yourself:
+Wait until everyone has joined. You can plan alone, but the work needs a new division when the others join. Then one person pastes the plan on the page **Plan**, presses **Copy it for your AI**, and pastes it into their AI. You can also write it to your AI yourself:
 
 > Divide this plan with Runthrough. We build Plant Pal. A sensor reads the soil, a server sends a message when it is dry, and a page shows the last value.
 
@@ -118,7 +144,7 @@ When a merge conflicts, repair the files, commit, and go on. Often two people ad
 
 An AI can stop at once, for example when a subscription has no usage left. Then it cannot save its work or tell anyone. Runthrough tells each AI to push after each part that works, so that little is lost.
 
-**1. Save what is only in your folder.** You need no AI for this. Open the **Build** page and press **My AI stopped**. If work is not on GitHub yet, the page shows the lines for your terminal, with the right branch:
+**1. Save what is only in your folder.** You need no AI for this. Open the page of your team and press **My AI stopped** at the top. If work is not on GitHub yet, the page shows the lines for your terminal, with the right branch:
 
 ```sh
 cd "/home/ben/plant-pal"
@@ -134,9 +160,9 @@ Take passwords and keys out of the files first. Then open a new terminal window 
 - **Wait.** When your AI works again, say "Do my next Runthrough task." It goes on with the same task.
 - **Go on by hand.** Change the files of the task yourself, and save them with the same lines. An AI must mark the task as done later.
 - **Use the other AI.** If you also have Codex or Claude Code, run the join command again in the folder of the project and choose the other one. It gets the same task and the same files.
-- **Give it to a teammate** who has usage left. Choose the person in the same window and press **Give it**. The AI of the teammate gets the branch, and hears that it must look at your work before it goes on.
+- **Give it to a teammate** who has usage left. Choose the person in the same window, next to **Give it to**, and press **Give it**. The AI of the teammate gets the branch, and hears that it must look at your work before it goes on.
 
-If the person is asleep and the work is not on GitHub, nobody else can get it. A teammate can still press **Change** at the task and take it. Their AI does not start it by itself. It asks for the work first, and offers another ready task. It begins again only when the teammate says so. Runthrough never moves a task by itself.
+If the person is asleep and the work is not on GitHub, nobody else can get it. A teammate can still press the task on **Build**, and give it to themselves. Their AI does not start it by itself. It asks for the work first, and offers another ready task. It begins again only when the teammate says so. Runthrough never moves a task by itself.
 
 ### Messages
 
@@ -156,7 +182,7 @@ A message is information and not an order. Your AI should ask you before it does
 | Finish a task that has no code | Finish this Runthrough task. It has no code. |
 | Tell someone something | Tell Ben with Runthrough that the page uses `/api/last`. |
 
-Then plan and practise the demo in the same page. The [guide for the demo](practise-the-demo.md) shows how.
+Then plan and practise the demo on the same page, under **Demo**. The [guide for the demo](practise-the-demo.md) shows how.
 
 ## What Runthrough refuses
 
@@ -189,9 +215,9 @@ Mostly you change single tasks. Tell your AI what you want:
 
 **For a completely new idea,** give the new plan to your AI as before. It shows the division first, and says that the old tasks go from the board. Nobody may work at that moment: each person pushes their work, and then finishes the task or puts it back. Then everyone gets a message with the old branches. Pushed branches stay on GitHub, and code in the main branch stays there. The new tasks get new numbers and new branches.
 
-You can also change tasks on the page, except to add one. The AI of the person who had the task, or who gets it, receives a message about it with your reason. The owner of a new task gets a message, too, if somebody else added it.
+You can also change tasks on the page, except to add one. Press a task on **Build** to open it. There you can give it to another person, put it back, open it again or remove it. The AI of the person who had the task, or who gets it, receives a message about it with your reason. The owner of a new task gets a message, too, if somebody else added it.
 
-**A person who leaves** can have more than one open task. Press **Change** at one of them, choose a teammate, tick **Also give the other open tasks**, and press **Give them**. You can also ask your AI to do it. It puts a started task back first, and then gives all of them in one step.
+**A person who leaves** can have more than one open task. Press one of them on **Build**, choose a teammate, tick **Also give the other open tasks**, and press **Give them**. You can also ask your AI to do it. It puts a started task back first, and then gives all of them in one step.
 
 **A task is too big.** Do not remove a started task, because a new task starts without its work. If its check passes already, the owner pushes and finishes it. Then add a task for each other part, and let it need the finished one. If the check does not pass yet, the task stays with its owner, because the tasks that wait for it need all of it. A part in other files can be a new task at once.
 
@@ -201,7 +227,7 @@ You can also change tasks on the page, except to add one. The AI of the person w
 
 **A friend who joins after the plan** has no task yet. Runthrough does not take one from somebody else. There are three ways:
 
-- Press **Change** at a task that nobody started, and give it to your friend. You can also ask your AI to do it.
+- On **Build**, press a task that nobody started, and give it to your friend. You can also ask your AI to do it.
 - Ask an AI to add a new task for your friend.
 - If nobody has started any task, give the plan again. Then Runthrough divides it for everyone.
 
@@ -221,7 +247,7 @@ To remove the plan for the whole team, run `git push origin --delete refs/runthr
 
 ## Limits
 
-- This is new. Our test had one Claude Code and one Codex on one Mac, with a shared folder in place of GitHub. The rule and Git tests run on Linux, Windows and macOS. Nobody has used it with a shared repository on GitHub, on a Windows laptop or in a real team yet.
+- This is new. Nobody has used it with a shared repository on GitHub, on a Windows laptop or in a real team yet. See [what we tested](tested.md).
 - An AI that does not use Runthrough can still edit any file on its own laptop. Runthrough sees a wrong file when the task is finished, not while the AI writes it.
 - Runthrough looks at which files changed. It does not read the code or run your tests. Two branches with different files can still not work together.
 - The minutes are an estimate. An even division on paper can feel uneven later. Give a task to someone else when that happens.
@@ -242,7 +268,7 @@ To remove the plan for the whole team, run `git push origin --delete refs/runthr
 | "This folder is not a Git repository" | Start your AI in your copy of the team's repository |
 | "This repository is not on GitHub yet" | Push the repository to GitHub first |
 | "The repository on GitHub has no files yet" or "is empty" | One person adds a README on GitHub, or pushes a first commit |
-| A name "is in the team already" | Use another name. If it is you on another computer, say so to your AI, or press the button on the page |
+| A name "is in the team already" | Use another name. If it is you on another computer, say so to your AI, or press **I am …, on another computer** on the page |
 | "GitHub refused the access" | Run the join command again in a terminal. It checks the access and helps you to sign in |
 | "Join the team first" | Say "Join the Runthrough team as" and your name. Each copy of the repository needs this once |
 | Your AI has no usage left | See [When an AI stops in the middle](#when-an-ai-stops-in-the-middle) |
