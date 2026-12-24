@@ -220,9 +220,9 @@ export function openBranches(git) {
   /**
    * What this folder has for a task and its branch on GitHub does not, with the commands that save it. It changes no file,
    * index or own branch. `isMine` says that the open files here can be work for this task. `finished` has all finished tasks.
-   * Of the open files, `foreign` finds the ones of other tasks, and `left` the ones of this task when the person works on another one.
+   * `isOwn` says if a file belongs to this task. Of the open files, `foreign` finds the ones of other tasks, and `left` the ones of this task when the person works on another one.
    */
-  async function unsaved({ id, branch, files }, { isMine = true, finished = [], foreign = () => [], left: findLeft = () => [] } = {}) {
+  async function unsaved({ id, branch, files }, { isMine = true, finished = [], foreign = () => [], left: findLeft = () => [], isOwn = () => false } = {}) {
     const remote = await findRemote(git);
     const ref = `refs/heads/${branch}`;
     // One question to GitHub, because this computer can still remember a branch that somebody deleted.
@@ -248,10 +248,10 @@ export function openBranches(git) {
     const elsewhere = [];
     const names = counts ? (await git(["for-each-ref", "--count=100", "--sort=-committerdate", "--format=%(refname:lstrip=2)", "refs/heads"])).split("\n") : [];
     for (const name of names) if (name && ![here, branch, ...saves].includes(name) && !await isSent(`refs/heads/${name}`, files)) elsewhere.push(name);
-    let others = [], left = [], isStuck = false, aside = "", bringBack = "";
+    let others = [], left = [], isStuck = false, aside = "", bringBack = "", apart = [];
     const answer = (commands, conflicts = []) => ({
-      isMine: counts || !isLocalSent || waiting.length > 0 || left.length > 0, isThere, here: isOn ? "" : here,
-      isSafe: !commands.length && !conflicts.length && !elsewhere.length && !left.length && !isStuck, conflicts, elsewhere, others: others.slice(0, MANY), left: left.slice(0, MANY), isStuck, aside, back: bringBack, commands,
+      isMine: counts || !isLocalSent || waiting.length > 0 || left.length > 0 || apart.length > 0, isThere, here: isOn ? "" : here,
+      isSafe: !commands.length && !conflicts.length && !elsewhere.length && !left.length && !apart.length && !isStuck, conflicts, elsewhere, others: others.slice(0, MANY), left: left.slice(0, MANY), isStuck, aside, back: bringBack, apart: apart.slice(0, MANY), commands,
     });
 
     const conflicts = counts ? (await git(["diff", "--name-only", "--diff-filter=U", "-z"])).split("\0").filter(Boolean) : [];
@@ -264,8 +264,12 @@ export function openBranches(git) {
     if (counts) others = foreign(open.filter(({ isOpen }) => isOpen || !isMerging).map(({ file }) => file));
     if (!isMerging && !counts) left = findLeft(open.map(({ file }) => file));
     const otherNames = new Set(others.map(({ file }) => file)), isOther = ({ file }) => otherNames.has(file);
-    const apart = counts ? (await git(["stash", "list", "--format=%gs"])).split("\n").findIndex((name) => name.endsWith(`: ${ASIDE}`)) : -1;
-    if (apart >= 0) bringBack = `git stash pop --index${apart ? ` "stash@{${apart}}"` : ""}`;
+    const number = (await git(["stash", "list", "--format=%gs"])).split("\n").findIndex((name) => name.endsWith(`: ${ASIDE}`));
+    if (number >= 0) {
+      const inStash = (await git(["stash", "show", "--include-untracked", "--no-renames", "--name-only", "-z", `stash@{${number}}`])).split("\0").filter(Boolean);
+      apart = inStash.filter(isOwn);
+      if (counts || apart.length) bringBack = `git stash pop --index${number ? ` "stash@{${number}}"` : ""}`;
+    }
     const isDirty = counts && (isMerging || !open.every(isOther));
     const isHereSent = !counts || (!isDirty && await isSent("HEAD"));
     if (isHereSent && isLocalSent && !waiting.length) return answer([]);
