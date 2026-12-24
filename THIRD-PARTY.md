@@ -1,6 +1,6 @@
 # Parts from other projects
 
-Runthrough has the [MIT license](LICENSE). These parts come from other projects and keep their own licenses.
+Runthrough has the [PolyForm Shield license](LICENSE). These parts come from other projects and keep their own licenses.
 
 | Part | Version | Where it is | License |
 | --- | --- | --- | --- |

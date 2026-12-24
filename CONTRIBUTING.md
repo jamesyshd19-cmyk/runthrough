@@ -86,4 +86,8 @@ Check open issues first. For a new feature, open an idea before you start coding
 
 ## License of your contribution
 
-You keep the copyright of your work. When you send a pull request, you share it under the [MIT license](LICENSE) of this project. Send only work that you have the right to share. If you copy code or pictures from another project, name the source and its license.
+You keep the copyright of your work. Runthrough has the [PolyForm Shield license](LICENSE): everyone can use and change it, but nobody can offer a competing copy.
+
+When you send a pull request, you say yes to this: James Yoshida may use, change and publish your work as a part of Runthrough, under this license or a different one, now and later, for free. Without this, one old change could stop a new license for the whole project.
+
+You can make a fork for your pull request, and keep it. Send only work that you have the right to share. If you copy code or pictures from another project, name the source and its license.

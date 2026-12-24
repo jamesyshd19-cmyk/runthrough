@@ -69,9 +69,9 @@ test("the Desktop bundle is reproducible and runs from a different folder", asyn
   assert.equal(manifest.version, pkg.version);
   assert.match(manifest.version, /^\d+\.\d+\.\d+$/);
   assert.ok(manifest.description.trim());
-  assert.equal(manifest.author.name, "Runthrough contributors");
+  assert.equal(manifest.author.name, "James Yoshida");
   assert.deepEqual(manifest.repository, { type: "git", url: "https://github.com/jamesyshd19-cmyk/runthrough" });
-  assert.equal(manifest.license, "MIT");
+  assert.equal(manifest.license, "SEE LICENSE IN LICENSE");
   assert.deepEqual(manifest.compatibility.platforms, ["darwin", "win32", "linux"]);
   assert.equal(manifest.compatibility.runtimes.node, pkg.engines.node);
   assert.equal(files.get(manifest.icon).subarray(0, 8).toString("hex"), "89504e470d0a1a0a");

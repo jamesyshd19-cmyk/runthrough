@@ -22,6 +22,12 @@ test("the license texts are the official ones", () => {
   for (const [file, sum] of Object.entries(official)) assert.equal(createHash("sha256").update(read(root, file)).digest("hex"), sum, file);
 });
 
+test("the license of Runthrough is the official text, under the line with the copyright", () => {
+  const [notice, ...text] = read(root, "LICENSE").split("\n\n");
+  assert.match(notice, /^Required Notice: Copyright 2026 James Yoshida \(https:.*\)$/); // Each copy must keep a line that starts like this.
+  assert.equal(createHash("sha256").update(text.join("\n\n")).digest("hex"), "67530f8e9adfcc5d2e9d72b804500cebb7472ff84c34a6729a80a2a9be901ee6");
+});
+
 test("the list names each font and each file in site/vendor, and its links work", () => {
   const list = read(root, "THIRD-PARTY.md");
   const parts = [...readdirSync(join(root, "assets")).filter((name) => /\.(woff2?|ttf|otf)$/.test(name)).map((name) => `assets/${name}`),

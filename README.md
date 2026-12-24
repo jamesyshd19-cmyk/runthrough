@@ -12,7 +12,7 @@ Your AI divides the plan. Runthrough checks the division, and each AI builds onl
 
 > **Early alpha.** No real team has used it at an event yet. [What we tested](docs/tested.md) · [Tell us what broke](https://github.com/jamesyshd19-cmyk/runthrough/issues)
 
-Runthrough is free and open source. It gives no AI usage: you use the AI that you already have. There is no Runthrough account and no online server.
+Runthrough is free, and its code is public. It gives no AI usage: you use the AI that you already have. There is no Runthrough account and no online server.
 
 ## Quick start
 
@@ -119,8 +119,13 @@ npm start
 
 ## License
 
-Runthrough is free and open source under the [MIT license](LICENSE). You can use, change and sell it. Keep the copyright line and the license text in your copy. [Some parts](THIRD-PARTY.md) come from other projects and have their own licenses.
+Runthrough is free, and everyone can read the code. Its license is [PolyForm Shield 1.0.0](LICENSE). In short:
 
-If you publish a changed version, please give it a different name and icon, so that people do not mix them up.
+- **You can** use it for free, alone or with a team, also for paid work. You can change it for yourself.
+- **You can** make a fork to send us a change.
+- **You cannot** offer a copy, changed or not, that competes with Runthrough. This is also true for a free copy, and for one with a different name.
+- **Your own project stays yours.** The license says nothing about what you build with Runthrough.
+
+The license text decides, not this short version. If you want to do something else with the code, [ask](https://github.com/jamesyshd19-cmyk/runthrough/issues). Versions from before 24 December 2026 have the MIT license. [Some parts](THIRD-PARTY.md) come from other projects and have their own licenses.
 
 [Changes](CHANGELOG.md) · Started and maintained by James Yoshida

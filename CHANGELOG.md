@@ -18,6 +18,10 @@ A new look:
 - The website is new too.
 - The page behind an invitation shows one step at a time.
 
+A new license:
+
+- Runthrough has the [PolyForm Shield license](LICENSE) now, not MIT. You can use and change it for free, also for paid work. You cannot offer a copy that competes with Runthrough. Versions from before 24 December 2026 stay under MIT.
+
 The app for your computer:
 
 - `runthrough app` gives Runthrough its own icon and its own window on Mac, Windows and Linux, for one project. With `--remove`, it takes the app away.
