@@ -5,7 +5,7 @@ import { CONNECT_COMMANDS } from "../assist.js";
 import { accessPage, invitation, joinCommand, joinPage, readRepository, repositoryName } from "../invite.js";
 import { LIMITS, createStep, isUntouched } from "../plan.js";
 import { exampleTeam } from "../team-example.js";
-import { NAME_TAKEN, isAllMerged, list, seenTask, waitsFor } from "../team.js";
+import { NAME_TAKEN, isAllMerged, list, nobodyStarted, seenTask, waitsFor } from "../team.js";
 import { $, ask, isLive, keepFocus, make, project } from "./dom.js";
 import { app, newPlan, onDraw, readText, readyToLeave, replaceWithUndo, storage, tabStorage, writeText } from "./state.js";
 import { marble } from "./marble.js";
@@ -216,7 +216,8 @@ function drawPlanForm(team, isMember) {
   again.hidden = !isLive || !isMember || (isStarted && !$("plan-text").value);
   const isLate = isLive && isStarted;
   const note = isLate ? "Work has started, so this team cannot get a new plan now. Your text is still here."
-    : isLive && hasTasks ? "Nobody has started yet, so a new plan can still replace this one."
+    : isLive && hasTasks && nobodyStarted(team) ? "Nobody has started yet, so a new plan can still replace this one."
+    : isLive && hasTasks ? "Nobody works on a task now, so a new plan can still replace this one. The started work stays on its branches, and no new task begins with it."
     : isLive && isMember ? aloneNote(view) : "";
   if ($("plan-note").textContent !== note) $("plan-note").textContent = note; // A screen reader says it only when it changes.
   $("copy-plan").disabled = isLate;

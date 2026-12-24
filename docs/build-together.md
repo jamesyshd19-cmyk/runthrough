@@ -131,10 +131,13 @@ Your AI can ask for your permission to use a tool or to run Git. Read the reques
 
 When the task is done, your AI does the check, commits the work, pushes the branch and tells Runthrough.
 Runthrough looks at the files on that branch. If all is well, the next task that waited is ready.
+The team then uses exactly this commit. A later commit on the same branch does not reach the next tasks. For a repair, open the task again, or add a task.
 Your AI also gets a link to open a pull request.
 
 **Your team merges the branches on GitHub.** Runthrough does not do that. Look at each branch and test it before you merge it.
 Use **Create a merge commit**. After **Squash and merge**, Git does not know that the work went in, and a branch that builds on it can conflict.
+
+If the last branch already has the work of the others, the list shows only that branch. If somebody pushes to a branch after its merge, the page does not say that everything is in the main branch. It asks you to merge that branch again.
 
 When a merge conflicts, repair the files, commit, and go on. Often two people added the same new file, for example `.gitignore`. Give such a file to one task.
 
@@ -195,10 +198,11 @@ Then plan and practise the demo on the same page, under **Demo**. The [guide for
 | A task that waits for other work | Do another task, or ask how far the other work is |
 | A second task while your first one is open | Finish the first one |
 | A finished task whose branch is not on GitHub | Push the branch |
+| A finished task with files that are not committed | Commit and push them. If they should stay only on your computer, tell your AI |
 | A branch that changed files of another person's task | Undo those changes. Ask the owner to make them, or add a task for them that needs the owner's task |
 | A new package (`npm install`), when `package.json` belongs to another person's task | Undo the change, but do not finish without the package. Ask the owner to add it and to finish their task. If the task is done already, add a new task for the file that needs the finished one. Then merge their finished branch into yours |
 
-If a branch changed files that are in no task, Runthrough accepts it and tells your AI.
+If a branch changed files that are in no task, or files of a task that it needs, Runthrough accepts it and tells your AI.
 
 ## When the plan changes
 
@@ -208,7 +212,7 @@ Mostly you change single tasks. Tell your AI what you want:
 | --- | --- |
 | Add a task | At any time, if the work does not cross. If finished work in the same files is not merged yet, the new task must need it |
 | Give a task to another person | If the work does not cross. A task in progress goes only when its work stopped: on the page in one step, or your AI puts it back first. Tasks of one person in the same files move together, in one step |
-| Put a task back | If it is in progress, for example when a laptop is gone. The code on its branch stays, and the next person continues on it |
+| Put a task back | If it is in progress, for example when a laptop is gone. The code on its branch stays, and the next person continues on it. Your AI names work that is only on your computer |
 | Open a task again | If it is done and no started task needs it, also after the merge |
 | Remove a task | If nobody started it and no other task needs it |
 | Take out a person | If the person has no tasks, for example after a typing mistake in the name |
@@ -289,6 +293,7 @@ To remove the plan for the whole team, run `git push origin --delete refs/runthr
 | A task "has already been started" | Another chat of yours can be on it. If not, ask your AI to put the task back |
 | "The team's shared project … cannot be read", or each tool gives the same error about one task | First start your AI again, so that it can get a newer Runthrough. If that does not help, somebody changed the shared plan by hand. Ask your team. Then run `git fetch origin refs/runthrough/state`, and after it `git push origin +FETCH_HEAD~1:refs/runthrough/state`. This takes back the last change of the plan. If the error stays, run both lines again |
 | "The branch … has work that is not in the main branch" | Your AI wanted to finish a task without its code. Tell it to finish the task with the branch. If nobody needs that work, delete the branch on GitHub first |
+| A task was merged, "but its branch has newer commits" | Merge the branch again. If nobody needs the commits, delete the branch on GitHub. Then each computer that still shows this runs `git branch -dr origin/` with the name of the branch at the end |
 | A merge conflict | Runthrough cannot repair it. Fix it with Git or on GitHub, and talk to the owner of the other task |
 
 ## The tools

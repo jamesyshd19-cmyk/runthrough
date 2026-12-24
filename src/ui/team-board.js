@@ -110,12 +110,12 @@ export function drawBoard(view, onOpen) {
 
 /** When everything is done: which branch comes first. The page of GitHub does the merge. */
 export function drawMerge(view) {
-  const { team, merged = [], repository } = view, { colours } = everyone(view);
+  const { team, merged = [], inside = [], repository } = view, { colours } = everyone(view);
   const isTime = team.tasks.length > 0 && team.tasks.every((task) => task.state === "done") && !isAllMerged(team, merged);
   $("team-merge").hidden = !isTime;
   if (!isTime) return;
   const place = repositoryName(repository);
-  keepFocus(() => $("merge-list").replaceChildren(...openToMerge(team, merged).map((task) => make("li", {}, [
+  keepFocus(() => $("merge-list").replaceChildren(...openToMerge(team, merged, inside).map((task) => make("li", {}, [
     marble(colours.get(task.owner)),
     make("div", {}, [make("b", { text: task.title }), make("code", { text: task.branch })]),
     ...(place && task.branch ? [make("a", { id: `merge-${task.id}`, className: "button", target: "_blank", rel: "noopener", href: `https://github.com/${place}/compare/${task.branch.split("/").map(encodeURIComponent).join("/")}?expand=1` }, [

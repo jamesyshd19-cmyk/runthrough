@@ -28,6 +28,12 @@ A new look:
 - A deleted branch with a similar name, such as `fix` and `fix/login`, no longer stops the board or the start of a task.
 - A task never starts on the main branch or on the branch of another task.
 - A file name with line breaks cannot look like a line from Runthrough any more.
+- A task does not end while its files are not committed. Your AI names them, and you can decide to leave them out.
+- The board no longer says that everything is in the main branch when newer work came to a branch after its merge.
+- The merge list leaves out branches that are already inside another one, so you solve a conflict only once.
+- Your AI says which commit the team uses, which files belong to other tasks, and which work is only on this computer.
+- A person whose task went to somebody else hears how to save their work.
+- `plan_work` gives a hint if no task has the package file.
 - The guides say what the team tools read and send, that old messages and removed tasks stay in Git, and how to bring back a shared plan that nobody can read.
 - The page says if GitHub shows your repository to everyone, and so who can read the plan. The guide has a new part, [At a hackathon, on the same Wi-Fi](docs/build-together.md#at-a-hackathon-on-the-same-wi-fi).
 - When you come back to the page after a merge, it shows the merge at once.

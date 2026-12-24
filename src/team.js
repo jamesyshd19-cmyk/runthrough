@@ -320,6 +320,9 @@ export function nextTask(team, name) {
 /** Every task is done, and the main branch has all the code. `merged` has the numbers of the merged tasks. */
 export const isAllMerged = (team, merged = []) => team.tasks.length > 0 && team.tasks.every((task) => task.state === "done" && (!task.commit || merged.includes(task.id)));
 
+/** Nobody has worked on this plan. A task that somebody put back is not started any more, but its branch says that there can be work. */
+export const nobodyStarted = (team) => team.tasks.every((task) => task.state === "todo" && !task.branch);
+
 /** Who started a task until now. An older Runthrough in the team drops the names. A branch without a start time still says that somebody put the task back. */
 export const startersOf = (task) => (task.branch && !task.starters.length && !task.startedAt ? ["another person"] : task.starters);
 
@@ -350,8 +353,8 @@ export function under(team, id) {
 }
 
 /**
- * Files that this task changed but that belong to another person's task, and files that are in no task.
- * A finished task still owns its files until its commit is in the main branch (`merged` has those commits).
+ * Files that this task changed outside its own places. `taken` has the ones that belong to another person's task now, `others` the
+ * ones that this task may change although they are in another task, and `unplanned` the ones in no task. A finished task still owns its files until its commit is in the main branch (`merged` has those commits).
  */
 export function strayFiles(team, id, changed, merged = []) {
   const task = findTask(team, id);
@@ -362,7 +365,11 @@ export function strayFiles(team, id, changed, merged = []) {
     return other ? [{ file, id: other.id, owner: other.owner }] : [];
   });
   const names = new Set(taken.map((item) => item.file));
-  return { taken, unplanned: outside.filter((file) => !names.has(file)) };
+  const free = outside.filter((file) => !names.has(file)).map((file) => ({ file, other: team.tasks.find((item) => item !== task && isFileOf(item, file)) }));
+  return {
+    taken, others: free.flatMap(({ file, other }) => (other ? [{ file, id: other.id, owner: other.owner }] : [])),
+    unplanned: free.filter(({ other }) => !other).map(({ file }) => file),
+  };
 }
 
 /** The files that name the packages of a project. An install changes them, also when nobody thinks of it. */
@@ -378,7 +385,7 @@ export function packagesOfOthers(team, id, files = [], merged = []) {
 export function finish(team, name, id, { note = "", changed = [], merged = [], commit = "", seen = team }, now) {
   const person = findPerson(team, name);
   const task = findTask(team, id);
-  if (!same(task.owner, person.name)) refuse(`${task.id} is ${task.owner}'s task.`);
+  if (!same(task.owner, person.name)) refuse(`${task.id} is ${task.owner}'s task.${task.starters.some((name) => same(name, person.name)) ? ` ${person.name} worked on it before. Do not go on with it. If this folder has work on ${task.id} that is not on GitHub, tell the user to open the Build page and then ${task.id} on it: it shows how to save the work for ${task.owner}. Call team_status for the messages.` : ""}`);
   if (task.state !== "doing") refuse(task.state === "done" ? `${task.id} is done already.` : `Start ${task.id} before you finish it.`);
   const { taken } = strayFiles(team, id, changed, merged);
   const shared = taken.find(({ file }) => isPackageFile(file));
@@ -487,9 +494,9 @@ export function weakPoints(team) {
   ];
 }
 
-/** Finished branches that are not in the main branch. Work that others need comes first, then the order in which they ended, because the clocks of two computers can differ. */
-export function openToMerge(team, merged = []) {
-  const left = team.tasks.filter((task) => task.state === "done" && task.commit && !merged.includes(task.id)).sort((a, b) => a.finishedAt - b.finishedAt);
+/** Finished branches that are not in the main branch. Work that others need comes first, then the order in which they ended, because the clocks of two computers can differ. `inside` has the tasks whose work is in the branch of another open task, so nobody merges them one by one. */
+export function openToMerge(team, merged = [], inside = []) {
+  const left = team.tasks.filter((task) => task.state === "done" && task.commit && !merged.includes(task.id) && !inside.includes(task.id)).sort((a, b) => a.finishedAt - b.finishedAt);
   const order = [];
   while (left.length) order.push(...left.splice(left.findIndex((task) => { const needed = before(team.tasks, task.id); return !left.some((other) => needed.has(other.id)); }), 1));
   return order;
