@@ -31,6 +31,11 @@ When an AI stops in the middle, for example because it has no usage left:
 
 When the plan changes in the middle:
 
+- All open tasks of a person who leaves can go to a teammate in one step, on the page or with the AI. Before, two tasks in the same files blocked each other.
+- To divide a started task, Runthrough says how to keep its work. When somebody removes a started task, they hear on which branch its work is.
+- A person who waits or is finished hears which tasks of teammates they can take over.
+- A person who gets a new task receives a message. If Runthrough chose the person, the AI says who it is.
+- The AI knows how to stop a task for an urgent repair.
 - A team can replace the whole plan for a completely new idea. It shows what goes away, waits until nobody works, and tells everyone the old branches. Before, you had to remove each task.
 - If `package.json` belongs to another person, your AI hears it before it installs a package. If it happens anyway, the refusal says how to get the package. Before, a task could end without it.
 - After a conflict that a person repaired on the branch, a squash merge counts as merged.

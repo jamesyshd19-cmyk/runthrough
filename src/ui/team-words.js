@@ -1,6 +1,6 @@
 // How the board says things: times, states, the next thing for one person, and the words for an AI. No page and no clock here.
 import { repositoryName } from "../invite.js";
-import { inbox, isAllMerged, spareTasks, waitsFor } from "../team.js";
+import { helpTasks, inbox, isAllMerged, spareTasks, waitsFor } from "../team.js";
 
 export const listNames = (names) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 export const count = (number, one, many = `${one}s`) => `${number} ${number === 1 ? one : many}`;
@@ -87,12 +87,15 @@ export function nextThing(view, now) {
   if (task) return { title: `Next: ${task.id}, ${task.title}`, hint: "It is ready. Copy the words, and give them to your AI.", act: "next", button: "Copy “Do my next task”" };
   if (isAllMerged(team, view.merged)) return { title: "Everything is in the main branch", hint: `Get it with “git switch ${view.main || "main"}” and “git pull”. Try the whole project, then practise the demo.`, act: "demo", button: "Go to the demo" };
   if (team.tasks.every((item) => item.state === "done")) return { title: "All tasks are done", hint: "Merge the branches on GitHub. Then practise the demo.", act: "demo", button: "Go to the demo" };
+  const take = (item) => `Nobody works on ${item.id} now. ${item.owner} can press “Change” at ${item.id} on the board and give it to ${me}.`;
+  const [help] = helpTasks(team, me, view.merged);
+  const more = help ? ` ${take(help)}` : "";
   const waiting = mine.find((item) => item.state !== "done");
-  if (waiting) return { title: `You wait for ${withOwners(team, waits[waiting.id] ?? [])}`, hint: `Then you can start ${waiting.id}, ${waiting.title}.` };
-  if (mine.length) return { title: "Your tasks are done", hint: `${count(team.tasks.filter((item) => item.state !== "done").length, "task")} of the team ${team.tasks.filter((item) => item.state !== "done").length === 1 ? "is" : "are"} still open.` };
+  if (waiting) return { title: `You wait for ${withOwners(team, waits[waiting.id] ?? [])}`, hint: `Then you can start ${waiting.id}, ${waiting.title}.${more}` };
+  if (mine.length) return { title: "Your tasks are done", hint: `${count(team.tasks.filter((item) => item.state !== "done").length, "task")} of the team ${team.tasks.filter((item) => item.state !== "done").length === 1 ? "is" : "are"} still open.${more}` };
   const [spare] = spareTasks(team, me, view.merged);
   return { title: "You have no task yet", hint: spare
-    ? `Nobody works on ${spare.id} now. ${spare.owner} can press “Change” at ${spare.id} on the board and give it to ${me}. Or ask your AI to add a task.`
+    ? `${take(spare)} Or ask your AI to add a task.`
     : "No open task can move to you now. Ask your AI to add a task." };
 }
 

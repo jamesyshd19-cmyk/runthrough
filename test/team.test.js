@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  NAME_TAKEN, TEAM_LIMITS, TeamError, addTask, before, branchOf, checkName, crossings, divide, emptyTeam, findPerson, findTask, finish, hand, inbox,
+  NAME_TAKEN, TEAM_LIMITS, TeamError, addTask, before, branchOf, checkName, crossings, divide, emptyTeam, findPerson, findTask, finish, hand, helpTasks, inbox,
   join, leave, markSeen, minutesOf, nextTask, packagesOfOthers, placesMeet, readPlace, readTeam, release, removeTask, reopen, say, setPlan,
   isAllMerged, spareTasks, start, strayFiles, under, waitsFor,
 } from "../src/team.js";
@@ -796,6 +796,57 @@ test("a place that was read once stays the same when it is read again", () => {
   for (const place of ["././src//api.js", "./ src/a b.js", "src /x", "src/.", ".github/", "[id]/page.js"]) assert.equal(readPlace(readPlace(place)), readPlace(place));
   refused(() => readPlace("././c:/x"), /not inside the repository/);
   assert.equal(readPlace("./ src/api.js"), "src/api.js");
+});
+
+/** Ben has T2, T3 and T4 in the same place, and none needs another. Cleo waits for T4. */
+const samePlace = () => plan([
+  task({ id: "T1", owner: "Ana", files: ["server/"] }), task({ id: "T2", owner: "Ben", files: ["web/"] }), task({ id: "T3", owner: "Ben", files: ["web/chart.js"] }),
+  task({ id: "T4", owner: "Ben", files: ["web/"], done: "It shows." }), task({ id: "T5", owner: "Cleo", files: ["tests/"], needs: ["T4"] }), task({ id: "T6", owner: "Ben", files: ["text/"] }),
+]);
+
+test("tasks of one person in the same place move together, and the refusal of one names them all", () => {
+  const team = samePlace();
+  refused(() => hand(team, "T3", "Ana"), /^The work crosses\. T2 and T3 both change web\/\. T3 and T4 both change web\/chart\.js\. These tasks can move together\. Give T2, T3 and T4 to Ana in one step\.$/);
+  const next = hand(team, ["T2", "t3", "T4", "T3"], "ana", [], "Ben left");
+  assert.deepEqual(next.tasks.map(({ owner }) => owner), ["Ana", "Ana", "Ana", "Ana", "Cleo", "Ben"]);
+  assert.deepEqual(next.tasks.map(({ note }) => note), ["", "Ben left", "Ben left", "Ben left", "", ""]);
+  assert.equal(findTask(hand(team, "T6", "Ana"), "T6").owner, "Ana"); // Alone, as before.
+  refused(() => hand(start(team, "Ben", "T2", NOW), "T3", "Ana"), /Give T2, T3 and T4 to Ana in one step\. T2 is in progress\. If that work stopped, put it back first\.$/);
+  refused(() => hand(start(team, "Ben", "T2", NOW), ["T2", "T3", "T4"], "Ana"), /T2 is in progress, so it stays with Ben/);
+  refused(() => hand(team, [], "Ana"), /Say which task/);
+  refused(() => hand(team, ["T2", "T9"], "Ana"), /There is no task T9/);
+});
+
+test("to move together does not help when something else is in the way, so the refusal does not say it", () => {
+  const started = finish(start(samePlace(), "Ben", "T2", NOW), "Ben", "T2", { commit: "c2" }, NOW);
+  refused(() => hand(started, "T3", "Ana"), /T2 is finished but not in the main branch\. Merge T2 first/);
+  const other = plan([task({ id: "T1", owner: "Ana", files: ["a/"] }), task({ id: "T2", owner: "Ben", files: ["web/"], needs: ["T3"] }), task({ id: "T3", owner: "Cleo", files: ["web/"] }), task({ id: "T4", owner: "Ben", files: ["web/"], needs: ["T3"] }), task({ id: "T5", owner: "Cleo", files: ["b/"], needs: ["T3"] })]);
+  const crossing = { ...other, tasks: other.tasks.map((item) => (item.id === "T4" ? { ...item, needs: [] } : item)) }; // Only by hand: T4 crosses T3 of Cleo too.
+  assert.throws(() => hand(crossing, "T2", "Ana"), (error) => /Give both to one person/.test(error.message) && !/together/.test(error.message));
+});
+
+test("a new task in the place of a started one hears how to divide it without losing its work", () => {
+  const team = start(samePlace(), "Ben", "T2", NOW);
+  refused(() => addTask(team, task({ owner: "Ana", files: ["web/login.html"] })), /or let one need the other\. T2 is in progress\. To divide it: if its check passes already, push and finish it, and add a task for each other part that needs the finished one\. If the check does not pass yet, leave it with its owner\. Do not remove it, because a new task starts without its work\.$/);
+  assert.throws(() => addTask(samePlace(), task({ owner: "Ana", files: ["web/login.html"] })), (error) => !/in progress/.test(error.message));
+  const half = finish(team, "Ben", "T2", { commit: "c2" }, NOW);
+  const next = addTask(half, task({ owner: "Ana", files: ["other/"], needs: ["T2"] }));
+  assert.deepEqual(under(next, "T7").map(({ id }) => id), ["T2"]);
+});
+
+test("a person who waits or is finished can help with a ready task that is free to move, after the first start", () => {
+  let team = working();
+  assert.deepEqual(helpTasks(team, "Ben"), []); // Nobody started, so the plan is still new.
+  team = start(team, "Ana", "T1", NOW);
+  assert.deepEqual(helpTasks(team, "Ben").map(({ id }) => id), ["T3", "T4"]);
+  assert.deepEqual(helpTasks(team, "Cleo").map(({ id }) => id), ["T4"]); // T2 still waits.
+});
+
+test("an urgent task names the way to stop the present one", () => {
+  refused(() => start(start(working(), "Ana", "T1", NOW), "Ana", "T4", NOW), /^Finish T1 first\. Each person does one task at a time\. If T4 is urgent, .*ask the user\. Then push the work on T1, use put_back for T1, and start T4\.$/);
+  // To stop T1 does not help a task that waits for T1.
+  const team = start(plan([task({ owner: "Ana" }), task({ owner: "Ana", files: ["b/"], needs: ["T1"] })]), "Ana", "T1", NOW);
+  refused(() => start(team, "Ana", "T2", NOW), /^Finish T1 first\. Each person does one task at a time\.$/);
 });
 
 test("an own number such as A1 does not come back either", () => {

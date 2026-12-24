@@ -1347,3 +1347,65 @@ test("a Git error gets the right sentence, whatever the names and numbers in it"
     "error: fetching ref refs/remotes/origin/feature/network failed: incorrect old value provided",
     "error: cannot lock ref 'refs/remotes/origin/main': is at ea7b403fe5db but expected 56915");
 });
+
+test("the tasks of a person who leaves move in one step, with one message for each person", async () => {
+  const { a, clone } = await repo();
+  const [b, c] = [await clone("Ben"), await clone("Cleo")];
+  for (const [who, name] of [[a, "Ana"], [b, "Ben"], [c, "Cleo"]]) await who.act("join", { name });
+  const web = (file) => ({ owner: "Ben", title: "Build " + file, files: ["web/"], done: "It runs." });
+  await a.plan({ tasks: [task("Ana", "a"), web("page"), web("chart"), task("Cleo", "c")] });
+  const { commands, push } = await b.startTask("T2");
+  await b.follow(commands);
+  await b.commit("half", "half");
+  await b.git(...push.split(" ").slice(1));
+
+  await refused(c.act("hand", { task: "T3", to: "Ana" }), /Give T2 and T3 to Ana in one step\. T2 is in progress/);
+  await refused(c.act("hand", { task: ["T2", "T3"], to: "Ana" }), /T2 is in progress, so it stays with Ben/);
+  await refused(c.act("hand", { task: ["T2", "T3"], to: "Ana", stopped: ["T3"] }), /T3 is not in progress/);
+  const before = await a.git("ls-remote", "origin", ref);
+  await refused(c.act("hand", { task: ["T2", "T3"], to: "Ana", owner: "Cleo", stopped: ["T2"] }), /T2 is Ben's task now\. Nothing moved/);
+  await c.act("hand", { task: ["T2", "T3"], to: "ana", owner: "Ben", note: "Ben went home", stopped: ["T2"] });
+  const team = await a.read();
+  assert.equal(await a.git("rev-parse", `${(await a.git("ls-remote", "origin", ref)).split(/\s/)[0]}^`), before.split(/\s/)[0], "It is one save");
+  assert.deepEqual(team.tasks.map(({ owner, state }) => `${owner} ${state}`), ["Ana todo", "Ana todo", "Ana todo", "Cleo todo"]);
+  assert.deepEqual(team.messages.map(({ to, text }) => [to, text]), [
+    ["Ben", "Ana has T2 and T3 now. Do not work on them any more. Ben went home"],
+    ["Ana", "You have T2 and T3 now. Ben started T2. Ben went home"],
+  ]);
+  const next = await a.startTask("T2");
+  assert.deepEqual([next.before, next.isThere], [["Ben"], true]);
+  await a.follow(next.commands);
+  assert.equal(await a.git("show", "HEAD:half"), "half");
+});
+
+test("a started task that is too big is finished, and the new tasks begin with its work", async () => {
+  const { a, clone } = await repo();
+  const b = await clone("Ben");
+  await a.act("join", { name: "Ana" });
+  await b.act("join", { name: "Ben" });
+  const page = { owner: "Ana", title: "Page", files: ["page"], done: "It runs." };
+  await a.plan({ tasks: [page, task("Ben", "b")] });
+  const { commands, push } = await a.startTask();
+  await a.follow(commands);
+  const chart = { ...page, title: "Chart", owner: "Ben" };
+  await refused(b.act("add", { task: chart }), /T1 is in progress\. To divide it: if its check passes already, push and finish it/);
+  await a.commit("page", "the first part");
+  await a.git(...push.split(" ").slice(1));
+  await a.finishTask({ note: "Only the first part" });
+  await b.act("add", { task: { ...chart, needs: ["T1"] } });
+  const next = await b.startTask("T3");
+  await b.follow(next.commands);
+  assert.equal(await b.git("show", "HEAD:page"), "the first part");
+});
+
+test("a person hears about a new task, also when Runthrough chose them", async () => {
+  const { a, clone } = await repo();
+  const b = await clone("Ben");
+  await a.act("join", { name: "Ana" });
+  await b.act("join", { name: "Ben" });
+  await a.plan({ tasks: [task("Ana", "a"), task("Ana", "c")] });
+  const team = await a.act("add", { task: { title: "Login", files: ["login"], done: "It runs." } });
+  assert.equal(team.tasks.at(-1).owner, "Ben");
+  assert.deepEqual(team.messages.map(({ from, to, task, text }) => [from, to, task, text]), [["Ana", "Ben", "T3", "You have a new task, T3: Login."]]);
+  assert.equal((await b.act("add", { task: { title: "Own", owner: "Ben", files: ["own"], done: "It runs." } })).messages.length, 1); // Nobody writes to themselves.
+});
