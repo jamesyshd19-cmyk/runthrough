@@ -1001,6 +1001,21 @@ scenario("a teammate sees if the stopped work is on GitHub, and the page is fine
   await p.click(/^Give it$/); // Nobody knows if the work is safe, so the page asks.
   await see(p, "#ask-text", /^Runthrough does not know if the work is on GitHub\./);
   assert.equal(absent.state.posts.length, 0);
+
+  // The answer comes late and says no, while the person reads the steps. The problem must still show.
+  let letGo;
+  absent.state.hold = new Promise(done => { letGo = done; });
+  absent.state.problem = "GitHub cannot be reached now.";
+  await p.click(/^Go on$/);
+  await until(() => absent.state.posts.length === 1, "The page sent nothing");
+  await p.click("#save-show");
+  assert.equal(await p.visible("#task-form"), false);
+  letGo();
+  await see(p, "#task-problem", /^GitHub cannot be reached now\.$/);
+  assert.equal(await p.visible("#task-problem"), true);
+  assert.equal(await p.visible("#save-more"), false);
+  absent.state.problem = "";
+  await p.click(/^Give it$/);
   await p.click(/^Go on$/);
   await until(() => absent.state.team.tasks[1].owner === "Ben", "The task was not given");
 

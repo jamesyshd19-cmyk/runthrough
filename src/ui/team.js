@@ -429,7 +429,14 @@ async function changeTask(event) {
   if (["hand", "release"].includes(action) && (isOpen || others)
     && !await ask({ title: "Go on without saving?", text: !isOpen ? others.trim() : work?.ok ? `Work in this folder is not on GitHub. The next person does not get it.${others}` : "Runthrough does not know if the work is on GitHub. The next person gets only the work that is there.", yes: "Go on", no: "Go back" })) return;
   if (openTask !== task) return;
-  if ((await send($("task-form"), "task-problem", { do: action, task, seen, ...more })).ok && openTask === task) $("task-dialog").close();
+  const { ok } = await send($("task-form"), "task-problem", { do: action, task, seen, ...more });
+  if (openTask !== task) return;
+  if (ok) return $("task-dialog").close();
+  if ($("save-more").hidden) return;
+  // The person opened the steps in the meantime, and the problem is in the part that went away.
+  showSave(false);
+  drawWork();
+  $("task-problem").scrollIntoView({ block: "nearest" });
 }
 
 // ---------- Buttons and forms ----------
