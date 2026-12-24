@@ -46,7 +46,7 @@ The public website shows an example team. It cannot show your own team.
 
 ## Plan the work
 
-Wait until everyone has joined. Then one person gives the plan to their AI:
+Wait until everyone has joined. Then one person pastes the plan on the **Build** page, presses **Copy it for your AI**, and pastes it into their AI. You can also write it to your AI yourself:
 
 > Divide this plan with Runthrough. We build Plant Pal. A sensor reads the soil, a server sends a message when it is dry, and a page shows the last value.
 

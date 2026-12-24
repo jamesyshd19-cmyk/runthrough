@@ -26,10 +26,10 @@ You need a GitHub repository with a first commit. Each person must be able to pu
    ```
 
 2. **Each person joins.** Start your AI in your copy of the repository. Say: "Join the Runthrough team as Ana", with your own first name.
-3. **One person gives the plan.** Say: "Divide this plan with Runthrough", and paste the plan. Your AI shows you the division before it saves it.
+3. **One person gives the plan.** Open the page with the command below. Paste your plan there, press "Copy it for your AI", and paste it into your AI. Your AI shows you the division before it saves it.
 4. **Each person builds.** Say: "Do my next Runthrough task".
 
-To see the board, run this in a terminal in the repository:
+To open the page with the plan and the board, run this in a terminal in the repository:
 
 ```sh
 npx -y github:jamesyshd19-cmyk/runthrough
