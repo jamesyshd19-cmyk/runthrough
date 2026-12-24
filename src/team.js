@@ -326,7 +326,8 @@ export function strayFiles(team, id, changed, merged = []) {
     const other = team.tasks.find((item) => !same(item.owner, task.owner) && !needed.has(item.id) && !isIn(merged, item) && isFileOf(item, file));
     return other ? [{ file, id: other.id, owner: other.owner }] : [];
   });
-  return { taken, unplanned: outside.filter((file) => !taken.some((item) => item.file === file)) };
+  const names = new Set(taken.map((item) => item.file));
+  return { taken, unplanned: outside.filter((file) => !names.has(file)) };
 }
 
 export function finish(team, name, id, { note = "", changed = [], merged = [], commit = "", seen = team }, now) {

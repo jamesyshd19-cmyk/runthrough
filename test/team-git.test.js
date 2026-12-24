@@ -391,13 +391,26 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
 
     a.write("c", "work on T2");
     a.write("new file", "of T2");
-    await a.git("add", "a"); // Also a file that waits for the commit stays out.
+    a.write("a", "half, and ready for a commit");
+    await a.git("add", "a"); // A file that waits for the commit stays out too, with the content that waits.
+    a.write("a", "half, and newer");
     const { commands } = await a.work("T2");
-    assert.ok(commands.includes("git reset -q") && commands.includes('git add -A -- ":(top)" ":(top,literal,exclude)a"'), commands.join("\n"));
+    assert.ok(commands.includes('git add -A -- ":(top)" ":(top,literal,exclude)a"'), commands.join("\n"));
     await type(a, commands);
     assert.equal(await a.git("show", "--name-only", "--format=", `origin/${second.task.branch}`), "c\nnew file");
-    assert.equal(await a.git("status", "--porcelain"), "?? a");
+    assert.deepEqual([await a.git("status", "--porcelain"), await a.git("show", ":a")], ["AM a", "half, and ready for a commit"]);
     assert.deepEqual((({ isSafe, commands: lines }) => [isSafe, lines])(await a.work("T2")), [true, []]);
+
+    // The merge brings files of other tasks, and they belong in its commit. An open file does not.
+    await a.git("rm", "-q", "--cached", "-f", "a");
+    await b.commit("b", "finished work of Ben");
+    await b.git("push", "-q", "origin", "HEAD:refs/heads/of-ben");
+    await a.git("fetch", "-q");
+    await a.git("merge", "-q", "--no-commit", "--no-ff", "origin/of-ben");
+    const merging = await a.work("T2");
+    assert.deepEqual(merging.others.map(({ file }) => file), ["a"]);
+    await type(a, merging.commands);
+    assert.deepEqual([await a.git("status", "--porcelain"), await a.git("show", `origin/${second.task.branch}:b`), (await a.work("T2")).isSafe], ["?? a", "finished work of Ben", true]);
 
     // A name that a terminal can read as a command gets no lines.
     await a.update((team) => ({ ...team, tasks: team.tasks.map((item) => (item.id === "T3" ? { ...item, files: ["b", "docs"] } : item)) }));
@@ -451,6 +464,26 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     await b.finishTask({ withoutCode: true });
     await a.act("reopen", { task: "T1" });
     assert.deepEqual((await b.startTask()).before, []);
+  });
+
+  test("a task that somebody starts and gives back during the look at GitHub does not start", async () => {
+    const { a, remote, bare, clone } = await repo();
+    const b = await clone("Ben");
+    await b.act("join", { name: "Ben" });
+    await begin(a, [task("Ana", "a"), task("Ben", "b")]);
+    await a.act("release", { task: "T1" });
+    const before = await bare("rev-parse", ref);
+    // Ana starts the task of Ben and gives it back. GitHub shows this to Ben only at his push.
+    await a.act("hand", { task: "T2", to: "Ana" });
+    await a.startTask("T2");
+    await a.act("hand", { task: "T2", to: "Ben", stopped: true });
+    const after = await bare("rev-parse", ref);
+    await bare("update-ref", ref, before);
+    const script = join(home, "move").replaceAll("\\", "/");
+    writeFileSync(script, `git --git-dir='${remote.replaceAll("\\", "/")}' update-ref ${ref} ${after}\nexec git receive-pack "$@"\n`);
+    await b.git("config", "remote.origin.receivepack", `sh '${script}'`);
+    await refused(b.startTask("T2"), /Somebody worked on T2 at this moment\. Look at team_status, then try again\./);
+    assert.equal((await b.startTask("T2")).stopped, true);
   });
 
   test("a task whose branch is the main branch gets no lines", async () => {
