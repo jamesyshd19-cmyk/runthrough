@@ -376,6 +376,7 @@ async function changeTask(event) {
   const task = openTask;
   const item = view.team.tasks.find(({ id }) => id === task), { branch } = item;
   if (action === "remove" && !await ask({ title: `Remove ${task}?`, text: `The task goes away for the whole team.${branch ? ` Its work stays on GitHub, on the branch ${branch}, only if somebody pushed it. A new task starts without that work.` : ""}`, yes: "Remove it", no: "Keep it" })) return;
+  const seen = $("task-all").dataset.seen;
   const rest = action === "hand" && $("task-all").checked ? restOf(item) : [];
   const doing = [item, ...rest].filter(({ state }) => state === "doing").map(({ id }) => id);
   // What the person sees here decides. If the task starts or ends in the meantime, the rule refuses this.
@@ -384,6 +385,13 @@ async function changeTask(event) {
   const others = rest.some((other) => other.branch) ? ` Runthrough looked only at the work on ${task}. Of the other tasks, the next person gets only the work that is on GitHub.` : "";
   if (["hand", "release"].includes(action) && (isOpen || others)
     && !await ask({ title: "Go on without saving?", text: !isOpen ? others.trim() : work?.ok ? `Work in this folder is not on GitHub. The next person does not get it.${others}` : "Runthrough does not know if the work is on GitHub. The next person gets only the work that is there.", yes: "Go on", no: "Go back" })) return;
+  // The question can stay open for a long time, and the board goes on behind it.
+  if (openTask !== task) return;
+  if ($("task-all").dataset.seen !== seen) {
+    setText("task-problem", "The task changed in the meantime, so nothing is saved. Look at it, and decide again.");
+    $("task-problem").hidden = false;
+    return;
+  }
   if ((await send($("task-form"), "task-problem", { do: action, task, ...more })).ok && openTask === task) $("task-dialog").close();
 }
 

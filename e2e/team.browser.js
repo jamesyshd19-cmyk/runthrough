@@ -845,17 +845,19 @@ scenario("a person who leaves gives all open tasks in one step, and a person who
     if (width < 960) assert.ok(await p.evaluate('document.querySelector("#task-rest").offsetHeight') >= 44, width);
   });
   // Another person changes the board now. The tick was a yes for the tasks from before, so the person decides again.
-  const before = leaving.state.team, untick = (why) => until(async () => !await p.evaluate('document.querySelector("#task-all").checked'), why);
-  leaving.state.team = start(release(before, "T2"), "Ben", "T3", Date.now()); // The task of this window started, too.
+  const before = leaving.state.team;
+  const change = (team) => { leaving.state.team = team; return p.evaluate('document.querySelector("#team-check").click()'); }; // Without this, the page looks every 15 seconds.
+  const untick = (why) => until(async () => !await p.evaluate('document.querySelector("#task-all").checked'), why);
+  await change(start(release(before, "T2"), "Ben", "T3", Date.now())); // The task of this window started, too.
   await untick("The tick stayed after T3 started");
   await p.click("#task-all");
-  leaving.state.team = release(leaving.state.team, "T3");
+  await change(release(leaving.state.team, "T3"));
   await untick("The tick stayed after T3 stopped");
   await p.click("#task-all");
-  leaving.state.team = start(leaving.state.team, "Ben", "T3", Date.now() + 1); // Only the task of this window changes.
+  await change(start(leaving.state.team, "Ben", "T3", Date.now() + 1)); // Only the task of this window changes.
   await untick("The tick stayed after only T3 started");
   assert.equal(await p.text("#task-give"), "Give it");
-  leaving.state.team = before;
+  await change(before);
   await until(async () => !await p.visible("#task-release"), "The window does not show that T3 stopped");
   await until(async () => {
     if (!await p.evaluate('document.querySelector("#task-all").checked')) await p.click("#task-all");
@@ -864,6 +866,13 @@ scenario("a person who leaves gives all open tasks in one step, and a person who
   await p.fill("#task-note", "Ben went home");
   await p.click(/^Give them$/);
   await see(p, "#ask-text", /^Runthrough looked only at the work on T3\. Of the other tasks, the next person gets only the work that is on GitHub\.$/);
+  // Ben starts T2 again while this question is open. An old yes may not stop the new work.
+  await change(start(release(before, "T2"), "Ben", "T2", Date.now() + 5));
+  await until(async () => !await p.evaluate('document.querySelector("#task-all").checked'), "The window did not change");
+  await p.click(/^Go on$/);
+  await see(p, "#task-problem", /^The task changed in the meantime, so nothing is saved\./);
+  await p.click("#task-all");
+  await p.click(/^Give them$/);
   await p.click(/^Go on$/);
   await until(async () => !await p.visible("#task-dialog"), "The dialog stayed open");
   assert.deepEqual(leaving.state.posts.at(-1).body, { do: "hand", task: ["T3", "T2"], to: "Ana", owner: "Ben", stopped: ["T2"], note: "Ben went home" });
