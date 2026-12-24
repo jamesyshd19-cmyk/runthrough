@@ -1311,6 +1311,107 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
       assert.equal(existsSync(join(b.folder, "ran")), false);
     }
   });
+
+  test("the lines in the guide take back a change that nobody can read", async () => {
+    const { a, bare, clone } = await repo();
+    const b = await clone("Ben");
+    await begin(a);
+    const good = await a.read();
+    // As Runthrough writes it: on top of the last version, and here with a wrong number for the task.
+    await b.git("fetch", "-q", "origin", ref);
+    await b.git("switch", "-q", "--detach", "FETCH_HEAD");
+    b.write("team.json", JSON.stringify({ ...good, tasks: [{ ...good.tasks[0], id: "bad id" }] }));
+    await b.git("commit", "-qam", "By hand");
+    await b.git("push", "-q", "origin", "HEAD:" + ref);
+    await refused(a.view(), /cannot be read/);
+    const row = readFileSync(new URL("../docs/build-together.md", import.meta.url), "utf8").split("\n").find((text) => text.includes("cannot be read"));
+    const lines = [...row.matchAll(/`git ([^`]+)`/g)].map(([, line]) => line.split(" "));
+    assert.equal(lines.length, 2);
+    for (const line of lines) await a.git(...line);
+    assert.deepEqual(await a.read(), good);
+    assert.equal(await bare("log", "--format=%s", "-1", ref), "Start T1");
+  });
+
+  test("a task with work on GitHub that is not merged cannot end without code", async () => {
+    const { a, clone } = await repo();
+    const b = await clone("Ben");
+    await b.act("join", { name: "Ben" });
+    await begin(a, [task("Ana", "a"), task("Ben", "b"), { ...task("Ana", "c"), needs: ["T1"] }]);
+    // The branch without new work is no reason.
+    await a.git("push", "-q", "origin", T1);
+    await a.commit("a", "Ana's code");
+    await a.commit("b", "of Ben");
+    await a.git("push", "-q", "origin", T1);
+    await refused(a.finishTask({ withoutCode: true }), /^The branch t1-build-a on GitHub has work that is not in the main branch: a, b\. Finish T1 without withoutCode/);
+    assert.equal((await a.read()).tasks[0].state, "doing");
+    // The person decides that nobody needs it, and deletes the branch on GitHub.
+    await b.git("push", "-q", "origin", "--delete", T1);
+    assert.equal((await a.finishTask({ withoutCode: true })).task.state, "done");
+  });
+
+  test("a task ends without code if its branch has no work of its own, or if the main branch has it", async () => {
+    const { a, clone } = await repo();
+    const c = await clone("Cleo");
+    await c.act("join", { name: "Cleo" });
+    const start = async () => { const { task, commands } = await a.startTask(); await a.follow(commands); return task.branch; };
+    const end = async () => (await a.finishTask({ withoutCode: true })).task.state;
+    // 1. Finished work of an earlier task is under the branch, and that work is not merged yet.
+    const first = await begin(a, [task("Ana", "a"), task("Ana", "b"), task("Ana", "d"), task("Cleo", "c")]);
+    await a.commit("a", "Ana's code");
+    await a.git("push", "-q", "origin", first);
+    await a.finishTask({});
+    await a.git("push", "-q", "origin", await start());
+    assert.equal(await end(), "done");
+    // 2. A squash merge, and later work in the same lines of the main branch.
+    const third = await start();
+    await a.commit("d", "Ana's code\n");
+    await a.git("push", "-q", "origin", third);
+    await c.git("fetch", "-q");
+    await c.git("merge", "-q", "--squash", "origin/" + third);
+    await c.git("commit", "-qm", "Squash");
+    await c.commit("d", "newer\n");
+    await c.git("push", "-q", "origin", "main");
+    assert.equal(await end(), "done");
+  });
+
+  test("a new branch with a name like a deleted one stops nobody, and other remembered branches stay", async () => {
+    const { a, clone } = await repo();
+    const b = await clone("Ben");
+    await a.git("push", "-q", "origin", "main:fix", "main:dev/x", "main:gone");
+    await begin(b);
+    const known = async () => (await b.git("for-each-ref", "--format=%(refname:lstrip=3)", "refs/remotes/origin")).split("\n");
+    await b.git("fetch", "-q");
+    await a.git("push", "-q", "origin", ":fix", ":dev/x", ":gone");
+    await a.git("push", "-q", "origin", "main:fix/login", "main:dev");
+    assert.ok((await b.startTask()).commands.length);
+    assert.deepEqual((await known()).filter((name) => /^(dev|fix|gone)/.test(name)), ["dev", "fix/login", "gone"]);
+  });
+
+  test("a changed shared project cannot send a person to the main branch or to the branch of another task", async () => {
+    const { a, clone, bare } = await repo();
+    const b = await clone("Ben");
+    await b.act("join", { name: "Ben" });
+    await a.act("join", { name: "Ana" });
+    await a.plan({ tasks: [task("Ana", "a"), task("Ben", "b")] });
+    const setBranch = (branch) => b.update((team) => ({ ...team, tasks: team.tasks.map((item) => (item.id === "T1" ? { ...item, branch } : item)) }));
+    for (const [branch, words] of [["main", /^main is the main branch of this repository, so T1 cannot use it/], ["t2-build-b", /^t2-build-b is the branch of T2 \(Ben\)/]]) {
+      await setBranch(branch);
+      await refused(a.startTask(), words);
+      assert.equal((await a.read()).tasks[0].state, "todo"); // Nobody has a task that cannot go on.
+      await refused(a.work("T1"), words);
+    }
+    // Somebody makes the branch of Ben the main branch on GitHub, while the program of Ben runs.
+    await b.view();
+    await bare("branch", "t2-build-b", "main");
+    await bare("symbolic-ref", "HEAD", "refs/heads/t2-build-b");
+    await refused(b.startTask(), /^t2-build-b is the main branch of this repository, so T2 cannot use it/);
+    await bare("symbolic-ref", "HEAD", "refs/heads/main");
+    assert.equal((await b.startTask()).task.branch, "t2-build-b"); // Ben has done nothing wrong.
+    await setBranch("");
+    await a.startTask();
+    await setBranch("main");
+    await refused(a.startTask(), /is the main branch/); // Also a task that is in progress already.
+  });
 });
 
 test("a project that is only half there yet is not an unreadable one", async () => {

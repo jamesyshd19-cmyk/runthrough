@@ -129,6 +129,9 @@ scenario("blocked storage warns the user and still allows a file backup", async 
 scenario("phone, tablet and desktop layouts fit the screen", async open => {
   const p = controls(await open());
   await p.click(/example/i);
+  await p.fill("#limit", (await p.text("#timeline-text")).match(/^[\d:]+/)[0]); // No time is left, so the last step must still end inside the bar.
+  await p.key("Tab");
+  assert.match(await p.text("#timeline-text"), / 0:00 spare/);
   for (const width of [320, 390, 768, 1440]) {
     await p.send("Emulation.setDeviceMetricsOverride", { width, height: 800, deviceScaleFactor: 1, mobile: false });
     const check = async () => assert.equal(await p.evaluate("document.documentElement.scrollWidth"), width);
@@ -137,10 +140,29 @@ scenario("phone, tablet and desktop layouts fit the screen", async open => {
       await p.wait("#view-" + view);
       await check();
     }
+    assert.ok(await p.evaluate('(bar => bar.lastElementChild.getBoundingClientRect().right <= bar.getBoundingClientRect().right + 1)(document.querySelector("#timeline"))'), width);
     await p.start();
     await check();
     await p.save("Layout check");
     await check();
+  }
+});
+
+scenario("with a very large zoom, each step still starts with its words, and the buttons are below", async open => {
+  const p = controls(await open());
+  await p.click(/example/i);
+  for (const [width, height] of [[320, 256], [427, 220]]) { // A laptop at 300 to 400 %.
+    await p.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+    await p.start();
+    const isOnScreen = id => p.evaluate(`(({ top, bottom }) => top >= 0 && bottom <= innerHeight)(document.querySelector("${id}").getBoundingClientRect())`);
+    for (const press of [/^Next$/, /^It broke$/]) {
+      assert.equal(await isOnScreen("#stage-owner"), true, `${width} ${press}`);
+      await p.evaluate('document.querySelector("#next").scrollIntoView({ block: "end" })');
+      assert.equal(await isOnScreen("#next"), true, `${width} ${press}`);
+      await p.click(press);
+    }
+    assert.equal(await isOnScreen("#stage-owner"), true, `${width} backup`);
+    await p.save("Zoom");
   }
 });
 

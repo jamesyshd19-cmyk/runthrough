@@ -77,7 +77,9 @@ To review a plan, give your assistant its share link and ask it to use `read_dem
 
 Your assistant sees what you send, including links and tool results. **Anyone with the full
 link can read the speaker notes.** Leave out secrets. Links omit practice runs and answers to judges' questions.
-The local tool reads no project files and sends no network requests. For short links, it listens only on this computer. Opening a link loads
+The demo tools read no project files and send no network requests. With Claude Code or Codex, the team tools also use Git to read
+and change your team's repository on GitHub. See [Who can read what](build-together.md#who-can-read-what).
+For short links, the program listens only on this computer. Opening a link loads
 the app from its host. The browser keeps the plan after `#` and sends none of that part
 to the host. The app reads the plan in your browser.
 

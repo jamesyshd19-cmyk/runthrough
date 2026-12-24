@@ -73,7 +73,7 @@ The page opens in your browser. It runs only on your computer. It has three plac
 
 The top of the page has one sentence that says what you do now. Most of the time, it has one button for it. Press a task in a lane to open it.
 
-![The Build page of an invented team. Ana, Ben and Chloe each have a lane in their own colour. Ana’s AI works on T2. Ben’s next task waits for it. One finished task is in the main branch.](images/build.png)
+![The Build page of an invented team. Ana, Ben and Chloe each have a lane in their own colour. Ana’s AI works on T2. Ben’s next task waits for it. One finished task is in the main branch.](images/build.webp)
 
 The public website shows an example team. It cannot show your own team.
 
@@ -256,7 +256,7 @@ You need no VPN and no Tailscale. Three things are your part:
 - **Your demo plan** stays in your browser until you share it.
 
 Git keeps the shared plan under the name `refs/runthrough/state`. It is not a branch.
-It also keeps the code commit of each finished task, so the next person can get the work after somebody deletes the branch. So a deleted branch does not remove a secret from GitHub. If you push a secret by mistake, make that secret invalid at once.
+It also keeps the code commit of each finished task, so the next person can get the work after somebody deletes the branch. So a deleted branch does not remove a secret from GitHub. Old messages and removed tasks stay in Git too. If you push or send a secret by mistake, make that secret invalid at once.
 To remove the plan for the whole team, run `git push origin --delete refs/runthrough/state`. You cannot undo this in Runthrough.
 
 ## Limits
@@ -267,7 +267,7 @@ To remove the plan for the whole team, run `git push origin --delete refs/runthr
 - The minutes are an estimate. An even division on paper can feel uneven later. Give a task to someone else when that happens.
 - If you change the work by hand during a squash merge, the board can keep saying that it is not merged. To repair a conflict before a squash, do it on the branch, for example with **Resolve conflicts** on GitHub. Then the board sees it, as long as the branch is still there.
 - Each person does one task at a time.
-- A plan has at most 60 tasks. The shared plan keeps the last 300 messages.
+- A plan has at most 60 tasks. The board shows the last 300 messages.
 - You need the internet to build together.
 
 ## Problems
@@ -287,6 +287,8 @@ To remove the plan for the whole team, run `git push origin --delete refs/runthr
 | "Join the team first" | Say "Join the Runthrough team as" and your name. Each copy of the repository needs this once |
 | Your AI has no usage left | See [When an AI stops in the middle](#when-an-ai-stops-in-the-middle) |
 | A task "has already been started" | Another chat of yours can be on it. If not, ask your AI to put the task back |
+| "The team's shared project … cannot be read", or each tool gives the same error about one task | First start your AI again, so that it can get a newer Runthrough. If that does not help, somebody changed the shared plan by hand. Ask your team. Then run `git fetch origin refs/runthrough/state`, and after it `git push origin +FETCH_HEAD~1:refs/runthrough/state`. This takes back the last change of the plan. If the error stays, run both lines again |
+| "The branch … has work that is not in the main branch" | Your AI wanted to finish a task without its code. Tell it to finish the task with the branch. If nobody needs that work, delete the branch on GitHub first |
 | A merge conflict | Runthrough cannot repair it. Fix it with Git or on GitHub, and talk to the owner of the other task |
 
 ## The tools

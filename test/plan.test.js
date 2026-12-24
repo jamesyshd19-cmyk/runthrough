@@ -16,6 +16,7 @@ import {
   duplicatePlan,
   fingerprint,
   formatTime,
+  isUntouched,
   mergePlans,
   mergeRuns,
   normalizePlan,
@@ -81,6 +82,17 @@ test("LIMITS and OUTCOMES have the values in the spec", () => {
     maxLimitSeconds: 3600,
   });
   assert.deepEqual(OUTCOMES, ["worked", "broke", "drill"]);
+});
+
+test("isUntouched is true only when nobody changed anything", () => {
+  const plan = createPlan();
+  assert.equal(isUntouched(plan), true);
+  assert.equal(isUntouched(normalizePlan(JSON.parse(JSON.stringify(plan)))), true);
+  const changes = [
+    { moment: "x" }, { limitSeconds: 120 }, { backup: { trigger: "", action: "x" } }, { submission: { dueAt: "2026-01-10T10:00", items: [] } },
+    { steps: [{ ...plan.steps[0], notes: "x" }] }, { questions: [{ id: "q", text: "", answer: "x", owner: "" }] }, { runs: [sampleRun()] },
+  ];
+  for (const change of changes) assert.equal(isUntouched({ ...plan, ...change }), false, JSON.stringify(change));
 });
 
 test("createPlan returns the default plan with one empty step", () => {

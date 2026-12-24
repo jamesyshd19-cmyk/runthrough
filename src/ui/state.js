@@ -24,11 +24,25 @@ function findStorage(name) {
 export const storage = findStorage("localStorage");
 export const tabStorage = findStorage("sessionStorage");
 
-function readText(store, key) {
+const memory = new Map(); // What the browser did not take. It is here until the page closes.
+
+export function readText(store, key) {
+  if (memory.has(key)) return memory.get(key);
   try {
     return store.getItem(key);
   } catch {
     return null;
+  }
+}
+
+/** An empty text removes the entry. If the browser blocks this, the page forgets it only after a reload. */
+export function writeText(store, key, text) {
+  try {
+    if (text) store.setItem(key, text);
+    else store.removeItem(key);
+    memory.delete(key);
+  } catch {
+    memory.set(key, text);
   }
 }
 
@@ -39,6 +53,7 @@ export const app = { plan: started.plan, running: false };
 
 let undo = null;     // { plan, parts } to put back what an edit changed, or { deleted } to restore a whole plan.
 let unsaved = false; // The last save failed, so the edits are only on this screen.
+let cameFrom = "";   // Where the keyboard was when the message came.
 let hiding = null;   // The timer that hides a message.
 let isLate = false;  // Another tab saved while the user was typing here, so this screen is not up to date.
 let metOld = false;  // A tab with an older version of the app saved this plan.
@@ -78,6 +93,7 @@ export function redrawAll() {
 export function say(text, { stay = false } = {}) {
   clearTimeout(hiding);
   if (text && !undo && !stay) hiding = setTimeout(() => say(""), MESSAGE_MS);
+  if ($("message").hidden) cameFrom = document.activeElement?.id;
   $("message-text").textContent = text;
   $("message").hidden = !text && !undo;
   $("undo").hidden = !undo;
@@ -163,13 +179,7 @@ function dropOldUndo(parts) {
   undo = left.length > 0 ? { ...undo, parts: left } : null;
 }
 
-function rememberInTab() {
-  try {
-    tabStorage.setItem(TAB_KEY, app.plan.id);
-  } catch {
-    // Then this tab opens the last plan after a reload.
-  }
-}
+const rememberInTab = () => writeText(tabStorage, TAB_KEY, app.plan.id); // Without it, this tab opens the last plan after a reload.
 
 /** Call this before another plan opens. It asks first if this plan could not be saved. */
 export async function readyToLeave() {
@@ -341,9 +351,10 @@ export function listenForOtherTabs() {
   $("planner").addEventListener("focusout", catchUpLater);
   window.addEventListener("blur", catchUpLater);
   $("undo").addEventListener("click", undoLast);
-  $("close-message").addEventListener("click", () => {
+  $("close-message").addEventListener("click", ({ detail }) => {
     undo = null;
     say("");
+    if (!detail && cameFrom) $(cameFrom)?.focus({ preventScroll: true }); // Pressed with the keyboard, and the button is gone now.
   });
 }
 

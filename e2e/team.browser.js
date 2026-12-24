@@ -276,7 +276,7 @@ scenario("a new team: join, see the steps, then the plan arrives", async open =>
 
   // The plan: the page gives one text for the AI, and a plan with HTML stays text.
   await p.click("#team-act"); // Maya is alone, so the first thing is the invitation.
-  await see(p, "#invite-status", /^Copied/);
+  await see(p, "#team-copied", /^Copied/);
   await p.evaluate("window.copied = undefined");
   await p.click("#plan-fold summary"); // A person alone can still write the plan.
   assert.equal(await p.evaluate('document.querySelector("#plan-public").textContent'), ""); // A screen reader reads it with the field, also when it is hidden.
@@ -308,7 +308,7 @@ Give each person one or two tasks and about the same time.
 ${plan}
 --- Our plan ends here ---`);
   assert.equal(empty.state.posts.length, 3); // The two tries to join, and the message. The plan is not sent.
-  assert.equal(await p.evaluate('JSON.stringify([{ ...localStorage }, { ...sessionStorage }]).includes("Garden")'), false);
+  assert.equal(await p.evaluate('JSON.stringify({ ...localStorage }).includes("Garden")'), false); // Only this tab keeps the draft, until the team has its tasks.
   assert.equal(await p.visible("#plan-fold summary"), false); // With friends the field stays open, so the button at the top always finds it.
   await p.click("#team-act");
   assert.equal(await p.evaluate("document.activeElement.id"), "plan-text");
@@ -317,6 +317,7 @@ ${plan}
   empty.state.team = setPlan(empty.state.team, { goal: "Water the plant", tasks: [{ title: "Read the sensor", files: ["sensor/"], done: "A value prints." }] });
   await p.click("#team-check");
   await p.wait("#team-build");
+  assert.equal(await p.evaluate('JSON.stringify({ ...sessionStorage }).includes("Garden")'), false);
   await see(p, "#messages", /I can bring a sensor\./); // The plan keeps the messages.
   assert.match(await task(p, "T1"), /Ready to start/);
   await p.click("#open-T1"); // The lane has the title and the state. The rest is one step away.
@@ -476,7 +477,7 @@ scenario("text of the team stays text, a message arrives, and a typed one is not
   hostile.state.team = say(hostile.state.team, { from: markup, to: "Ana", text: "Newest", task: "T1" }, Date.now());
   await p.click("#team-check");
   await see(p, ".message-words", /^Newest$/); // The newest comes first.
-  assert.match(await p.text("#team-unread"), /1 new message$/);
+  assert.equal(await p.evaluate('document.querySelectorAll("#messages .new").length'), 1);
   assert.equal(await p.evaluate('Boolean(window.ran || document.querySelector(".band img, .desk img, #view-build b b"))'), false);
 }, hostile.serve);
 
@@ -566,6 +567,8 @@ scenario("the Build page fits phones, tablets and desktops, with long words and 
     await p.send("Emulation.setDeviceMetricsOverride", { width, height: 800, deviceScaleFactor: 1, mobile: false });
     assert.equal(await p.evaluate("document.documentElement.scrollWidth"), width);
   }
+  await p.click('.views a[href="#demo"]'); // One step for each person, and still in the time.
+  assert.match(await p.text("#timeline-text"), /^2:40 planned of 3:00/);
 }, eight.serve);
 
 const alone = teamServer({ team: join(emptyTeam("Garden"), { name: "Maya", agent: "Codex" }), me: "Maya" });
@@ -593,6 +596,26 @@ scenario("a teammate's plan arrives while a person writes one, and a blocked cop
   await p.wait("#team-plan"); // The page does not go to Build while somebody writes.
   assert.equal(await p.visible("#plan-text"), true);
   assert.deepEqual(await p.evaluate('[document.activeElement.id, document.activeElement.selectionStart, document.activeElement.value]'), ["plan-text", 2, "My plan"]);
+  await p.go(`${p.url}?again#plan`); // Nobody copied it, so the draft is still there.
+  await p.wait("#plan-text");
+  assert.equal(await p.value("#plan-text"), "My plan");
+
+  // A plan that takes the place of the old one stays after the copy, until the team has it.
+  await p.evaluate('document.querySelector("#team-again").open = true');
+  await p.fill("#plan-text", "Another plan");
+  await p.evaluate("navigator.clipboard.writeText = async words => { window.copied = words; }");
+  await p.click("#copy-plan");
+  await until(() => p.evaluate("Boolean(window.copied)"), "Nothing was copied");
+  const draft = async () => {
+    const { gets } = alone.state;
+    await p.click("#team-check");
+    await until(() => alone.state.gets > gets, "The page did not check");
+    return await p.evaluate("Object.values(sessionStorage).includes('Another plan')");
+  };
+  assert.equal(await draft(), true);
+  alone.state.team = setPlan(alone.state.team, { tasks: [{ title: "Read two sensors", files: ["sensor/"], done: "Two values print." }] });
+  await p.click("#team-check");
+  await until(async () => !await draft(), "The draft stayed after the new plan");
 }, alone.serve);
 
 const late = teamServer({ team: exampleTeam(Date.now()) });
@@ -690,7 +713,7 @@ scenario("a team of one and a repository without files hear it early, and a late
   assert.match(await p.text("#team-hint"), /others are not here yet/);
   await p.click("#team-act");
   await until(async () => /^Ana invites you to build team\/garden/.test(await p.evaluate("window.copied")), "The invitation was not copied");
-  assert.match(await p.text("#invite-status"), /^Copied/);
+  assert.match(await p.text("#team-copied"), /^Copied/);
   assert.equal(await p.evaluate('document.querySelector("#copy-plan").disabled'), false);
 
   single.state.empty = false;
@@ -790,7 +813,7 @@ scenario("the first step invites friends, and after the plan a button opens the 
   assert.deepEqual(await p.evaluate('(({ href, target, rel }) => [href, target, rel])(document.querySelector("#invite-access"))'), ["https://github.com/team/garden/settings/access", "_blank", "noopener"]);
   await p.click("#team-act"); // The large button at the top is the only one with these words.
   assert.equal(await p.visible("#copy-invite"), false);
-  await see(p, "#invite-status", /^Copied\. Send it to your team chat\.$/);
+  await see(p, "#team-copied", /^Copied\. Send it to your team chat\.$/); // Under the button, so it shows on each screen.
   assert.equal(await p.evaluate("window.copied"), invitation({ repository: "team/garden", from: "Maya" }));
   await p.click("#copy-invite-link");
   await until(() => p.evaluate(`window.copied === ${JSON.stringify(joinPage("team/garden"))}`), "The link was not copied");
@@ -841,7 +864,7 @@ scenario("a blocked copy shows the invitation with its text selected", async ope
   const p = controls(await open(blockedClipboard));
   await p.go(p.url);
   await p.click("#team-act");
-  await see(p, "#invite-status", /blocked the copy.*selected/);
+  await see(p, "#team-copied", /blocked the copy.*selected/);
   assert.equal(await p.evaluate("getSelection().toString()"), invitation({ repository: "team/garden", from: "Maya" }));
   await p.click("#copy-invite-link");
   await until(async () => await p.evaluate("getSelection().toString()") === joinPage("team/garden"), "The link was not selected");
@@ -975,6 +998,164 @@ scenario("when an AI stops in the middle, the page shows how to save the work, t
   await until(async () => !await p.visible("#task-dialog"), "The dialog stayed open");
   await until(async () => /Ready/.test(await task(p, "T2")), "The board did not change");
 }, stopped.serve);
+
+const talk = (team, count) => Array.from({ length: count }).reduce((now, _, i) => say(now, { from: "Ben", text: `Look at ${i}` }, Date.now()), team);
+const reader = teamServer({ team: talk(exampleTeam(Date.now()), 7), me: "Ana", merged: ["T1"] });
+scenario("a message that was on the screen is not new any more, and half written words stay after a reload", async open => {
+  const p = controls(await open());
+  const reload = async () => {
+    await p.evaluate("window.isOld = true; location.reload()");
+    await until(() => p.evaluate("!window.isOld && document.readyState === 'complete'").catch(() => false), "The page did not reload");
+    await p.wait("#team-build");
+  };
+  const marks = () => p.evaluate('document.querySelectorAll("#messages .new").length');
+  await p.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 780, deviceScaleFactor: 1, mobile: false }); // The messages are below the first screen.
+  await p.go(p.url);
+  await see(p, "#team-unread", /new message/);
+  const before = await marks();
+  assert.ok(before > 6); // All of them show, also when there are more than five.
+  await p.click("#team-unread");
+  const scroll = where => p.evaluate(`document.querySelector("#messages").${where}ElementChild.scrollIntoView({ block: "center", behavior: "instant" })`);
+  await scroll("first");
+  await see(p, "#team-unread", /^[1-6] new messages?$/); // The rest is still below the screen.
+  await scroll("last");
+  for (let row = before; row > 0; row--) await p.evaluate(`document.querySelector("#messages").children[${row - 1}].scrollIntoView({ block: "center", behavior: "instant" }); new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))`);
+  await until(async () => !await p.visible("#team-unread"), "The button stayed after the person saw the messages");
+  assert.equal(await marks(), before); // The marks stay as long as the person reads.
+  assert.ok(reader.state.team.messages.every(({ from, seen }) => from === "Ana" || !seen.includes("Ana"))); // Their AI still gets them.
+  await p.fill("#say-text", "I am half");
+  await p.fill("#say-to", "Ben");
+  await reload();
+  assert.equal(await p.visible("#team-unread"), false);
+  assert.equal(await marks(), 0);
+  assert.deepEqual([await p.value("#say-text"), await p.value("#say-to")], ["I am half", "Ben"]);
+  await p.click(/^Send$/);
+  await see(p, "#say-status", /^Sent/);
+  // One that arrives above the screen is not read.
+  await p.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 260, deviceScaleFactor: 1, mobile: false });
+  await scroll("last");
+  reader.state.team = say(reader.state.team, { from: "Ben", text: "One more" }, Date.now());
+  await p.evaluate('document.querySelector("#team-check").click()');
+  await see(p, "#team-unread", /^1 new message$/);
+  await p.evaluate("scrollTo(0, 0)");
+  await reload();
+  assert.deepEqual([await p.value("#say-text"), await p.value("#say-to")], ["", ""]);
+  await see(p, "#team-unread", /^1 new message$/);
+  await scroll("first");
+  await until(async () => !await p.visible("#team-unread"), "The button stayed after the last message");
+
+  // One that is many screens high counts at its end, and not before.
+  await p.evaluate("scrollTo(0, 0)");
+  reader.state.team = say(reader.state.team, { from: "Ben", text: "line\n".repeat(200) }, Date.now());
+  await p.evaluate('document.querySelector("#team-check").click()');
+  await see(p, "#team-unread", /^1 new message$/);
+  await p.evaluate('document.querySelector("#messages").firstElementChild.scrollIntoView({ block: "start", behavior: "instant" })');
+  const frames = '; new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))';
+  for (let part = 0; part < 10; part++) await p.evaluate(`scrollBy({ top: 200, behavior: "instant" })${frames}`);
+  assert.equal(await p.visible("#team-unread"), true);
+  await p.evaluate('document.querySelector("#messages li:first-child [data-message]").scrollIntoView({ block: "center", behavior: "instant" })');
+  await until(async () => !await p.visible("#team-unread"), "The button stayed after a long message");
+
+  // Another tab read a message that this one does not know yet. This one may not make it new again.
+  const [key] = await p.evaluate('Object.keys(localStorage).filter(key => key.startsWith("runthrough:read:"))');
+  const mark = `99 ${Date.now()}`;
+  await p.evaluate(`localStorage.setItem(${JSON.stringify(key)}, ${JSON.stringify(mark)})`);
+  await reload();
+  await scroll("first");
+  assert.equal(await p.visible("#team-unread"), false);
+  assert.equal(await p.evaluate(`localStorage.getItem(${JSON.stringify(key)})`), mark);
+  // A new team at this address counts from 1 again, also in a tab that showed the old messages with these numbers.
+  const old = reader.state.team.messages.at(-1).number;
+  assert.equal(await p.evaluate('document.querySelector("[data-message]").dataset.message.split(" ")[0]'), String(old));
+  const team = exampleTeam(Date.now());
+  reader.state.team = talk({ ...team, messages: [] }, old);
+  await p.evaluate("scrollTo(0, 0)");
+  await p.evaluate('document.querySelector("#team-check").click()');
+  await see(p, "#team-unread", new RegExp(`^${old} new messages$`));
+  assert.ok(await marks() > 0);
+  // Also when the new team already has a message with the number of the mark.
+  await p.evaluate(`localStorage.setItem(${JSON.stringify(key)}, "1 1")`);
+  await reload();
+  await see(p, "#team-unread", new RegExp(`^${old} new messages$`));
+}, reader.serve);
+
+const finished = teamServer({ team: exampleTeam(Date.now()), me: "Ana", merged: ["T1"] });
+scenario("a demo from another project never looks like the demo of this team", async open => {
+  const p = controls(await open());
+  await p.go(p.url);
+  await p.click('.views a[href="#demo"]');
+  await p.fill("#name", "Old project");
+  await p.key("Tab");
+  assert.equal(await p.visible("#team-demo"), false); // It began with this team.
+  await p.evaluate('Object.keys(localStorage).filter(key => key.startsWith("runthrough:demos:")).forEach(key => localStorage.removeItem(key))'); // As in a browser that knows only another project.
+  await p.go(`${p.url}?later#demo`);
+  await until(() => p.visible("#team-demo"), "The page did not ask");
+  assert.match(await p.text("#team-demo"), /^Is “Old project” the demo of this team\?/);
+  await sizes(p);
+  await p.click("#team-to-demo");
+  assert.deepEqual(await p.evaluate("[...document.querySelectorAll('[id^=owner-]')].map(({ value }) => value)"), ["Ana", "Ben", "Chloe"]);
+  assert.equal(await p.visible("#team-demo"), false);
+  assert.match(await p.text("#message-text"), /only on this computer: one person writes it/);
+
+  // The other demo is still there, and a yes counts for later visits. Back closes the window that is open.
+  await p.click("#plans");
+  await p.click(/^Open: Old project$/);
+  await p.click("#team-demo-keep");
+  assert.equal(await p.visible("#team-demo"), false);
+  await p.click('.views a[href="#build"]');
+  await p.click('.views a[href="#demo"]');
+  assert.equal(await p.visible("#team-demo"), false);
+  await p.click("#plans");
+  await p.evaluate("history.back()");
+  await until(async () => !await p.visible("#plans-dialog"), "Back did not close the window");
+  assert.equal(await p.visible("#view-build"), true);
+}, finished.serve);
+
+const quiet = teamServer({ team: exampleTeam(Date.now()), me: "Ana", merged: ["T1"] });
+scenario("a screen reader hears news and an answer, and the keyboard keeps its place", async open => {
+  const p = controls(await open());
+  await p.go(p.url);
+  await p.wait("#team-build");
+  const at = () => p.evaluate("document.activeElement.id || document.activeElement.textContent");
+  assert.equal(await text(p, "#team-news"), ""); // Nothing at the start.
+  await p.evaluate('document.querySelector("#team-check").focus()');
+  await p.click("#team-check");
+  await see(p, "#team-news", /^Checked\. The board is up to date\.$/);
+  assert.equal(await at(), "team-check");
+
+  await p.click('.views a[href="#plan"]');
+  await p.evaluate('document.querySelector("#plan-T3").focus()');
+  quiet.state.team = say(finish(quiet.state.team, "Ana", "T2", { commit: "a".repeat(40) }, Date.now()), { from: "Ben", text: "The sensor works" }, Date.now());
+  await p.click("#team-check");
+  await see(p, "#team-news", /^\d new messages?\. .+\.$/);
+  assert.equal(await at(), "plan-T3");
+
+  await p.click('.views a[href="#build"]');
+  await p.fill("#say-text", "Thank you");
+  await p.evaluate('document.querySelector("#say-form button").focus()');
+  await p.click(/^Send$/);
+  await see(p, "#say-status", /^Sent/);
+  assert.equal(await at(), "Send");
+}, quiet.serve);
+
+const forgetful = teamServer({ team: talk(exampleTeam(Date.now()), 1), me: "Ana", merged: ["T1"] });
+scenario("with blocked storage, the page still knows during the visit what the person read and answered", async open => {
+  const p = controls(await open(() => {
+    for (const name of ["localStorage", "sessionStorage"]) Object.defineProperty(window, name, { get() { throw Error("blocked"); } });
+  }));
+  await p.go(p.url);
+  await p.wait("#team-build");
+  await p.evaluate('document.querySelector("#messages").scrollIntoView()');
+  await until(async () => !await p.visible("#team-unread"), "The button stayed after the person saw the messages");
+  await p.click('.views a[href="#demo"]');
+  await p.fill("#name", "Our demo");
+  assert.equal(await p.visible("#team-demo"), false);
+  await p.click("#plans");
+  await p.click("#new-plan");
+  await p.click(/^Leave without saving$/);
+  await p.click("#team-to-demo");
+  assert.equal(await p.visible("#team-demo"), false);
+}, forgetful.serve);
 
 const absent = teamServer({ team: exampleTeam(Date.now()), me: "Ben", merged: ["T1"] });
 scenario("a teammate sees if the stopped work is on GitHub, and the page is fine when it cannot know", async open => {

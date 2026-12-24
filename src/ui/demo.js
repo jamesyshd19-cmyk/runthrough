@@ -1,6 +1,5 @@
 // The Demo part: the one thing to see, the steps, the timeline and the backup.
-import { LIMITS, createStep, formatTime, totalSeconds } from "../plan.js";
-import { hasContent } from "../assist.js";
+import { LIMITS, createStep, formatTime, isUntouched, totalSeconds } from "../plan.js";
 import { examplePlan } from "../starters.js";
 import { $, connectTime, field, isLive, lineBox, make, makeButton, showTime } from "./dom.js";
 import { app, changed, forgetUndo, onDraw, readyToLeave, replacePlan, replaceWithUndo, say, switchTo } from "./state.js";
@@ -28,7 +27,7 @@ function drawResults() {
   document.querySelectorAll("#steps > li").forEach((row, index) => paint(row, app.plan.steps[index].owner));
   $("people").replaceChildren(...people().map((name) => make("option", { value: name })));
   nameProject("demo", app.plan.name);
-  const empty = isEmpty();
+  const empty = isUntouched(app.plan);
   $("draft-ai").hidden = !empty;
   $("example").classList.toggle("link", !empty); // A real button for a new visitor, and a quiet link later.
   drawExampleBar();
@@ -36,15 +35,9 @@ function drawResults() {
 
 /** The visitor of the website comes from the example on Build, and this plan is their own. One button goes on with the example. */
 function drawExampleBar() {
-  const isNew = !isLive && isEmpty() && !hasContent(app.plan) && app.plan.submission.items.length === 0;
+  const isNew = !isLive && isUntouched(app.plan);
   $("demo-example").hidden = !isNew || !["demo", "practice"].includes(currentView());
   $("example").hidden = isNew; // The bar has the same button.
-}
-
-/** Nobody has written anything in this plan yet. */
-function isEmpty() {
-  const { name, moment, steps, runs } = app.plan;
-  return !(name.trim() || moment.trim() || runs.length || steps.some((step) => step.title.trim() || step.owner.trim()));
 }
 
 function drawStep(step, index, steps) {
@@ -161,7 +154,7 @@ function connectText(id, write) {
 
 /** Never writes over a plan: an empty one gives way, and any other one stays and shows a preview first. */
 async function openExample() {
-  if (!isEmpty()) {
+  if (!isUntouched(app.plan)) {
     showExample();
     return;
   }
