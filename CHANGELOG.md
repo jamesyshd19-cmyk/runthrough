@@ -14,12 +14,27 @@ A new look:
 - The join command offers to open the page of your team when there is no plan yet.
 - In the window of a task, the line about the saved work has its own place, and nothing moves when the answer comes.
 - The app does not jump any more while it starts.
+- A message counts as new until you saw it on the page or your AI read it. Before, the page counted it until your AI read it.
+- A plan or a message that you are still writing stays after a reload.
+- If the demo in this browser can be from another project, Runthrough asks before it uses it for your team.
+- With 7 or 8 people, the first demo plan fits in the time, and each person has their own marble.
+- The parts of the demo stay in one place at the top, and the time to the deadline never lies under a button.
+- A name never breaks in the middle on a tablet, or on a phone when something broke in a practice run.
+- “See an example” asks first when your plan has only a backup, a note or a question.
+- The first start downloads about half as much.
+- A screen reader says when your next step changed, when a message came, and how a check ended. The keyboard keeps its place after each action.
+- With a contrast theme, each button has a line, and you see which page is open. With a very large zoom, the practice run scrolls.
+- An AI cannot finish a task "without code" any more while its branch on GitHub has work that is not in the main branch.
+- A deleted branch with a similar name, such as `fix` and `fix/login`, no longer stops the board or the start of a task.
+- A task never starts on the main branch or on the branch of another task.
+- A file name with line breaks cannot look like a line from Runthrough any more.
+- The guides say what the team tools read and send, that old messages and removed tasks stay in Git, and how to bring back a shared plan that nobody can read.
 - The page says if GitHub shows your repository to everyone, and so who can read the plan. The guide has a new part, [At a hackathon, on the same Wi-Fi](docs/build-together.md#at-a-hackathon-on-the-same-wi-fi).
 - When you come back to the page after a merge, it shows the merge at once.
 - The page and an AI that read the project in the same second no longer say that the project cannot be read.
 - A message that names a task, for example "T2 is ready", belongs to that task.
-- The website is new too.
-- The page behind an invitation shows one step at a time.
+- The website is new too. Its words stay free of the marble run on wide, low and turned screens.
+- The page behind an invitation shows one step at a time, and says "Done" only for a step that you confirmed.
 
 A new license:
 

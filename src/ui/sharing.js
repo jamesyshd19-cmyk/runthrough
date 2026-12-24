@@ -1,9 +1,8 @@
 // Copying, saving a file, and links that contain a whole plan.
-import { createPlan, fingerprint, formatTime, totalSeconds } from "../plan.js";
+import { createPlan, fingerprint, formatTime, isUntouched, totalSeconds } from "../plan.js";
 import { fromLink, toFile, toLink, toText } from "../share.js";
 import { $, download, make } from "./dom.js";
 import { examplePlan } from "../starters.js";
-import { hasContent } from "../assist.js";
 import { app, readyToLeave, say, switchTo } from "./state.js";
 import { openApp, openStart } from "./team.js";
 
@@ -57,7 +56,8 @@ const forgetLink = () => history.replaceState(null, "", `${location.pathname}${l
 export function openSharedLink() {
   if (app.running) return; // The page calls this again when the run ends.
   const windows = { "#start": ["setup-dialog", openStart], "#install": ["app-dialog", openApp] };
-  for (const [address, [id]] of Object.entries(windows)) if (address !== location.hash) $(id).close(); // Back can leave the address while its window is open.
+  // Back leaves the address, so the windows of that place close too. The result of a run stays: it is not saved yet.
+  if (!$("finish-dialog").open) closeWindows(windows[location.hash]?.[0]);
   if (windows[location.hash]) {
     const [id, open] = windows[location.hash];
     closeWindows(id);
@@ -78,6 +78,7 @@ export function openSharedLink() {
   }
   if (!plan) return;
 
+  const address = location.hash;
   closeWindows();
   showPlan(plan, {
     title: "Open this plan?",
@@ -85,7 +86,7 @@ export function openSharedLink() {
     open: "Open this plan",
     close: "No, thanks",
     message: "The shared plan is open.",
-    onClose: forgetLink,
+    onClose: () => { if (location.hash === address) forgetLink(); }, // After Back, the address is a different one already.
   });
 }
 
@@ -95,7 +96,7 @@ async function openExampleLink() {
   const example = examplePlan();
   if (app.plan.name === example.name && fingerprint(app.plan) === fingerprint(example)) return; // It is open already.
   closeWindows();
-  if (hasContent(app.plan)) showExample();
+  if (!isUntouched(app.plan)) showExample();
   else if (await readyToLeave()) switchTo(example, EXAMPLE_MESSAGE, { saveNow: true });
 }
 

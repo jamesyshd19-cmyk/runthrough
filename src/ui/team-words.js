@@ -1,8 +1,7 @@
 // How the board says things: times, states, the next thing for one person, and the words for an AI. No page and no clock here.
 import { repositoryName } from "../invite.js";
-import { helpTasks, inbox, isAllMerged, openToMerge, spareTasks } from "../team.js";
+import { helpTasks, inbox, isAllMerged, list, openToMerge, spareTasks } from "../team.js";
 
-export const listNames = (names) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 export const count = (number, one, many = `${one}s`) => `${number} ${number === 1 ? one : many}`;
 
 /** 105 minutes is "1 h 45 min". */
@@ -28,13 +27,13 @@ export function checked(at, now) {
 /** What a person gives to their AI. The tool in the AI divides the plan, and the page does not. */
 export const planWords = (plan, names) => [
   "Here is our plan. Divide it for the team with Runthrough.",
-  ...(names.length ? [`The people in the team: ${listNames(names)}.`] : []),
+  ...(names.length ? [`The people in the team: ${list(names)}.`] : []),
   "Give each person one or two tasks and about the same time.",
   "", "--- Our plan starts here ---", plan, "--- Our plan ends here ---",
 ].join("\n");
 
 /** "T1 (Ben) and T2 (Ana)" */
-const withOwners = (team, ids) => listNames(ids.map((id) => {
+const withOwners = (team, ids) => list(ids.map((id) => {
   const owner = team.tasks.find((task) => task.id === id)?.owner;
   return owner ? `${id} (${owner})` : id;
 }));
@@ -63,10 +62,10 @@ export function nextThing(view, now) {
   const task = team.tasks.find((item) => item.id === next);
   if (task?.state === "doing") return { title: task.title, hint: `Your AI has this task. Done when: ${task.done}`, act: "stopped", button: "My AI stopped" };
   if (task) return { title: `Next: ${task.title}`, hint: "You can start it now. Copy the words, and paste them into your AI.", act: "next", button: "Copy “Do my next task”" };
-  if (isAllMerged(team, view.merged)) return { title: "Everything is in the main branch", hint: `Get it with “git switch ${view.main || "main"}” and “git pull”. If you have work that is not committed, save it first. Try the whole project, then practise the demo.`, act: "demo", button: "Go to the demo" };
+  if (isAllMerged(team, view.merged)) return { title: "Everything is in the main branch", hint: `Get it with “git switch ${view.main || "main"}” and “git pull”. If you have work that is not committed, save it first. Try the whole project. Then one person writes the demo.`, act: "demo", button: "Go to the demo" };
   if (team.tasks.every((item) => item.state === "done")) {
     const branches = openToMerge(team, view.merged);
-    return { title: `Merge ${count(branches.length, "branch", "branches")}`, hint: "All tasks are done. Build shows the order. Then practise the demo.", ...(repositoryName(view.repository) && branches[0]?.branch && { act: "merge", button: `Open ${branches[0].id} on GitHub` }) };
+    return { title: `Merge ${count(branches.length, "branch", "branches")}`, hint: "All tasks are done. One person merges the branches in the order on Build. Then practise the demo.", ...(repositoryName(view.repository) && branches[0]?.branch && { act: "merge", button: `Open ${branches[0].id} on GitHub` }) };
   }
   const take = (item) => `Nobody works on “${item.title}” now. ${item.owner} can open it here and give it to you.`;
   const [help] = helpTasks(team, me, view.merged);
@@ -76,7 +75,7 @@ export function nextThing(view, now) {
   const waiting = mine.find((item) => blockers(item).length && blockers(item).length === waits[item.id].length);
   if (waiting) {
     const first = blockers(waiting);
-    return { title: `You wait for ${listNames([...new Set(first.map((item) => item.owner))])}`, hint: `${listNames(first.map((item) => `“${item.title}”`))} must be done first. Then you can start “${waiting.title}”.${more}`, act: "write", to: first[0].owner, button: `Write to ${first[0].owner}` };
+    return { title: `You wait for ${list([...new Set(first.map((item) => item.owner))])}`, hint: `${list(first.map((item) => `“${item.title}”`))} must be done first. Then you can start “${waiting.title}”.${more}`, act: "write", to: first[0].owner, button: `Write to ${first[0].owner}` };
   }
   if (mine.length) return { title: "Your tasks are done", hint: `${count(team.tasks.filter((item) => item.state !== "done").length, "task")} of the team ${team.tasks.filter((item) => item.state !== "done").length === 1 ? "is" : "are"} still open.${more}` };
   const [spare] = spareTasks(team, me, view.merged);
@@ -141,4 +140,5 @@ export function theirWork(work, { id, owner, state }) {
 export const taskIn = (text, tasks) => (text.match(/[a-z0-9]+/gi) ?? [])
   .map((word) => tasks.find(({ id }) => id === (/\d/.test(word) ? word.toUpperCase() : word))?.id).find(Boolean);
 
-export const unread = ({ team, me }) => (team && me ? inbox(team, me) : []);
+/** Messages that neither the AI of this person nor the person saw. `last` is the last one that the person saw on the page. */
+export const unread = ({ team, me }, last = 0) => (team && me ? inbox(team, me).filter(({ number }) => number > last) : []);

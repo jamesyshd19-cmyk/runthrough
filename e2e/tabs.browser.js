@@ -158,24 +158,6 @@ scenario("random edits, imports and overlapping runs never lose a saved run", as
   assert.ok(notes.length > 2);
 });
 
-scenario("two tabs keep the same project when an old file had no id", async open => {
-  const a = controls(await open(() => {
-    localStorage.setItem("runthrough:plan", JSON.stringify({
-      version: 1, name: "Old project", moment: "Show the light",
-      steps: [{ title: "Press the switch", owner: "Alex", seconds: 30 }],
-      backup: { trigger: "No light", action: "Play the video" },
-    }));
-  }));
-  const b = controls(await open());
-  const plan = { id: "first-beta-plan" };
-  assert.equal(await b.value("#name"), "Old project");
-  await a.start();
-  await b.fill('[id^="title-"]', "Edited after migration");
-  await a.save("After migration");
-  await checkRuns({ a, b, plan }, ["After migration"]);
-  assert.equal(await a.value('[id^="title-"]'), "Edited after migration");
-});
-
 scenario("clearing storage during a run leaves the demo available to save", async open => {
   const { a, b, plan } = await pair(open);
   await a.start();

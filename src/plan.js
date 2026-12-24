@@ -61,6 +61,11 @@ export function createPlan() {
   };
 }
 
+/** Nobody changed anything in this plan: no word, no time, no date, and no run. */
+export const isUntouched = (plan) => bare(plan) === bare(createPlan());
+const bare = ({ name, moment, limitSeconds, backup, steps, submission, questions, runs }) => JSON.stringify(
+  [name, moment, limitSeconds, backup.trigger, backup.action, steps.map(({ title, owner, notes, seconds }) => [title, owner, notes, seconds]), submission.dueAt, submission.items, questions, runs]);
+
 /** The parts of a plan that people edit. Practice runs are not here, because they have their own rules. */
 const PARTS = ["name", "moment", "limitSeconds", "backup", "steps", "submission", "questions"];
 

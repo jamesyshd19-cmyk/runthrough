@@ -80,15 +80,15 @@ function drawCheck({ id, ok, stale }) {
   return make("li", {}, [button]);
 }
 
-function drawRail() {
+function drawTop() {
   const { ready, checks } = checkReadiness(app.plan);
   const done = checks.filter((check) => check.ok).length;
   const next = checks.find((check) => !check.ok);
   const { title, hint = "", button = "" } = nextThing(next);
 
   // The run that made the demo ready just ended, and the focus is back on "Start a run". Show the good news.
-  const isNews = ready && !$("rail").classList.contains("demo-ready") && document.activeElement === $("start");
-  $("rail").classList.toggle("demo-ready", ready);
+  const isNews = ready && !$("top").classList.contains("demo-ready") && document.activeElement === $("start");
+  $("top").classList.toggle("demo-ready", ready);
   if (isNews) window.scrollTo(0, 0);
   const mood = ready ? "happy" : "awake";
   if (!$("demo-face").querySelector(`.is-${mood}`)) $("demo-face").replaceChildren(marble(0, mood));
@@ -120,8 +120,8 @@ function drawProof(ready) {
   );
 }
 
-export function connectRail() {
-  onDraw({ results: drawRail });
+export function connectTop() {
+  onDraw({ results: drawTop });
   $("write-step").addEventListener("click", () => goToCheck("steps"));
   $("fix").addEventListener("click", () => {
     const next = checkReadiness(app.plan).checks.find((check) => !check.ok);

@@ -5,7 +5,7 @@ import { followMouse } from "./ui/marble.js";
 import { connectViews } from "./ui/views.js";
 import { connectTeam } from "./ui/team.js";
 import { connectDemo } from "./ui/demo.js";
-import { connectRail } from "./ui/rail.js";
+import { connectTop } from "./ui/top.js";
 import { connectPractice } from "./ui/practice.js";
 import { connectQuestions } from "./ui/questions.js";
 import { connectSubmission } from "./ui/submission.js";
@@ -19,7 +19,7 @@ document.getElementById("not-started").remove(); // All files are here.
 connectViews();
 connectTeam();
 connectDemo();
-connectRail();
+connectTop();
 connectPractice();
 connectQuestions();
 connectSubmission();
