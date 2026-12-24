@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { OTHER_AIS, accessPage, folderCommand, invitation, joinCommand, joinPage, readRepository, repositoryName } from "../src/invite.js";
-import { findProgram, packageAddress, readProjectFiles, withoutProjectPrograms, writeProjectFiles } from "../scripts/team/connect.mjs";
+import { findProgram, linesTo, packageAddress, readProjectFiles, withoutProjectPrograms, writeProjectFiles } from "../scripts/team/connect.mjs";
 import { readAnswer } from "../scripts/team/sign-in.mjs";
 import { projectKey } from "../scripts/serve.mjs";
 
@@ -264,11 +264,19 @@ describe("runthrough join", { concurrency: 1 }, () => {
     assert.equal(readFileSync(join(root, "tom", "plant-pal", "homework.txt"), "utf8"), "mine");
   });
 
+  test("a path with a letter that a terminal reads as a command gets no line", () => {
+    assert.deepEqual(linesTo("/home/ana/my project", false), ['cd "/home/ana/my project"']);
+    assert.deepEqual(linesTo("D:\\hack\\plant-pal", true), ["D:", 'cd "D:\\hack\\plant-pal"']); // The Command Prompt changes the drive only with a line of its own.
+    for (const path of ["/home/$HOME", '/home/"a"', "/home/`a`", "/home/a!"]) assert.deepEqual(linesTo(path, false), []);
+    assert.deepEqual(linesTo("C:\\100%\\a", true), []);
+  });
+
   test("help is an answer, and a wrong word or a wrong port is one clear sentence", async () => {
     const help = await run(".", ["--help"]);
     assert.equal(help.code, 0, help.text);
     assert.match(help.text, /runthrough join owner\/name/);
     assert.equal((await run(".", ["nothing"])).code, 1);
+    assert.match((await run(".", ["open", "School", "Project"])).text, /^\nWrite only one folder\. A name with a space needs quotation marks: "School Project"\n$/);
     for (const mode of ["open", "setup"]) assert.match((await run(".", [mode, "no-such-folder"])).text, /^\nThere is no folder .*no-such-folder\. Write the name/);
     for (const PORT of ["abc", "65536"]) {
       const { code, text } = await run(".", ["open"], [], { PORT });
@@ -329,7 +337,7 @@ describe("runthrough join", { concurrency: 1 }, () => {
     program("claude", { fails: 1 });
     const { text } = await run("ben", ["join", "ana/plant-pal"], ["Ben", "1", "y", "y", "y"]);
     program("claude");
-    assert.match(text, /two commands:\n {2}cd ".*ben"\n {2}npx -y github:\S+ open "plant-pal"\n[\s\S]*Start your AI in the project at any time:\n {2}cd ".*plant-pal"\n {2}claude "/);
+    assert.match(text, /in the browser with these lines:\n(?: {2}[A-Z]:\n)? {2}cd ".*ben"\n {2}npx -y github:\S+ open "plant-pal"\n[\s\S]*Start your AI in the project at any time with these lines:\n(?: {2}[A-Z]:\n)? {2}cd ".*plant-pal"\n {2}claude "/);
   });
 });
 
@@ -634,7 +642,7 @@ describe("runthrough setup", () => {
     git("made/setup", "remote", "set-url", "origin", "https://github.com/ana/setup.git");
     const { text, code } = await run("made/setup", ["setup"], ["y"]);
     assert.equal(code, 0, text);
-    assert.match(text, /\n {2}cd ".+"\n {2}git add \.mcp\.json \.codex\/config\.toml\n/);
+    assert.match(text, /main branch with these lines:\n(?: {2}[A-Z]:\n)? {2}cd ".+"\n {2}git add \.mcp\.json \.codex\/config\.toml\n/);
     assert.ok(text.trimEnd().endsWith(joinPage("ana/setup")), text);
     const folder = join(root, "made", "setup");
     assert.deepEqual(readProjectFiles(folder), { claude: "connected", codex: "connected", addresses: [address, address] });

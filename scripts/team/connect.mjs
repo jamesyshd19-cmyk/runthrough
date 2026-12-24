@@ -101,6 +101,15 @@ export function findProgram(name, env = process.env) {
   return "";
 }
 
+/**
+ * The lines that bring the terminal of a person to a folder. There are none if a terminal reads a character of the path
+ * as a command. Then the page or the command shows the folder, and the person goes there first.
+ */
+export function linesTo(folder, isWindows = process.platform === "win32") {
+  if ((isWindows ? /["%$`\n]/ : /["$`\\!\n]/).test(folder)) return [];
+  return [...(isWindows ? /^[a-z]:/i.exec(folder) ?? [] : []), `cd "${folder}"`]; // In the Command Prompt, "cd" stays on its drive.
+}
+
 /** Runs a program of the person. All words come from Runthrough, never from the repository or a teammate. */
 export function runProgram(path, args, { cwd, show = false, env = process.env, timeout = 0 } = {}) {
   return new Promise((resolve) => {

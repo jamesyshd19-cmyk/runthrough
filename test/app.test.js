@@ -365,7 +365,7 @@ describe("the real launcher of this system", { concurrency: 1 }, () => {
   });
 
   test("it says what is wrong", async () => {
-    for (const [words, answer] of [[["--delete"], /app --remove/], [["one", "two"], /app --remove/], [["no-such-folder"], /There is no folder .*no-such-folder\./]]) {
+    for (const [words, answer] of [[["--delete"], /app --remove/], [["one", "two"], /Write only one folder\. .*: "one two"/], [["no-such-folder"], /There is no folder .*no-such-folder\./]]) {
       const { status, stderr } = await run(cli, words);
       assert.equal(status, 1);
       assert.match(stderr, answer);

@@ -596,7 +596,7 @@ async function copyPlan(event) {
 function drawRepository() {
   const repository = repositoryName($("setup-repository").value);
   $("setup-join").textContent = joinCommand(repository || "owner/name");
-  drawFolder(repository);
+  if (!isLive) drawFolder(repository);
   $("setup-new").hidden = Boolean(repository);
   $("setup-access").hidden = !repository;
   $("setup-steps").hidden = !repository; // Without a name, that page says that the link is not complete.

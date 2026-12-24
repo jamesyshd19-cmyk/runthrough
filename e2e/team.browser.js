@@ -3,7 +3,7 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { checkName, checkSeen, emptyTeam, finish, hand, join, nextTask, reopen, release, removeTask, say, seenTask, setPlan, start, waitsFor } from "../src/team.js";
-import { invitation, joinCommand, joinPage } from "../src/invite.js";
+import { folderCommand, invitation, joinCommand, joinPage } from "../src/invite.js";
 import { exampleTeam } from "../src/team-example.js";
 import { scenario, until } from "./browser.js";
 import { controls } from "./controls.js";
@@ -893,7 +893,8 @@ scenario("the first step invites friends, and after the plan a button opens the 
   // The team's page keeps the commands that connect an AI by hand.
   await p.click("#team-connect");
   assert.equal(await p.visible("#setup-repository"), false);
-  assert.match(await p.text("#setup-run"), /^npx -y github:\S+ open [\w.-]+$/);
+  assert.equal(await p.text("#setup-run"), folderCommand("open", "team/garden")); // The project of this team, and not of the example.
+  assert.equal(await p.evaluate('document.querySelector("#app-command").textContent'), folderCommand("app", "team/garden"));
   await p.click("#copy-codex");
   await until(() => p.evaluate('/^codex mcp add runthrough/.test(window.copied)'), "The command was not copied");
 }, inviting.serve);

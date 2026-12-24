@@ -26,10 +26,10 @@ if (mode === "mcp") {
   }
 } else if (mode === "open") {
   const [{ folderOf, open }, { command }] = await Promise.all([import("./serve.mjs"), import("./join.mjs")]);
-  await command(() => open({ show: true, folder: folderOf(words[0]) }));
+  await command(() => open({ show: true, folder: folderOf(...words) }));
 } else if (mode === "join" || mode === "setup") {
   const [{ folderOf }, { command, joinCommand, setupCommand }] = await Promise.all([import("./serve.mjs"), import("./join.mjs")]);
-  await command(() => (mode === "join" ? joinCommand(words[0]) : setupCommand({ folder: folderOf(words[0]) })));
+  await command(() => (mode === "join" ? joinCommand(words[0]) : setupCommand({ folder: folderOf(...words) })));
 } else if (mode === "app") {
   const [{ appCommand }, { command }] = await Promise.all([import("./app.mjs"), import("./join.mjs")]);
   await command(() => appCommand(words));
