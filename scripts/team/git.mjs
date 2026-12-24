@@ -526,9 +526,9 @@ export function openBranches(git) {
    */
   async function noWork(task, earlier, finished, { found = refresh(), unsavedOk = false } = {}) {
     const { remote } = await found, open = await checkOpen(task, `git push -u ${remote} ${task.branch}`, unsavedOk);
-    const ref = await commitOf(task.branch, await found), own = `refs/heads/${task.branch}`;
+    const ref = await commitOf(task.branch, await found), own = await git(["rev-parse", "--verify", "--quiet", `refs/heads/${task.branch}^{commit}`]).catch(() => "");
     // Git remembers what was on GitHub, so a branch that the user deleted there is no work that nobody pushed.
-    const isUnsent = !unsavedOk && await has(own) && await git(["rev-list", "--max-count=1", own, "--not", `--remotes=${remote}`]) !== "";
+    const isUnsent = own && !unsavedOk && await git(["rev-list", "--max-count=1", own, "--not", `--remotes=${remote}`]) !== "";
     const workOf = async (commit) => {
       const { base } = await check(null, found);
       return await isMerged(commit, base) ? [] : newFiles(commit, base, earlier, finished);
@@ -564,13 +564,16 @@ export function openBranches(git) {
     return { files, open, commit: ref, link: pullRequestLink(await git(["remote", "get-url", remote]), base.slice(remote.length + 1), task.branch) };
   }
 
-  /** Which of these commits are in the main branch on GitHub. A board that asks all the time gets a short memory. */
-  let lastLook = { at: 0, key: "", answer: null, tip: "", there: new Map() }; // `tip` is the main branch at that look, and `there` has the commit of each branch.
+  /**
+   * One look at GitHub: `commits` has the ones of these tasks that are in the main branch, `tip` is the main branch, and `there` has the
+   * commit of each branch. `newer` and `inside` get the same look, because another one can end in the meantime. A board that asks all the time gets a short memory.
+   */
+  let lastLook = { at: 0 };
   async function merged(tasks, { maxAge = 0, found } = {}) {
     const key = tasks.map(({ commit }) => commit).join();
-    if (!found && lastLook.answer && lastLook.key === key && Date.now() - lastLook.at < maxAge) return lastLook.answer;
+    if (!found && lastLook.key === key && Date.now() - lastLook.at < maxAge) return lastLook;
     const { remote, main: base, there } = await (found ?? refresh());
-    const answer = new Set(), before = git.troubles, place = `refs/remotes/${remote}/`;
+    const commits = new Set(), before = git.troubles, place = `refs/remotes/${remote}/`;
     // All commits come from the same answer of GitHub: the names on this computer can be a moment newer. They count only for a branch that somebody deleted.
     const known = new Map((await git(["for-each-ref", "--format=%(refname) %(objectname)", place])).split("\n").map((row) => row.slice(place.length).split(" ")));
     const tips = new Map([...known, ...there]), tip = tips.get(base.slice(remote.length + 1)) ?? "", here = [...known.values()];
@@ -585,15 +588,16 @@ export function openBranches(git) {
       for (let task = waiting.shift(); task; task = waiting.shift()) {
         // Nothing new in the main branch and in the branch of the task: the answer of the last look is still true, yes or no.
         const branch = tips.get(task.branch) ?? "", question = `task ${task.commit} ${tip} ${branch}`;
-        if (answers.get(question) ?? (await has(task.commit) && await remember(question, () => isTaskMerged(task, tip, branch)))) answer.add(task.commit);
+        if (answers.get(question) ?? (await has(task.commit) && await remember(question, () => isTaskMerged(task, tip, branch)))) commits.add(task.commit);
       }
     }));
-    lastLook = { at: git.troubles === before ? Date.now() : 0, key, answer, tip, there };
-    return answer;
+    const seen = { at: git.troubles === before ? Date.now() : 0, key, commits, tip, there };
+    lastLook = seen;
+    return seen;
   }
 
-  /** The last commit of the branch of each task at the last look at GitHub. A branch that somebody deleted has only the finished work. */
-  const tipsOf = (tasks) => tasks.map(({ branch, commit }) => lastLook.there.get(branch) ?? commit);
+  /** The last commit of the branch of each task at this look. A branch that somebody deleted has only the finished work. */
+  const tipsOf = (tasks, { there }) => tasks.map(({ branch, commit }) => there.get(branch) ?? commit);
 
   /** Everything of this commit is in at least one of the others. An error, for example a commit that is not here, is not an answer to remember. */
   const isInside = async (commit, others) => others.length > 0 && await remember(`inside ${commit} ${others}`, async () =>
@@ -607,20 +611,20 @@ export function openBranches(git) {
   }
 
   /** The merged tasks whose branch has newer work that is not in the main branch, for example a repair after the end. */
-  async function newer(tasks) {
-    const tips = tipsOf(tasks), found = [], { tip: main } = lastLook; // Another look can end in the middle of this.
+  async function newer(tasks, seen) {
+    const tips = tipsOf(tasks, seen), found = [];
     for (const [index, task] of tasks.entries()) {
       const tip = tips[index];
       if (tip === task.commit || await isInside(tip, tasks.map(({ commit }) => commit))) continue;
       // A commit that is not here yet is new for sure. Git cannot compare it, so that is no answer to remember.
-      if (!await has(tip) || !await isMerged(tip, main)) found.push(task);
+      if (!await has(tip) || !await isMerged(tip, seen.tip)) found.push(task);
     }
     return found;
   }
 
   /** The open tasks whose whole branch is in the branch of another open task. A merge of the other one brings them too. Nobody can merge a branch that is gone, so it hides no other one. */
-  async function inside(tasks) {
-    const open = tasks.filter(({ branch }) => lastLook.there.has(branch)), tips = tipsOf(open);
+  async function inside(tasks, seen) {
+    const open = tasks.filter(({ branch }) => seen.there.has(branch)), tips = tipsOf(open, seen);
     if (open.length < 2) return [];
     const needed = await remember(`needed ${tips}`, async () => (await git(["merge-base", "--independent", ...tips])).split("\n")).catch(() => tips);
     // Two branches can have the same last commit. Then the first one stays.
@@ -651,7 +655,7 @@ export function repositoryOf(address) {
 }
 
 /** The page on GitHub that opens a pull request. */
-export function pullRequestLink(address, base, branch) {
+function pullRequestLink(address, base, branch) {
   const repository = repositoryOf(address);
   return repository ? `https://github.com/${repository}/compare/${encodeURIComponent(base)}...${branch}?expand=1` : "";
 }

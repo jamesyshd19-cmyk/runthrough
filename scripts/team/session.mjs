@@ -56,7 +56,7 @@ export function openSession(folder = process.cwd()) {
     const name = await who();
     const remote = await findRemote(git), address = await git(["remote", "get-url", remote]);
     const isMember = Boolean(team?.people.some((person) => person.name === name));
-    const [{ merged, newer, inside }, empty] = await Promise.all([team ? mergedTasks(team, { maxAge, found: look }) : { merged: [], newer: [], inside: [] }, isEmpty()]);
+    const [{ merged, newer, inside }, empty] = await Promise.all([mergedTasks(team, { maxAge, found: look }), isEmpty()]);
     return {
       me: isMember ? name : "", repository: repositoryOf(address), team,
       merged, newer, inside, empty, main: team && isAllMerged(team, merged) ? await branches.mainName() : "",
@@ -66,23 +66,23 @@ export function openSession(folder = process.cwd()) {
     };
   }
 
-  const finished = (team) => team.tasks.filter((task) => task.state === "done" && task.commit);
+  const finished = (team) => (team?.tasks ?? []).filter((task) => task.state === "done" && task.commit);
 
-  async function mergedOf(tasks, options) {
-    if (!tasks.length) return [];
+  /** The commits of these tasks that are in the main branch, also inside the work of another task, and the look at GitHub that says it. */
+  async function lookFor(tasks, options) {
     hasFinished = true;
-    const merged = [...await branches.merged(tasks, options)];
-    const isIn = ({ commit }) => merged.includes(commit);
-    return [...merged, ...await branches.within(tasks.filter((task) => !isIn(task)), tasks.filter(isIn))];
+    const seen = await branches.merged(tasks, options), isIn = ({ commit }) => seen.commits.has(commit);
+    return { seen, commits: [...seen.commits, ...await branches.within(tasks.filter((task) => !isIn(task)), tasks.filter(isIn))] };
   }
-
-  /** The commits of finished tasks that are in the main branch, also inside the work of another task. */
+  const mergedOf = async (tasks, options) => (tasks.length ? (await lookFor(tasks, options)).commits : []);
   const mergedCommits = (team, options) => mergedOf(finished(team), options);
 
   async function mergedTasks(team, options) {
-    const commits = await mergedCommits(team, options), isIn = (task) => commits.includes(task.commit), all = finished(team);
-    const newer = await branches.newer(all.filter(isIn)), merged = all.filter((task) => isIn(task) && !newer.includes(task));
-    const inside = await branches.inside(all.filter((task) => !merged.includes(task)));
+    const all = finished(team);
+    if (!all.length) return { merged: [], newer: [], inside: [] };
+    const { commits, seen } = await lookFor(all, options), isIn = (task) => commits.includes(task.commit);
+    const newer = await branches.newer(all.filter(isIn), seen), merged = all.filter((task) => isIn(task) && !newer.includes(task));
+    const inside = await branches.inside(all.filter((task) => !merged.includes(task)), seen);
     return Object.fromEntries(Object.entries({ merged, newer, inside }).map(([name, tasks]) => [name, tasks.map(({ id }) => id)]));
   }
 

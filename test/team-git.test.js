@@ -933,9 +933,9 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
       return Promise.reject(new TeamError("No answer in time"));
     }, { troubles: 0 });
     const branches = openBranches(git);
-    assert.deepEqual([...await branches.merged([done])], []);
+    assert.deepEqual([...(await branches.merged([done])).commits], []);
     isDown = false;
-    assert.deepEqual([...await branches.merged([done], { maxAge: 20_000 })], [done.commit]);
+    assert.deepEqual([...(await branches.merged([done], { maxAge: 20_000 })).commits], [done.commit]);
   });
 
   test("one look uses one answer of GitHub, also when somebody pushes in the middle of it", async () => {
@@ -953,10 +953,15 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     await c.git("push", "-q", "origin", "main");
     let isOld = true;
     const git = Object.assign((args, options) => (isOld && args[0] === "ls-remote" ? Promise.resolve(first) : real(args, options)), { troubles: 0 });
-    const branches = openBranches(git), look = async () => [[...await branches.merged([done])], (await branches.newer([done])).length];
-    assert.deepEqual((await look())[0], []); // Never "merged, and nothing newer".
+    const branches = openBranches(git);
+    assert.deepEqual([...(await branches.merged([done])).commits], []); // Never "merged, and nothing newer".
     isOld = false;
-    assert.deepEqual(await look(), [[done.commit], 1]);
+    const now = await branches.merged([done]);
+    assert.deepEqual([...now.commits], [done.commit]);
+    // A slower request with the old answer ends in the meantime. It does not change what this one saw.
+    isOld = true;
+    await branches.merged([done]);
+    assert.deepEqual(await branches.newer([done], now), [done]);
   });
 
   test("only the last branch is left to merge if it has the work of the others, also with a squash merge after a conflict", async () => {
@@ -1495,6 +1500,17 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     // The person decides that nobody needs it, and deletes the branch on GitHub.
     await b.git("push", "-q", "origin", "--delete", T1);
     assert.equal((await a.finishTask({ withoutCode: true })).task.state, "done");
+  });
+
+  test("new work after an end without code counts, also in the same session", async () => {
+    const { a } = await repo();
+    await begin(a);
+    await a.git("commit", "-q", "--allow-empty", "-m", "Notes");
+    assert.equal((await a.finishTask({ withoutCode: true })).task.state, "done");
+    await a.act("reopen", { task: "T1" });
+    await a.follow((await a.startTask("T1")).commands);
+    await a.commit("a", "Ana's code");
+    await refused(a.finishTask({ withoutCode: true }), /^The branch t1-build-a on this computer has work that the team would not get: a\./);
   });
 
   test("a task ends without code if its branch has no work of its own, or if the main branch has it", async () => {
