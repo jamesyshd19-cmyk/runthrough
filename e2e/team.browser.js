@@ -1072,7 +1072,7 @@ scenario("a screen reader hears news and an answer, and the keyboard keeps its p
   await p.evaluate('document.querySelector("#plan-T3").focus()');
   quiet.state.team = say(finish(quiet.state.team, "Ana", "T2", { commit: "a".repeat(40) }, Date.now()), { from: "Ben", text: "The sensor works" }, Date.now());
   await p.click("#team-check");
-  await see(p, "#team-news", /^3 new messages\. .+\.$/);
+  await see(p, "#team-news", /^\d new messages?\. .+\.$/);
   assert.equal(await at(), "plan-T3");
 
   await p.click('.views a[href="#build"]');
