@@ -2,7 +2,7 @@
 // or with the command of the AI itself. Runthrough never sees a login.
 import { accessSync, constants, lstatSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { spawn } from "node:child_process";
-import { delimiter, dirname, isAbsolute, join, relative, sep } from "node:path";
+import { basename, delimiter, dirname, isAbsolute, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { RUNTHROUGH } from "../../src/invite.js";
 import { TeamError } from "../../src/team.js";
@@ -108,6 +108,18 @@ export function findProgram(name, env = process.env) {
 export function linesTo(folder, isWindows = process.platform === "win32") {
   if ((isWindows ? /["%$`\n]/ : /["$`\\!\n]/).test(folder)) return [];
   return [...(isWindows ? /^[a-z]:/i.exec(folder) ?? [] : []), `cd "${folder}"`]; // In the Command Prompt, "cd" stays on its drive.
+}
+
+/** The end of a sentence for the terminal: "… with these lines:", and then what a person types for this folder. */
+export function linesIn(folder, ...commands) {
+  const way = linesTo(folder);
+  return `with these lines${way.length ? "" : `, in the folder ${folder}`}:\n  ${[...way, ...commands].join("\n  ")}`;
+}
+
+/** How a person opens the board by hand. Never from inside the project: npx reads settings of the folder in which it starts, and a teammate can push them. */
+export function boardLines(folder) {
+  const name = basename(folder), canType = linesTo(name).length > 0;
+  return `${linesIn(dirname(folder), `npx -y ${RUNTHROUGH} open${canType ? ` "${name}"` : ""}`)}${canType ? "" : `\nAt the end of the last line, write the name of this folder: ${name}`}`;
 }
 
 /** Runs a program of the person. All words come from Runthrough, never from the repository or a teammate. */

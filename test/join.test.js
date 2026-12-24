@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { OTHER_AIS, accessPage, folderCommand, invitation, joinCommand, joinPage, readRepository, repositoryName } from "../src/invite.js";
-import { findProgram, linesTo, packageAddress, readProjectFiles, withoutProjectPrograms, writeProjectFiles } from "../scripts/team/connect.mjs";
+import { boardLines, findProgram, linesTo, packageAddress, readProjectFiles, withoutProjectPrograms, writeProjectFiles } from "../scripts/team/connect.mjs";
 import { readAnswer } from "../scripts/team/sign-in.mjs";
 import { projectKey } from "../scripts/serve.mjs";
 
@@ -269,6 +269,13 @@ describe("runthrough join", { concurrency: 1 }, () => {
     assert.deepEqual(linesTo("D:\\hack\\plant-pal", true), ["D:", 'cd "D:\\hack\\plant-pal"']); // The Command Prompt changes the drive only with a line of its own.
     for (const path of ["/home/$HOME", '/home/"a"', "/home/`a`", "/home/a!"]) assert.deepEqual(linesTo(path, false), []);
     assert.deepEqual(linesTo("C:\\100%\\a", true), []);
+  });
+
+  test("the board never opens from inside the project, also with a strange path", { skip: isWindows && "The rules for its paths are in the test above" }, () => {
+    const command = `npx -y ${address} open`;
+    assert.equal(boardLines("/home/ana/plant-pal"), `with these lines:\n  cd "/home/ana"\n  ${command} "plant-pal"`);
+    assert.equal(boardLines("/home/Team!/garden"), `with these lines, in the folder /home/Team!:\n  ${command} "garden"`);
+    assert.equal(boardLines("/home/ana/garden!"), `with these lines:\n  cd "/home/ana"\n  ${command}\nAt the end of the last line, write the name of this folder: garden!`);
   });
 
   test("help is an answer, and a wrong word or a wrong port is one clear sentence", async () => {
