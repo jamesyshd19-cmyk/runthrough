@@ -70,7 +70,7 @@
         </div>
         <div id="team-face" class="face for-team" aria-hidden="true"></div>
         <div id="demo-face" class="face for-demo" aria-hidden="true"></div>
-        <details id="check-list" class="check-list for-demo" open>
+        <details id="check-list" class="check-list for-demo">
           <summary id="next-count"></summary>
           <ul id="checks" class="checks"></ul>
         </details>
@@ -120,12 +120,11 @@
               </li>
               <li id="step-connect">
                 <h3>Connect your AI</h3>
-                <p class="hint">Your AI needs this one time, to see the plan and to get your tasks. If the join command said that your AI is connected, go to step 3.</p>
+                <p class="hint">One time for each computer. Did the join command do it already? Then go on.</p>
                 <button type="button" id="start-connect">Connect your AI</button>
               </li>
               <li id="step-invite">
                 <h3>Invite your friends</h3>
-                <p class="hint">Send them the invitation. Its link shows each friend how to join on their own computer, with their own AI.</p>
                 <div id="invite-place">
                   <div id="invite" class="invite">
                     <ul id="team-joined" class="team-joined" aria-label="In the team"></ul>
@@ -142,26 +141,27 @@
               </li>
               <li id="step-plan">
                 <h3>One person gives the plan to their AI</h3>
-                <p class="hint">Wait until everyone has joined. Then this person’s AI divides the work evenly. No two people change the same files at the same time.</p>
-                <div id="plan-place">
-                  <form id="plan-form" class="give-plan">
-                    <label for="plan-text">Paste your plan</label>
-                    <textarea id="plan-text" class="grow" rows="4" autocomplete="off" placeholder="Our app tells you when your plant is dry. A sensor reads the soil. A server sends a message to your phone. A page shows the last value." aria-describedby="plan-note plan-problem" required></textarea>
-                    <p id="plan-note" class="hint" role="status"></p>
-                    <p id="plan-problem" class="form-problem" role="alert"></p>
-                    <button type="submit" id="copy-plan">Copy it for your AI</button>
-                    <p id="plan-status" class="plan-status" role="status"></p>
-                    <textarea id="plan-copy" rows="4" readonly aria-label="The text for your AI" hidden></textarea>
-                  </form>
-                </div>
+                <p class="hint">When everyone is here, the AI divides the work evenly. No two people change the same files at the same time.</p>
+                <details id="plan-fold">
+                  <summary>Write it now</summary>
+                  <div id="plan-place">
+                    <form id="plan-form" class="give-plan">
+                      <label for="plan-text">Paste your plan</label>
+                      <textarea id="plan-text" class="grow" rows="4" autocomplete="off" placeholder="Our app tells you when your plant is dry. A sensor reads the soil. A server sends a message to your phone. A page shows the last value." aria-describedby="plan-note plan-problem" required></textarea>
+                      <p id="plan-note" class="hint" role="status"></p>
+                      <p id="plan-problem" class="form-problem" role="alert"></p>
+                      <button type="submit" id="copy-plan">Copy it for your AI</button>
+                      <p id="plan-status" class="plan-status" role="status"></p>
+                      <textarea id="plan-copy" rows="4" readonly aria-label="The text for your AI" hidden></textarea>
+                    </form>
+                  </div>
+                </details>
               </li>
               <li id="step-build">
                 <h3>Each person asks for their next task</h3>
-                <p class="hint">When the plan is there, your AI does one task and puts the work on GitHub.</p>
-                <div id="start-words" class="command"><span id="start-next"></span><button type="button" id="copy-next" aria-label="Copy the words for the next task">Copy</button></div>
+                <p class="hint">Your AI does one task and puts the work on GitHub.</p>
               </li>
             </ol>
-            <p id="start-status" class="hint" role="status"></p>
           </section>
 
           <section id="team-plan" aria-labelledby="plan-goal" hidden>
@@ -193,22 +193,20 @@
         <section id="team-messages" class="for-team" aria-labelledby="messages-heading" hidden>
           <h2 id="messages-heading" tabindex="-1">Messages</h2>
           <div class="talk">
+            <form id="say-form" class="say" hidden>
+              <label class="visually-hidden" for="say-to">To</label>
+              <select id="say-to"></select>
+              <label class="visually-hidden" for="say-text">Message</label>
+              <textarea id="say-text" class="grow" rows="1" maxlength="2000" placeholder="Write to the team" required></textarea>
+              <button type="submit">Send</button>
+              <p id="say-problem" class="form-problem" role="alert" hidden></p>
+              <p id="say-status" class="hint" role="status"></p>
+            </form>
             <div>
               <p id="no-messages" class="hint">No messages yet. The AIs write here when one needs something from another.</p>
               <ol id="messages" class="messages"></ol>
               <button type="button" id="messages-older" hidden>Show older messages</button>
             </div>
-            <form id="say-form" class="say" hidden>
-              <div class="say-to">
-                <div><label for="say-to">To</label><select id="say-to"></select></div>
-                <div><label for="say-task">Task (optional)</label><select id="say-task"></select></div>
-              </div>
-              <label for="say-text">Message</label>
-              <textarea id="say-text" class="grow" rows="3" maxlength="2000" required></textarea>
-              <p id="say-problem" class="form-problem" role="alert" hidden></p>
-              <button type="submit">Send</button>
-              <p id="say-status" class="hint" role="status"></p>
-            </form>
           </div>
         </section>
 
@@ -689,7 +687,7 @@
       <p class="stage-top"><span id="stage-count"></span><span id="stage-total"></span></p>
       <div id="stage-main" class="stage-main">
         <div class="stage-now">
-          <p id="stage-owner" class="stage-owner"></p>
+          <div class="stage-who"><div id="stage-face" aria-hidden="true"></div><p id="stage-owner" class="stage-owner"></p></div>
           <p id="stage-title" class="stage-title"></p>
           <p id="stage-time" class="stage-time" role="timer" aria-live="off"></p>
           <p id="stage-state" class="stage-state"></p>
@@ -711,8 +709,8 @@
         <p id="stage-next" class="stage-next"></p>
         <div class="stage-actions">
           <button type="button" id="next" class="stage-primary">Next</button>
-          <button type="button" id="back">Back</button>
           <button type="button" id="broke">It broke</button>
+          <button type="button" id="back">Back</button>
           <button type="button" id="pause">Pause</button>
           <button type="button" id="full-screen">Full screen</button>
           <button type="button" id="stop">Stop</button>
