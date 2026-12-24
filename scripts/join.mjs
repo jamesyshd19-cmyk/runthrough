@@ -1,0 +1,198 @@
+// "runthrough join owner/repository": the one command in an invitation. It copies the project,
+// adds the person to the team and connects their own AI. "runthrough setup" does the part for the whole team.
+// It asks before each change, never overwrites a folder, and runs nothing from the repository.
+import { existsSync } from "node:fs";
+import { homedir } from "node:os";
+import { basename, resolve } from "node:path";
+import { createInterface } from "node:readline";
+import { TeamError, nextTask } from "../src/team.js";
+import { AI_NAMES, connectWords, findProgram, packageAddress, readProjectFiles, runProgram, writeProjectFiles } from "./team/connect.mjs";
+import { findRemote, openRepository } from "./team/git.mjs";
+import { openSession } from "./team/session.mjs";
+
+/** "owner/name" or the address on GitHub. Everything else is refused, because it goes into a command. */
+export function readRepository(value = "") {
+  const found = /^(?:https:\/\/github\.com\/)?([A-Za-z0-9][A-Za-z0-9-]{0,38})\/([A-Za-z0-9_][A-Za-z0-9_.-]{0,99}?)(?:\.git)?\/?$/.exec(value.trim());
+  if (!found) throw new TeamError('Write the repository as owner/name, for example "ana/plant-pal". It is in your invitation.');
+  return { owner: found[1], name: found[2], full: `${found[1]}/${found[2]}` };
+}
+
+/** The same repository, whatever form its address has. */
+const isSame = (address, { full }) => {
+  const found = /github\.com[:/]([^/]+\/[^/]+?)(?:\.git)?\/?$/i.exec(address);
+  return found?.[1].toLowerCase() === full.toLowerCase();
+};
+
+/**
+ * Questions and answers in the terminal. It reads only while it waits for an answer, so Git can ask
+ * for a login in between. Lines that arrive early wait for their question.
+ */
+function openTalk(input = process.stdin, output = process.stdout) {
+  const lines = createInterface({ input, terminal: false });
+  const early = [];
+  let waiting = null, isOver = false;
+  const answer = (line) => { const next = waiting; waiting = null; next(line); };
+  lines.on("line", (line) => { if (waiting) answer(line); else early.push(line); });
+  lines.on("close", () => { isOver = true; if (waiting) answer(null); });
+  lines.pause();
+  const say = (text = "") => { output.write(`${text}\n`); };
+  async function ask(question) {
+    output.write(question);
+    const line = early.length ? early.shift() : isOver ? null : await new Promise((resolve) => { waiting = resolve; lines.resume(); });
+    if (!isOver) lines.pause();
+    if (line === null) throw new TeamError("Stopped. Run the same command again to continue.");
+    return line.trim();
+  }
+  const agree = async (question, isYes = true) => {
+    const words = (await ask(`${question} ${isYes ? "[Y/n]" : "[y/N]"} `)).toLowerCase();
+    return words ? words.startsWith("y") : isYes;
+  };
+  return { say, ask, agree, close: () => lines.close() };
+}
+
+async function addressOf(folder) {
+  const git = openRepository(folder);
+  try {
+    // The address as it was written. "remote get-url" changes it if the person has rules for addresses.
+    return { top: await git(["rev-parse", "--show-toplevel"]), address: await git(["config", "--get", `remote.${await findRemote(git)}.url`]), name: await git(["config", "--default", "", "--get", "runthrough.me"]) };
+  } catch { return null; }
+}
+
+/** The person's copy of the project: this folder, the folder with its name, or a new copy. */
+async function findCopy(repository, folder) {
+  const here = await addressOf(folder);
+  if (here && isSame(here.address, repository)) return { path: here.top, isNew: false, name: here.name };
+  const path = resolve(folder, repository.name);
+  if (!existsSync(path)) return { path, isNew: true };
+  const there = await addressOf(path);
+  if (there && resolve(there.top) === path && isSame(there.address, repository)) return { path, isNew: false, name: there.name };
+  throw new TeamError(`The folder ${path} exists already, and it is not a copy of ${repository.full}. Run this in a different folder.`);
+}
+
+async function clone(repository, path, folder) {
+  // The person is at the terminal, so Git may ask for a login itself.
+  const { ok } = await runProgram(findProgram("git") || "git", ["clone", "--quiet", "--", `https://github.com/${repository.full}.git`, basename(path)], { cwd: folder, show: true });
+  if (!ok) {
+    throw new TeamError([`GitHub did not give you ${repository.full}. Check these points, then run the same command again:`,
+      `- Accept the invitation: https://github.com/${repository.full}/invitations`,
+      "- Sign in to GitHub in this terminal, for example with: gh auth login",
+      "- Look at the name for typing mistakes."].join("\n"));
+  }
+}
+
+async function chooseAi(talk) {
+  const programs = Object.fromEntries(Object.keys(AI_NAMES).map((ai) => [ai, findProgram(ai)]).filter(([, path]) => path));
+  const found = Object.keys(programs);
+  if (found.length < 2) return { ai: found[0] ?? "", program: programs[found[0]] ?? "" };
+  const answer = await talk.ask("Your AI: 1 Claude Code, 2 Codex [1] ");
+  const ai = /^(2|co)/i.test(answer) ? "codex" : "claude";
+  return { ai, program: programs[ai] };
+}
+
+async function joinTeam(talk, session, name, agent) {
+  try {
+    await session.act("join", { name, agent });
+  } catch (error) {
+    if (error.code !== "name-taken") throw error;
+    talk.say(`\n${name} is in the team already.`);
+    if (!await talk.agree(`Are you ${name}, on another computer?`, false)) {
+      name = await talk.ask("Use another name, for example with a letter of your family name: ");
+      return joinTeam(talk, session, name, agent);
+    }
+    await session.act("join", { name, agent, again: true });
+  }
+  return name;
+}
+
+/** Connects the AI, or shows how. A problem here does not undo the join. */
+async function connect(talk, { ai, program }, path) {
+  const byProject = readProjectFiles(path)[ai];
+  if (byProject === "connected" && process.platform !== "win32") {
+    talk.say(`✓ ${AI_NAMES[ai]} connects through the team's repository. It asks you one time to trust it.`);
+    return true;
+  }
+  if (byProject === "strange") talk.say(`! The repository has a "runthrough" entry for ${AI_NAMES[ai]} that starts another program. Do not trust it. Ask your team.`);
+  const words = connectWords(ai);
+  talk.say(`\nThis connects Runthrough to ${AI_NAMES[ai]}, ${ai === "claude" ? "only for this project" : "for all your projects"}:\n  ${ai} ${words.join(" ")}`);
+  if (await talk.agree("Run it now?")) {
+    // Codex runs outside the project, so that it reads no settings of the repository.
+    const { ok, text } = await runProgram(program, words, { cwd: ai === "claude" ? path : homedir() });
+    if (ok || /already exists/i.test(text)) { talk.say(`✓ ${AI_NAMES[ai]} is connected`); return true; }
+    talk.say(`! ${AI_NAMES[ai]} did not take it: ${text.trim().split("\n").at(-1).slice(0, 200)}`);
+  }
+  talk.say(`Run the command above yourself in ${path}.`);
+  return false;
+}
+
+export async function joinCommand(repositoryText, { folder = process.cwd(), input, output } = {}) {
+  const repository = readRepository(repositoryText);
+  const talk = openTalk(input, output);
+  try {
+    const copy = await findCopy(repository, folder);
+    talk.say([`Join ${repository.full}`, "", "This will:",
+      copy.isNew ? `- copy the project to ${copy.path}` : `- use your copy in ${copy.path}`,
+      "- add your name to the team's list on GitHub",
+      "- connect Runthrough to your own AI. It asks you first.", "",
+      "Continue only if you know the people of this repository.", ""].join("\n"));
+    let name = "";
+    while (!name) name = await talk.ask(copy.name ? `Your first name [${copy.name}]: ` : "Your first name: ") || copy.name;
+    const chosen = await chooseAi(talk);
+    if (!await talk.agree("Continue?")) return talk.say("Stopped. Nothing changed.");
+    talk.say();
+
+    if (copy.isNew) { await clone(repository, copy.path, folder); talk.say("✓ Project copied"); }
+    if (!await openRepository(copy.path)(["rev-parse", "--verify", "--quiet", "HEAD"], { ok: true })) {
+      throw new TeamError(`${repository.full} has no files yet. One person adds a README on GitHub, or pushes a first commit. Then run the same command again.`);
+    }
+    const session = openSession(copy.path);
+    // Joining writes to GitHub, so it also shows now that the person can push.
+    name = await joinTeam(talk, session, name, AI_NAMES[chosen.ai] ?? "");
+    const team = await session.read();
+    talk.say(`✓ You are in the team: ${team.people.map((person) => person.name).join(", ")}`);
+
+    if (!chosen.ai) {
+      return talk.say("\nClaude Code and Codex are not on this computer. Install one of them, then run the same command again.");
+    }
+    const isConnected = await connect(talk, chosen, copy.path);
+    const task = nextTask(team, name);
+    const words = task ? "Do my next Runthrough task." : "Show the Runthrough team status.";
+    talk.say(`\n${task ? `Your next task is ${task.id}, ${task.title}.` : team.tasks.length ? "The plan has no task for you that is ready. Tell your team that you are here." : "There is no plan yet. Tell your team that you are here."}`);
+    const byHand = `\nStart your AI any time:\n  cd "${copy.path}"\n  ${chosen.ai} "${words}"`;
+    if (!isConnected || !await talk.agree(`Start ${AI_NAMES[chosen.ai]} here now, and ask it: "${words}"`)) return talk.say(byHand);
+    talk.close();
+    await runProgram(chosen.program, [words], { cwd: copy.path, show: true });
+  } finally {
+    talk.close();
+  }
+}
+
+/** For the person who starts the team: two files in the repository that connect everyone's AI. */
+export async function setupCommand({ folder = process.cwd(), input, output } = {}) {
+  const talk = openTalk(input, output);
+  try {
+    const here = await addressOf(folder);
+    if (!here) throw new TeamError("Run this in your copy of the team's repository. It must be on GitHub.");
+    const now = readProjectFiles(here.top);
+    if (now.claude === "connected" && now.codex === "connected") return talk.say("The repository connects Claude Code and Codex already. Nothing changed.");
+    const address = packageAddress();
+    talk.say(["Connect the AI of each teammate through the repository", "",
+      "This adds an entry to two files. Each teammate's AI asks them one time to trust it.",
+      "- .mcp.json for Claude Code", "- .codex/config.toml for Codex", "",
+      `Both start: npx -y ${address}`,
+      ...(address.includes("#") ? ["That is exactly this version. It stays the same until you change the files."] : []), ""].join("\n"));
+    if (!await talk.agree("Write the files?")) return talk.say("Stopped. Nothing changed.");
+    const changed = writeProjectFiles(here.top, address);
+    talk.say(`✓ Written: ${changed.join(" and ")}\n\nLook at the files. Then send them to your team's main branch:\n  git add ${changed.join(" ")}\n  git commit -m "Connect Runthrough"\n  git push`);
+  } finally {
+    talk.close();
+  }
+}
+
+/** For the command line: a known problem is one clear sentence and not a stack of code. */
+export async function command(run) {
+  try { await run(); } catch (error) {
+    if (!(error instanceof TeamError)) throw error;
+    console.error(`\n${error.message}`);
+    process.exitCode = 1;
+  }
+}
