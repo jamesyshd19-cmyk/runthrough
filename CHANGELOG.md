@@ -21,9 +21,10 @@ When an AI stops in the middle, for example because it has no usage left:
 
 - The **Build** page has **My AI stopped**. It shows if your work is on GitHub. If not, it shows the exact lines that save it without an AI.
 - A task in progress goes to a teammate in one step. Before, you had to put it back first.
-- The AI of the teammate hears who worked on the task before, and looks at that work first. If GitHub has no branch, it asks for the work and does not begin again by itself.
+- The AI of the teammate hears who worked on the task before, and looks at that work first. If GitHub has no branch, the task does not start: the AI asks for the work, and names other tasks that can start. It begins again only when the person says so.
 - The teammate can finish the task when its branch stands on finished work of the first person. Before, Runthrough refused it and said to undo that work.
-- Each AI is told to push after each part that works.
+- The lines that save a task leave out open files of other tasks. The page names these files, so nobody commits or forgets them by mistake.
+- Each AI is told to push after the first file and after each part that works.
 
 When the plan changes in the middle:
 

@@ -371,6 +371,44 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     assert.deepEqual((await b.startTask("T1")).before, ["another person", "Ana"]);
   });
 
+  test("open files of another task stay out of the lines, and both windows name them", async () => {
+    const { a, clone } = await repo();
+    const b = await clone("Ben");
+    await b.act("join", { name: "Ben" });
+    await begin(a, [task("Ana", "a"), task("Ana", "c"), task("Ben", "b")]);
+    a.write("a", "half");
+    await b.act("hand", { task: "T1", to: "Ben", stopped: true });
+    const second = await a.startTask("T2");
+    await a.follow(second.commands);
+
+    // Nothing of T2 yet. The open file of T1 went along to the branch of T2.
+    const empty = await a.work("T2"), first = await a.work("T1");
+    assert.deepEqual([empty.isSafe, empty.commands, empty.others], [true, [], [{ file: "a", id: "T1", owner: "Ben" }]]);
+    assert.match(savedWords({ ok: true, ...empty }, "T2").about, /open files of other tasks: a \(T1, Ben\)\. They are not saved with this task\. If such a task is not yours, send the files to that person/);
+    assert.deepEqual([first.isMine, first.isSafe, first.left, first.commands], [true, false, ["a"], []]);
+    assert.match(savedWords({ ok: true, ...first }, "T1").title, /^Files of T1 are only in this folder$/);
+    assert.deepEqual((await b.work("T1")).left, []);
+
+    a.write("c", "work on T2");
+    a.write("new file", "of T2");
+    await a.git("add", "a"); // Also a file that waits for the commit stays out.
+    const { commands } = await a.work("T2");
+    assert.ok(commands.includes("git reset -q") && commands.includes('git add -A -- ":(top)" ":(top,literal,exclude)a"'), commands.join("\n"));
+    await type(a, commands);
+    assert.equal(await a.git("show", "--name-only", "--format=", `origin/${second.task.branch}`), "c\nnew file");
+    assert.equal(await a.git("status", "--porcelain"), "?? a");
+    assert.deepEqual((({ isSafe, commands: lines }) => [isSafe, lines])(await a.work("T2")), [true, []]);
+
+    // A name that a terminal can read as a command gets no lines.
+    await a.update((team) => ({ ...team, tasks: team.tasks.map((item) => (item.id === "T3" ? { ...item, files: ["b", "docs"] } : item)) }));
+    mkdirSync(join(a.folder, "docs"));
+    a.write("docs/$(it)", "");
+    a.write("c", "more of T2");
+    const stuck = await a.work("T2");
+    assert.deepEqual([stuck.isStuck, stuck.isSafe, stuck.commands], [true, false, []]);
+    assert.equal(savedWords({ ok: true, ...stuck }, "T2").title, "Move the files of other tasks first");
+  });
+
   test("work for the task on another own branch is named, also after the person went back", async () => {
     const { a } = await repo();
     await begin(a);
@@ -401,10 +439,14 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     await bare("branch", "-D", T1);
     await a.act("hand", { task: "T1", to: "Ben", stopped: true });
     const first = await b.startTask();
-    assert.deepEqual([first.isThere, first.before], [false, ["Ana"]]);
-    await b.act("release", { task: "T1" });
+    assert.deepEqual([first.stopped, first.before, first.commands, (await b.read()).tasks[0].state], [true, ["Ana"], [], "todo"]);
     await a.update((team) => ({ ...team, tasks: team.tasks.map(({ starters, ...item }) => item) }));
-    for (let time = 0; time < 2; time += 1) assert.deepEqual((await b.startTask()).before, ["another person"]); // Until the task is done.
+    assert.deepEqual([(await b.startTask()).stopped, (await b.startTask()).before], [true, ["another person"]]);
+    // Ben decides to begin again. Nobody asks him a second time.
+    for (const options of [{ beginAgain: true }, {}]) {
+      const { stopped, before, commands } = await b.startTask("T1", options);
+      assert.deepEqual([stopped, before, commands.length > 0], [undefined, ["another person"], true]); // Until the task is done.
+    }
     // A finished task without code that opens again has no work that is missing.
     await b.finishTask({ withoutCode: true });
     await a.act("reopen", { task: "T1" });
