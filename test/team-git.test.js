@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { exec, execFile } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -877,6 +877,157 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     }
   });
 
+  test("work that comes to a branch after its merge takes away the green end, until it is merged or the branch is gone", async () => {
+    for (const how of ["merge", "squash"]) {
+      const { a, clone } = await repo();
+      const c = await clone("Cleo");
+      const bring = async () => {
+        await c.git("fetch", "-q");
+        await c.git("merge", "-q", ...(how === "merge" ? ["--no-ff", "--no-edit"] : ["--squash"]), `origin/${T1}`);
+        if (how === "squash") await c.git("commit", "-qm", "Squash");
+        await c.git("push", "-q", "origin", "main");
+      };
+      const look = async () => { const { merged, newer, main } = await a.view(); return [merged, newer, main]; };
+      await begin(a);
+      await a.commit("a", "of Ana\n");
+      await a.git("push", "-q", "origin", T1);
+      await a.finishTask({});
+      await bring();
+      assert.deepEqual(await look(), [["T1"], [], "main"]);
+      // To bring the main branch into the branch of the task is no new work.
+      await a.git("fetch", "-q");
+      await a.git("merge", "-q", "--no-edit", "origin/main");
+      await a.git("push", "-q", "origin", T1);
+      assert.deepEqual(await look(), [["T1"], [], "main"], how);
+      await a.commit("late", "forgotten\n");
+      await a.git("push", "-q", "origin", T1);
+      assert.deepEqual(await look(), [[], ["T1"], ""], how);
+      // The rules still know that the finished work is there, so a new task in the same place needs nothing.
+      await a.act("add", { task: { ...task("Ana", "a"), title: "More" } });
+      await a.act("remove", { task: "T2" });
+      await bring();
+      assert.deepEqual(await look(), [["T1"], [], "main"], how);
+      // Nobody needs the next commit. The person deletes the branch on GitHub, and that is enough.
+      await a.commit("later", "a try\n");
+      await a.git("push", "-q", "origin", T1);
+      assert.deepEqual((await look())[1], ["T1"]);
+      await c.git("push", "-q", "origin", "--delete", T1);
+      assert.deepEqual(await look(), [["T1"], [], "main"], how);
+    }
+  });
+
+  test("when Git has trouble for a moment, the answer is not remembered", async () => {
+    const { a, clone } = await repo();
+    const branch = await begin(a), c = await clone("Cleo");
+    await a.commit("a");
+    await a.git("push", "-q", "origin", branch);
+    const { task: done } = await a.finishTask({});
+    await c.git("merge", "-q", "--squash", `origin/${branch}`).catch(() => c.git("fetch", "-q").then(() => c.git("merge", "-q", "--squash", `origin/${branch}`)));
+    await c.git("commit", "-qm", "Squash");
+    await c.git("push", "-q", "origin", "main");
+    const real = openRepository(a.folder);
+    let isDown = true;
+    const git = Object.assign((args, options) => {
+      if (!isDown || args[0] !== "merge-tree") return real(args, options);
+      git.troubles += 1;
+      return Promise.reject(new TeamError("No answer in time"));
+    }, { troubles: 0 });
+    const branches = openBranches(git);
+    assert.deepEqual([...(await branches.merged([done])).commits], []);
+    isDown = false;
+    assert.deepEqual([...(await branches.merged([done], { maxAge: 20_000 })).commits], [done.commit]);
+  });
+
+  test("one look uses one answer of GitHub, also when somebody pushes in the middle of it", async () => {
+    const { a, clone } = await repo();
+    const branch = await begin(a), c = await clone("Cleo");
+    await a.commit("a");
+    await a.git("push", "-q", "origin", branch);
+    const { task: done } = await a.finishTask({});
+    const real = openRepository(a.folder), first = await real(["ls-remote", "--symref", "origin", "HEAD", "refs/heads/*"]);
+    // The list of the branches is from before a repair on the branch and a merge of the finished work alone. The commits are from after it.
+    await a.commit("late", "a repair\n");
+    await a.git("push", "-q", "origin", branch);
+    await c.git("fetch", "-q");
+    await c.git("merge", "-q", "--no-ff", "--no-edit", done.commit);
+    await c.git("push", "-q", "origin", "main");
+    let isOld = true;
+    const git = Object.assign((args, options) => (isOld && args[0] === "ls-remote" ? Promise.resolve(first) : real(args, options)), { troubles: 0 });
+    const branches = openBranches(git);
+    assert.deepEqual([...(await branches.merged([done])).commits], []); // Never "merged, and nothing newer".
+    isOld = false;
+    const now = await branches.merged([done]);
+    assert.deepEqual([...now.commits], [done.commit]);
+    // A slower request with the old answer ends in the meantime. It does not change what this one saw.
+    isOld = true;
+    await branches.merged([done]);
+    assert.deepEqual(await branches.newer([done], now), [done]);
+  });
+
+  test("only the last branch is left to merge if it has the work of the others, also with a squash merge after a conflict", async () => {
+    for (const how of ["merge", "squash"]) {
+      const { a, clone } = await repo();
+      const [b, c] = [await clone("Ben"), await clone("Cleo")];
+      await b.act("join", { name: "Ben" });
+      await begin(a, [task("Ana", "a"), task("Ben", "b"), task("Ben", "c", ["T1"])]);
+      const save = async (who) => { await who.git("push", "-q", "origin", "HEAD"); await who.finishTask({}); };
+      await a.commit("package.json", "of Ana\n");
+      await a.commit("a");
+      await save(a);
+      await b.follow((await b.startTask("T2")).commands);
+      await b.commit("package.json", "of Ben\n");
+      await b.commit("b");
+      await save(b);
+      const { commands } = await b.startTask("T3");
+      await assert.rejects(b.follow(commands)); // Both have the same new file.
+      await b.commit("package.json", "of both\n");
+      await b.commit("c");
+      await save(b);
+      const look = async () => { const { merged, inside } = await a.view(); return [merged, inside]; };
+      assert.deepEqual(await look(), [[], ["T1", "T2"]]);
+      // A branch with newer work than the last one stays in the list.
+      await a.commit("a", "repair\n");
+      await a.git("push", "-q", "origin", "HEAD");
+      assert.deepEqual(await look(), [[], ["T2"]]);
+      await a.git("reset", "-q", "--hard", "HEAD~1");
+      await a.git("push", "-q", "--force", "origin", "HEAD");
+      assert.deepEqual(await look(), [[], ["T1", "T2"]]);
+      // Nobody can merge a branch that is gone, so it hides no other one.
+      await b.git("push", "-q", "origin", "--delete", "t3-build-c");
+      assert.deepEqual(await look(), [[], []]);
+      await b.git("push", "-q", "origin", "t3-build-c");
+      await c.git("fetch", "-q");
+      await c.git("merge", "-q", ...(how === "merge" ? ["--no-ff", "--no-edit"] : ["--squash"]), "origin/t3-build-c");
+      if (how === "squash") await c.git("commit", "-qm", "Squash");
+      await c.git("push", "-q", "origin", "main");
+      const end = await a.view();
+      assert.deepEqual([end.merged, end.inside, end.main], [["T1", "T2", "T3"], [], "main"], how);
+      // The next task sees the same: it does not bring the old work of T1 again.
+      await a.act("add", { task: { ...task("Ana", "a", ["T1"]), title: "More" } });
+      assert.deepEqual((await a.startTask("T4")).commands.filter((line) => line.startsWith("git merge")), [], how);
+    }
+  });
+
+  test("a task does not end while its files are not committed, unless the user leaves them out", async () => {
+    const { a } = await repo();
+    const branch = await begin(a);
+    await a.commit("a", "one\n");
+    await a.git("push", "-q", "origin", branch);
+    a.write("a", "two\n");
+    a.write("other.txt", "in no task\n");
+    const before = await a.git("ls-remote", "origin", ref);
+    await refused(a.finishTask({}), /^These files of T1 are not committed, so the team would not get them: a\. Commit them on t1-build-a, then run: git push -u origin t1-build-a\nIf they should stay only on this computer, .*ask the user\. After a yes, finish the task again with unsaved_ok\.$/);
+    await refused(a.finishTask({ withoutCode: true }), /^These files of T1 are not committed/);
+    assert.equal(await a.git("ls-remote", "origin", ref), before);
+    assert.deepEqual((await a.finishTask({ unsaved_ok: true })).open, ["a", "other.txt"]);
+    // Files in no task never stop the end.
+    await a.act("reopen", { task: "T1" });
+    await a.startTask();
+    await a.commit("a", "two\n");
+    await a.git("push", "-q", "origin", branch);
+    assert.deepEqual((await a.finishTask({})).open, ["other.txt"]);
+  });
+
   test("a squash merge still counts after later work changes the same lines", async () => {
     const { a, clone } = await repo();
     const c = await clone("Cleo");
@@ -1060,7 +1211,8 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     // The laptop of Ana is gone.
     await b.act("release", { task: "T1", note: "Half is on the branch." });
     await b.act("hand", { task: "T1", to: "Ben" });
-    assert.deepEqual(await news("Ana"), [["Ben", "T1", "T1 is not in progress any more. Half is on the branch."], ["Ben", "T1", "Ben has T1 now. Do not work on it any more."]]);
+    const save = "\nIf you have work on T1 that is not on GitHub, save it now: open the Build page, and then T1 on it. It shows how, also without an AI.";
+    assert.deepEqual(await news("Ana"), [["Ben", "T1", `T1 is not in progress any more. Half is on the branch.${save}`], ["Ben", "T1", `Ben has T1 now. Do not work on it any more.${save}`]]);
     assert.deepEqual(await news("Ben"), []); // Ben did it himself.
     const started = await b.startTask();
     assert.equal(started.task.note, "Half is on the branch.");
@@ -1099,7 +1251,7 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     await c.act("reopen", { task: "T1", note: "" });
     await c.act("hand", { task: "T1", to: "Ana", note: "Ben is ill." });
     assert.deepEqual([(await news("Ana")).at(-1), (await news("Ben")).at(-1)],
-      [["Cleo", "T1", "You have T1 now: Build a. Ben is ill."], ["Cleo", "T1", "Ana has T1 now. Do not work on it any more. Ben is ill."]]);
+      [["Cleo", "T1", "You have T1 now: Build a. Ben is ill."], ["Cleo", "T1", `Ana has T1 now. Do not work on it any more. Ben is ill.${save}`]]);
     const back = await a.startTask();
     assert.equal(back.task.note, "Ben is ill.");
     assert.deepEqual(back.commands.slice(0, 3), ["git fetch origin", `git switch ${branch}`, `git merge --no-edit origin/${branch}`]);
@@ -1341,12 +1493,31 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     await a.git("push", "-q", "origin", T1);
     await a.commit("a", "Ana's code");
     await a.commit("b", "of Ben");
+    await refused(a.finishTask({ withoutCode: true }), /^The branch t1-build-a on this computer has work that the team would not get: a, b\. Run: git push -u origin t1-build-a\n/);
     await a.git("push", "-q", "origin", T1);
     await refused(a.finishTask({ withoutCode: true }), /^The branch t1-build-a on GitHub has work that is not in the main branch: a, b\. Finish T1 without withoutCode/);
     assert.equal((await a.read()).tasks[0].state, "doing");
     // The person decides that nobody needs it, and deletes the branch on GitHub.
     await b.git("push", "-q", "origin", "--delete", T1);
     assert.equal((await a.finishTask({ withoutCode: true })).task.state, "done");
+  });
+
+  test("new work after an end without code counts, also in the same session", async () => {
+    const { a } = await repo();
+    await begin(a);
+    await a.git("commit", "-q", "--allow-empty", "-m", "Notes");
+    assert.equal((await a.finishTask({ withoutCode: true })).task.state, "done");
+    await a.act("reopen", { task: "T1" });
+    await a.follow((await a.startTask("T1")).commands);
+    await a.commit("a", "Ana's code");
+    await refused(a.finishTask({ withoutCode: true }), /^The branch t1-build-a on this computer has work that the team would not get: a\./);
+    // No answer of Git is not the same as "no work", at both ends of a task.
+    const real = openRepository(a.folder);
+    const branches = openBranches((args, options) => (args.at(-1).startsWith(`refs/heads/${T1}`) ? Promise.reject(new TeamError("No answer in time")) : real(args, options)));
+    const task = { id: "T1", branch: T1, files: ["a"] };
+    await refused(branches.noWork(task, [], []), /^No answer in time/);
+    await a.git("push", "-q", "origin", `HEAD~1:refs/heads/${T1}`);
+    await refused(branches.pushedWork(task, [], []), /^No answer in time/);
   });
 
   test("a task ends without code if its branch has no work of its own, or if the main branch has it", async () => {
@@ -1444,6 +1615,60 @@ test("a person who looks after a merge sees it at once", async (t) => {
   assert.deepEqual(await merged("?now", { "Sec-Fetch-Site": "same-origin" }), ["T1"]); // Our own page.
 });
 
+// This test and the next one stand alone, because each Git process of this file goes into the count.
+test("a look without news on GitHub starts only a few Git processes, also with many finished tasks", async () => {
+  const { a, clone, bare } = await repo();
+  const names = ["a", "b", "c", "d"];
+  await a.act("join", { name: "Ana" });
+  await a.plan({ tasks: names.map((name) => task("Ana", name)) });
+  for (const name of names) {
+    const { commands, task: { id, branch } } = await a.startTask();
+    await a.follow(commands);
+    await a.commit(name);
+    await a.git("push", "-q", "origin", branch);
+    await a.finishTask({ task: id });
+  }
+  /** The merged tasks of a look, and the commands of the Git processes that Runthrough started for it. */
+  async function look() {
+    const folder = mkdtempSync(join(a.folder, "..", "trace "));
+    process.env.GIT_TRACE2_EVENT = folder;
+    const { merged } = await a.view().finally(() => { delete process.env.GIT_TRACE2_EVENT; });
+    const starts = readdirSync(folder).flatMap((file) => readFileSync(join(folder, file), "utf8").split("\n")).filter((row) => row.includes('"event":"start"')).map((row) => JSON.parse(row));
+    return { merged, runs: starts.filter(({ sid }) => !sid.includes("/")).map(({ argv }) => argv.join(" ")) }; // Git starts more of its own.
+  }
+  await look();
+  const { merged, runs } = await look();
+  assert.deepEqual(merged, []);
+  assert.ok(runs.length > 0 && runs.length <= 12, `${runs.length} processes:\n${runs.join("\n")}`);
+  assert.ok(runs.filter((run) => / (ls-remote|fetch|push) /.test(run)).length <= 3, runs.join("\n"));
+
+  // The remembered "no" goes away as soon as something changes: the main branch, or only the name of the main branch.
+  const { tasks } = await a.read();
+  const b = await clone("Ben");
+  await b.git("merge", "-q", "--squash", `origin/${tasks[0].branch}`);
+  await b.git("commit", "-qm", "Squash");
+  await b.git("push", "-q", "origin", "main");
+  assert.deepEqual((await look()).merged, ["T1"]);
+  await bare("symbolic-ref", "HEAD", `refs/heads/${tasks[2].branch}`);
+  assert.deepEqual((await look()).merged, ["T1", "T2", "T3"]); // The work of one person stands on their earlier work.
+});
+
+test("a change on top of an old look keeps the change of another person, and an old look never refuses", async () => {
+  const { a, clone } = await repo();
+  const b = await clone("Ben");
+  await a.act("join", { name: "Ana" });
+  await b.act("join", { name: "Ben" });
+  await a.plan({ tasks: [task("Ana", "a"), task("Ben", "b")] });
+  await b.act("add", { task: task("Ana", "c") });
+  await a.act("say", { to: "Ben", text: "Hello" }); // The last look of Ana does not know T3.
+  await b.act("say", { to: "Ana", text: "Hi" });
+  await b.act("add", { task: task("Ben", "d") });
+  await a.act("hand", { task: "T4", to: "Ana" }); // In the last look of Ana, there is no T4.
+  const team = await b.read();
+  assert.deepEqual(team.tasks.map(({ id, owner }) => id + owner), ["T1Ana", "T2Ben", "T3Ana", "T4Ana"]);
+  assert.deepEqual(["Hello", "Hi"].map((text) => team.messages.filter((message) => message.text === text).length), [1, 1]);
+});
+
 // Keep the fake clock out of the concurrent cases. Even if the payload and second
 // are identical, two independent starts must not count as one retried request.
 test("only one clone of the same person wins a simultaneous start", async (t) => {
@@ -1523,7 +1748,7 @@ test("the tasks of a person who leaves move in one step, with one message for ea
   assert.equal(await a.git("rev-parse", `${(await a.git("ls-remote", "origin", ref)).split(/\s/)[0]}^`), before.split(/\s/)[0], "It is one save");
   assert.deepEqual(team.tasks.map(({ owner, state }) => `${owner} ${state}`), ["Ana todo", "Ana todo", "Ana todo", "Cleo todo"]);
   assert.deepEqual(team.messages.map(({ to, text }) => [to, text]), [
-    ["Ben", "Ana has T2 and T3 now. Do not work on them any more. Ben went home"],
+    ["Ben", "Ana has T2 and T3 now. Do not work on them any more. Ben went home\nIf you have work on T2 that is not on GitHub, save it now: open the Build page, and then T2 on it. It shows how, also without an AI."],
     ["Ana", "You have T2 and T3 now. Ben started T2. Ben went home"],
   ]);
   const next = await a.startTask("T2");

@@ -3,6 +3,8 @@ import { formatTime, parseTime } from "../plan.js";
 
 export const $ = (id) => document.getElementById(id);
 
+export const BLOCKED = "This browser blocked the copy. The text is selected. Copy it with Ctrl+C, ⌘C or the menu of your phone.";
+
 /** The server on a person's computer gives the page a key for its project. The public website has none, and shows an example. */
 export const project = document.querySelector('meta[name="runthrough-team"]')?.content ?? "";
 export const isLive = Boolean(project);

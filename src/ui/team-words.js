@@ -1,6 +1,6 @@
 // How the board says things: times, states, the next thing for one person, and the words for an AI. No page and no clock here.
 import { repositoryName } from "../invite.js";
-import { helpTasks, inbox, isAllMerged, list, openToMerge, spareTasks } from "../team.js";
+import { helpTasks, inbox, isAllMerged, list, nobodyStarted, openToMerge, spareTasks } from "../team.js";
 
 export const count = (number, one, many = `${one}s`) => `${number} ${number === 1 ? one : many}`;
 
@@ -39,7 +39,8 @@ const withOwners = (team, ids) => list(ids.map((id) => {
 }));
 
 /** The state of a task in words. `kind` is for the look. */
-export function stateOf({ team, merged = [], waits = {} }, task, now) {
+export function stateOf({ team, merged = [], newer = [], waits = {} }, task, now) {
+  if (newer.includes(task.id)) return { kind: "done", text: "Merged, but newer work is not" };
   if (task.state === "done") return merged.includes(task.id) ? { kind: "done", text: "Done and merged" } : { kind: "done", text: task.commit ? "Done" : "Done, no code" };
   if (task.state === "doing") {
     const minutes = Math.floor((now - task.startedAt) / 60_000);
@@ -64,8 +65,12 @@ export function nextThing(view, now) {
   if (task) return { title: `Next: ${task.title}`, hint: "You can start it now. Copy the words, and paste them into your AI.", act: "next", button: "Copy “Do my next task”" };
   if (isAllMerged(team, view.merged)) return { title: "Everything is in the main branch", hint: `Get it with “git switch ${view.main || "main"}” and “git pull”. If you have work that is not committed, save it first. Try the whole project. Then one person writes the demo.`, act: "demo", button: "Go to the demo" };
   if (team.tasks.every((item) => item.state === "done")) {
-    const branches = openToMerge(team, view.merged);
-    return { title: `Merge ${count(branches.length, "branch", "branches")}`, hint: "All tasks are done. One person merges the branches in the order on Build. Then practise the demo.", ...(repositoryName(view.repository) && branches[0]?.branch && { act: "merge", button: `Open ${branches[0].id} on GitHub` }) };
+    const { newer = [], inside = [] } = view, branches = openToMerge(team, view.merged, inside);
+    const more = [
+      ...(inside.length ? [` The work of ${list(inside)} is in ${branches.length === 1 ? "this branch" : "these branches"} already.`] : []),
+      ...(newer.length ? [` ${list(newer)} ${newer.length === 1 ? "was" : "were"} merged, but newer work came to the branch after that. Merge it again. If nobody needs it, ask your AI for the team status: it says how to go on.`] : []),
+    ].join("");
+    return { title: `Merge ${count(branches.length, "branch", "branches")}`, hint: `All tasks are done. One person merges the branches in the order on Build.${more} Then practise the demo.`, ...(repositoryName(view.repository) && branches[0]?.branch && { act: "merge", button: `Open ${branches[0].id} on GitHub` }) };
   }
   const take = (item) => `Nobody works on “${item.title}” now. ${item.owner} can open it here and give it to you.`;
   const [help] = helpTasks(team, me, view.merged);
@@ -88,8 +93,8 @@ export function nextThing(view, now) {
 export function aloneNote({ team, me }) {
   if (!me || team?.people.length !== 1 || (team.tasks.length && team.tasks.every((task) => task.state === "done"))) return "";
   if (!team.tasks.length) return "The others are not here yet. You can plan now, but when they join, the work needs a new division.";
-  return `The others are not here yet, so every task is yours. When they join, ${team.tasks.some((task) => task.state !== "todo")
-    ? "give them tasks that nobody started, or add new ones." : "the work needs a new division: use “Give another plan” before anyone starts."}`;
+  return `The others are not here yet, so every task is yours. When they join, ${nobodyStarted(team)
+    ? "the work needs a new division: use “Give another plan” before anyone starts." : "give them tasks that nobody started, or add new ones."}`;
 }
 
 /** Who can read the board. `isPublic` is the last look at GitHub without a login, and `null` when nobody knows it yet. A repository can change at any time, so nothing here promises that it is private. */

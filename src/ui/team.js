@@ -5,8 +5,8 @@ import { CONNECT_COMMANDS } from "../assist.js";
 import { accessPage, invitation, joinCommand, joinPage, readRepository, repositoryName } from "../invite.js";
 import { LIMITS, createStep, isUntouched } from "../plan.js";
 import { exampleTeam } from "../team-example.js";
-import { NAME_TAKEN, isAllMerged, list, seenTask, waitsFor } from "../team.js";
-import { $, ask, isLive, keepFocus, make, project } from "./dom.js";
+import { NAME_TAKEN, isAllMerged, list, nobodyStarted, seenTask, waitsFor } from "../team.js";
+import { $, BLOCKED, ask, isLive, keepFocus, make, project } from "./dom.js";
 import { app, newPlan, onDraw, readText, readyToLeave, replaceWithUndo, storage, tabStorage, writeText } from "./state.js";
 import { marble } from "./marble.js";
 import { drawBoard, drawMerge, drawMessages, drawPeople, drawPlan, everyone, moodOf, taskFacts, tick } from "./team-board.js";
@@ -21,7 +21,6 @@ const PLAN_LETTERS = 20_000;
 const GIVE = "Paste it into your AI, in the folder of your project. It shows you the division before it saves it.";
 const NEXT = "Do my next Runthrough task.";
 const TEST = "Show the Runthrough team status.";
-const BLOCKED = "This browser blocked the copy. The text is selected. Copy it with Ctrl+C or ⌘C.";
 
 let view = null;      // The last answer of the server, or the example.
 let problem = "";     // Why the last check failed. The board stays as it was.
@@ -216,7 +215,8 @@ function drawPlanForm(team, isMember) {
   again.hidden = !isLive || !isMember || (isStarted && !$("plan-text").value);
   const isLate = isLive && isStarted;
   const note = isLate ? "Work has started, so this team cannot get a new plan now. Your text is still here."
-    : isLive && hasTasks ? "Nobody has started yet, so a new plan can still replace this one."
+    : isLive && hasTasks && nobodyStarted(team) ? "Nobody has started yet, so a new plan can still replace this one."
+    : isLive && hasTasks ? "Nobody works on a task now, so a new plan can still replace this one. The started work stays on its branches, and no new task begins with it."
     : isLive && isMember ? aloneNote(view) : "";
   if ($("plan-note").textContent !== note) $("plan-note").textContent = note; // A screen reader says it only when it changes.
   $("copy-plan").disabled = isLate;
@@ -515,7 +515,8 @@ function drawTaskDialog() {
 
 async function changeTask(event) {
   event.preventDefault();
-  const action = event.submitter?.value ?? "hand";
+  // The Enter key presses the first button of the form, also a hidden one.
+  const action = [event.submitter, ...$("task-form").querySelectorAll("button")].find((button) => button?.checkVisibility()).value;
   const task = openTask;
   const { team } = view, item = team.tasks.find(({ id }) => id === task), { branch } = item;
   if (action === "remove" && !await ask({ title: `Remove ${task}?`, text: `The task goes away for the whole team.${branch ? ` Its work stays on GitHub, on the branch ${branch}, only if somebody pushed it. A new task starts without that work.` : ""}`, yes: "Remove it", no: "Keep it" })) return;

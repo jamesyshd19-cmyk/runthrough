@@ -221,6 +221,76 @@ test("the assistant that takes over half-finished work looks at it first, or ask
   assert.match((await ben.call("plan_work", plan)).text, /THIS REPLACES THE WHOLE PLAN\. Every old task goes from the board \(2\)[^]*The tasks have new numbers: T1 is now T3, T2 is now T4\. The needs are right already\.[^]*Show it to the user/);
 });
 
+test("the assistant hears where work is: not committed, in other tasks, on one computer, or newer than the merge", async (t) => {
+  git("", "clone", "-q", "hub.git", "true seed");
+  git("", "init", "-q", "--bare", "true.git");
+  git("true seed", "push", "-q", join(root, "true.git"), "origin/main:refs/heads/main");
+  for (const name of ["ana", "ben", "two"]) git("", "clone", "-q", "true.git", `true ${name}`);
+  const [ana, ben, two] = await Promise.all(["ana", "ben", "two"].map((name) => assistant(t, `true ${name}`)));
+  await ana.call("join_team", { name: "Ana", agent: "Codex" });
+  await ben.call("join_team", { name: "Ben", agent: "Codex" });
+  const write = (who, file, words) => { mkdirSync(join(root, `true ${who}`, file, ".."), { recursive: true }); writeFileSync(join(root, `true ${who}`, file), words); };
+  const save = (who, isPushed = true) => { git(`true ${who}`, "add", "-A"); git(`true ${who}`, "commit", "-qm", "Work"); if (isPushed) git(`true ${who}`, "push", "-q", "-u", "origin", "HEAD"); };
+  const follow = (who, words) => { for (const line of words.split("\n").filter((row) => /^git (fetch|switch|merge) /.test(row))) git(`true ${who}`, ...line.split(" ").slice(1)); };
+  const row = (title, owner, files, more) => ({ title, owner, files, minutes: 30, done: "It runs", ...more });
+  const all = { name: "True", goal: "It works", tasks: [row("Sensor", "Ana", ["sensor/"]), row("Page", "Ben", ["web/"]), row("Try", "Ben", ["check.md"], { needs: ["T1"] })] };
+  const shown = (await ana.call("plan_work", all)).text;
+  assert.match(shown, /If the project installs packages: it has no package file yet, for example package\.json, and no task names one\./);
+  assert.doesNotMatch((await ana.call("plan_work", { ...all, tasks: [{ ...all.tasks[0], files: ["sensor/", "package.json"] }, ...all.tasks.slice(1)] })).text, /installs packages/);
+  await ana.call("plan_work", { ...all, division: /division: "(\w+)"/.exec(shown)[1] });
+
+  // A second computer of Ana: GitHub has nothing of T1 yet.
+  follow("ana", (await ana.call("start_task")).text);
+  assert.doesNotMatch((await ana.call("start_task")).text, /on another computer/); // This folder has the branch.
+  await two.call("join_team", { name: "Ana", agent: "Codex", again: true });
+  assert.match((await two.call("start_task")).text, /^You are already on T1[^]*GitHub has no branch for T1 yet, and this folder has none\. If the user worked on T1 on another computer, stop here: they push that work first/);
+
+  // Work that is only here, after the person put the task back.
+  write("ana", "sensor/a.js", "one\n");
+  save("ana", false);
+  write("ana", "sensor/b.js", "two\n");
+  const back = (await ana.call("change_task", { change: "put_back", task: "t1" })).text;
+  assert.match(back, /This work is only on this computer: 1 commit and files without a commit \(sensor\/b\.js\)\. The next person on T1 does not get it\. Save what belongs to T1 now, before other work: commit it, and push the branch t1-sensor\. Or the user opens T1 on the Build page/);
+  // Nobody works now, but somebody did.
+  git("", "clone", "-q", "true.git", "true cem");
+  const cem = await assistant(t, "true cem");
+  assert.doesNotMatch((await cem.call("join_team", { name: "Cem", agent: "Codex" })).text, /Nobody has started yet/);
+
+  await ana.call("start_task");
+  const refusal = await ana.call("finish_task", { task: "T1", note: "Ready" });
+  assert.deepEqual([refusal.isError, /not committed, so the team would not get them: sensor\/b\.js\./.test(refusal.text)], [true, true]);
+  save("ana");
+  assert.doesNotMatch((await ana.call("change_task", { change: "put_back", task: "T1" })).text, /only on this computer/);
+  await ana.call("start_task");
+  write("ana", "notes.txt", "mine\n");
+  const done = (await ana.call("finish_task", { task: "T1", note: "Ready" })).text;
+  assert.match(done, /The team uses exactly the commit [0-9a-f]{7} of t1-sensor\. A later commit on this branch does not reach the next tasks\. For a repair, ask the user, and then use change_task: open_again, or add if/);
+  assert.match(done, /These files are not committed, so they are only on this computer: notes\.txt\. Tell the user\./);
+
+  // Ben repairs a file of Ana in a task that needs hers. That file is in a task.
+  follow("ben", (await ben.call("start_task", { task: "T3" })).text);
+  write("ben", "sensor/a.js", "repaired\n");
+  write("ben", "check.md", "It runs\n");
+  write("ben", "package.json", "{}\n");
+  save("ben");
+  const tried = (await ben.call("finish_task", { task: "T3", note: "Ready" })).text;
+  assert.match(tried, /This branch also changes files of other tasks: sensor\/a\.js \(T1, Ana\)\. Tell the user, and tell the owner with send_message\./);
+  assert.match(tried, /These files were in no task: package\.json\. Tell the user\./);
+  await ben.call("start_task", { task: "T2" });
+  assert.match((await ben.call("finish_task", { task: "T2", note: "On paper", withoutCode: true })).text, /in this order: t3-try \(T3, Ben\)\. The work of T1 is in these branches already, so nobody merges it alone\. Then they/);
+
+  // Everything is merged. Then Ana pushes a repair.
+  git("true ben", "push", "-q", "origin", "HEAD:main");
+  assert.match((await ana.call("team_status")).text, /the main branch has all the code/);
+  write("ana", "sensor/late.js", "late\n");
+  git("true ana", "add", "sensor");
+  git("true ana", "commit", "-qm", "Late");
+  git("true ana", "push", "-q", "origin", "HEAD");
+  const late = (await ben.call("team_status")).text;
+  assert.doesNotMatch(late, /has all the code/);
+  assert.match(late, /in this order: t1-sensor \(T1, Ana\)\.[^]*T1 \(Ana\) was merged, but its branch t1-sensor has newer commits that are not in the main branch\. Tell the user: merge this branch again\.[^]*deletes the branch on GitHub\.[^]*T1 Sensor: done and merged, but t1-sensor has newer work that is not in the main branch\./);
+});
+
 test("wrong arguments give a clear sentence", async (t) => {
   const ana = await assistant(t, "ana");
   assert.match((await ana.call("send_message", {})).text, /Include arguments\.text/);
