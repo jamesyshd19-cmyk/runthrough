@@ -730,6 +730,34 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     assert.equal((await b.finishTask({})).task.state, "done");
   });
 
+  test("a squash merge counts when a person repaired a conflict on the branch first", async () => {
+    const { a, clone } = await repo();
+    const c = await clone("Cleo");
+    await c.act("join", { name: "Cleo" });
+    await begin(a, [{ ...task("Ana", "a"), files: ["a"] }, task("Cleo", "c")]);
+    await a.commit("a", "of Ana\n");
+    await a.git("push", "-q", "origin", T1);
+    await a.finishTask({});
+    // Somebody changes the same lines in the main branch. "Resolve conflicts" on GitHub then puts the main branch into T1.
+    await c.commit("a", "of Cleo\n");
+    await c.git("push", "-q", "origin", "main");
+    await c.git("fetch", "-q");
+    await c.git("switch", "-q", T1);
+    await assert.rejects(c.git("merge", "-q", "main"));
+    await c.commit("a", "of Cleo\nof Ana\n");
+    await c.git("push", "-q", "origin", T1);
+    assert.deepEqual((await a.view()).merged, []);
+    await c.git("switch", "-q", "main");
+    await c.git("merge", "-q", "--squash", T1);
+    await c.git("commit", "-qm", "Squash");
+    await c.git("push", "-q", "origin", "main");
+    assert.deepEqual((await a.view()).merged, ["T1"]);
+    // Also after later work in the same lines.
+    await c.commit("a", "newer\n");
+    await c.git("push", "-q", "origin", "main");
+    assert.deepEqual((await a.view()).merged, ["T1"]);
+  });
+
   test("a squash merge still counts after later work changes the same lines", async () => {
     const { a, clone } = await repo();
     const c = await clone("Cleo");

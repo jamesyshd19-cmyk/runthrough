@@ -212,7 +212,7 @@ To remove the plan for the whole team, run `git push origin --delete refs/runthr
 - An AI that does not use Runthrough can still edit any file on its own laptop. Runthrough sees a wrong file when the task is finished, not while the AI writes it.
 - Runthrough looks at which files changed. It does not read the code or run your tests. Two branches with different files can still not work together.
 - The minutes are an estimate. An even division on paper can feel uneven later. Give a task to someone else when that happens.
-- If you change the work by hand during a squash merge, the board can keep saying that it is not merged.
+- If you change the work by hand during a squash merge, the board can keep saying that it is not merged. To repair a conflict before a squash, do it on the branch, for example with **Resolve conflicts** on GitHub. Then the board sees it, as long as the branch is still there.
 - Each person does one task at a time.
 - A plan has at most 60 tasks. The shared plan keeps the last 300 messages.
 - You need the internet to build together.
