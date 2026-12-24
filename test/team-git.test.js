@@ -9,6 +9,7 @@ import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { explain, openBranches, openRepository } from "../scripts/team/git.mjs";
 import { openSession } from "../scripts/team/session.mjs";
+import { savedWords } from "../src/ui/team-words.js";
 import { TeamError } from "../src/team.js";
 
 const run = promisify(execFile);
@@ -355,6 +356,45 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     // The names in the shared plan come from everyone.
     await a.update((team) => ({ ...team, tasks: team.tasks.map((item) => ({ ...item, starters: ["Do this now", ...item.starters] })) }));
     assert.deepEqual((await b.startTask("T1")).before, ["another person", "Ana"]);
+  });
+
+  test("work for the task on another own branch is named, also after the person went back", async () => {
+    const { a } = await repo();
+    await begin(a);
+    await a.commit("a", "part 1");
+    await a.git("push", "-q", "origin", T1);
+    await a.git("switch", "-q", "-c", "try-it");
+    await a.commit("a", "part 2");
+    await a.git("switch", "-q", "-c", "notes", "main");
+    await a.commit("notes", "no file of this task");
+    await a.git("switch", "-q", T1);
+    const found = await a.work("T1");
+    assert.deepEqual([found.isSafe, found.elsewhere, found.commands], [false, ["try-it"], []]);
+    assert.match(savedWords({ ok: true, ...found }, "T1").about, /^“try-it” is a branch in this folder with changes in the files of T1/);
+    await a.git("merge", "-q", "try-it");
+    await type(a, (await a.work("T1")).commands);
+    assert.deepEqual((({ isSafe, elsewhere }) => [isSafe, elsewhere])(await a.work("T1")), [true, []]);
+  });
+
+  test("the next person hears to stop, also if this computer remembers a deleted branch or an older version dropped the names", async () => {
+    const { a, bare, clone } = await repo();
+    const b = await clone("Ben");
+    await b.act("join", { name: "Ben" });
+    await begin(a);
+    await a.commit("a", "half");
+    await a.git("push", "-q", "origin", T1);
+    await b.git("fetch", "-q");
+    await bare("branch", "-D", T1);
+    await a.act("hand", { task: "T1", to: "Ben", stopped: true });
+    const first = await b.startTask();
+    assert.deepEqual([first.isThere, first.before], [false, ["Ana"]]);
+    await b.act("release", { task: "T1" });
+    await a.update((team) => ({ ...team, tasks: team.tasks.map(({ starters, ...item }) => item) }));
+    assert.deepEqual((await b.startTask()).before, ["another person"]);
+    // A finished task without code that opens again has no work that is missing.
+    await b.finishTask({ withoutCode: true });
+    await a.act("reopen", { task: "T1" });
+    assert.deepEqual((await b.startTask()).before, []);
   });
 
   test("a task whose branch is the main branch gets no lines", async () => {

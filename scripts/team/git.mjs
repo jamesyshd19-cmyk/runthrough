@@ -209,14 +209,15 @@ export function openBranches(git) {
       if (!await git(["merge-base", "--is-ancestor", newer, start], { ok: true })) commands.push(`git merge --no-edit ${newer}`);
     }
     for (const { commit } of await missing(earlier, base)) commands.push(`git merge --no-edit ${commit}`);
-    return { commands, push: `git push -u ${remote} ${task.branch}`, isThere, base };
+    // The commands can use a branch that this computer remembers. Only GitHub knows if the branch is still there.
+    return { commands, push: `git push -u ${remote} ${task.branch}`, isThere: Boolean(await findRef(git, remote, old[0])), base };
   }
 
   /**
    * What this folder has for a task and its branch on GitHub does not, with the commands that save it. It changes no file,
    * index or own branch. `isMine` says that the open files here can be work for this task. `finished` has all finished tasks.
    */
-  async function unsaved({ id, branch }, { isMine = true, finished = [] } = {}) {
+  async function unsaved({ id, branch, files }, { isMine = true, finished = [] } = {}) {
     const remote = await findRemote(git);
     const ref = `refs/heads/${branch}`;
     // One question to GitHub, because this computer can still remember a branch that somebody deleted.
@@ -228,7 +229,7 @@ export function openBranches(git) {
     let safe = [there, tip("HEAD"), ...finished.map((task) => task.commit)].filter(Boolean);
     if ((await Promise.all(safe.map(has))).includes(false)) await getBranches(remote);
     safe = (await Promise.all(safe.map(async (commit) => await has(commit) && `^${commit}`))).filter(Boolean);
-    const isSent = async (name) => await git(["rev-list", "--max-count=1", "--stdin"], { input: [name, ...safe].join("\n") + "\n" }) === "";
+    const isSent = async (name, places = []) => await git(["rev-list", "--max-count=1", "--stdin"], { input: [name, ...safe, ...(places.length ? ["--", ...places.map((place) => `:(top,literal)${place}`)] : [])].join("\n") + "\n" }) === "";
 
     const here = await git(["branch", "--show-current"]);
     const isLocal = await has(ref);
@@ -238,7 +239,11 @@ export function openBranches(git) {
     for (const name of saves) if (name !== here && !await isSent(`refs/heads/${name}`)) waiting.push(name);
     const isLocalSent = !isLocal || await isSent(ref);
     const isHere = here === branch, isOn = isHere || saves.includes(here), counts = isMine || isOn;
-    const answer = (commands, conflicts = []) => ({ isMine: counts || !isLocalSent || waiting.length > 0, isThere, here: isOn ? "" : here, isSafe: !commands.length && !conflicts.length, conflicts, commands });
+    // Another own branch can have work on the same files. Only the person knows if it is for this task, so there is no command for it.
+    const elsewhere = [];
+    const names = counts ? (await git(["for-each-ref", "--count=100", "--sort=-committerdate", "--format=%(refname:short)", "refs/heads"])).split("\n") : [];
+    for (const name of names) if (name && ![here, branch, ...saves].includes(name) && !await isSent(`refs/heads/${name}`, files)) elsewhere.push(name);
+    const answer = (commands, conflicts = []) => ({ isMine: counts || !isLocalSent || waiting.length > 0, isThere, here: isOn ? "" : here, isSafe: !commands.length && !conflicts.length && !elsewhere.length, conflicts, elsewhere, commands });
 
     const conflicts = counts ? (await git(["diff", "--name-only", "--diff-filter=U", "-z"])).split("\0").filter(Boolean) : [];
     if (conflicts.length) return answer([], [...new Set(conflicts)]);
