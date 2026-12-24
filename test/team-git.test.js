@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
@@ -13,57 +14,46 @@ import { TeamError } from "../src/team.js";
 const run = promisify(execFile);
 const ref = "refs/runthrough/state";
 const original = { ...process.env };
-let home;
+let home, receiver;
 
 // Node's test runner gives this file its own process. Both the fixture commands and
 // the sessions must use the same isolated Git environment, even from a Git hook.
 before(() => {
-  home = mkdtempSync(join(tmpdir(), "team git "));
+  // The full name: on Windows the temporary folder can have a short one, such as RUNNER~1.
+  home = realpathSync.native(mkdtempSync(join(tmpdir(), "team git ")));
   for (const key of Object.keys(process.env)) if (key.startsWith("GIT_")) delete process.env[key];
   Object.assign(process.env, {
     HOME: home, GIT_CONFIG_GLOBAL: join(home, "gitconfig"), GIT_CONFIG_NOSYSTEM: "1",
     GIT_CEILING_DIRECTORIES: home, GIT_ALLOW_PROTOCOL: "file", GIT_TERMINAL_PROMPT: "0",
     GIT_AUTHOR_NAME: "Tester", GIT_AUTHOR_EMAIL: "test@example.invalid",
     GIT_COMMITTER_NAME: "Tester", GIT_COMMITTER_EMAIL: "test@example.invalid",
-    PATH: home + ":" + original.PATH, REAL_PATH: original.PATH,
   });
-  // Simulate a lost reply only in the marked clone. A failed real push must stay a failure.
-  writeFileSync(join(home, "git"), `#!/bin/sh
-PATH="$REAL_PATH"
-if test -f .git/race; then
-  for arg do
-    if test "$arg" = push; then
-      mv .git/race .git/ready
-      n=0
-      while ! test -f "../first clone/.git/ready" || ! test -f "../second Ana/.git/ready"; do
-        n=$((n + 1))
-        test "$n" -le 100 || exit 2
-        sleep 0.05
-      done
-      break
-    fi
+  // Stands on the other side of a push, only in the clones that ask for it. A failed real push must stay a failure.
+  receiver = join(home, "receive").replaceAll("\\", "/");
+  writeFileSync(receiver, `if test -f .git/race; then
+  mv .git/race .git/ready
+  n=0
+  while ! test -f "../first clone/.git/ready" || ! test -f "../second Ana/.git/ready"; do
+    n=$((n + 1))
+    test "$n" -le 400 || exit 2
+    sleep 0.05
   done
 fi
+git receive-pack "$@" || exit $?
 if test -f .git/drop-reply; then
-  for arg do
-    if test "$arg" = push; then
-      git "$@" || exit $?
-      mv .git/drop-reply .git/reply-dropped
-      exit 1
-    fi
-  done
+  mv .git/drop-reply .git/reply-dropped
+  exit 1
 fi
-exec git "$@"
-`, { mode: 0o755 });
+`);
 });
 
-after(() => {
+after(async () => {
   for (const key of Object.keys(process.env)) if (!(key in original)) delete process.env[key];
   Object.assign(process.env, original);
-  if (home) rmSync(home, { recursive: true, force: true });
+  if (home) await rm(home, { recursive: true, force: true, maxRetries: 10 });
 });
 
-const gitAt = (cwd) => async (...args) => (await run("git", args, { cwd, timeout: 10000 })).stdout.trimEnd();
+const gitAt = (cwd) => async (...args) => (await run("git", args, { cwd, timeout: 30_000 })).stdout.trimEnd();
 const task = (owner, file, needs = []) => ({ owner, title: "Build " + file, files: [file], needs, done: "It runs." });
 const refused = (promise, message) => assert.rejects(promise, (error) => {
   assert.ok(error instanceof TeamError, String(error));
@@ -77,6 +67,11 @@ function person(folder) {
   const session = openSession(folder);
   return {
     folder, git, write, ...session,
+    /** The next push goes through the receiver, which does what this file says. */
+    async onPush(file) {
+      write(".git/" + file, "");
+      await git("config", "remote.origin.receivepack", `sh '${receiver}'`);
+    },
     plan: async (plan) => session.savePlan(plan, (await session.previewPlan(plan)).code),
     async commit(file, text = "new work") {
       write(file, text);
@@ -262,7 +257,7 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     // A program that stands in for GPG. With this setting, "git log" prints its answer before each signed commit.
     b.write("../gpg", "#!/bin/sh\ncat >/dev/null\necho 'Good signature from Ben' >&2\n[ \"$1\" = --status-fd=2 ] && echo '[GNUPG:] SIG_CREATED D' >&2\necho '-----BEGIN PGP SIGNATURE-----'\necho x\necho '-----END PGP SIGNATURE-----'\n");
     chmodSync(join(b.folder, "../gpg"), 0o755);
-    for (const [name, value] of [["log.showSignature", "true"], ["diff.relative", "true"], ["gpg.program", join(b.folder, "../gpg")]]) await b.git("config", name, value);
+    for (const [name, value] of [["log.showSignature", "true"], ["diff.relative", "true"], ["core.autocrlf", "true"], ["gpg.program", join(b.folder, "../gpg")]]) await b.git("config", name, value);
     await b.git("commit", "--amend", "-q", "-S", "--no-edit");
     assert.match(await b.git("log", "-1", "--format=%H"), /Good signature/); // The setting works in this test.
     await b.git("push", "-qf", "origin", second.task.branch);
@@ -316,7 +311,7 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
   test("a successful push with a lost reply records one message", async () => {
     const { a, clone, bare } = await repo();
     await a.act("join", { name: "Ana" });
-    a.write(".git/drop-reply", "");
+    await a.onPush("drop-reply");
     await a.act("say", { text: "once" });
     assert.ok(existsSync(join(a.folder, ".git/reply-dropped")));
     assert.equal(await bare("rev-list", "--count", ref), "2");
@@ -396,7 +391,8 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
   test("reports exact file names including spaces, quotes and non-ASCII letters", async () => {
     const { a } = await repo();
     const branch = await begin(a);
-    const file = `東京 "Sam's" work.js`;
+    // Windows has no file names with a double quote.
+    const file = process.platform === "win32" ? "東京 Sam's work.js" : `東京 "Sam's" work.js`;
     await a.commit(file);
     await a.git("push", "origin", branch);
     assert.deepEqual((await a.finishTask({})).unplanned, [file]);
@@ -473,8 +469,8 @@ test("only one clone of the same person wins a simultaneous start", async (t) =>
   await b.act("join", { name: "Ana" });
   await a.plan({ tasks: [task("Ana", "a")] });
   const count = Number(await bare("rev-list", "--count", ref));
-  a.write(".git/race", "");
-  b.write(".git/race", "");
+  await a.onPush("race");
+  await b.onPush("race");
   t.mock.timers.enable({ apis: ["Date"], now: 1750000000000 });
   process.env.GIT_AUTHOR_DATE = process.env.GIT_COMMITTER_DATE = "2025-06-15T15:06:40Z";
   const results = await Promise.allSettled([a.startTask("T1"), b.startTask("T1")]);
@@ -500,6 +496,7 @@ test("a Git error gets the right sentence, whatever the names and numbers in it"
     "ssh: connect to host github.com port 22: Network is unreachable");
   says(/^Git could not do this/,
     "error: cannot lock ref 'refs/remotes/origin/fix/connection': is at a403403 but expected 1234567",
+    "error: cannot lock ref 'refs/remotes/origin/ben's-network': is at a40 but expected 1234567",
     "error: fetching ref refs/remotes/origin/feature/network failed: incorrect old value provided",
     "error: cannot lock ref 'refs/remotes/origin/main': is at ea7b403fe5db but expected 56915");
 });
