@@ -2,6 +2,7 @@
 // It listens on this computer only (127.0.0.1) and serves only the files the page needs.
 import { once } from "node:events";
 import { spawn } from "node:child_process";
+import { realpathSync } from "node:fs";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
@@ -86,7 +87,9 @@ export async function serve(port = 0, folder = process.cwd()) {
       await once(server, "listening");
       return { server, url: `http://127.0.0.1:${server.address().port}/` };
     } catch (error) {
-      if (error.code !== "EADDRINUSE" || port >= 65535) throw error;
+      // Windows keeps some ports for itself, and then the answer is EACCES.
+      const isTaken = error.code === "EADDRINUSE" || (error.code === "EACCES" && port >= 1024);
+      if (!isTaken || port >= 65535) throw error;
       console.warn(`Port ${port} is busy. Trying ${port + 1}.`);
       port++;
     }
@@ -110,4 +113,5 @@ export async function open({ show = false } = {}) {
   browser.unref();
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) await open({ show: process.env.npm_lifecycle_event === "start" });
+// Node gives the real path of this file, but the path in the command can go through a link.
+if (realpathSync(process.argv[1] ?? "") === fileURLToPath(import.meta.url)) await open({ show: process.env.npm_lifecycle_event === "start" });

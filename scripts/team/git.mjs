@@ -8,6 +8,8 @@ import { TeamError, emptyTeam, readTeam } from "../../src/team.js";
 const REF = "refs/runthrough/state";
 const FILE = "team.json";
 const TRIES = 8;
+// Windows looks for a program in the present folder first. That is the team's repository, and a "git.exe" in it must not run.
+if (process.platform === "win32") process.env.NoDefaultCurrentDirectoryInExePath = "1";
 // Commits of the shared project carry no name or email of a person.
 const AUTHOR = Object.fromEntries(["AUTHOR", "COMMITTER"].flatMap((role) => [[`GIT_${role}_NAME`, "Runthrough"], [`GIT_${role}_EMAIL`, "runthrough@localhost"]]));
 
@@ -32,9 +34,11 @@ export function openRepository(folder) {
   const steady = ["-c", "log.showSignature=false", "-c", "diff.relative=false"];
   function git(args, { input = "", env = {}, ok = false } = {}) {
     return new Promise((resolve, reject) => {
+      // windowsHide: without it, each Git command can show a black window for a moment on Windows.
+      // GCM_INTERACTIVE: the login helper of Git must not open its own window each time that the board looks at GitHub.
       const child = execFile("git", [...steady, ...args], {
-        cwd: folder, timeout: 30_000, maxBuffer: 16 * 1024 * 1024,
-        env: { ...process.env, GIT_TERMINAL_PROMPT: "0", LC_ALL: "C", ...env },
+        cwd: folder, timeout: 30_000, maxBuffer: 16 * 1024 * 1024, windowsHide: true,
+        env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never", LC_ALL: "C", ...env },
       }, (error, stdout, stderr) => {
         if (!error) return resolve(ok ? true : stdout.replace(/\n$/, ""));
         if (ok) return resolve(false);
@@ -52,7 +56,7 @@ const UNKNOWN = "Git could not do this:";
 
 export function explain(error, stderr) {
   // A branch can have the name "fix/connection". So names and addresses do not count, only what Git says about them.
-  const words = stderr.replace(/'[^'\n]*'|\S*\/\S*/g, "");
+  const words = stderr.replace(/\S*\/\S*|'[^'\n]*'/g, "");
   if (error.killed) return "GitHub did not answer in 30 seconds. Check the connection, then try again.";
   if (/not a git repository/i.test(words)) return "This folder is not a Git repository. Open your assistant in the team's repository.";
   if (/could not read|authentication|permission denied|\b403\b|access rights|repository not found/i.test(words)) {
