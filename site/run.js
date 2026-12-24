@@ -253,7 +253,7 @@ let last = performance.now(), clock = 0, seen = scrollY, push = 0;
 
 function draw(now) {
   const dt = MathUtils.clamp((now - last) / 1000, 0, 0.05), size = width * 0.42;
-  slow = Math.max(0, slow + (now - last > 24 ? Math.min(20, (now - last) / 24) : -1));
+  if (!isStill()) slow = Math.max(0, slow + (now - last > 24 ? Math.min(20, (now - last) / 24) : -1)); // A run that stands still waits between two pictures.
   if (slow > 90 && sharp > 1) { // This computer is not fast enough. Fewer pixels, and then one for each pixel of the page.
     renderer.setPixelRatio(sharp = sharp === 2 ? Math.min(devicePixelRatio, 1.5) : 1);
     slow = 0;
