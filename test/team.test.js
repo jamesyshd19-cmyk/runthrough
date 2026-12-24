@@ -2,9 +2,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  TEAM_LIMITS, TeamError, addTask, before, branchOf, crossings, divide, emptyTeam, findPerson, findTask, finish, hand, inbox,
+  NAME_TAKEN, TEAM_LIMITS, TeamError, addTask, before, branchOf, checkName, crossings, divide, emptyTeam, findPerson, findTask, finish, hand, inbox,
   join, leave, markSeen, minutesOf, nextTask, placesMeet, readPlace, readTeam, release, removeTask, reopen, say, setPlan,
-  start, strayFiles, under, waitsFor,
+  spareTasks, start, strayFiles, under, waitsFor,
 } from "../src/team.js";
 
 const NOW = 1_000_000;
@@ -39,6 +39,45 @@ test("a person joins once, and joining again only changes the AI", () => {
   const team = join(join(emptyTeam(), { name: "Maya", agent: "Claude" }), { name: " maya ", agent: "Codex" });
   assert.deepEqual(team.people, [{ name: "Maya", agent: "Codex" }]);
   assert.deepEqual(join(team, { name: "MAYA" }).people, team.people); // no AI given: the old one stays
+});
+
+test("a name in use is refused, unless this copy had it or the person says that it is them", () => {
+  const team = teamOf("Ana", "Ben");
+  const taken = (name, more) => assert.throws(() => checkName(team, name, more), (error) => {
+    assert.ok(error instanceof TeamError);
+    assert.equal(error.code, NAME_TAKEN);
+    assert.equal(error.message, "Ana is in the team already. If you are Ana on another computer, say so. If not, use another name, for example Ana B.");
+    return true;
+  });
+  taken("Ana");
+  taken(" ana\n");
+  taken("Ana", { before: "Ben" });
+  for (const again of ["true", 1, {}, null]) taken("Ana", { again });
+  checkName(team, "Cleo");
+  checkName(team, "ANA", { before: "Ana" });
+  checkName(team, "Ana", { again: true });
+  // The other name is free, and it stays different when it is cut at the limit.
+  assert.throws(() => checkName(teamOf("Ana", "Ana B"), "Ana"), /for example Ana C\.$/);
+  const long = teamOf("a".repeat(TEAM_LIMITS.name));
+  assert.throws(() => checkName(long, long.people[0].name), (error) => {
+    const other = /for example (.+)\.$/.exec(error.message)[1];
+    return join(long, { name: other }).people.length === 2;
+  });
+});
+
+test("tasks for a person who joins late: not started, without a crossing, and the ready ones first", () => {
+  const task = (id, files, needs = []) => ({ id, title: id, owner: "Ana", files, needs, done: "It runs." });
+  let team = setPlan(teamOf("Ana", "Ben"), { tasks: [task("T1", ["a/"]), task("T2", ["b/"], ["T1"]), task("T3", ["a/x"]), task("T4", ["c/"]), task("T5", ["d/"])] });
+  const spare = () => spareTasks(team, "Ben").map(({ id }) => id);
+  assert.deepEqual(spare(), ["T4", "T5", "T2"]); // T1 and T3 change the same place, so one alone cannot move.
+  team = start(team, "Ana", "T4", 1);
+  assert.deepEqual(spare(), ["T5", "T2"]);
+  assert.deepEqual(spareTasks(team, "Ana"), []);
+  // A task on the same files as finished work can move only when that work is in the main branch.
+  let later = setPlan(teamOf("Ana", "Ben"), { tasks: [task("T1", ["a/"]), task("T2", ["a/"])] });
+  later = finish(start(later, "Ana", "T1", 1), "Ana", "T1", { commit: "abc1234" }, 2);
+  assert.deepEqual([[], ["T1"]].map((merged) => spareTasks(later, "Ben", merged).length), [0, 1]);
+  for (const { id } of spareTasks(team, "Ben")) assert.equal(findTask(hand(team, id, "Ben"), id).owner, "Ben");
 });
 
 test("a person needs a name that is not the word for the whole team", () => {

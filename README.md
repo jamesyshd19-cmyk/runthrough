@@ -14,35 +14,25 @@ Runthrough is free and open source. It has no AI, no account and no online serve
 
 ## Quick start
 
-Your team needs a GitHub repository with a first commit. Each person needs their own copy of it, permission to push, [Node.js](https://nodejs.org/) 22 or newer, [Git](https://git-scm.com/), and Claude Code or Codex.
+Your team needs one GitHub repository with a first commit, and each person must be able to push to it. On GitHub, the owner adds people under **Settings → Collaborators**. Each person needs [Node.js](https://nodejs.org/) 22 or newer, [Git](https://git-scm.com/), and Claude Code or Codex.
 
-**1. Connect your AI.** Each person runs one of these once, in a terminal.
-
-Claude Code:
+**1. Each person joins.** Run this in a terminal, with the name of your own repository:
 
 ```sh
-claude mcp add --scope user runthrough -- npx -y github:jamesyshd19-cmyk/runthrough
+npx -y github:jamesyshd19-cmyk/runthrough join ana/plant-pal
 ```
 
-Codex:
+The command copies the project, adds you to the team and connects your AI. It shows you what it will do and asks you first. This downloads and runs code from this repository, and you can [use one fixed version](docs/connect-your-ai.md#terminal-setup-for-claude-code-or-codex).
 
-```sh
-codex mcp add runthrough -- npx -y github:jamesyshd19-cmyk/runthrough
-```
-
-**2. Join.** Start your AI in your copy of the repository. Use your own name:
-
-> Join the Runthrough team as Ana.
-
-**3. Open the board.** Run this in a terminal in the repository. The page opens on your computer.
+**2. One person gives the plan.** Wait until everyone has joined. Then open the page in the folder of the project:
 
 ```sh
 npx -y github:jamesyshd19-cmyk/runthrough
 ```
 
-**4. Give the plan.** Wait until everyone has joined. One person pastes the plan on the **Build** page, selects **Copy it for your AI**, and pastes it into their AI. The AI shows the division before it saves it.
+Paste the plan, select **Copy it for your AI**, and paste it into your AI. The AI shows the division before it saves it.
 
-**5. Build.** Each person tells their AI:
+**3. Each person builds.** Tell your AI:
 
 > Do my next Runthrough task.
 

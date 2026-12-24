@@ -1,7 +1,7 @@
 // The tools that a person's own assistant uses to work in a team. Each answer is short text:
 // what happened, what to do now, and what the teammates said.
 import { PlanError } from "../../src/plan.js";
-import { TEAM_LIMITS, TeamError, findTask, inbox, markSeen, minutesOf, nextTask, waitsFor } from "../../src/team.js";
+import { NAME_TAKEN, TEAM_LIMITS, TeamError, findTask, inbox, markSeen, minutesOf, nextTask, spareTasks, waitsFor } from "../../src/team.js";
 import { openSession } from "../team/session.mjs";
 import { validate } from "./tools.mjs";
 
@@ -33,8 +33,11 @@ export const teamTools = [
   },
   {
     name: "join_team",
-    description: "Adds this person to the team of this repository. The first person makes the team. Ask for the name if you do not know it. If the person is in the team already, for example on a second laptop, use exactly the same name.",
-    inputSchema: record({ name: person("The person's first name"), agent: person("Which assistant you are, for example Claude Code or Codex") }, ["name", "agent"]),
+    description: "Adds this person to the team of this repository. The first person makes the team. Ask for the name if you do not know it. A name that somebody in the team has is refused, except in the copy of the repository that had it before.",
+    inputSchema: record({
+      name: person("The person's first name"), agent: person("Which assistant you are, for example Claude Code or Codex"),
+      again: { type: "boolean", description: "true only if the user says that they are this person, in the team already, on another computer or in another copy of the repository. Never decide this yourself: with a wrong true, the user gets the tasks and messages of a teammate." },
+    }, ["name", "agent"]),
     annotations: { ...answer, idempotentHint: true },
   },
   {
@@ -103,17 +106,34 @@ function board(team, me, merged = [], now = Date.now()) {
   ]).join("\n");
 }
 
-const askToPlan = (team) => team.people.length > 1
+const isAlone = (team) => team.people.length === 1;
+const ALONE = "Tell the user: the others are not in the team yet, so every task is for the user. When the others join, the work needs a new division. Call plan_work again then, before anyone starts a task.";
+
+const askToPlan = (team) => !isAlone(team)
   ? "There is no plan yet. One person gives you the plan, and you call plan_work."
   : "Now each other person joins from their own computer. Then one person gives the plan, and that assistant calls plan_work.";
 
-function headline(team, me) {
+const NO_FILES = "Tell the user: the repository on GitHub has no files yet. One person adds a README on GitHub, or pushes a first commit. Before that, nobody can start a task.";
+
+/** A person who joined after the plan. The AI may not take a task for them, because people decide who does what. */
+function noTask(team, me, merged) {
+  const spare = spareTasks(team, me, merged).slice(0, 3).map((task) => `${task.id} ${task.title} (${task.owner})`);
+  return [
+    "You have no task yet. Ask the user what they want, and do not take a task yourself.",
+    spare.length ? `A teammate can give the user a task that nobody started, for example ${spare.join(", ")}. After they agree, call change_task with give.` : "No open task of a teammate can move to the user now.",
+    "Or the user asks for a new task, and you call change_task with add.",
+    team.tasks.every((task) => task.state === "todo") && "Nobody has started yet, so the team can also divide the whole plan again with plan_work.",
+  ].filter(Boolean).join(" ");
+}
+
+function headline(team, me, merged = []) {
   if (!team.tasks.length) return askToPlan(team);
   const next = nextTask(team, me);
   const mine = team.tasks.filter((task) => task.owner === me);
   const done = team.tasks.filter((task) => task.state === "done").length;
   if (done === team.tasks.length) return `All ${done} tasks are done. The people merge the branches on GitHub and try the whole project. Then plan the demo with create_demo_plan and practise it in the app.`;
   const now = next ? `${next.state === "doing" ? "You work on" : "Next for you:"} ${next.id} ${next.title}.`
+    : !mine.length ? noTask(team, me, merged)
     : mine.every((task) => task.state === "done") ? "All your tasks are done."
       : `You wait. ${mine.filter((task) => task.state === "todo").map((task) => `${task.id} ${stateOf(team, task, [])}`).join("; ")}.`;
   return `${done} of ${team.tasks.length} tasks done. ${now}`;
@@ -135,23 +155,28 @@ async function news(session, team, me) {
 
 const calls = {
   async team_status(session) {
-    const { team, me, repository, merged } = await session.view();
-    if (!team) return ["This repository has no team yet. Ask the user for their name, then call join_team."];
-    if (!me) return [`The team has ${team.people.map((item) => item.name).join(", ")}. This person has not joined on this computer. Ask for the name, then call join_team.`];
-    return [headline(team, me), team.tasks.length && `Project: ${team.name || repository}. Goal:\n${quote(team.goal || "not written yet")}`, board(team, me, merged), await news(session, team, me)];
+    const { team, me, repository, merged, empty } = await session.view();
+    const noFiles = empty && NO_FILES;
+    if (!team) return ["This repository has no team yet. Ask the user for their name, then call join_team.", noFiles];
+    if (!me) return [`The team has ${team.people.map((item) => item.name).join(", ")}. This person has not joined on this computer. Ask for the name, then call join_team.`, noFiles];
+    return [headline(team, me, merged), noFiles, team.tasks.length && `Project: ${team.name || repository}. Goal:\n${quote(team.goal || "not written yet")}`, board(team, me, merged), await news(session, team, me)];
   },
   async join_team(session, values) {
-    const team = await session.act("join", values);
+    const team = await session.act("join", values).catch((error) => {
+      if (error.code !== NAME_TAKEN) throw error;
+      throw new TeamError(`${error.message}\nAsk the user which one is true. Then call join_team with again: true, or with the other name.`, error.code);
+    });
     const me = await session.me();
-    const { repository } = await session.view(team);
+    const { repository, empty, merged } = await session.view(team);
     return [`${me} is in the team of ${repository || "this repository"}. The team: ${team.people.map((item) => `${item.name} (${item.agent})`).join(", ")}.`,
-      "Everyone who can read this repository can read the plan and the messages.", headline(team, me), await news(session, team, me)];
+      "Everyone who can read this repository can read the plan and the messages.", empty && NO_FILES, headline(team, me, merged), await news(session, team, me)];
   },
   async plan_work(session, { division, ...plan }) {
     if (!division) {
       const { team: next, code, replaces } = await session.previewPlan(plan);
       const idle = next.people.map((item) => item.name).filter((name) => !minutesOf(next, name));
       return ["Not saved yet. This is the division:", board(next, await session.me()),
+        isAlone(next) && ALONE,
         idle.length && `Tell the user: ${idle.join(" and ")} has no task in this plan.`,
         replaces && `Tell the user: this replaces the plan of ${replaces} tasks that the team has now. Nobody has started it.`,
         `Show it to the user. If they agree, call plan_work again with the same plan and division: "${code}".`];
@@ -159,12 +184,12 @@ const calls = {
     const team = await session.savePlan(plan, division);
     const me = await session.me();
     const ready = team.tasks.filter((task) => !waitsFor(team, task).length).map((task) => `${task.id} (${task.owner})`);
-    return [`The plan is saved. Ready to start: ${ready.join(", ")}.`, board(team, me), headline(team, me)];
+    return [`The plan is saved. Ready to start: ${ready.join(", ")}.`, board(team, me), isAlone(team) && ALONE, headline(team, me)];
   },
   async start_task(session, { task: id }) {
     const { team, task, commands, push, again } = await session.startTask(id);
     const me = await session.me();
-    if (!task) return [headline(team, me), await news(session, team, me)];
+    if (!task) return [headline(team, me, (await session.view(team)).merged), await news(session, team, me)];
     const earlier = task.needs.map((need) => findTask(team, need)).filter((need) => need.note);
     return [
       `${again ? "You are already on" : "You have"} ${task.id} ${task.title}.${again ? " If another session works on it, stop here." : ""}`,

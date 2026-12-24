@@ -4,11 +4,11 @@
 import { CONNECT_COMMANDS, hasContent } from "../assist.js";
 import { LIMITS, createStep } from "../plan.js";
 import { exampleTeam } from "../team-example.js";
-import { waitsFor } from "../team.js";
+import { NAME_TAKEN, waitsFor } from "../team.js";
 import { $, ask, keepFocus, make } from "./dom.js";
 import { app, onDraw, replaceWithUndo } from "./state.js";
 import { drawBoard, drawMessages, tick } from "./team-board.js";
-import { checked, count, listNames, nextThing, planWords, progress, stateOf, unread } from "./team-words.js";
+import { aloneNote, checked, count, listNames, nextThing, planWords, progress, stateOf, unread } from "./team-words.js";
 import { currentView, onView, openView } from "./views.js";
 
 const isLive = document.querySelector('meta[name="runthrough-team"]')?.content === "on";
@@ -40,7 +40,7 @@ async function request(body) {
   }).catch(() => null);
   const answer = await response?.json().catch(() => null);
   if (!answer || typeof answer !== "object") return { ok: false, problem: NO_ANSWER };
-  return answer.ok ? answer : { ok: false, problem: String(answer.problem || NO_ANSWER) };
+  return answer.ok ? answer : { ok: false, problem: String(answer.problem || NO_ANSWER), code: answer.code };
 }
 
 async function check() {
@@ -67,7 +67,7 @@ function use(answer) {
   draw();
 }
 
-/** Sends one action for a form, and shows a problem next to it. True when it worked. */
+/** Sends one action for a form, and shows a problem next to it. `ok` is true when it worked. */
 async function send(form, problemId, body) {
   const buttons = form.querySelectorAll("button");
   buttons.forEach((button) => { button.disabled = true; });
@@ -79,11 +79,11 @@ async function send(form, problemId, body) {
   if (!answer.ok) {
     $(problemId).textContent = answer.problem;
     $(problemId).hidden = false;
-    return false;
+    return answer;
   }
   if (mine === turn) use(answer);
   plan();
-  return true;
+  return answer;
 }
 
 // ---------- Drawing ----------
@@ -98,6 +98,7 @@ function draw() {
   $("team-loading").hidden = Boolean(view || problem);
   $("team-problem").hidden = !problem;
   $("team-problem").textContent = problem && view ? `The last check failed, so this board can be old. ${problem}` : problem;
+  $("team-empty").hidden = !view?.empty;
   $("team-place").textContent = view?.repository ? `Project in ${view.repository}` : "Project";
   $("team-name").textContent = team?.name || view?.repository?.split("/").at(-1) || "Your team";
   $("team-footer").textContent = isLive
@@ -114,6 +115,7 @@ function draw() {
   const joined = (team?.people ?? []).map(({ name, agent }) => `${name}${name === view.me ? " (you)" : ""}${agent ? `, with ${agent}` : ""}`);
   $("team-joined").textContent = `In the team: ${listNames(joined)}.`;
   $("team-build").hidden = !hasTasks;
+  $("team-alone").textContent = isLive && hasTasks ? aloneNote(view) : "";
   $("team-connect").hidden = !hasTasks; // The first step has the same button.
   $("team-messages").hidden = !hasTasks && !team?.messages.length;
   $("say-form").hidden = !isLive || !isMember;
@@ -143,7 +145,8 @@ function drawPlanForm(team, isMember) {
   again.hidden = !isLive || !isMember || (isStarted && !(again.open && $("plan-text").value));
   const isLate = isLive && isStarted;
   const note = isLate ? "Work has started, so this team cannot get a new plan now. Your text is still here."
-    : isLive && hasTasks ? "Nobody has started yet, so a new plan can still replace this one." : "";
+    : isLive && hasTasks ? "Nobody has started yet, so a new plan can still replace this one."
+    : isLive && isMember ? aloneNote(view) : "";
   if ($("plan-note").textContent !== note) $("plan-note").textContent = note; // A screen reader says it only when it changes.
   $("copy-plan").disabled = isLate;
 }
@@ -270,7 +273,7 @@ async function changeTask(event) {
   const task = openTask;
   if (action === "remove" && !await ask({ title: `Remove ${task}?`, text: "The task goes away for the whole team.", yes: "Remove it", no: "Keep it" })) return;
   const more = action === "hand" ? { to: $("task-to").value } : action === "remove" ? {} : { note: $("task-note").value };
-  if (await send($("task-form"), "task-problem", { do: action, task, ...more }) && openTask === task) $("task-dialog").close();
+  if ((await send($("task-form"), "task-problem", { do: action, task, ...more })).ok && openTask === task) $("task-dialog").close();
 }
 
 // ---------- Buttons and forms ----------
@@ -336,18 +339,45 @@ function act() {
   }
 }
 
+function clearTaken() {
+  $("join-again").hidden = true;
+  $("join-name").removeAttribute("aria-invalid");
+}
+
+/** `again` only after the person said that they are in the team already, on another computer. */
+async function joinTeam({ again = false } = {}) {
+  const name = $("join-name").value.trim();
+  const { ok, code } = await send($("join-form"), "join-problem", { do: "join", name, agent: $("join-agent").value.trim(), ...(again && { again }) });
+  if (ok) {
+    clearTaken();
+    $(view.team.tasks.length ? "team-check" : "start-connect").focus(); // The form goes away, so the keyboard needs another place.
+  } else if (again) {
+    $("join-again").focus(); // Another problem, for example with the connection. The person can try again.
+  } else if (code === NAME_TAKEN && $("join-name").value.trim() === name) { // The person may have written another name in the meantime.
+    $("join-again").textContent = `I am ${name}, on another computer`;
+    $("join-again").hidden = false;
+    $("join-name").setAttribute("aria-invalid", "true");
+    // Not on the new button: a second Enter must not make somebody another person.
+    $("join-name").focus();
+    $("join-name").select();
+  } else clearTaken();
+}
+
 function connectForms() {
   $("join-form").addEventListener("submit", async (event) => {
     event.preventDefault();
-    const name = $("join-name").value.trim();
-    // The form goes away, so the keyboard needs another place.
-    if (await send($("join-form"), "join-problem", { do: "join", name, agent: $("join-agent").value.trim() })) $(view.team.tasks.length ? "team-check" : "start-connect").focus();
+    joinTeam();
+  });
+  $("join-again").addEventListener("click", () => joinTeam({ again: true }));
+  $("join-name").addEventListener("input", () => { // The sentence and the button are for the name that was refused, not for the next one.
+    if (!$("join-again").hidden) $("join-problem").hidden = true;
+    clearTaken();
   });
   $("say-form").addEventListener("submit", async (event) => {
     event.preventDefault();
     const text = $("say-text").value;
     $("say-status").textContent = "";
-    if (!await send($("say-form"), "say-problem", { do: "say", to: $("say-to").value, text, task: $("say-task").value })) return;
+    if (!(await send($("say-form"), "say-problem", { do: "say", to: $("say-to").value, text, task: $("say-task").value })).ok) return;
     if ($("say-text").value === text) $("say-text").value = ""; // The user may have written more in the meantime.
     $("say-status").textContent = "Sent.";
   });

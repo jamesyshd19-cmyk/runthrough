@@ -7,8 +7,15 @@ const TASK_NUMBER = /^[A-Z][A-Z0-9]{0,5}$/;
 const SMALLEST_TASK = 5;
 const DEFAULT_MINUTES = 30;
 
-export class TeamError extends Error {}
-const refuse = (message) => { throw new TeamError(message); };
+/** `code` is for a caller that offers a way out of one certain problem. The sentence can change, and the code does not. */
+export class TeamError extends Error {
+  constructor(message, code = "") {
+    super(message);
+    this.code = code;
+  }
+}
+export const NAME_TAKEN = "name-taken";
+const refuse = (message, code) => { throw new TeamError(message, code); };
 
 // ---------- Reading what a person or an AI wrote ----------
 
@@ -76,6 +83,18 @@ export function join(team, value) {
       ? team.people.map((person) => (same(person.name, clean) ? { ...person, agent: kind || person.agent } : person))
       : [...team.people, { name: clean, agent: kind }],
   };
+}
+
+/**
+ * Refuses a name that somebody in the team has, so that nobody becomes another person by mistake.
+ * `before` is the name that this copy of the repository had. `again` is true when the person says that it is them.
+ */
+export function checkName(team, name, { before = "", again = false } = {}) {
+  const clean = line(name, TEAM_LIMITS.name);
+  const known = team.people.find((person) => same(person.name, clean))?.name;
+  if (!known || again === true || same(known, before)) return;
+  const free = [..."BCDEFGHIJ"].map((letter) => `${known.slice(0, TEAM_LIMITS.name - 2)} ${letter}`).find((other) => !team.people.some((person) => same(person.name, other)));
+  refuse(`${known} is in the team already. If you are ${known} on another computer, say so. If not, use another name, for example ${free}.`, NAME_TAKEN);
 }
 
 /** Takes out a person who has no tasks, for example a name with a typing mistake. */
@@ -337,6 +356,14 @@ export function hand(team, id, name, merged = []) {
   const next = change(team, task.id, { owner: person.name });
   refuseCrossing(next.tasks, task.id, merged);
   return next;
+}
+
+/** Tasks of others that this person could get now: nobody started them, and the work would not cross. The ones that are ready come first. `merged` has the numbers of the finished tasks that are in the main branch. */
+export function spareTasks(team, name, merged = []) {
+  const commits = team.tasks.filter((task) => merged.includes(task.id)).map((task) => task.commit);
+  const fits = (task) => { try { return Boolean(hand(team, task.id, name, commits)); } catch { return false; } };
+  const waits = (task) => (waitsFor(team, task).length ? 1 : 0);
+  return team.tasks.filter((task) => task.state === "todo" && !same(task.owner, name) && fits(task)).sort((a, b) => waits(a) - waits(b));
 }
 
 // ---------- Talking ----------

@@ -14,39 +14,53 @@ Each person needs:
 
 - a computer with [Node.js](https://nodejs.org/) 22 or newer and [Git](https://git-scm.com/)
 - [Claude Code](https://code.claude.com/docs/en/overview) or [Codex](https://developers.openai.com/codex/), with their own subscription
-- the right to push to the repository, and their own copy of it (`git clone`)
+- the right to push to the repository. The owner adds people on GitHub under **Settings → Collaborators**, and each person accepts
 
 The Claude Desktop extension does not have the team tools, because it does not know your project folder. It only makes demo plans.
 
-## Set up, once for each person
+## Join, once for each person
 
-**1. Connect your AI.** Run one of these in a terminal:
+Everyone runs this in a terminal, also the person who made the repository. Use the name of your own repository:
 
 ```sh
-claude mcp add --scope user runthrough -- npx -y github:jamesyshd19-cmyk/runthrough
-codex mcp add runthrough -- npx -y github:jamesyshd19-cmyk/runthrough
+npx -y github:jamesyshd19-cmyk/runthrough join ana/plant-pal
 ```
 
-This downloads and runs code from the Runthrough repository. [Connect your AI](connect-your-ai.md) shows how to use one fixed version and how to remove it.
+The command shows what it will do and asks you first. It asks again before it changes your AI:
 
-**2. Join the team.** Start your AI in your copy of the team's repository. Then say:
+1. It copies the project into a new folder, or uses your copy if you have one.
+2. It adds your first name to the team. A team has at most 8 people.
+3. It connects Runthrough to your Claude Code or Codex.
+4. It offers to start your AI in the project.
 
-> Join the Runthrough team as Ana.
+You can run it again at any time, for example after a mistake or to change your AI.
 
-Use your own first name or a nickname. On a second laptop, use exactly the same name. The first person makes the team. A team has at most 8 people.
+The first time, outside the project, the command starts no program from the team's repository. Inside the project folder, npm and your AI can read settings and start programs from it. So join only a team whose people you know.
 
-**3. Look at the board.** In a terminal, in the same folder, run:
+If somebody has your name already, use another one, for example Ana B. On a second laptop, use the same name, and say yes when the command asks if you are the same person.
+
+The command downloads and runs code from the Runthrough repository. [Connect your AI](connect-your-ai.md) shows how to use one fixed version, how to connect an AI by hand, and how to remove it.
+
+**Look at the board.** In the folder of the project, run:
 
 ```sh
 npx -y github:jamesyshd19-cmyk/runthrough
 ```
 
-The page opens in your browser. It shows who does what, what is ready, what waits and the messages. It runs only on your computer.
+The page opens in your browser. It shows who is in the team, who does what, what waits and the messages. It runs only on your computer.
 The public website shows an example team. It cannot show your own team.
+
+### Connect the AI of everyone at once
+
+This is optional. One person runs `npx -y github:jamesyshd19-cmyk/runthrough setup` in the project. It writes an entry into two files, `.mcp.json` for Claude Code and `.codex/config.toml` for Codex. Look at the files, then push them to your main branch.
+
+After that, the AI of each teammate asks one time to trust the project, and Runthrough is connected. The first time, both files name exactly the version of Runthrough that writes them, so everyone uses the same one. It is the long number after `#`. If there is no number, each person gets the newest version. If one file has an entry already, that entry stays, and the other AI gets the same version.
+
+A file like this can start a program on the computer of each teammate. So accept changes to it only from people you trust. Claude Code on Windows cannot use the shared file. There, the join command connects it.
 
 ## Plan the work
 
-Wait until everyone has joined. Then one person pastes the plan on the **Build** page, presses **Copy it for your AI**, and pastes it into their AI. You can also write it to your AI yourself:
+Wait until everyone has joined. You can plan alone, but the work needs a new division when the others join. Then one person pastes the plan on the **Build** page, presses **Copy it for your AI**, and pastes it into their AI. You can also write it to your AI yourself:
 
 > Divide this plan with Runthrough. We build Plant Pal. A sensor reads the soil, a server sends a message when it is dry, and a page shows the last value.
 
@@ -126,6 +140,13 @@ After the first task starts, you cannot replace the whole plan. You change singl
 | Take out a person | If the person has no tasks, for example after a typing mistake in the name |
 
 You can also change tasks on the page, except to add one.
+
+**A friend who joins after the plan** has no task yet. Runthrough does not take one from somebody else. There are three ways:
+
+- Press **Change** at a task that nobody started, and give it to your friend. You can also ask your AI to do it.
+- Ask an AI to add a new task for your friend.
+- If nobody has started any task, give the plan again. Then Runthrough divides it for everyone.
+
 To change the files, the check or the time of a task that nobody started, remove it and add a new one.
 
 ## Who can read what
@@ -162,7 +183,8 @@ To remove the plan for the whole team, run `git push origin --delete refs/runthr
 | Git Bash on Windows shows nothing after the command that opens the page | Stop it with Ctrl+C. Add a space and `open` at the end of the command |
 | "This folder is not a Git repository" | Start your AI in your copy of the team's repository |
 | "This repository is not on GitHub yet" | Push the repository to GitHub first |
-| "The repository on GitHub is empty" | One person pushes a first commit |
+| "The repository on GitHub has no files yet" or "is empty" | One person adds a README on GitHub, or pushes a first commit |
+| A name "is in the team already" | Use another name. If it is you on another computer, say so to your AI, or press the button on the page |
 | "GitHub refused the access" | Run `git push` once in a terminal and sign in. Check that you can push to the repository |
 | "Join the team first" | Say "Join the Runthrough team as" and your name. Each copy of the repository needs this once |
 | A task "has already been started" | Another chat of yours can be on it. If not, ask your AI to put the task back |
