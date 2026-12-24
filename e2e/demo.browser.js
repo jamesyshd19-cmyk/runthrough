@@ -74,7 +74,7 @@ scenario("an empty part says what it is for and has one strong button", async op
   const firstOf = view => p.evaluate(`document.querySelector("#view-${view} .actions button").innerText`);
   const go = view => p.click(`.views a[href="#${view}"]`);
   await go("practice");
-  assert.match(await p.text("#no-runs"), /out loud[^]*who speaks[^]*needs a title/);
+  assert.match(await p.text("#view-practice"), /out loud[^]*who speaks[^]*needs a title/);
   assert.equal(await p.visible("#all-runs"), false);
   assert.deepEqual(await strong("practice"), ["Write step 1"]);
   await go("questions");

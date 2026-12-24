@@ -35,7 +35,7 @@ export function whatItMeans(plan, run) {
   if (tooShort) return { text: tooShort, colour: "too-short" };
   if (run.outcome === "drill") return { text: "This counts as backup practice.", colour: "good" };
   const over = run.seconds - plan.limitSeconds;
-  return over > 0 ? { text: `Not a good run yet: ${formatTime(over)} over the limit.`, colour: "too-short" }
+  return over > 0 ? { text: `Not a good run yet: ${formatTime(over)} over the limit. Your two good runs in a row start again.`, colour: "too-short" }
     : { text: `This is a good run, with ${formatTime(-over)} to spare.`, colour: "good" };
 }
 

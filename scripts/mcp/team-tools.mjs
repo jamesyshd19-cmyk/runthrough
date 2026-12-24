@@ -118,7 +118,8 @@ const NO_FILES = "Tell the user: the repository on GitHub has no files yet. One 
 
 /** A person who joined after the plan. The AI may not take a task for them, because people decide who does what. */
 function noTask(team, me, merged) {
-  const spare = spareTasks(team, me, merged ?? []).slice(0, 3).map((task) => `${task.id} ${task.title} (${task.owner})`);
+  if (!merged) return "You have no task yet. GitHub did not answer, so call team_status again in a minute to see what you can take over.";
+  const spare = spareTasks(team, me, merged).slice(0, 3).map((task) => `${task.id} ${task.title} (${task.owner})`);
   return [
     "You have no task yet. Ask the user what they want, and do not take a task yourself.",
     spare.length ? `A teammate can give the user a task that nobody started, for example ${spare.join(", ")}. After they agree, call change_task with give.` : "No open task of a teammate can move to the user now.",
