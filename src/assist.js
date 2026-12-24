@@ -242,12 +242,14 @@ export function readAnswer(text, list = "steps") {
   if (!answer.trim()) throw userError("There is no answer yet. Paste the whole answer from your AI.");
   if (answer.length > MAX_ANSWER) throw userError("This text is too long. Paste only the last answer from your AI.");
 
-  const hasList = new RegExp(`${list}["“”„]?\\s*:`);
   const isLikePlan = (part) => /["“”„](?:runthrough|goal|timeLimitMinutes|steps|backup|questions)["“”„]/.test(part);
+  // The start of an object, or a name with a colon. Normal sentences do not have these.
+  const isLikeData = (part) => /\{\s*(?:["“”„]|$)|["“”„]\w+["“”„]\s*:/.test(part);
   let best = null;
+  let bestEnd = 0;
   let other = null;
   let isPrompt = false;
-  let isDamaged = false; // True if the last object with the list is cut off or broken.
+  let isDamaged = false;
   let start = answer.indexOf("{");
   for (let work = 0; start !== -1 && work < MAX_WORK;) {
     const found = cutObject(answer, start);
@@ -255,28 +257,22 @@ export function readAnswer(text, list = "steps") {
     work += end - start;
     const value = found && parseObject(answer, start, found);
     const isWanted = value && Array.isArray(get(value, list));
-    if (isWanted && isExample(value)) {
-      best = null; // This is the end of the prompt. The answer can only be after it.
-      isPrompt = true;
+    if (isWanted) {
+      isPrompt = isExample(value); // Then this is the end of the prompt. The answer can only be after it.
+      if (isPrompt) best = null;
+      else best = best && list === "questions" ? { ...best, questions: [...best.questions, ...value.questions] } : value;
+      bestEnd = end;
       isDamaged = false;
-    } else if (isWanted) {
-      best = best && list === "questions" ? { ...best, questions: [...best.questions, ...value.questions] } : value;
-      isDamaged = false;
-    } else if (value) {
-      other ??= value;
-      // The list is not a list, or this is a newer plan without one.
-      if (Object.hasOwn(value, list) || (best && isLikePlan(answer.slice(start, end)))) isDamaged = true;
-    } else {
-      const part = answer.slice(start, end);
-      const isCut = !found && /^\{\s*(?:["“”„]|$)/.test(part);
-      if (isCut || hasList.test(part) || isLikePlan(part)) isDamaged = true;
-    }
+    } else if (value) other ??= value;
+    else if (isLikePlan(answer.slice(start, end))) isDamaged = true;
     // The plan can be inside another object, so look there too.
     start = answer.indexOf("{", isWanted ? end : start + 1);
   }
-  if (start !== -1) isDamaged = true; // It is too much to read, so a newer draft can be in the rest.
-  // Never use an older draft in place of a newer one that is broken.
-  if (isDamaged) throw new PlanError("Part of this answer is missing or damaged. Copy the whole answer, or ask your AI to send it again.");
+  // Never use an older draft in place of a newer one that is broken. So nothing like a draft can come after it.
+  if (best && isLikeData(answer.slice(bestEnd))) {
+    throw new PlanError("The last part of this text is missing or damaged. Paste only the answer that you want, or ask your AI to send it again.");
+  }
+  if (isDamaged || start !== -1) throw new PlanError("Part of this answer is missing or damaged. Copy the whole answer, or ask your AI to send it again.");
   if (best) return best;
   if (isPrompt) throw userError("This is the text that you copied from Runthrough. Send it to your AI, then paste here what your AI writes back.");
   if (other) throw new PlanError(`This answer has no list of "${list}".`);

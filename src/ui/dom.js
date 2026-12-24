@@ -47,21 +47,28 @@ export const showTime = (seconds, unit = 1) => (unit === 60 && seconds % 60 ? fo
 export function connectTime(input, { min, max, unit = 1, step, read, write, onProblem }) {
   const show = (seconds) => showTime(seconds, unit);
   const fit = (seconds) => Math.min(max, Math.max(min, seconds));
-  input.value = show(read());
+  let before = read(); // The value from before the user typed.
+  let typed = null; // The last value from this typing. "2" is one, on the way to "2:30".
+  input.value = show(before);
   input.addEventListener("input", () => {
+    if (typed === null) before = read();
     const seconds = parseTime(input.value, unit);
-    if (seconds >= min && seconds <= max) write(seconds);
+    if (!(seconds >= min && seconds <= max)) return;
+    typed = seconds;
+    write(seconds);
   });
   // When the user leaves the field, show the value that the plan really uses.
   input.addEventListener("change", () => {
     const seconds = parseTime(input.value, unit);
     if (!Number.isFinite(seconds)) {
+      if (typed !== null && typed === read()) write(before);
       if (input.value.trim()) onProblem(`“${input.value.trim()}” is not a time. Write ${unit === 60 ? "minutes, such as 3 or 2:30" : "seconds, such as 45 or 1:20"}.`);
     } else {
       const used = fit(seconds);
       if (used !== read()) write(used); // An edit closes the last message, so the new one comes after it.
       if (used !== seconds) onProblem(`The time must be from ${formatTime(min)} to ${formatTime(max)}.`);
     }
+    typed = null;
     input.value = show(read());
   });
   input.addEventListener("keydown", (event) => {
@@ -69,6 +76,7 @@ export function connectTime(input, { min, max, unit = 1, step, read, write, onPr
     if (!change) return;
     event.preventDefault();
     write(fit(read() + change));
+    typed = null;
     input.value = show(read());
   });
 }

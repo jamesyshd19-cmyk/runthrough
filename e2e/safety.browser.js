@@ -245,3 +245,19 @@ scenario("two tabs with a full list of steps lose no text and no move", async op
     await until(async () => await owner() === "Dee", "The new owner disappeared");
   }
 });
+
+scenario("a time that is not finished does not change the plan", async open => {
+  const p = controls(await open());
+  const write = async (text) => {
+    await p.evaluate(`{ const field = document.querySelector("#limit"); field.focus(); field.select(); }`);
+    await type(p, text);
+    await p.evaluate("document.activeElement.blur()");
+    return p.value("#limit");
+  };
+  await p.fill("#moment", "A lamp turns on");
+  assert.equal(await write("2:"), "3");
+  assert.equal(await write("2:30"), "2:30");
+  assert.equal(await write("4:x"), "2:30");
+  await p.go();
+  assert.equal(await p.value("#limit"), "2:30");
+});

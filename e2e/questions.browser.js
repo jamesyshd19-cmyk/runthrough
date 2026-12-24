@@ -115,3 +115,24 @@ scenario("practising goes on when another tab edits or deletes the question", as
   await a.click(/^Start again$/i);
   await until(async () => !await a.visible("#quiz-dialog"), "The dialog stayed open with no questions");
 });
+
+scenario("practising never writes over a question or an answer from another tab", async open => {
+  const a = controls(await open());
+  await openQuestions(a);
+  await addQuestion(a, "What does it cost?");
+  const b = controls(await open());
+  await openQuestions(b);
+  await a.click(/^Practise the questions$/i);
+  await showBox(a);
+  await type(a, "Five");
+  await until(async () => (await answers(b))[0] === "Five", "The answer did not reach tab B");
+  await b.fill('[id^="question-"]', "Which country?");
+  await b.fill('[id^="answer-"]', "Canada");
+  await until(async () => (await answers(a))[0] === "Canada", "The edit did not reach tab A");
+  await type(a, " dollars");
+  assert.match(await a.text("#quiz-answer"), /Another tab changed/);
+  assert.equal(await a.value("#quiz-box"), "Five dollars");
+  await a.click("#quiz-close");
+  await b.go();
+  assert.deepEqual(await answers(b), ["Canada"]);
+});

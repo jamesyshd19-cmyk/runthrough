@@ -118,17 +118,20 @@ function showAnswer() {
 /** Shows a box for the answer. It saves each letter, so no button and no key can lose the text. */
 function writeAnswer(text = "") {
   const id = current;
+  const { text: asking, answer = "" } = findQuestion(id) ?? {};
+  let saved = answer; // What this box saved last. If the plan has something else, another tab wrote it.
   const note = make("p", { text });
   const box = make("textarea", {
-    id: "quiz-box", className: "grow stage-backup", rows: 2, value: findQuestion(id)?.answer ?? "", maxLength: LIMITS.longText,
+    id: "quiz-box", className: "grow stage-backup", rows: 2, value: answer, maxLength: LIMITS.longText,
   });
   box.addEventListener("input", () => {
     const question = findQuestion(id);
-    if (!question) {
-      note.textContent = `${DELETED} Copy your text if you need it.`;
+    if (!question || question.text !== asking || question.answer !== saved) {
+      note.textContent = `${question ? "Another tab changed this question or its answer." : DELETED} This text is not saved. Copy it if you need it.`;
       return;
     }
     question.answer = box.value;
+    saved = box.value;
     const inList = $(`answer-${id}`); // The same field in the list, behind this screen.
     if (inList) inList.value = box.value;
     changed();

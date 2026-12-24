@@ -173,7 +173,13 @@ test("an older draft never opens in place of a newer one that is damaged", () =>
   for (let length = 1; length < whole.length; length += 1) {
     refuses(() => readAnswer(`${old}\n${whole.slice(0, length)}`), /missing or damaged/);
   }
+  // The start can be missing too.
+  for (let length = 1; length < whole.length - 40; length += 1) {
+    refuses(() => readAnswer(`${old}\n${whole.slice(length)}`), /missing or damaged/);
+  }
+  refuses(() => readAnswer(`${old}\n{"name": "New"}`), /missing or damaged/);
   for (const end of ["", ',', ', "steps"', ', "steps":', ', "steps": [', "}"]) refuses(() => readAnswer(`${old}\n${newer}${end}`), /missing or damaged/);
+  assert.equal(readAnswer(`${old}\nI made the "goal" short. Note: "Nia" talks first.`).steps[0].title, "Old");
   assert.equal(readAnswer(`${old}\nTell me if you want {more} steps: I can add them.`).steps[0].title, "Old");
   assert.equal(readAnswer(`${cut}\nSorry, here it is again:\n${old}`).steps[0].title, "Old");
 });
