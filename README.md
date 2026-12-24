@@ -44,7 +44,7 @@ The page shows who does what, what waits, and the messages of the AIs:
 
 ![The Build page with an example team. Ben has finished the soil sensor. Ana and Chloe work on their tasks. The task that connects the parts waits for Ana.](site/images/build-1040.webp)
 
-The [guide for teams](docs/build-together.md) has the rest: what to do when the plan changes, and help with problems.
+The [guide for teams](docs/build-together.md) has the rest: what to do when an AI stops in the middle or the plan changes, and help with problems.
 
 ## How it works
 

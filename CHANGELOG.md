@@ -17,6 +17,14 @@ Joining and the website:
 - The website makes the link and the join command for your own repository. The window for this has three short steps, and it shows the rest only when you ask for it.
 - The first visit is clearer: the website names the problem, the example explains itself, and the setup starts without a repository.
 
+When an AI stops in the middle, for example because it has no usage left:
+
+- The **Build** page has **My AI stopped**. It shows if your work is on GitHub. If not, it shows the exact lines that save it without an AI.
+- A task in progress goes to a teammate in one step. Before, you had to put it back first.
+- The AI of the teammate hears who worked on the task before, and looks at that work first. If GitHub has no branch, it asks for the work and does not begin again by itself.
+- The teammate can finish the task when its branch stands on finished work of the first person. Before, Runthrough refused it and said to undo that work.
+- Each AI is told to push after each part that works.
+
 When the plan changes in the middle:
 
 - The person who had a task, or who gets one, receives a message with the reason. The reason stays on the task when somebody starts it again.
