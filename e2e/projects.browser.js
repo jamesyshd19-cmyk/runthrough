@@ -111,3 +111,18 @@ scenario("a plan that goes to a teammate and back never brings an old text back"
   await until(async () => await a.value("#name") === "Renamed in B", "A did not get the new name");
   assert.equal(await a.value("#moment"), "Third text");
 });
+
+scenario("the example link opens the example for a new visitor, and asks someone who has a plan", async open => {
+  const p = controls(await open());
+  const follow = () => p.evaluate('location.hash = "#example"');
+  await follow();
+  await until(async () => /^Plant Pal/.test(await p.value("#name")), "The example did not open");
+  assert.equal(await p.evaluate("location.hash"), "");
+  await p.click("#plans");
+  await p.click("#new-plan");
+  await p.fill("#moment", "A lamp turns on");
+  await follow();
+  await until(() => p.visible("#shared-open"), "There was no preview");
+  await p.click("#shared-close");
+  assert.equal(await p.value("#moment"), "A lamp turns on");
+});

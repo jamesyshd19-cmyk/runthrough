@@ -6,7 +6,7 @@ Runthrough is a free, open-source tool for hackathon teams. Give each person a s
 
 ![The plan. The side panel says that 5 of 6 checks are done and names the next one. A coloured bar shows the time of each speaker.](docs/plan.png)
 
-**[Try it in your browser](https://runthrough-app.vercel.app/app/)** or see the [website](https://runthrough-app.vercel.app/). There is no login.
+**[Try it in your browser](https://runthrough-app.vercel.app/app/)**, [open an example](https://runthrough-app.vercel.app/app/#example) or see the [website](https://runthrough-app.vercel.app/). There is no login.
 
 **Early beta.** No hackathon team has tested it yet. [Tell us what is wrong or missing](https://github.com/jamesyshd19-cmyk/runthrough/issues).
 

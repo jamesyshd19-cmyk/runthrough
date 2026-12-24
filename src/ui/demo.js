@@ -4,7 +4,7 @@ import { examplePlan } from "../starters.js";
 import { $, connectNumber, field, lineBox, make, makeButton } from "./dom.js";
 import { app, changed, onDraw, readyToLeave, replacePlan, replaceWithUndo, switchTo } from "./state.js";
 import { paint, people } from "./people.js";
-import { showExample } from "./sharing.js";
+import { EXAMPLE_MESSAGE, showExample } from "./sharing.js";
 
 // ---------- Drawing ----------
 
@@ -174,7 +174,7 @@ export function connectDemo() {
       return;
     }
     if (!await readyToLeave()) return;
-    switchTo(examplePlan(), "This is an example. Change it to match your demo.", { saveNow: true });
+    switchTo(examplePlan(), EXAMPLE_MESSAGE, { saveNow: true });
     $("moment").focus();
   });
 }

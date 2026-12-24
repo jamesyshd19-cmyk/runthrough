@@ -3,7 +3,10 @@ import { createPlan, formatTime, totalSeconds } from "../plan.js";
 import { fromLink, toFile, toLink, toText } from "../share.js";
 import { $, download, make } from "./dom.js";
 import { examplePlan } from "../starters.js";
+import { hasContent } from "../assist.js";
 import { app, readyToLeave, say, switchTo } from "./state.js";
+
+export const EXAMPLE_MESSAGE = "This is an example. Change it to match your demo.";
 
 const isLocal = () => ["127.0.0.1", "localhost", "[::1]"].includes(location.hostname);
 
@@ -48,6 +51,10 @@ const forgetLink = () => history.replaceState(null, "", location.pathname + loca
 /** If the address contains a plan, shows what is inside and asks before it opens. */
 export function openSharedLink() {
   if (app.running) return; // The page calls this again when the run ends.
+  if (location.hash === "#example") {
+    openExampleLink();
+    return;
+  }
   let plan;
   try {
     plan = fromLink(location.hash);
@@ -67,6 +74,16 @@ export function openSharedLink() {
     message: "The shared plan is open.",
     onClose: forgetLink,
   });
+}
+
+/** The website has a link to the example. A new visitor sees it at once. Someone with a plan sees a preview first. */
+async function openExampleLink() {
+  forgetLink();
+  const example = examplePlan();
+  if (app.plan.name === example.name) return; // It is open already.
+  document.querySelectorAll("dialog[open]").forEach((dialog) => dialog.close());
+  if (hasContent(app.plan)) showExample();
+  else if (await readyToLeave()) switchTo(example, EXAMPLE_MESSAGE, { saveNow: true });
 }
 
 /** For a team that gets stuck in the middle of its own plan. */
