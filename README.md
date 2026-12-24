@@ -18,7 +18,7 @@ Runthrough is free and open source. It has no AI, no account and no online serve
 
 Your team needs one GitHub repository with a first commit, and each person must be able to push to it. On GitHub, the owner adds people under **Settings → Collaborators**. Each person needs [Node.js](https://nodejs.org/) 22 or newer, [Git](https://git-scm.com/), and Claude Code or Codex.
 
-**1. Each person joins.** Run this in a terminal, with the name of your own repository:
+**1. One person joins and sends the link.** Run this in a terminal, with the name of your own repository:
 
 ```sh
 npx -y github:jamesyshd19-cmyk/runthrough join ana/plant-pal
@@ -26,7 +26,7 @@ npx -y github:jamesyshd19-cmyk/runthrough join ana/plant-pal
 
 The command copies the project, adds you to the team and connects your AI. It shows you what it will do and asks you first. This downloads and runs code from this repository, and you can [use one fixed version](docs/connect-your-ai.md#terminal-setup-for-claude-code-or-codex).
 
-To bring friends in, join first. Then open the page and select **Copy the invitation**. It is a message with this command for your team chat.
+Then send your friends the link that the command shows, for example `https://runthrough-app.vercel.app/join/#ana/plant-pal`. That page shows each friend every step, also a person who never used a terminal. The **Build** page has it too, under **Copy the invitation**. The link gives no access: only GitHub does that.
 
 **2. One person gives the plan.** Wait until everyone has joined. Then open the page in the folder of the project:
 

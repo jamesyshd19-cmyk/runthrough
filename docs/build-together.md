@@ -28,7 +28,9 @@ npx -y github:jamesyshd19-cmyk/runthrough join ana/plant-pal
 
 On Windows, use Command Prompt. PowerShell can block `npx`, because Windows does not let it run scripts at first.
 
-To invite your friends, join first and open the page. **Copy the invitation** gives you a message for your team chat, with this command in it. The message gives no access. Only GitHub does that.
+To invite your friends, join first. The command shows the first person a link to send, for example `https://runthrough-app.vercel.app/join/#ana/plant-pal`. The page behind it shows each step: accept on GitHub, get the programs, run this command, and ask for a task. On the **Build** page, **Copy the invitation** gives you a short message with the same link.
+
+The link gives no access. Only GitHub does that. The browser does not send the part after `#`, so the website does not learn the name of your repository.
 
 The command shows what it will do and asks you first. It asks again before it changes your AI:
 
