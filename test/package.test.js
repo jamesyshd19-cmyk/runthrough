@@ -17,8 +17,8 @@ describe("the files that npx gets", { concurrency: 1 }, () => {
   before(() => {
     folder = realpathSync.native(mkdtempSync(join(tmpdir(), "runthrough-package-")));
     // Windows can start npm only through its command line. The words are fixed.
-    const [{ filename }] = JSON.parse(execFileSync(`npm pack --json --ignore-scripts --pack-destination "${folder}"`, { cwd: root, encoding: "utf8", shell: true, stdio: ["ignore", "pipe", "ignore"] }));
-    execFileSync("tar", ["-xzf", filename], { cwd: folder });
+    const [{ filename }] = JSON.parse(execFileSync(`npm pack --json --ignore-scripts --pack-destination "${folder}"`, { cwd: root, encoding: "utf8", shell: true, timeout: 60_000 }));
+    execFileSync("tar", ["-xzf", filename], { cwd: folder, timeout: 60_000 });
     script = join(folder, "package", "scripts", "cli.mjs");
   });
   after(() => rmSync(folder, { recursive: true, force: true, maxRetries: 5 }));
