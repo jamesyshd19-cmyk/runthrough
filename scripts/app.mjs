@@ -2,8 +2,8 @@
 // The launcher is made here, so nothing is downloaded that the system must trust. It starts the same
 // local server as "runthrough", without a terminal, and shows the page in a window of its own.
 import { execFile, spawn } from "node:child_process";
-import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
 import { randomUUID } from "node:crypto";
+import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
 import { cp, mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { posix, win32 } from "node:path";
@@ -282,7 +282,7 @@ const filesIn = async (folder) => (await readdir(folder, { recursive: true, with
 async function checkInside({ top, data }, now = top) {
   if (!existsSync(now)) return;
   const { join, relative } = WINDOWS ? win32 : posix;
-  const { files = [] } = await readFile(join(now, relative(top, data), "launcher.json"), "utf8").then(JSON.parse).catch(() => ({})), ours = new Set(files);
+  const { files = [] } = await readFile(join(now, relative(top, data), "launcher.json"), "utf8").then(JSON.parse).catch(() => ({})), ours = new Set([files].flat());
   const other = (await filesIn(now)).find((file) => !ours.has(file));
   if (other) throw new TeamError(`${top} has a file that Runthrough did not make: ${other}. Nothing has changed. Move that file to another place first.`);
 }
@@ -328,7 +328,7 @@ async function make(places, folder) {
   await mkdir(dirname(places.top), { recursive: true });
   // First all of it in a new folder. If something fails, the present app still works.
   const work = await mkdtemp(join(dirname(places.top), ".runthrough-")), before = `${work}-before`;
-  let isIn = false;
+  const node = lastingNode(process.execPath, process.env.PATH ?? "");
   try {
     const inWork = (path) => join(work, relative(places.top, path));
     const data = inWork(places.data), { files, version } = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
@@ -337,7 +337,6 @@ async function make(places, folder) {
     const about = join(data, "launcher.json");
     await writeFile(about, "");
     const picture = (size) => readFile(join(root, "assets", `icon-${size}.png`));
-    const node = lastingNode(process.execPath, process.env.PATH ?? "");
     if (places.launch) {
       await mkdir(dirname(inWork(places.launch)), { recursive: true });
       await writeFile(inWork(places.launch), launchScript({ node, path: lastingPath(process.env.PATH ?? ""), platform: process.platform }), { mode: 0o755 });
@@ -353,26 +352,27 @@ async function make(places, folder) {
     await stopOld(places.data);
     check(places);
     await takeAway(places, before);
-    await move(work, places.top);
-    isIn = true;
-    if (places.entry) await mkdir(dirname(places.entry), { recursive: true });
-    if (WINDOWS) {
-      const { target, words, icon } = shortcut({ node, top: places.top });
-      await promisify(execFile)(POWERSHELL, ["-NoProfile", "-NonInteractive", "-Command", SHORTCUT], { windowsHide: true, timeout: 60_000, env: {
-        ...process.env, RUNTHROUGH_ENTRY: places.entry, RUNTHROUGH_TARGET: target, RUNTHROUGH_WORDS: words, RUNTHROUGH_ICON: icon, RUNTHROUGH_MARK: MARK } });
-    } else if (places.entry) await writeFile(places.entry, desktopEntry({ launch: places.launch, icon: join(places.data, "app", "assets", "icon-512.png") }));
-  } catch (error) {
-    await rm(work, { recursive: true, force: true, maxRetries: 5 }).catch(() => {}); // A copy that stays must not stop the way back.
-    if (existsSync(before)) {
-      // If a person saved a file in the new folder already, it stays, and `putBack` says where the old one is.
-      if (isIn) await takeAway(places, `${work}-new`).catch(() => {});
-      await putBack(before, places.top, error);
-      await rm(`${work}-new`, { recursive: true, force: true, maxRetries: 5 });
+    try { await move(work, places.top); } catch (error) {
+      if (existsSync(before)) await putBack(before, places.top, error);
+      throw error;
     }
+  } catch (error) {
+    await rm(work, { recursive: true, force: true, maxRetries: 5 }).catch(() => {});
     throw error;
   }
-  await rm(before, { recursive: true, force: true, maxRetries: 5 });
+  await clear(before);
+  // The files are in their place now. If this last part fails, a second try makes it.
+  if (places.entry) await mkdir(dirname(places.entry), { recursive: true });
+  if (WINDOWS) {
+    const { target, words, icon } = shortcut({ node, top: places.top });
+    await promisify(execFile)(POWERSHELL, ["-NoProfile", "-NonInteractive", "-Command", SHORTCUT], { windowsHide: true, timeout: 60_000, env: {
+      ...process.env, RUNTHROUGH_ENTRY: places.entry, RUNTHROUGH_TARGET: target, RUNTHROUGH_WORDS: words, RUNTHROUGH_ICON: icon, RUNTHROUGH_MARK: MARK } });
+  } else if (places.entry) await writeFile(places.entry, desktopEntry({ launch: places.launch, icon: join(places.data, "app", "assets", "icon-512.png") }));
 }
+
+/** Only for a folder that has a name of its own and that `takeAway` looked into. Windows can still use a file in it. */
+const clear = (folder) => rm(folder, { recursive: true, force: true, maxRetries: 10 })
+  .catch(() => console.error(`The computer still uses old files of Runthrough. You can delete this folder later: ${folder}`));
 
 async function remove(places) {
   if (!check(places)) return false;
@@ -383,7 +383,7 @@ async function remove(places) {
   const old = `${places.top}-old-${randomUUID()}`;
   await takeAway(places, old);
   if (places.entry) await rm(places.entry, { force: true });
-  await rm(old, { recursive: true, force: true, maxRetries: 10 }).catch(() => { throw new TeamError(`Runthrough is not with your apps any more, but the computer still uses its files. You can delete this folder later: ${old}`); });
+  await clear(old);
   return true;
 }
 
