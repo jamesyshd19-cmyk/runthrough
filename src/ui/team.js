@@ -37,6 +37,7 @@ let work = null;      // Is the work on the open task on GitHub? The last answer
 let looks = 0;        // Each question about the work gets a number, so that an old answer never replaces a newer one.
 let lastLook = 0;
 let demoWasOpen = false;
+let draftTo = "";      // The person that a message was for, before a reload.
 let emptyDemo = "";    // The empty demo that this page showed last. What a person writes into it is for this team.
 let isReading = false; // The messages are on the screen.
 let newFrom = null;    // Messages after this number have the mark "New". It stays the same during one visit of Build.
@@ -249,6 +250,8 @@ function drawTeam(team, hasTasks) {
   drawPeople(view);
   drawMessages(view, { showAll, newFrom });
   fillSelect($("say-to"), [["", "Everyone"], ...team.people.filter(({ name }) => name !== view.me).map(({ name }) => [name, name])]);
+  if (draftTo && [...$("say-to").options].some(({ value }) => value === draftTo)) $("say-to").value = draftTo; // Only if this person is still in the team.
+  draftTo = "";
 }
 
 const newest = () => view.team?.messages.at(-1)?.number ?? 0;
@@ -510,22 +513,24 @@ async function copy(text, status, source) {
   }
 }
 
-/** The same for a text that is not on the page: `box` shows it when the browser blocks the copy. `next` is what to do with it. */
+/** The same for a text that is not on the page: `box` shows it when the browser blocks the copy. `next` is what to do with it. True when it is on the clipboard. */
 async function copyHidden(text, status, box, next) {
   try {
     await navigator.clipboard.writeText(text);
     status.textContent = `Copied. ${next}`;
+    return true;
   } catch {
     box.value = text;
     box.hidden = false;
     box.select();
     box.scrollIntoView({ block: "nearest" });
     status.textContent = `${BLOCKED} ${next}`;
+    return false;
   }
 }
 
 /** The page has no AI, so it gives the plan to the person as one text. It sends nothing, and keeps only the draft of this tab. */
-function copyPlan(event) {
+async function copyPlan(event) {
   event.preventDefault();
   clearPlanStatus();
   const plan = $("plan-text").value.trim();
@@ -538,8 +543,8 @@ function copyPlan(event) {
     return;
   }
   const words = planWords(plan, isLive ? (view?.team?.people ?? []).map(({ name }) => name) : []); // The example team is not the visitor's team.
-  if (isLive) writeText(tabStorage, draftKey("copied"), "1");
-  copyHidden(words, $("plan-status"), $("plan-copy"), GIVE);
+  const isCopied = await copyHidden(words, $("plan-status"), $("plan-copy"), GIVE);
+  if (isLive && isCopied && $("plan-text").value.trim() === plan) writeText(tabStorage, draftKey("copied"), "1");
 }
 
 // ---------- The invitation ----------
@@ -713,7 +718,7 @@ function connectForms() {
     forgetDraft("plan-text");
     saveDraft("plan-text");
   });
-  $("say-text").addEventListener("input", () => saveDraft("say-text"));
+  for (const event of ["input", "change"]) $("say-form").addEventListener(event, () => ["say-text", "say-to"].forEach(saveDraft));
   $("task-form").addEventListener("submit", changeTask);
   $("task-all").addEventListener("change", () => {
     $("task-problem").hidden = true; // It was about the other choice.
@@ -762,7 +767,11 @@ export function connectTeam() {
     const team = exampleTeam(now);
     const waits = Object.fromEntries(team.tasks.map((task) => [task.id, waitsFor(team, task)]));
     view = { ok: true, me: "Ana", repository: "", team, merged: ["T1"], waits, next: "T2", checkedAt: now };
-  } else for (const id of ["plan-text", "say-text"]) $(id).value ||= readText(tabStorage, draftKey(id)) ?? "";
+  } else {
+    for (const id of ["plan-text", "say-text"]) $(id).value ||= readText(tabStorage, draftKey(id)) ?? "";
+    draftTo = readText(tabStorage, draftKey("say-to")) ?? "";
+    $("team-again").open = Boolean($("plan-text").value); // A draft that nobody sees is a lost one.
+  }
   draw();
   onDraw({ results: drawDemoLink });
   onView(draw); // The colours follow the names in the demo plan.

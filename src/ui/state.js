@@ -24,7 +24,10 @@ function findStorage(name) {
 export const storage = findStorage("localStorage");
 export const tabStorage = findStorage("sessionStorage");
 
+const memory = new Map(); // What the browser did not take. It is here until the page closes.
+
 export function readText(store, key) {
+  if (memory.has(key)) return memory.get(key);
   try {
     return store.getItem(key);
   } catch {
@@ -32,12 +35,15 @@ export function readText(store, key) {
   }
 }
 
-/** An empty text removes the entry. If the browser blocks this, the page only forgets it after a reload. */
+/** An empty text removes the entry. If the browser blocks this, the page forgets it only after a reload. */
 export function writeText(store, key, text) {
   try {
     if (text) store.setItem(key, text);
     else store.removeItem(key);
-  } catch { /* Nothing here is the only copy of saved work. */ }
+    memory.delete(key);
+  } catch {
+    memory.set(key, text);
+  }
 }
 
 const started = startPlan(storage, readText(tabStorage, TAB_KEY));
