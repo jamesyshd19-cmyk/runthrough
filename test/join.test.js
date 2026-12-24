@@ -10,7 +10,7 @@ import { createInterface } from "node:readline";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { OTHER_AIS, accessPage, invitation, joinCommand, joinPage, readRepository, repositoryName } from "../src/invite.js";
+import { OTHER_AIS, accessPage, folderCommand, invitation, joinCommand, joinPage, readRepository, repositoryName } from "../src/invite.js";
 import { findProgram, packageAddress, readProjectFiles, withoutProjectPrograms, writeProjectFiles } from "../scripts/team/connect.mjs";
 import { readAnswer } from "../scripts/team/sign-in.mjs";
 import { projectKey } from "../scripts/serve.mjs";
@@ -59,7 +59,7 @@ function run(folder, words, answers = [], change = {}, node = [], whenOpen) {
     let text = "", page;
     child.stdout.on("data", (part) => {
       text += part;
-      const [, url] = /It stays open/.test(text) && text.match(/Open Runthrough at (\S+)/) || [];
+      const [, url] = (words[0] === "open" || /It stays open/.test(text)) && text.match(/Open Runthrough at (\S+)\n/) || [];
       if (whenOpen && url) page ??= whenOpen(url).finally(() => child.kill());
     });
     child.stderr.on("data", (part) => { text += part; });
@@ -112,7 +112,9 @@ test("an invitation is short, and the last line is the command", () => {
 
 test("a bad name never gets into a link, a message or a command", () => {
   assert.equal(accessPage("ana/plant-pal"), "https://github.com/ana/plant-pal/settings/access");
-  for (const make of [invitation, ...[joinPage, joinCommand, accessPage].map((make) => ({ repository }) => make(repository))]) {
+  const openCommand = (repository) => folderCommand("open", repository);
+  assert.equal(openCommand("ana/plant-pal"), "npx -y github:jamesyshd19-cmyk/runthrough open plant-pal");
+  for (const make of [invitation, ...[joinPage, joinCommand, openCommand, accessPage].map((make) => ({ repository }) => make(repository))]) {
     for (const repository of ["ana/x; rm -rf ~", "ana/<b>", "ana/x#y", "ana", ""]) assert.throws(() => make({ repository }), /owner\/name/);
   }
 });
@@ -185,10 +187,11 @@ describe("runthrough join", { concurrency: 1 }, () => {
     assert.deepEqual([again.code, again.calls, people("other")], [0, [], ["Chloe, Cursor"]]);
   });
 
-  test("any AI that speaks MCP gets the tools in the folder of a person who joined", async () => {
+  test("any AI that speaks MCP gets the tools in the folder of a person who joined", async (t) => {
     // Some AIs start the tools in another folder. Then the variable names the project.
     for (const [folder, more] of [["chloe/other", {}], [".", { RUNTHROUGH_REPOSITORY: join(root, "chloe/other") }]]) {
       const child = spawn(process.execPath, [cli], { cwd: join(root, folder), env: { ...env, ...more } });
+      t.after(() => child.kill()); // Also when a check fails. Otherwise the test waits for it without an end.
       const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
       const send = (message) => child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
       const ask = async (id, method, params) => { send({ id, method, params }); return JSON.parse((await lines.next()).value).result; };
@@ -199,7 +202,7 @@ describe("runthrough join", { concurrency: 1 }, () => {
       assert.ok(tools.some((tool) => tool.name === "start_task" && /do my next task/.test(tool.description)));
       const status = await ask(3, "tools/call", { name: "team_status", arguments: {} });
       assert.equal(status.isError, false, status.content[0].text);
-      assert.match(status.content[0].text, /Chloe \(you\), Cursor/);
+      assert.match(status.content[0].text, /Chloe \(you\), “Cursor”/);
       const ended = new Promise((resolve) => child.once("close", resolve));
       child.stdin.end();
       assert.equal(await ended, 0);
@@ -228,6 +231,11 @@ describe("runthrough join", { concurrency: 1 }, () => {
     assert.doesNotMatch(known.text, /Git does not know your name/);
   });
 
+  test("the page opens from outside of the project, so that npx reads nothing of the team", async () => {
+    const { page, text } = await run("ben", ["open", "plant-pal"], [], { PORT: "0", NO_OPEN: "1" }, [], async (url) => (await fetch(`${url}api/team`)).json());
+    assert.equal(page?.me, "Ben", text); // Only the copy knows this.
+  });
+
   test("nobody becomes another person by mistake", async () => {
     const zoe = await run("zoe", ["join", "ana/plant-pal"], ["Ben", "1", "y", "n", "Zoe", "n"]);
     assert.equal(zoe.code, 0, zoe.text);
@@ -238,6 +246,15 @@ describe("runthrough join", { concurrency: 1 }, () => {
     assert.deepEqual(people("plant-pal"), ["Ben, Claude Code", "Zoe, Claude Code"]);
   });
 
+  test("a copy that was stopped in the middle is not used", async () => {
+    // Ctrl+C while Git writes the files: Git has the commit and no list of files, so each file looks deleted.
+    mkdirSync(join(root, "nia"), { recursive: true });
+    git("nia", "clone", "-q", "--no-checkout", "https://github.com/ana/plant-pal.git", "plant-pal");
+    const { text, code } = await run("nia", ["join", "ana/plant-pal"], ["Nia", "1", "y"]);
+    assert.equal(code, 1, text);
+    assert.match(text, /The copy in .*plant-pal is not complete[\s\S]*Nothing has changed\. Move this folder/);
+  });
+
   test("a folder with something else is never touched", async () => {
     mkdirSync(join(root, "tom", "plant-pal"), { recursive: true });
     writeFileSync(join(root, "tom", "plant-pal", "homework.txt"), "mine");
@@ -245,6 +262,19 @@ describe("runthrough join", { concurrency: 1 }, () => {
     assert.equal(code, 1);
     assert.match(text, /exists already, and it is not a copy of ana\/plant-pal/);
     assert.equal(readFileSync(join(root, "tom", "plant-pal", "homework.txt"), "utf8"), "mine");
+  });
+
+  test("help is an answer, and a wrong word or a wrong port is one clear sentence", async () => {
+    const help = await run(".", ["--help"]);
+    assert.equal(help.code, 0, help.text);
+    assert.match(help.text, /runthrough join owner\/name/);
+    assert.equal((await run(".", ["nothing"])).code, 1);
+    for (const mode of ["open", "setup"]) assert.match((await run(".", [mode, "no-such-folder"])).text, /^\nThere is no folder .*no-such-folder\. Write the name/);
+    for (const PORT of ["abc", "65536"]) {
+      const { code, text } = await run(".", ["open"], [], { PORT });
+      assert.equal(code, 1, text);
+      assert.match(text, /^\nPORT is "\w+"\. Use a number from 1024 to 65535\.\n$/);
+    }
   });
 
   test("no access, an empty project and a refused push say what to do", async () => {
@@ -299,7 +329,7 @@ describe("runthrough join", { concurrency: 1 }, () => {
     program("claude", { fails: 1 });
     const { text } = await run("ben", ["join", "ana/plant-pal"], ["Ben", "1", "y", "y", "y"]);
     program("claude");
-    assert.match(text, /two commands:\n {2}cd ".*plant-pal"\n {2}npx -y github:[\s\S]*Start your AI in the same folder at any time:\n {2}claude "/);
+    assert.match(text, /two commands:\n {2}cd ".*ben"\n {2}npx -y github:\S+ open "plant-pal"\n[\s\S]*Start your AI in the project at any time:\n {2}cd ".*plant-pal"\n {2}claude "/);
   });
 });
 
@@ -604,7 +634,7 @@ describe("runthrough setup", () => {
     git("made/setup", "remote", "set-url", "origin", "https://github.com/ana/setup.git");
     const { text, code } = await run("made/setup", ["setup"], ["y"]);
     assert.equal(code, 0, text);
-    assert.match(text, /git add \.mcp\.json \.codex\/config\.toml/);
+    assert.match(text, /\n {2}cd ".+"\n {2}git add \.mcp\.json \.codex\/config\.toml\n/);
     assert.ok(text.trimEnd().endsWith(joinPage("ana/setup")), text);
     const folder = join(root, "made", "setup");
     assert.deepEqual(readProjectFiles(folder), { claude: "connected", codex: "connected", addresses: [address, address] });

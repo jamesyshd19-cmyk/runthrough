@@ -1,7 +1,7 @@
 // The page behind the link of an invitation. The name of the project is after the "#" in the address, for example
 // "/join/#ana/plant-pal". A browser does not send that part. Anyone can write anything there, so the name must pass
 // the rule of the app before the page shows it, and it goes into the page only as text.
-import { joinCommand, joinPage, readRepository, repositoryName } from "../app/src/invite.js";
+import { folderCommand, joinCommand, joinPage, readRepository, repositoryName } from "../app/src/invite.js";
 import { hasNoKeys, sendLink } from "../app/src/phone.js";
 
 const $ = (id) => document.getElementById(id);
@@ -28,6 +28,7 @@ function draw() {
   $("send-link").hidden = true;
   clearProblem();
   writeCommand($("command"), repository ? joinCommand(repository) : "");
+  writeCommand($("open-command"), repository ? folderCommand("open", repository) : "");
   drawDevice();
   if (!repository) return;
   const { owner, name } = readRepository(repository);
@@ -158,5 +159,4 @@ window.addEventListener("hashchange", () => {
 });
 
 chooseSystem();
-writeCommand($("open-command"), $("open-command").textContent);
 draw();

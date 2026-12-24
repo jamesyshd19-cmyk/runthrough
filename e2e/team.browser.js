@@ -114,12 +114,12 @@ scenario("the public website opens on an example team, asks no server and shows 
   await p.fill("#plan-text", "Build a garden app");
   await p.click("#copy-plan");
   await see(p, "#plan-status", /^Copied\. Paste it into your AI, in the folder of your project\. It shows you the division before it saves it\.$/);
-  assert.match(await p.evaluate("window.copied"), /Divide it for the team with Runthrough\.\nGive each person[^]*\nBuild a garden app\n/);
+  assert.match(await p.evaluate("window.copied"), /Divide it for the team with Runthrough\.\nLook at the team first\. Give each person[^]*\nBuild a garden app\n/);
   assert.doesNotMatch(await p.evaluate("window.copied"), /Ana|Chloe/); // The people of the example are not the visitor's team.
   assert.equal(await p.evaluate('JSON.stringify([{ ...localStorage }, { ...sessionStorage }]).includes("garden app")'), false);
   await p.click(/^Open the board of your team$/);
   await p.click("#copy-board");
-  await until(() => p.evaluate('window.copied === "npx -y github:jamesyshd19-cmyk/runthrough"'), "The command for the board was not copied");
+  await until(() => p.evaluate('window.copied === "npx -y github:jamesyshd19-cmyk/runthrough open plant-pal"'), "The command for the board was not copied");
   await p.key("Escape");
   await p.click('.views a[href="#demo"]');
   assert.equal(await p.visible("#verdict"), true);
@@ -179,6 +179,24 @@ scenario("the address #start opens the setup on the website, and reload and Back
   await p.go(`${p.url}?d#nothing`); // An address that nobody knows still shows the demo.
   assert.equal(await p.visible("#view-demo"), true);
   assert.equal(await p.visible("#setup-dialog"), false);
+
+  // From the window of the app to this one: each window clears only its own address.
+  await p.go(`${p.url}?e#install`);
+  await p.wait("#app-dialog");
+  await p.click("#app-first a");
+  await p.wait("#setup-dialog");
+  await p.evaluate("new Promise(done => setTimeout(done, 100))"); // The window from before says later that it closed.
+  assert.equal(await hash(), "#start");
+  assert.equal(await p.visible("#app-dialog"), false);
+  await p.evaluate("window.old = true; location.reload()");
+  await until(() => p.evaluate("!window.old").catch(() => false), "The page did not reload");
+  await p.wait("#setup-dialog");
+  await p.evaluate("history.back()");
+  await p.wait("#app-dialog");
+  await closed("Back did not close the setup");
+  assert.equal(await hash(), "#install");
+  await p.key("Escape");
+  await until(async () => await hash() === "#build", "The address kept #install");
   assert.equal(await p.evaluate("window.requests"), 0);
 }, starting.serve);
 
@@ -187,9 +205,9 @@ scenario("the address #install shows how to get the app, and closing it shows th
   const p = controls(await open(watchFetch));
   await p.go(`${p.url}?a#install`);
   await p.wait("#app-dialog");
-  assert.equal(await p.text("#app-command"), "npx -y github:jamesyshd19-cmyk/runthrough app");
+  assert.equal(await p.text("#app-command"), "npx -y github:jamesyshd19-cmyk/runthrough app plant-pal");
   await p.click("#copy-app");
-  await until(() => p.evaluate('window.copied === "npx -y github:jamesyshd19-cmyk/runthrough app"'), "The command was not copied");
+  await until(() => p.evaluate('window.copied === "npx -y github:jamesyshd19-cmyk/runthrough app plant-pal"'), "The command was not copied");
   await p.key("Escape");
   await until(async () => await p.evaluate("location.hash") === "#build", "The address kept #install");
   assert.equal(await p.visible("#view-build"), true);
@@ -301,8 +319,7 @@ scenario("a new team: join, see the steps, then the plan arrives", async open =>
   await p.click("#copy-plan");
   await see(p, "#plan-status", /^Copied\. Paste it into/);
   assert.equal(await p.evaluate("window.copied"), `Here is our plan. Divide it for the team with Runthrough.
-The people in the team: Maya and Ben.
-Give each person one or two tasks and about the same time.
+Look at the team first. Give each person one or two tasks and about the same time.
 
 --- Our plan starts here ---
 ${plan}
@@ -817,6 +834,13 @@ scenario("on a phone, the setup of the website sends its link to a computer firs
   await nothing.click("#send-setup");
   await see(nothing, "#send-setup-status", /blocked the copy/);
   assert.equal(await nothing.evaluate("getSelection().toString()"), `${nothing.url}#start`);
+  await nothing.key("Escape");
+  await nothing.click("#team-use");
+  assert.equal(await nothing.visible("#send-setup-link"), false);
+  const copying = await visit(() => { delete Navigator.prototype.share; Object.defineProperty(navigator, "clipboard", { value: { writeText: async words => { window.copied = words; } } }); });
+  await copying.click("#send-setup");
+  await see(copying, "#send-setup-status", /^Copied\. Send it to yourself, for example in an email\.$/);
+  assert.equal(await copying.evaluate("window.copied"), `${copying.url}#start`);
 }, visitor.serve);
 
 const inviting = teamServer();
@@ -869,7 +893,7 @@ scenario("the first step invites friends, and after the plan a button opens the 
   // The team's page keeps the commands that connect an AI by hand.
   await p.click("#team-connect");
   assert.equal(await p.visible("#setup-repository"), false);
-  assert.match(await p.text("#setup-run"), /^npx -y github:/);
+  assert.match(await p.text("#setup-run"), /^npx -y github:\S+ open [\w.-]+$/);
   await p.click("#copy-codex");
   await until(() => p.evaluate('/^codex mcp add runthrough/.test(window.copied)'), "The command was not copied");
 }, inviting.serve);
@@ -1119,7 +1143,7 @@ scenario("a demo from another project never looks like the demo of this team", a
   await p.click("#team-to-demo");
   assert.deepEqual(await p.evaluate("[...document.querySelectorAll('[id^=owner-]')].map(({ value }) => value)"), ["Ana", "Ben", "Chloe"]);
   assert.equal(await p.visible("#team-demo"), false);
-  assert.match(await p.text("#message-text"), /only on this computer: one person writes it/);
+  assert.match(await p.text("#message-text"), /only on this computer\. One person writes it/);
 
   // The other demo is still there, and a yes counts for later visits. Back closes the window that is open.
   await p.click("#plans");
@@ -1282,7 +1306,7 @@ scenario("a person who leaves gives all open tasks in one step, and a person who
   await p.fill("#task-to", "Ana");
   assert.equal(await p.visible("#task-note"), false);
   await p.click(/^Give it$/);
-  await see(p, "#task-problem", /T2 and T3 both change web\/\. These tasks can move together\. Give T2 and T3 to Ana in one step\./);
+  await see(p, "#task-problem", /T2 and T3 both change “web\/”\. These tasks can move together\. Give T2 and T3 to Ana in one step\./);
   assert.equal(await p.text("#task-rest"), "Also give the other open task of Ben: T2");
   await p.click("#task-all");
   assert.equal(await p.visible("#task-problem"), false);

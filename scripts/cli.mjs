@@ -1,6 +1,11 @@
 #!/usr/bin/env node
 // One command for people and for assistants. In a terminal it opens the page.
 // An assistant starts it without a terminal, and gets the tools.
+const [major] = process.versions.node.split(".");
+if (Number(major) < 22) {
+  console.error(`Runthrough needs Node.js 22 or newer. This computer has ${process.versions.node}. Install a newer one from https://nodejs.org/`);
+  process.exit(1);
+}
 const [mode = process.stdin.isTTY ? "open" : "mcp", ...words] = process.argv.slice(2);
 
 const { withoutProjectPrograms } = await import("./team/connect.mjs");
@@ -20,15 +25,16 @@ if (mode === "mcp") {
     closeLinks();
   }
 } else if (mode === "open") {
-  const { open } = await import("./serve.mjs");
-  await open({ show: true });
+  const [{ folderOf, open }, { command }] = await Promise.all([import("./serve.mjs"), import("./join.mjs")]);
+  await command(() => open({ show: true, folder: folderOf(words[0]) }));
 } else if (mode === "join" || mode === "setup") {
-  const { command, joinCommand, setupCommand } = await import("./join.mjs");
-  await command(() => (mode === "join" ? joinCommand(words[0]) : setupCommand()));
+  const [{ folderOf }, { command, joinCommand, setupCommand }] = await Promise.all([import("./serve.mjs"), import("./join.mjs")]);
+  await command(() => (mode === "join" ? joinCommand(words[0]) : setupCommand({ folder: folderOf(words[0]) })));
 } else if (mode === "app") {
   const [{ appCommand }, { command }] = await Promise.all([import("./app.mjs"), import("./join.mjs")]);
   await command(() => appCommand(words));
 } else {
-  console.error("Use one of these:\n  runthrough                    opens your team's page\n  runthrough join owner/name    joins a team\n  runthrough setup              connects the AI of each teammate\n  runthrough app                puts Runthrough with your other apps\n  runthrough mcp                starts the tools for an AI");
-  process.exitCode = 1;
+  const isHelp = ["help", "--help", "-h"].includes(mode);
+  (isHelp ? console.log : console.error)("Use one of these. “folder” is the folder of your project:\n  runthrough join owner/name    joins a team\n  runthrough open folder        opens your team's page\n  runthrough app folder         puts Runthrough with your other apps\n  runthrough setup folder       connects the AI of each teammate\n  runthrough mcp                starts the tools for an AI");
+  if (!isHelp) process.exitCode = 1;
 }

@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { RUNTHROUGH, joinCommand } from "../src/invite.js";
 import { TeamError } from "../src/team.js";
-import { createPage, firstPort, listen, projectKey, wantsNoWindow } from "./serve.mjs";
+import { createPage, firstPort, folderOf, listen, projectKey, wantsNoWindow } from "./serve.mjs";
 import { openRepository } from "./team/git.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -62,7 +62,8 @@ exec "$node" "$(dirname "$0")/${isMac ? "../Resources/" : ""}app/scripts/cli.mjs
 /** The words after "Exec=" have two rules, one inside the other: first the quotes, then the text of the file. */
 export function desktopEntry({ launch, icon }) {
   const text = (value) => value.replaceAll("\\", "\\\\").replaceAll("\n", "\\n");
-  const quoted = `"${launch.replace(/[\\"`$]/g, "\\$&").replaceAll("%", "%%")}"`;
+  // GNOME looks for the first word before it reads "%%", so a path with "%" must not be the first word.
+  const quoted = `/bin/sh "${launch.replace(/[\\"`$]/g, "\\$&").replaceAll("%", "%%")}"`;
   return `[Desktop Entry]
 # ${MARK}
 Type=Application
@@ -213,9 +214,9 @@ export async function findServer(folder, first = firstPort()) {
 /** The folder of the project is in a file next to this copy of Runthrough, so no script has to quote it. */
 const ownLauncher = async () => JSON.parse(await readFile(new URL("../../launcher.json", import.meta.url), "utf8"));
 
-function run(command, words, env = process.env) {
+function run(command, words, env = process.env, failed = () => {}) {
   const child = spawn(command, words, { cwd: homedir(), env, detached: true, stdio: "ignore", windowsHide: true });
-  child.on("error", () => {});
+  child.on("error", failed); // The program is not there.
   child.unref();
 }
 
@@ -241,15 +242,15 @@ function tell(text) {
 
 async function start() {
   const { folder } = await ownLauncher();
-  if (!existsSync(folder)) return tell(`Runthrough cannot find the folder ${folder}. Open a terminal in your project and type:\n${COMMAND}`);
+  if (!existsSync(folder)) return tell(`Runthrough cannot find the folder ${folder}. Open a terminal and type this, with the folder of your project at the end:\n${COMMAND} plant-pal`);
   let url = await findServer(folder);
   if (!url) {
     run(process.execPath, [fileURLToPath(new URL("cli.mjs", import.meta.url)), "app", "--serve"]);
     for (const end = Date.now() + 15_000; !url && Date.now() < end; url = await findServer(folder)) await delay(100);
   }
-  if (!url) return tell("Runthrough did not start. Open a terminal in your project to see why, and type:\n" + COMMAND.replace(/ app$/, " open"));
+  if (!url) return tell(`Runthrough did not start. To see why, open a terminal and type:\nnpx -y ${RUNTHROUGH} open "${folder}"`);
   console.log(url);
-  if (!wantsNoWindow()) run(...windowCommand(url, { platform: process.platform, env: process.env, home: homedir() }));
+  if (!wantsNoWindow()) run(...windowCommand(url, { platform: process.platform, env: process.env, home: homedir() }), process.env, () => tell(`Runthrough found no browser. Open this address in your browser:\n${url}`));
 }
 
 /* Making it and taking it away. */
@@ -329,7 +330,7 @@ async function stopOld(data) {
 async function checkProject(folder) {
   await openRepository(folder)(["rev-parse", "--git-dir"]).catch((error) => {
     if (!/not a git repository/i.test(error.git)) throw error;
-    throw new TeamError(`This folder is not a Git project, so nothing has changed. First start or join a team:\n  ${joinCommand("owner/name")}\nThen use this command again in the folder of the project:\n  ${COMMAND}`);
+    throw new TeamError(`This folder is not a Git project, so nothing has changed. First start or join a team, with the name of your project on GitHub, for example:\n  ${joinCommand("ana/plant-pal")}\nThen use this command, with the folder of the project:\n  ${COMMAND} plant-pal`);
   });
 }
 
@@ -432,17 +433,18 @@ export async function appCommand([word, ...more] = []) {
     if (!await serveWindows((await ownLauncher()).folder)) process.exit();
     return;
   }
+  if (!(WINDOWS ? win32 : posix).isAbsolute(homedir())) throw new TeamError("Runthrough cannot find your home folder, because HOME is empty or not a full path. Nothing has changed.");
   const places = placesFor(process.platform, process.env, homedir());
   if (word === "--remove" && !more.length) {
     console.log(await clearly(remove(places)) ? "Runthrough is not with your apps any more. Your project is as it was." : "Runthrough is not with your apps. Nothing has changed.");
     return;
   }
-  if (word) throw new TeamError(`Use it like this:\n  ${COMMAND}\n  ${COMMAND} --remove`);
-  const folder = realpathSync.native(process.cwd());
+  if (word?.startsWith("-") || more.length) throw new TeamError(`Use it like this, with the folder of your project:\n  ${COMMAND} plant-pal\n  ${COMMAND} --remove`);
+  const folder = folderOf(word);
   await checkProject(folder);
   await clearly(make(places, folder));
   const where = MAC ? `in ${posix.dirname(places.top)}` : WINDOWS ? "in your Start menu" : "in your list of apps";
-  console.log(`Runthrough is now ${where}. It opens this project:\n  ${folder}\n\nWhen you close its window, it stops 2 minutes later. Your AI does not need the window.\nFor a different project or a new version, type this in the project: ${COMMAND}\nTo take it away: ${COMMAND} --remove`);
+  console.log(`Runthrough is now ${where}. It opens this project:\n  ${folder}\n\nWhen you close its window, it stops 2 minutes later. Your AI does not need the window.\nFor a new version or a different project, use the command again: ${COMMAND} plant-pal\nTo take it away: ${COMMAND} --remove`);
   if (!process.stdout.isTTY || wantsNoWindow()) return;
   if (MAC) run("open", [places.top]);
   else if (WINDOWS) run("explorer.exe", [places.entry]);

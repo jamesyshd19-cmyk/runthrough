@@ -13,7 +13,7 @@ The team needs one GitHub repository with a first commit in its main branch. A R
 Each person needs:
 
 - a computer with [Node.js](https://nodejs.org/) 22 or newer and [Git](https://git-scm.com/)
-- [Claude Code](https://code.claude.com/docs/en/overview) or [Codex](https://developers.openai.com/codex/), each with their own plan. [Codex is included in the ChatGPT plans](https://help.openai.com/en/articles/11369540-using-codex-with-your-chatgpt-plan), also in the free one. [You can use Claude Code with a paid Claude plan or a Console account](https://code.claude.com/docs/en/setup#authenticate). A [different AI](other-ais.md) can work too, but you connect it yourself, and we have not tested a task with one
+- [Claude Code](https://code.claude.com/docs/en/overview) or [Codex](https://developers.openai.com/codex/cli/), each with their own plan. [Codex is included in the ChatGPT plans](https://help.openai.com/en/articles/11369540-using-codex-with-your-chatgpt-plan), also in the free one. [You can use Claude Code with a paid Claude plan or a Console account](https://code.claude.com/docs/en/setup#authenticate). A [different AI](other-ais.md) can work too, but you connect it yourself, and we have not tested a task with one
 - the right to push to the repository. The owner adds people on GitHub under **Settings → Collaborators**, and each person accepts
 
 The Claude Desktop extension does not have the team tools, because it does not know your project folder. It only makes demo plans.
@@ -26,7 +26,7 @@ Everyone runs this in a terminal, also the person who made the repository. Use t
 npx -y github:jamesyshd19-cmyk/runthrough join ana/plant-pal
 ```
 
-On Windows, use Command Prompt. PowerShell can block `npx`, because Windows does not let it run scripts at first.
+On Windows, use Command Prompt for this command. PowerShell can block `npx`, because Windows does not let it run scripts at first.
 
 To invite your friends, join first. The command shows the first person a link to send, for example `https://runthrough-app.vercel.app/join/#ana/plant-pal`. The page behind it shows each step: accept on GitHub, get the programs, run this command, and ask for a task. On the page of your team, **Copy the invitation** gives you a short message with the same link. When there is a plan, press **Invite** at the top first.
 
@@ -53,16 +53,16 @@ You can run it again at any time, for example after a mistake or to change your 
 
 Runthrough does not see your password or your token, and it does not install anything. If GitHub refuses the access, the command names your account when it knows it. Then you can see if it is the wrong one. If the terminal has the variable `GH_TOKEN` or `GITHUB_TOKEN`, GitHub CLI uses it in place of your sign-in. If you must sign in, the command tells you to remove it.
 
-The first time, outside the project, the command starts no program from the team's repository. Inside the project folder, npm and your AI can read settings and start programs from it. So join only a team whose people you know.
+This guide uses `join`, `open`, `app` and `setup` outside the project folder. So no file of the team's repository can change what they start. Inside the folder, npm and your AI can read settings and start programs from it. So join only a team whose people you know.
 
 If somebody has your name already, use another one, for example Ana B. On a second laptop, use the same name, and say yes when the command asks if you are the same person.
 
 The command downloads and runs code from the Runthrough repository. [Connect your AI](connect-your-ai.md) shows how to use one fixed version, how to connect an AI by hand, and how to remove it.
 
-**Open the page of your team.** In the folder of the project, run:
+**Open the page of your team.** Run this where you joined. `plant-pal` is the folder with your project:
 
 ```sh
-npx -y github:jamesyshd19-cmyk/runthrough
+npx -y github:jamesyshd19-cmyk/runthrough open plant-pal
 ```
 
 The page opens in your browser. It runs only on your computer. It has three places:
@@ -79,28 +79,30 @@ The public website shows an example team. It cannot show your own team.
 
 ### Get the app
 
-This is optional. Runthrough can have its own icon and its own window. Start or join a team first. Then run this in the folder of your project:
+This is optional. Runthrough can have its own icon and its own window. Start or join a team first. Then run this where the folder of your project is:
 
 ```sh
-npx -y github:jamesyshd19-cmyk/runthrough app
+npx -y github:jamesyshd19-cmyk/runthrough app plant-pal
 ```
 
 On a Mac, the app is in the folder Applications of your user. On Windows, it is in the Start menu. On Linux, it is in the list of apps.
 
-- The app opens this one project. For a different project or a new version, run the command again there.
+- The app opens this one project. For a different project or a new version, run the command again.
 - It opens a window of its own with Chrome or Edge. Without them, it opens a browser tab.
 - When you close the window, it stops 2 minutes later. Your AI does not need the window.
-- To remove it, run the same command with `--remove` at the end. Your project does not change.
+- To remove it, write `--remove` in place of the folder. Your project does not change.
 
 On Windows and Linux, only automatic tests check the app. [Tell us](https://github.com/jamesyshd19-cmyk/runthrough/issues) if it does not start.
 
 ### Connect the AI of everyone at once
 
-This is optional. One person runs `npx -y github:jamesyshd19-cmyk/runthrough setup` in the project. It writes an entry into two files, `.mcp.json` for Claude Code and `.codex/config.toml` for Codex. Look at the files, then push them to your main branch.
+This is optional. One person runs `npx -y github:jamesyshd19-cmyk/runthrough setup plant-pal`. It writes an entry into two files, `.mcp.json` for Claude Code and `.codex/config.toml` for Codex. Look at the files, then push them to your main branch.
 
-After that, the AI of each teammate asks one time to trust the project, and Runthrough is connected. The first time, both files name exactly the version of Runthrough that writes them, so everyone uses the same one. It is the long number after `#`. If there is no number, each person gets the newest version. If one file has an entry already, that entry stays, and the other AI gets the same version.
+After that, each teammate starts their AI in the project. The AI asks if you trust the folder and the server. Look at what it shows, and say yes. Then ask it for the Runthrough team status to see that it is connected. In Claude Code and Codex, `/mcp` shows it too.
 
-A file like this can start a program on the computer of each teammate. So accept changes to it only from people you trust. Claude Code on Windows cannot use the shared file. There, the join command connects it.
+The first time, both files name exactly the version of Runthrough that writes them, so everyone uses the same one. It is the long number after `#`. If there is no number, each person gets the newest version. If one file has an entry already, that entry stays, and the other AI gets the same version.
+
+A file like this can start a program on the computer of each teammate. So accept changes to it only from people you trust. On Windows, the join command uses `cmd /c npx`. Try that if `npx` does not start.
 
 ## Plan the work
 
@@ -162,7 +164,7 @@ Take passwords and keys out of the files first. Then open a new terminal window 
 
 - **Wait.** When your AI works again, say "Do my next Runthrough task." It goes on with the same task.
 - **Go on by hand.** Change the files of the task yourself, and save them with the same lines. An AI must mark the task as done later.
-- **Use the other AI.** If you also have Codex or Claude Code, run the join command again in the folder of the project and choose the other one. It gets the same task and the same files.
+- **Use the other AI.** If you also have Codex or Claude Code, run the join command again where you joined, and choose the other one. It gets the same task and the same files.
 - **Give it to a teammate** who has usage left. Choose the person in the same window, next to **Give it to**, and press **Give it**. The AI of the teammate gets the branch, and hears that it must look at your work before it goes on.
 
 If the person is asleep and the work is not on GitHub, nobody else can get it. A teammate can still press the task on **Build**, and give it to themselves. Their AI does not start it by itself. It asks for the work first, and offers another ready task. It begins again only when the teammate says so. Runthrough never moves a task by itself.
@@ -243,7 +245,7 @@ Many teams use one Wi-Fi there. This is safe with Runthrough, because the laptop
 
 - **Each team has its own repository on GitHub.** Your laptop and the laptops of your friends talk only to it, through the encrypted connection of Git. Another team in the same room sees nothing of it, unless your repository is public.
 - **Access comes from GitHub, not from the Wi-Fi.** To change the plan, a person needs their own GitHub login and an invitation from the owner of the repository.
-- **The page works only on your own laptop.** It listens at 127.0.0.1, an address that no other computer can reach. It also refuses when another website in your browser asks for your team or tries to change something.
+- **The page works only on your own laptop.** It listens at 127.0.0.1, an address that no other computer can reach. It also refuses when another website in your browser asks for your team or tries to change something. A different account on the same computer can open it, so do not use it on a computer that you share.
 
 You need no VPN and no Tailscale. Three things are your part:
 
@@ -254,6 +256,7 @@ You need no VPN and no Tailscale. Three things are your part:
 ## Who can read what
 
 - **The plan and the messages** are in the team's GitHub repository, apart from the code. Anyone who can read the repository can read them. If it is public, that is everyone. The page looks at this at most once a minute: it asks GitHub for the repository without a login. If GitHub shows it, the page says that it is public. Do not put secrets or private data in a task, a note or a message.
+- **A name in a message** is no proof of who wrote it, because everyone who can push can write the shared plan.
 - **Names** are the ones that you type. Runthrough does not add an email address to the shared plan. Your own code commits are normal Git commits, with the name and email address from your Git settings.
 - **Your login** stays with your AI and with Git. Runthrough never sees your Claude or ChatGPT login. It uses the access to GitHub that Git already has on your laptop.
 - **Your AI service** gets the tasks and messages that your AI reads, like all other text in your chat.
@@ -282,7 +285,8 @@ To remove the plan for the whole team, run `git push origin --delete refs/runthr
 | The first start takes too long | The first download can be slow. Start your AI again |
 | The first start fails in Claude Code on Windows | Use `cmd /c npx` in place of `npx` in the command |
 | PowerShell on Windows refuses a command, or says "unknown option -y" | Run the same command in Command Prompt (`cmd`) |
-| Git Bash on Windows shows nothing after the command that opens the page | Stop it with Ctrl+C. Add a space and `open` at the end of the command |
+| Git Bash on Windows shows nothing after the command that opens the page | Stop it with Ctrl+C. The command needs the word `open` there, as in [Open the page of your team](#join-once-for-each-person) |
+| The app starts, but no window opens | Within 2 minutes, open `http://127.0.0.1:4173` in your browser. If another program uses that address, try 4174 and the next numbers |
 | "This folder is not a Git repository" | Start your AI in your copy of the team's repository |
 | "This repository is not on GitHub yet" | Push the repository to GitHub first |
 | "The repository on GitHub has no files yet" or "is empty" | One person adds a README on GitHub, or pushes a first commit |
@@ -295,6 +299,23 @@ To remove the plan for the whole team, run `git push origin --delete refs/runthr
 | "The branch … has work that is not in the main branch" | Your AI wanted to finish a task without its code. Tell it to finish the task with the branch. If nobody needs that work, delete the branch on GitHub first |
 | A task was merged, "but its branch has newer commits" | Merge the branch again. If nobody needs the commits, delete the branch on GitHub. |
 | A merge conflict | Runthrough cannot repair it. Fix it with Git or on GitHub, and talk to the owner of the other task |
+
+## Stop using Runthrough
+
+Each line works alone. If you want all of them, begin at the top.
+
+| What stays | How to take it away |
+| --- | --- |
+| Your name in the team | Tell your AI: "Take me out of the Runthrough team." First give your tasks to other people. A person with finished work stays |
+| The app | `npx -y github:jamesyshd19-cmyk/runthrough app --remove` |
+| The connection of Claude Code | In the folder of the project: `claude mcp remove --scope local runthrough` |
+| The connection of Codex | `codex mcp remove runthrough` |
+| A connection that you made by hand, or for a different AI | See [Connect your AI](connect-your-ai.md#terminal-setup-for-claude-code-or-codex) or [Use a different AI](other-ais.md) |
+| Your name in this copy of the project | In its folder: `git config --local --unset runthrough.me` |
+| The folder of the project | It is a normal copy of your code. Push your work first. Then you can delete the folder |
+| The copy that `npx` keeps, about 1 MB | `npm cache npx ls` shows its key. Then use `npm cache npx rm` and the key. If your npm does not know this, `npm config get cache` names a folder. Delete the folder of Runthrough inside its folder `_npx`. `npm cache clean` leaves this copy there |
+| Your demo plans in the browser | Under **Demo**, open **Your plans** and press **Delete** |
+| The shared plan of the whole team | See the end of [Who can read what](#who-can-read-what) |
 
 ## The tools
 
