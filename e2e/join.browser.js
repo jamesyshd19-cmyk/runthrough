@@ -1,43 +1,10 @@
 // The page behind the link of an invitation, as "npm run build" makes it and as the website gives it.
 import assert from "node:assert/strict";
-import { once } from "node:events";
-import { createServer } from "node:http";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { after, before } from "node:test";
-import { pathToFileURL } from "node:url";
-import { build } from "../scripts/build.mjs";
 import { OTHER_AIS, invitation, joinCommand, joinPage } from "../src/invite.js";
 import { scenario, until } from "./browser.js";
 import { controls } from "./controls.js";
+import { asked, website } from "./website.js";
 
-let folder;
-before(async () => {
-  folder = await mkdtemp(join(tmpdir(), "runthrough-site-"));
-  await build(pathToFileURL(join(folder, "dist") + "/"));
-});
-after(() => rm(folder, { recursive: true, force: true, maxRetries: 4 }));
-
-const types = { html: "text/html", css: "text/css", js: "text/javascript", png: "image/png", webp: "image/webp" };
-const { headers: [{ headers }] } = JSON.parse(await readFile(new URL("../vercel.json", import.meta.url), "utf8"));
-const asked = [];
-
-/** The files of the built website, with the same headers. Vercel sends "/join" to "/join/". */
-async function website() {
-  const server = createServer(async (request, response) => {
-    asked.push(request.url);
-    const path = request.url.split("?")[0];
-    if (path === "/join") return response.writeHead(308, { Location: "/join/" }).end();
-    const file = path.endsWith("/") ? `${path}index.html` : path;
-    const body = await readFile(join(folder, "dist", file)).catch(() => null);
-    for (const { key, value } of headers) response.setHeader(key, value);
-    response.writeHead(body ? 200 : 404, { "Content-Type": `${types[file.split(".").at(-1)]}; charset=utf-8` }).end(body);
-  });
-  server.listen(0, "127.0.0.1");
-  await once(server, "listening");
-  return { server, url: `http://127.0.0.1:${server.address().port}/` };
-}
 const page = (name, run) => scenario(name, run, website);
 
 const goodClipboard = () => {
@@ -62,9 +29,16 @@ async function visit(open, hash, { init = goodClipboard, agent = MAC } = {}) {
   await p.go(`${p.url}join/?${++visits}${hash}`);
   return p;
 }
+const title = (p, words) => until(async () => (await p.text("#title")).replace(/\s+/g, " ") === words, `Expected the title ${words}`);
+/** The numbers of the steps that show more than their name. It must be one. */
+const isOpen = (p) => p.evaluate(`[...document.querySelectorAll(".step")].flatMap((step, i) => step.querySelector(".card").checkVisibility() ? [i + 1] : [])`);
+const goTo = async (p, step) => {
+  await p.click(`.step:nth-child(${step}) h2 button`);
+  assert.deepEqual(await isOpen(p), [step]);
+};
 const isIncomplete = async (p, why) => {
   assert.equal(await p.text("#title"), "This link is not complete", why);
-  for (const id of ["#invited", "#steps", "#command", "#copy", "#accept", "#care", "#phone", "#show-all"]) assert.equal(await p.visible(id), false, `${why}: ${id}`);
+  for (const id of ["#name", "#invited", "#steps", "#command", "#copy", "#accept", "#care", "#phone", "#show-all"]) assert.equal(await p.visible(id), false, `${why}: ${id}`);
   assert.equal(await text(p, "#command"), "", why);
   assert.equal(await p.visible("#repository"), true, why);
 };
@@ -74,15 +48,20 @@ page("the link of an invitation shows the project, the question of trust and the
   assert.equal(link.pathname, "/join/");
   asked.length = 0;
   const p = await visit(open, link.hash);
-  assert.equal(await p.text("#title"), "Join ana/plant-pal.v2");
-  assert.match(await p.text("#lead"), /your own AI: Claude Code, Codex or a different one.*no AI of its own/s);
-  assert.equal(await p.text("#invited"), "This link invites you to build plant-pal.v2. The owner on GitHub is ana.");
-  assert.match(await p.text("#care"), /Do you know the person who sent you this link\?.*Continue only if you do/s);
+  await title(p, "Join plant-pal.v2");
+  assert.match(await p.text("#lead"), /your own AI/);
+  assert.match(await text(p, ".step:nth-child(2)"), /your own AI: Claude Code, Codex or a different one.*no AI of its own/s);
+  assert.equal(await p.text("#invited"), "Owner: ana");
+  assert.match(await p.text("#care"), /Do you know who sent this link\?.*Continue only if you do.*Its files can tell your AI what to do, or start programs on your computer.*github\.com\/ana\/plant-pal\.v2/s);
   const links = await p.evaluate('["project", "accept"].map((id) => document.getElementById(id)).map(({ href, target, rel }) => [href, target, rel])');
   assert.deepEqual(links, [["https://github.com/ana/plant-pal.v2", "_blank", "noopener"], ["https://github.com/ana/plant-pal.v2/invitations", "_blank", "noopener"]]);
   assert.deepEqual(await p.evaluate('[...document.querySelectorAll("#steps h2")].map((title) => title.textContent)'), ["Step 1 Accept on GitHub", "Step 2 Get three programs", "Step 3 Run one command", "Step 4 Ask for your task"]);
+  assert.deepEqual(await isOpen(p), [1]);
+  await goTo(p, 3);
   assert.equal(await p.text("#command"), joinCommand("ana/plant-pal.v2"));
-  assert.equal(await p.text("#folder"), "plant-pal.v2");
+  assert.match(await p.text(".step:nth-child(3) .card"), /copies the project to your computer, and lets your AI work in it/); // This part of the warning is open, next to the command.
+  assert.equal(await p.visible("#care"), true);
+  assert.equal(await text(p, "#folder"), "plant-pal.v2");
   assert.equal(await p.evaluate(`document.querySelector(".programs tr:last-child a").href`), OTHER_AIS);
   assert.equal(await p.visible("#incomplete"), false);
   assert.equal(await p.visible("#phone"), false);
@@ -114,14 +93,17 @@ page("a person can write the name, and the page follows the address", async (ope
   await p.key("Enter");
   await p.wait("#steps");
   assert.equal(await p.evaluate("location.hash"), "#ana/plant-pal");
-  assert.equal(await p.text("#title"), "Join ana/plant-pal");
+  await title(p, "Join plant-pal");
   assert.equal(await p.evaluate("document.activeElement.id"), "title");
+  await goTo(p, 3);
   await p.click("#copy");
   await see(p, "#copy-status", /^Copied/);
 
   await p.evaluate('location.hash = "#ben%2Fgarden"'); // Some chats write "/" like this.
-  await until(async () => await p.text("#title") === "Join ben/garden", "The page did not follow the address");
-  assert.match(await p.text("#invited"), /build garden\. The owner on GitHub is ben\.$/);
+  await title(p, "Join garden");
+  assert.equal(await p.text("#invited"), "Owner: ben");
+  assert.deepEqual(await isOpen(p), [1]); // Another project starts at the first step.
+  await goTo(p, 3);
   assert.equal(await p.text("#command"), joinCommand("ben/garden"));
   assert.equal(await p.evaluate('document.querySelector("#accept").href'), "https://github.com/ben/garden/invitations");
   assert.equal(await text(p, "#copy-status"), ""); // The text on the clipboard is old now.
@@ -133,25 +115,34 @@ page("a person can write the name, and the page follows the address", async (ope
 
 page("one button copies the command, and a blocked copy selects it", async (open) => {
   const p = await visit(open, "#ana/plant-pal");
+  await goTo(p, 3);
   await p.click("#copy");
   await see(p, "#copy-status", /^Copied\. Now paste it in the terminal\.$/);
   assert.equal(await p.evaluate("window.copied"), joinCommand("ana/plant-pal"));
   assert.ok(invitation({ repository: "ana/plant-pal" }).endsWith(await p.evaluate("window.copied"))); // The message and the page agree.
   const other = await visit(open, "#ana/plant-pal", { init: blockedClipboard });
+  await goTo(other, 3);
   await other.click("#copy");
   await see(other, "#copy-status", /blocked the copy.*selected/);
   assert.equal(await other.evaluate("getSelection().toString()"), joinCommand("ana/plant-pal"));
 });
 
 page("the words for the terminal and the programs fit the computer of the visitor, who can choose another one", async (open) => {
-  const only = async (p, system) => assert.deepEqual(await p.evaluate('[...document.querySelectorAll("#steps [class^=for-]")].filter((words) => words.checkVisibility()).map((words) => `${words.closest("#steps > li").querySelector(".number").textContent}: ${words.className}`)'),
+  const words = async (p, step) => {
+    await goTo(p, step);
+    await p.evaluate('document.querySelectorAll("details").forEach((part) => { part.open = true; })');
+    return p.evaluate('[...document.querySelectorAll("#steps [class^=for-]")].filter((words) => words.checkVisibility()).map((words) => `${words.closest(".step").querySelector(".number").textContent}: ${words.className}`)');
+  };
+  const only = async (p, system) => assert.deepEqual([...await words(p, 2), ...await words(p, 3)],
     [`Step 2: for-${system}`, `Step 2: for-${system}`, `Step 3: for-${system}`]); // How to open a terminal, how to get the programs, how to paste.
   for (const [agent, system] of [[MAC, "mac"], [WINDOWS, "windows"], [LINUX, "linux"]]) await only(await visit(open, "#ana/plant-pal", { agent }), system);
   const p = await visit(open, "#ana/plant-pal", { agent: WINDOWS });
+  await goTo(p, 2);
   assert.match(await p.text(".for-windows"), /cmd.*Do not use PowerShell/s);
   assert.equal(await p.evaluate('Boolean(document.querySelector(".systems").compareDocumentPosition(document.querySelector(".programs")) & Node.DOCUMENT_POSITION_FOLLOWING)'), true); // First the terminal, then what to type in it.
   await p.click("#mac");
   await only(p, "mac");
+  await goTo(p, 2);
   await p.evaluate('document.querySelector("#mac").focus()'); // The arrow keys work, as in every group of choices.
   await p.key("ArrowRight");
   await only(p, "windows");
@@ -165,15 +156,20 @@ page("a phone sends the link to a computer, and shows short steps", async (open)
   assert.equal(await p.text("#send"), "Send me the link");
   assert.equal(await p.visible("#copy"), false); // The command does nothing on a phone.
   assert.equal(await p.visible("#accept"), true); // This step works there.
+  assert.equal(await p.visible(".onward"), false); // The other steps need a computer.
+  assert.deepEqual(await p.evaluate('[...document.querySelectorAll(".step h2 button")].map((button) => button.disabled)'), [false, true, true, true]);
   await p.click("#send");
   assert.equal(await p.evaluate("window.shared.url"), joinPage("ana/plant-pal"));
   assert.equal(await text(p, "#send-status"), "");
 
   // A tablet or a wrong guess: all the steps are one press away.
   await p.click("#show-all");
-  assert.equal(await p.visible("#copy"), true);
   assert.equal(await p.visible("#phone"), false);
+  assert.match(await p.evaluate("document.activeElement.textContent"), /Accept on GitHub/);
+  await p.click(/^I have access$/);
   assert.match(await p.evaluate("document.activeElement.textContent"), /Get three programs/);
+  await p.click(/^I have all three$/);
+  assert.equal(await p.visible("#copy"), true);
 
   // Without the menu of the phone, the same button copies the link. Without a clipboard, the link shows.
   const copying = await visit(open, "#ana/plant-pal", { agent: IPHONE, init: () => { delete Navigator.prototype.share; Object.defineProperty(navigator, "clipboard", { value: { writeText: async (words) => { window.copied = words; } } }); } });
@@ -191,6 +187,7 @@ page("a phone sends the link to a computer, and shows short steps", async (open)
   assert.equal(await nothing.evaluate("getSelection().toString()"), joinPage("ana/plant-pal"));
   // With all the steps open, it is still a phone.
   await nothing.click("#show-all");
+  await goTo(nothing, 3);
   await nothing.click("#copy");
   await see(nothing, "#copy-status", /Hold your finger on the text/);
 });
@@ -202,41 +199,79 @@ page("no width scrolls to the side, and each control is easy to press", async (o
     await p.evaluate('document.querySelectorAll("details").forEach((part) => { part.open = true; })');
     for (const width of [320, 390, 768, 1440]) {
       await p.send("Emulation.setDeviceMetricsOverride", { width, height: 800, deviceScaleFactor: 1, mobile: false });
-      assert.equal(await p.evaluate("document.documentElement.scrollWidth"), width, `${hash} at ${width}`);
-      // A link inside a sentence may be small. Everything else has 44 pixels.
-      const small = await p.evaluate(`[...document.querySelectorAll("button, summary, input:not([type=radio]), .systems label, .button, .programs a, .project, header a")]
-        .filter((control) => control.checkVisibility() && control.getBoundingClientRect().height < 44).map((control) => control.outerHTML)`);
-      assert.deepEqual(small, [], `${hash} at ${width}`);
+      for (const step of hash === "#ana" ? [0] : agent === IPHONE ? [1] : [1, 2, 3, 4]) {
+        if (step) await goTo(p, step);
+        assert.equal(await p.evaluate("document.documentElement.scrollWidth"), width, `${hash} at ${width}, step ${step}`);
+        // The body cuts what is too wide, so look at each part too.
+        assert.deepEqual(await p.evaluate(`[...document.querySelectorAll("body *")].filter((part) => part.checkVisibility() && !part.closest("svg, .unseen") && part.getBoundingClientRect().right > innerWidth).map((part) => part.outerHTML.slice(0, 80))`), [], `${hash} at ${width}, step ${step}`);
+        // A link inside a sentence may be small. Everything else has 44 pixels.
+        const small = await p.evaluate(`[...document.querySelectorAll("button, summary, input:not([type=radio]), .systems label, .button, .programs a, .project, header a")]
+          .filter((control) => control.checkVisibility() && control.getBoundingClientRect().height < 44).map((control) => control.outerHTML)`);
+        assert.deepEqual(small, [], `${hash} at ${width}, step ${step}`);
+      }
     }
   }
 });
 
-page("the keyboard reaches every step in order, with a visible focus", async (open) => {
+page("the keyboard goes through every step in order, with a visible focus", async (open) => {
   const p = await visit(open, "#ana/plant-pal");
   await p.send("Page.bringToFront");
   const seen = [];
-  for (let step = 0; step < 30; step++) {
+  for (let step = 0; step < 60 && seen.at(-1) !== "copy-say"; step++) {
     for (const type of ["keyDown", "keyUp"]) await p.send("Input.dispatchKeyEvent", { type, key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
-    const [name, isMarked] = await p.evaluate(`(() => {
+    const [name, isMarked, isNext] = await p.evaluate(`(() => {
       const now = document.activeElement, look = now.type === "radio" ? now.nextElementSibling : now;
-      return [now.id || now.innerText?.trim().split("\\n")[0], getComputedStyle(look).outlineStyle !== "none"];
+      return [now.id || now.innerText?.trim().split("\\n")[0], getComputedStyle(look).outlineStyle !== "none", now.matches(".onward")];
     })()`);
-    if (!name || name === seen[0]) break; // The end of the page, or its start again.
     assert.ok(isMarked, name);
     seen.push(name);
+    if (isNext) await p.key("Enter"); // It opens the next step, and the focus goes there.
   }
-  const order = ["project", "accept", "mac", "copy"].map((id) => seen.indexOf(id));
+  const order = ["project", "accept", "I have access", "mac", "I have all three", "copy", "I am in the team", "copy-say"].map((id) => seen.indexOf(id));
   assert.ok(order.every((place, i) => place >= 0 && (!i || place > order[i - 1])), seen.join(", "));
+});
+
+page("one step is open at a time, and the marble moves with it", async (open) => {
+  const p = await visit(open, "#ana/plant-pal");
+  const state = () => p.evaluate(`[...document.querySelectorAll(".step")].map((step) => [step.querySelector(".state").textContent, step.querySelector("h2 button").getAttribute("aria-expanded")].join())`);
+  const main = () => p.evaluate(`[...document.querySelectorAll(".step .act .button:not(.plain)")].filter((button) => button.checkVisibility()).map((button) => button.id || button.innerText)`);
+  const isAtStep = (step) => until(() => p.evaluate(`(() => { const middle = (part) => { const { top, height } = part.getBoundingClientRect(); return top + height / 2; };
+    return Math.abs(middle(document.querySelector(".you")) - middle(document.querySelector(".step:nth-child(${step}) h2"))) < 2; })()`), `The marble is not at step ${step}`);
+  assert.deepEqual(await state(), [",true", ",false", ",false", ",false"]);
+  await isAtStep(1);
+  assert.deepEqual(await main(), ["accept"]);
+  await p.click(/^I have access$/);
+  await p.click(/^I have all three$/);
+  assert.deepEqual(await state(), ["Done,false", "Done,false", ",true", ",false"]);
+  await isAtStep(3);
+  assert.deepEqual(await main(), ["copy"]);
+  await p.click("#copy");
+  await see(p, "#copy-status", /^Copied/);
+  await until(async () => (await main())[0] === "I am in the team", "The next button is not the main one");
+
+  await p.send("Page.reload"); // The person comes back later, or the browser loads the page again.
+  await until(async () => (await isOpen(p).catch(() => []))[0] === 3, "The page forgot the step");
+  await p.click(/^I am in the team$/);
+  await p.click("#copy-say");
+  await see(p, "#say-status", /^Copied/);
+  assert.equal(await p.evaluate("window.copied"), "Do my next Runthrough task.");
+  await goTo(p, 1); // A finished step opens again.
+  await isAtStep(1);
+
+  await p.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+  await goTo(p, 4);
+  assert.equal(await p.evaluate('document.querySelector(".you").getAnimations().length'), 0); // It only jumps.
+  await isAtStep(4);
 });
 
 page("the links of the website and of the page work with the address that ends with /", async (open) => {
   const p = await visit(open, "#ana/plant-pal");
-  assert.equal(await p.evaluate('document.querySelector(".wordmark a").href'), p.url);
+  assert.equal(await p.evaluate('document.querySelector(".wordmark").href'), p.url);
   await p.go(`${p.url}join#ana/plant-pal`); // The browser keeps the "#" when the server sends it to "/join/".
   assert.equal(await p.evaluate("location.pathname"), "/join/");
-  assert.equal(await p.text("#title"), "Join ana/plant-pal");
+  await title(p, "Join plant-pal");
   await p.go(p.url);
-  assert.equal(await p.evaluate(`document.querySelector('.setup a[href="app/#start"]').href`), `${p.url}app/#start`);
+  assert.equal(await p.evaluate(`document.querySelector('main a[href="app/#start"]').href`), `${p.url}app/#start`);
 });
 
 page("without JavaScript, the page still says how to join", async (open) => {
@@ -256,10 +291,11 @@ page("a copy that ends after the link changed does not count for the new project
   const p = await visit(open, "#ana/plant-pal", { init: () => {
     Object.defineProperty(navigator, "clipboard", { value: { writeText: (words) => new Promise((done) => { window.copied = words; window.finish = done; }) } });
   } });
+  await goTo(p, 3);
   await p.click("#copy");
   await until(() => p.evaluate("Boolean(window.finish)"), "The page did not copy");
   await p.evaluate('location.hash = "#ben/other"');
-  await see(p, "#title", /ben\/other/);
+  await see(p, "#title", /^Join other$/);
   await p.evaluate("window.finish()");
   await see(p, "#copy-status", /project changed.*Copy it again/);
 });

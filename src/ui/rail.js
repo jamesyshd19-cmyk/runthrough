@@ -1,9 +1,10 @@
-// The left side on every tab but Build (team.js draws that one): the next thing to do, all the checks, and the way to start a run.
+// The top of the demo (team.js draws the one of the team): the next thing to do, all the checks, and the way to start a run.
 import { fingerprint, formatTime, totalSeconds } from "../plan.js";
 import { checkReadiness, goodRunStreak, isFullRun } from "../readiness.js";
 import { $, make, makeButton } from "./dom.js";
 import { app, onDraw } from "./state.js";
-import { currentView, onView, openView } from "./views.js";
+import { marble } from "./marble.js";
+import { openView } from "./views.js";
 
 const CHECK_TEXT = {
   moment: "The goal",
@@ -13,7 +14,6 @@ const CHECK_TEXT = {
   drill: "Backup practised",
   runs: "Two good runs in a row",
 };
-const PRACTICE_CHECKS = ["drill", "runs"];
 
 /** Where to go to finish each check. */
 function goToCheck(id) {
@@ -82,31 +82,29 @@ function drawCheck({ id, ok, stale }) {
 
 function drawRail() {
   const { ready, checks } = checkReadiness(app.plan);
-  const isGreen = ready && currentView() !== "build"; // Green is about the demo, not about the build.
   const done = checks.filter((check) => check.ok).length;
   const next = checks.find((check) => !check.ok);
   const { title, hint = "", button = "" } = nextThing(next);
 
   // The run that made the demo ready just ended, and the focus is back on "Start a run". Show the good news.
-  const isNews = isGreen && !$("rail").classList.contains("ready") && document.activeElement === $("start");
-  $("rail").classList.toggle("ready", isGreen);
+  const isNews = ready && !$("rail").classList.contains("demo-ready") && document.activeElement === $("start");
+  $("rail").classList.toggle("demo-ready", ready);
   if (isNews) window.scrollTo(0, 0);
-  $("meter").replaceChildren(...checks.map(({ ok }) => make("span", { className: ok ? "done" : "" })));
+  const mood = ready ? "happy" : "awake";
+  if (!$("demo-face").querySelector(`.is-${mood}`)) $("demo-face").replaceChildren(marble(0, mood));
   drawProof(ready);
   $("next-count").textContent = `${done} of ${checks.length} done`;
   $("verdict").textContent = title;
 
   // A run needs a title for every step.
   $("start").hidden = app.plan.steps.some((step) => !step.title.trim());
-  $("start").classList.toggle("strong", !button);
+  $("start").classList.toggle("primary", !button);
   $("start-hint").textContent = hint;
   $("start-hint").hidden = !hint;
   $("fix").hidden = !button;
   $("fix").textContent = button;
 
-  const isPractice = (check) => PRACTICE_CHECKS.includes(check.id);
-  $("checks-plan").replaceChildren(...checks.filter((check) => !isPractice(check)).map(drawCheck));
-  $("checks-practice").replaceChildren(...checks.filter(isPractice).map(drawCheck));
+  $("checks").replaceChildren(...checks.map(drawCheck));
 }
 
 /** The two good runs that made the demo ready, as large as a clock. */
@@ -124,7 +122,6 @@ function drawProof(ready) {
 
 export function connectRail() {
   onDraw({ results: drawRail });
-  onView(drawRail);
   $("write-step").addEventListener("click", () => goToCheck("steps"));
   $("fix").addEventListener("click", () => {
     const next = checkReadiness(app.plan).checks.find((check) => !check.ok);

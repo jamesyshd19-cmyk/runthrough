@@ -4,25 +4,25 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <!-- The page may only load its own files. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
   <!-- One page for all teams. The name of the project is only after the “#”, so it cannot be in these words. -->
   <title>Join your hackathon team · Runthrough</title>
-  <meta name="description" content="Build a hackathon project with your team. Each person uses their own AI. This page shows each step.">
+  <meta name="description" content="Your friends invite you to build a hackathon project together. Bring your own AI.">
   <meta name="robots" content="noindex">
-  <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#14201b">
+  <meta name="theme-color" content="#ffc83a">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Runthrough">
   <meta property="og:title" content="Join your hackathon team">
-  <meta property="og:description" content="Build one project together. Each person uses their own AI. This page shows each step.">
+  <meta property="og:description" content="Your friends invite you to build a hackathon project together. Bring your own AI.">
   <!-- These two need a full address. Change them if the site moves. -->
   <meta property="og:url" content="https://runthrough-app.vercel.app/join/">
-  <meta property="og:image" content="https://runthrough-app.vercel.app/images/share.png">
+  <meta property="og:image" content="https://runthrough-app.vercel.app/images/share.jpg">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Runthrough. Build your hackathon project together. Each with your own AI. Below it is a team’s board: Ana’s AI works on one task, and her next task waits for Ben.">
+  <meta property="og:image:alt" content="Hack together. Don’t collide. Marbles with faces roll down a track, each in its own lane.">
   <meta name="twitter:card" content="summary_large_image">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%2314201b'/%3E%3Crect y='14' width='32' height='18' fill='%232447d8'/%3E%3C/svg%3E">
+  <link rel="icon" href="../app/assets/icon.svg">
+  <link rel="preload" href="../app/assets/figtree.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="../site.css">
   <link rel="stylesheet" href="join.css">
   <!-- The app’s own rule for the name of a repository. “npm run build” puts it there. -->
@@ -31,151 +31,184 @@
   <script type="module" src="join.js"></script>
 </head>
 <body class="join-page">
-  <header class="hero">
-    <div class="top wrap">
-      <p class="wordmark"><a href="../">Runthrough</a></p>
-      <nav aria-label="Page"><a href="../">What is Runthrough?</a></nav>
-    </div>
+  <header class="in">
+    <a class="wordmark" href="../"><img src="../app/assets/icon.svg" alt="" width="44" height="44">Runthrough</a>
+    <nav aria-label="Page"><a href="../">What is this?</a></nav>
   </header>
 
-  <main>
-    <div class="hero">
-      <div class="wrap welcome">
-        <div>
-          <h1 id="title" tabindex="-1">Join your team</h1>
-          <p id="invited" class="lead" hidden>This link invites you to build <b id="invited-name"></b>. The owner on GitHub is <b id="invited-owner"></b>.</p>
-          <p id="lead" class="lead">You use your own AI: Claude Code, Codex or a different one. Runthrough divides the plan, and your AI gets only your tasks. It is free, and it has no AI of its own.</p>
-          <noscript><p class="lead">This page needs JavaScript to read the name of the project in your link. Turn it on, or ask the person who sent you the link for the steps.</p></noscript>
-        </div>
+  <main class="in">
+    <div class="welcome">
+      <svg class="marble" aria-hidden="true"><use href="#m-red"/></svg>
+      <h1 id="title" tabindex="-1">Join <span id="name">your team</span></h1>
+      <p id="lead" class="lead">Four steps, then your own AI builds its part.</p>
+      <noscript><p class="lead">This page needs JavaScript to read the name of the project in your link. Turn it on, or ask the person who sent you the link for the steps.</p></noscript>
 
-        <div id="care" class="care" hidden>
-          <h2>Do you know the person who sent you this link?</h2>
-          <p>Continue only if you do, and if this is the project that they mean. The command on this page copies it to your computer, and lets your AI work in it.</p>
-          <p>Files in a project can tell your AI what to do, or start programs on your computer.</p>
-          <a class="project" id="project" target="_blank" rel="noopener"><span id="project-name"></span><span class="unseen"> (opens a new tab)</span></a>
-        </div>
-
-        <form id="incomplete" class="care" novalidate hidden>
-          <label for="repository">Your team’s repository on GitHub</label>
-          <input id="repository" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ana/plant-pal" aria-describedby="repository-problem">
-          <p id="repository-problem" class="problem" role="alert"></p>
-          <button class="button">Show the steps</button>
-        </form>
-
-        <div id="phone" class="phone" hidden>
-          <h2>You need a computer to join</h2>
-          <p>Send the link to yourself and open it on a Mac, Windows or Linux computer. You can do step 1 on this phone now.</p>
-          <button type="button" id="send" class="button">Send me the link</button>
-          <p id="send-status" class="status" role="status"></p>
-          <p id="send-link" class="link" hidden></p>
-        </div>
+      <div id="care" class="care" hidden>
+        <h2>Do you know who sent this link?</h2>
+        <p>Continue only if you do, and if this is their project. Its files can tell your AI what to do, or start programs on your computer.</p>
+        <a class="project" id="project" target="_blank" rel="noopener"><span id="project-name"></span><span class="unseen"> (opens a new tab)</span></a>
+        <p id="invited">Owner: <b id="invited-owner"></b></p>
       </div>
+
+      <form id="incomplete" class="card" novalidate hidden>
+        <label for="repository">Your team’s repository on GitHub</label>
+        <input id="repository" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ana/plant-pal" aria-describedby="repository-problem">
+        <p id="repository-problem" class="problem" role="alert"></p>
+        <button class="button">Show the steps</button>
+      </form>
     </div>
 
-    <ol id="steps" class="wrap steps" hidden>
-      <li class="intro">
-        <h2 class="name"><span class="number"><span class="unseen">Step </span>1</span> Accept on GitHub</h2>
-        <div>
-          <p>Send your GitHub user name to the person who sent you this link, and wait until they add you. If you have no account, <a href="https://github.com/signup" target="_blank" rel="noopener">make one<span class="unseen"> (opens a new tab)</span></a> first. Then sign in to GitHub and accept the invitation.</p>
-          <p class="act"><a id="accept" class="button" target="_blank" rel="noopener">Open the invitation on GitHub<span class="unseen"> (opens a new tab)</span></a></p>
-          <p class="hint">Does GitHub say that it did not find the page? Check that you are signed in to the right account. Then ask if the owner of the project added you, under Settings, Collaborators. If you are the owner, or accepted before, go to step 2.</p>
-        </div>
-      </li>
+    <div class="play">
+      <div id="phone" class="card phone" hidden>
+        <h2>You need a computer to join</h2>
+        <p>Open this link on a Mac, Windows or Linux computer.</p>
+        <button type="button" id="send" class="button">Send me the link</button>
+        <p id="send-status" class="status" role="status"></p>
+        <p id="send-link" class="link" hidden></p>
+        <button type="button" id="show-all" class="quiet">Do all the steps here</button>
+        <p>You can do step 1 on this phone now.</p>
+      </div>
 
-      <li class="intro">
-        <h2 class="name" tabindex="-1"><span class="number"><span class="unseen">Step </span>2</span> Get three programs</h2>
-        <p class="at-phone">Node.js, Git, and one AI, for example Claude Code or Codex. Do this on your computer.</p>
-        <div class="at-computer">
-          <p>You need Node.js, Git, and one AI that works in the files on your computer. Claude or ChatGPT in a browser is not enough.</p>
-          <!-- The choice also changes the words in step 3. It is only CSS. The script makes the first choice. -->
-          <fieldset class="systems">
-            <legend>Your computer</legend>
-            <input type="radio" name="system" id="mac" autocomplete="off" checked>
-            <label for="mac">Mac</label>
-            <input type="radio" name="system" id="windows" autocomplete="off">
-            <label for="windows">Windows</label>
-            <input type="radio" name="system" id="linux" autocomplete="off">
-            <label for="linux">Linux</label>
-            <p class="for-mac">Open a terminal: press <kbd>⌘ Space</kbd>, type <b>Terminal</b> and press <kbd>Return</kbd>.</p>
-            <p class="for-windows">Open a terminal: press the <kbd>Windows</kbd> key, type <b>cmd</b> and press <kbd>Enter</kbd>. Do not use PowerShell, because it can block the command in step 3.</p>
-            <p class="for-linux">Open the program <b>Terminal</b>.</p>
-          </fieldset>
-          <p>In the terminal, type a line from the table and press Enter. A number means that the program is there.</p>
-          <table class="programs">
-            <thead><tr><th scope="col">Program</th><th scope="col">Type this to check</th></tr></thead>
-            <tbody>
-              <tr><td><a href="https://nodejs.org/en/download" target="_blank" rel="noopener">Get Node.js<span class="unseen"> (opens a new tab)</span></a> <span>22 or newer</span></td><td><code>node --version</code></td></tr>
-              <tr><td><a href="https://git-scm.com" target="_blank" rel="noopener">Get Git<span class="unseen"> (opens a new tab)</span></a></td><td><code>git --version</code></td></tr>
-              <tr><td><a href="https://code.claude.com/docs/en/overview" target="_blank" rel="noopener">Get Claude Code<span class="unseen"> (opens a new tab)</span></a></td><td><code>claude --version</code></td></tr>
-              <tr><td><span>or </span><a href="https://developers.openai.com/codex/" target="_blank" rel="noopener">Get Codex<span class="unseen"> (opens a new tab)</span></a></td><td><code>codex --version</code></td></tr>
-              <tr><td><span>or </span><a href="https://github.com/jamesyshd19-cmyk/runthrough/blob/main/docs/other-ais.md" target="_blank" rel="noopener">Use a different AI<span class="unseen"> (opens a new tab)</span></a></td><td>See the guide</td></tr>
-            </tbody>
-          </table>
-          <p class="hint"><span class="for-mac">For Node.js, download the macOS Installer, open it and keep the standard choices. For Git, type <code>git --version</code>. If Git is not there, your Mac offers to install it. Say yes.</span><span class="for-windows">For Node.js and Git, download the Windows installer, open it and keep the standard choices.</span><span class="for-linux">Get Git from the package manager of your system. For Node.js, follow its download page, because the version of your system can be too old.</span> After you install a program, open a new terminal window.</p>
-          <p class="hint"><a href="https://help.openai.com/en/articles/11369540-using-codex-with-your-chatgpt-plan" target="_blank" rel="noopener">Codex is included in the ChatGPT plans<span class="unseen"> (opens a new tab)</span></a>, also in the free one. <a href="https://code.claude.com/docs/en/setup#authenticate" target="_blank" rel="noopener">You can use Claude Code with a paid Claude plan or a Console account<span class="unseen"> (opens a new tab)</span></a>. You connect a different AI, for example GitHub Copilot, yourself. We have not tested a task with one yet.</p>
-        </div>
-      </li>
+      <!-- The script opens one step at a time. The marble is next to it. -->
+      <div id="steps" class="steps" hidden>
+        <svg class="marble you" aria-hidden="true"><use href="#m-red"/></svg>
+        <ol>
+          <li class="step">
+            <h2><button type="button"><span class="number"><span class="unseen">Step </span>1</span> Accept on GitHub<span class="state"></span></button></h2>
+            <div class="card">
+              <p>Send your GitHub user name to your friend. When they have added you, accept the invitation.</p>
+              <p class="act">
+                <a id="accept" class="button" target="_blank" rel="noopener">Open the invitation<span class="unseen"> on GitHub (opens a new tab)</span></a>
+                <button type="button" class="button onward">I have access</button>
+              </p>
+              <details>
+                <summary>Something is missing?</summary>
+                <h3>You have no GitHub account</h3>
+                <p><a href="https://github.com/signup" target="_blank" rel="noopener">Make one<span class="unseen"> (opens a new tab)</span></a> first. Then send your user name.</p>
+                <h3>GitHub does not find the page</h3>
+                <p>Check that you are signed in to the right account. Then ask if the owner of the project added you, under Settings, Collaborators.</p>
+                <h3>You are the owner, or you accepted before</h3>
+                <p>Then you have access. Go to step 2.</p>
+              </details>
+            </div>
+          </li>
 
-      <li class="intro">
-        <h2 class="name"><span class="number"><span class="unseen">Step </span>3</span> Run one command</h2>
-        <p class="at-phone">On your computer, this page gives you the command to copy.</p>
-        <div class="at-computer">
-          <p>Copy the command. Paste it in the terminal with <span class="for-mac"><kbd>⌘ V</kbd>, and press <kbd>Return</kbd></span> <span class="for-windows"><kbd>Ctrl V</kbd>, and press <kbd>Enter</kbd></span> <span class="for-linux"><kbd>Ctrl Shift V</kbd>, and press <kbd>Enter</kbd></span>. Step 2 shows how to open a terminal.</p>
-          <div class="run">
-            <code id="command"></code>
-            <button type="button" id="copy" class="button" aria-describedby="command">Copy the command</button>
-          </div>
-          <p id="copy-status" class="status" role="status"></p>
-          <h3>What the command does</h3>
-          <p>It shows you what it will do. It asks for your first name, and which AI you use. Then it asks if you want to continue. If you say yes:</p>
-          <ul class="does">
-            <li>It checks that GitHub lets you send work to the project. This is called “push”. If you are not signed in, it helps you first.</li>
-            <li>It copies the project to the folder <b id="folder"></b>, in the place where your terminal is. If your copy is there already, it uses that.</li>
-            <li>It adds your first name and the name of your AI to the team’s list on GitHub. Everyone who can read the project can read it.</li>
-            <li>It connects Runthrough to your AI: Claude Code only in this project, Codex in all your projects. It asks you again first. For a different AI, it shows you the command and the guide. If your team connected the project already, your AI can ask you too.</li>
-            <li>Your AI can then read the plan and the messages of the whole team. It gets only your tasks.</li>
-          </ul>
-          <p class="hint">The word <code>npx</code> comes with Node.js. It downloads Runthrough from GitHub and runs it. You can <a href="https://github.com/jamesyshd19-cmyk/runthrough" target="_blank" rel="noopener">read the code<span class="unseen"> (opens a new tab)</span></a> first.</p>
-          <div class="answers">
-            <details>
-              <summary>The terminal does not know “npx”</summary>
-              <p>Node.js is not there yet, or the terminal was open before you installed it. Install Node.js, open a new terminal window, and run the command again.</p>
-            </details>
-            <details>
-              <summary>GitHub asks for a password, or refuses the access</summary>
-              <p>The password of your GitHub account does not work in a terminal. If you are not signed in, install <a href="https://cli.github.com" target="_blank" rel="noopener">GitHub CLI<span class="unseen"> (opens a new tab)</span></a>, open a new terminal window, and run the command again. It asks you, and then starts GitHub’s own sign-in: you see a code, and you type it on github.com in your browser. Runthrough does not see your password. On Windows, Git can often open the sign-in itself.</p>
-              <p>If GitHub refuses the access, check that you accepted the invitation in step 1 with the same account. If the terminal shows the wrong account, the command can help you to change it.</p>
-            </details>
-            <details>
-              <summary>Something stopped in the middle</summary>
-              <p>Read the last lines in the terminal. They say what is missing. Then run the same command again. It uses the copy that is there.</p>
-            </details>
-          </div>
-        </div>
-      </li>
+          <li class="step">
+            <h2><button type="button"><span class="number"><span class="unseen">Step </span>2</span> Get three programs<span class="state"></span></button></h2>
+            <div class="card">
+              <!-- The choice also changes the words in step 3. It is only CSS. The script makes the first choice. -->
+              <fieldset class="systems">
+                <legend class="unseen">Your computer</legend>
+                <input type="radio" name="system" id="mac" autocomplete="off" checked>
+                <label for="mac">Mac</label>
+                <input type="radio" name="system" id="windows" autocomplete="off">
+                <label for="windows">Windows</label>
+                <input type="radio" name="system" id="linux" autocomplete="off">
+                <label for="linux">Linux</label>
+                <p class="for-mac">Open a terminal: press <kbd>⌘ Space</kbd>, type <b>Terminal</b> and press <kbd>Return</kbd>.</p>
+                <p class="for-windows">Open a terminal: press the <kbd>Windows</kbd> key, type <b>cmd</b> and press <kbd>Enter</kbd>. Do not use PowerShell, because it can block the command in step 3.</p>
+                <p class="for-linux">Open the program <b>Terminal</b>.</p>
+              </fieldset>
+              <p>Type each line there. A number means that the program is ready.</p>
+              <table class="programs">
+                <thead class="unseen"><tr><th scope="col">Program</th><th scope="col">Type this to check</th></tr></thead>
+                <tbody>
+                  <tr><td><a href="https://nodejs.org/en/download" target="_blank" rel="noopener">Get Node.js<span class="unseen"> (opens a new tab)</span></a> <span>22+</span></td><td><code>node --version</code></td></tr>
+                  <tr><td><a href="https://git-scm.com" target="_blank" rel="noopener">Get Git<span class="unseen"> (opens a new tab)</span></a></td><td><code>git --version</code></td></tr>
+                  <tr><td><a href="https://code.claude.com/docs/en/overview" target="_blank" rel="noopener">Get Claude Code<span class="unseen"> (opens a new tab)</span></a></td><td><code>claude --version</code></td></tr>
+                  <tr><td><span>or </span><a href="https://developers.openai.com/codex/" target="_blank" rel="noopener">Get Codex<span class="unseen"> (opens a new tab)</span></a></td><td><code>codex --version</code></td></tr>
+                  <tr><td><span>or </span><a href="https://github.com/jamesyshd19-cmyk/runthrough/blob/main/docs/other-ais.md" target="_blank" rel="noopener">another AI<span class="unseen"> (opens a new tab)</span></a></td><td>See the guide</td></tr>
+                </tbody>
+              </table>
+              <p>You use your own AI: Claude Code, Codex or a different one. It must work in the files on your computer, so Claude or ChatGPT in a browser is not enough.</p>
+              <p class="act"><button type="button" class="button onward">I have all three</button></p>
+              <details>
+                <summary>Something is missing?</summary>
+                <h3>How to install Node.js (22 or newer) and Git</h3>
+                <p><span class="for-mac">For Node.js, download the macOS Installer, open it and keep the standard choices. For Git, type <code>git --version</code>. If Git is not there, your Mac offers to install it. Say yes.</span><span class="for-windows">For Node.js and Git, download the Windows installer, open it and keep the standard choices.</span><span class="for-linux">Get Git from the package manager of your system. For Node.js, follow its download page, because the version of your system can be too old.</span></p>
+                <p>After you install a program, open a new terminal window.</p>
+                <h3>Which AI you can use</h3>
+                <p>Runthrough is free and has no AI of its own. You use yours.</p>
+                <p><a href="https://help.openai.com/en/articles/11369540-using-codex-with-your-chatgpt-plan" target="_blank" rel="noopener">Codex is included in the ChatGPT plans<span class="unseen"> (opens a new tab)</span></a>, also in the free one. <a href="https://code.claude.com/docs/en/setup#authenticate" target="_blank" rel="noopener">You can use Claude Code with a paid Claude plan or a Console account<span class="unseen"> (opens a new tab)</span></a>.</p>
+                <p>You connect a different AI, for example GitHub Copilot, yourself. We have not tested a task with one yet.</p>
+              </details>
+            </div>
+          </li>
 
-      <li class="intro">
-        <h2 class="name"><span class="number"><span class="unseen">Step </span>4</span> Ask for your task</h2>
-        <p class="at-phone">Your AI is connected, and you say one sentence to it.</p>
-        <div class="at-computer">
-          <p>When Claude Code or Codex is connected, the command offers to start it in the project. Say yes. Open a different AI yourself, in the folder of the project. If a task is ready for you, your AI starts with it. You can also say this to your AI at any time:</p>
-          <p class="say">“Do my next Runthrough task.”</p>
-          <p class="hint">Is there no plan yet? Then the command tells you. Tell your team that you are here. When everyone has joined, one person gives the plan to their AI, and each person gets their own tasks.</p>
-        </div>
-      </li>
-    </ol>
-    <p class="wrap more at-phone"><button type="button" id="show-all" class="button second">Show all the steps here</button></p>
+          <li class="step">
+            <h2><button type="button"><span class="number"><span class="unseen">Step </span>3</span> Run one command<span class="state"></span></button></h2>
+            <div class="card">
+              <p>This command copies the project to your computer, and lets your AI work in it. It asks you before it starts.</p>
+              <code id="command" class="command"></code>
+              <p>Copy it, paste it in the terminal with <span class="for-mac"><kbd>⌘ V</kbd>, and press <kbd>Return</kbd></span><span class="for-windows"><kbd>Ctrl V</kbd>, and press <kbd>Enter</kbd></span><span class="for-linux"><kbd>Ctrl Shift V</kbd>, and press <kbd>Enter</kbd></span>. Then answer its questions.</p>
+              <p class="act">
+                <button type="button" id="copy" class="button" aria-describedby="command">Copy the command</button>
+                <button type="button" class="button onward">I am in the team</button>
+              </p>
+              <p id="copy-status" class="status" role="status"></p>
+              <details>
+                <summary>What does it do exactly?</summary>
+                <p>It shows you what it will do. It asks for your first name, and which AI you use. Then it asks if you want to continue. If you say yes:</p>
+                <ul>
+                  <li>It checks that GitHub lets you send work to the project. This is called “push”. If you are not signed in, it helps you first.</li>
+                  <li>It copies the project to the folder <b id="folder"></b>, in the place where your terminal is. If your copy is there already, it uses that.</li>
+                  <li>It adds your first name and the name of your AI to the team’s list on GitHub. Everyone who can read the project can read it.</li>
+                  <li>It connects Runthrough to your AI: Claude Code only in this project, Codex in all your projects. It asks you again first. For a different AI, it shows you the command and the guide. If your team connected the project already, your AI can ask you too.</li>
+                  <li>Your AI can then read the plan and the messages of the whole team. It gets only your tasks.</li>
+                </ul>
+                <p>The word <code>npx</code> comes with Node.js. It downloads Runthrough from GitHub and runs it. You can <a href="https://github.com/jamesyshd19-cmyk/runthrough" target="_blank" rel="noopener">read the code<span class="unseen"> (opens a new tab)</span></a> first.</p>
+              </details>
+              <details>
+                <summary>Something is missing?</summary>
+                <h3>You have no terminal open</h3>
+                <p>Step 2 shows how to open one.</p>
+                <h3>The terminal does not know “npx”</h3>
+                <p>Node.js is not there yet, or the terminal was open before you installed it. Install Node.js, open a new terminal window, and run the command again.</p>
+                <h3>GitHub asks for a password</h3>
+                <p>The password of your GitHub account does not work in a terminal. If you are not signed in, install <a href="https://cli.github.com" target="_blank" rel="noopener">GitHub CLI<span class="unseen"> (opens a new tab)</span></a>, open a new terminal window, and run the command again. It asks you, and then starts GitHub’s own sign-in: you see a code, and you type it on github.com in your browser. Runthrough does not see your password. On Windows, Git can often open the sign-in itself.</p>
+                <h3>GitHub refuses the access</h3>
+                <p>Check that you accepted the invitation in step 1 with the same account. If the terminal shows the wrong account, the command can help you to change it.</p>
+                <h3>It stopped in the middle</h3>
+                <p>Read the last lines in the terminal. They say what is missing. Then run the same command again. It uses the copy that is there.</p>
+              </details>
+            </div>
+          </li>
+
+          <li class="step">
+            <h2><button type="button"><span class="number"><span class="unseen">Step </span>4</span> Ask for your task<span class="state"></span></button></h2>
+            <div class="card">
+              <p>The command offers to start your AI in the project. Say yes. If a task is ready for you, your AI starts with it. You can also say this to your AI at any time:</p>
+              <p class="say">“<span id="say">Do my next Runthrough task.</span>”</p>
+              <p class="act"><button type="button" id="copy-say" class="button" aria-describedby="say">Copy the sentence</button></p>
+              <p id="say-status" class="status" role="status"></p>
+              <details>
+                <summary>Something is missing?</summary>
+                <h3>Your AI did not start</h3>
+                <p>The command can start Claude Code or Codex when it is connected. Open a different AI yourself, in the folder of the project.</p>
+                <h3>There is no plan yet</h3>
+                <p>Then the command tells you. Tell your team that you are here. When everyone has joined, one person gives the plan to their AI, and each person gets their own tasks.</p>
+              </details>
+            </div>
+          </li>
+        </ol>
+      </div>
+    </div>
   </main>
 
-  <footer class="dark">
-    <div class="wrap">
-      <p class="wordmark">Runthrough</p>
-      <div>
-        <p>The name of your project is after the “#” in the address. Your browser does not send that part, so this website does not learn it.</p>
-        <p>Runthrough is an early beta, free and open source. <a href="https://github.com/jamesyshd19-cmyk/runthrough/issues">Tell us what got in your way</a>.</p>
-        <p>Runthrough is independent. Anthropic, OpenAI and GitHub do not make or endorse it.</p>
-      </div>
-    </div>
+  <footer class="in">
+    <p>The name of your project is after the “#” in the address. Your browser does not send that part, so this website does not learn it.</p>
+    <p>Runthrough is an early alpha, free and open source. <a href="https://github.com/jamesyshd19-cmyk/runthrough/issues">Tell us what got in your way</a>.</p>
+    <p>Runthrough is independent. Anthropic, OpenAI and GitHub do not make or endorse it.</p>
   </footer>
+
+  <!-- The same marble as on the first page of the website. -->
+  <svg class="sprites" aria-hidden="true">
+    <defs>
+      <clipPath id="round"><circle cx="32" cy="32" r="31"/></clipPath>
+      <g id="shine"><path fill="#1b1430" fill-opacity=".14" d="M64 0v64H0C34 62 60 42 64 0Z"/><path d="M9 20C13 11 21 6.5 28 5.5" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="4" stroke-linecap="round"/></g>
+      <g id="eyes"><g fill="#fff"><ellipse cx="22.5" cy="27" rx="8.5" ry="10"/><ellipse cx="41.5" cy="27" rx="8.5" ry="10"/></g><g fill="#1b1430"><circle cx="24.5" cy="28" r="5"/><circle cx="39.5" cy="28" r="5"/></g><g fill="#fff"><circle cx="26.3" cy="26" r="1.6"/><circle cx="41.3" cy="26" r="1.6"/></g></g>
+    </defs>
+    <symbol id="m-red" viewBox="0 0 64 64"><g clip-path="url(#round)"><path fill="#ff4b2b" d="M0 0h64v64H0z"/><path fill="#ffb7a3" d="M-2 40Q32 56 66 40V70H-2Z"/><use href="#shine"/></g><use href="#eyes"/></symbol>
+  </svg>
 </body>
 </html>
