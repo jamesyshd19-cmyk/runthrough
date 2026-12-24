@@ -125,7 +125,7 @@ function readTask(value, index, ids) {
     id: ids[index], title, owner: nameOf(value.owner), files: [...new Set(files)], needs: [...new Set(needs)],
     done, details: block(value.details),
     minutes: Number.isFinite(minutes) && minutes > 0 ? Math.min(Math.max(minutes, SMALLEST_TASK), TEAM_LIMITS.minutes) : DEFAULT_MINUTES,
-    state: "todo", branch: "", commit: "", note: "", startedAt: 0, finishedAt: 0,
+    state: "todo", starters: [], branch: "", commit: "", note: "", startedAt: 0, finishedAt: 0,
   };
 }
 
@@ -232,7 +232,8 @@ function refuseCrossing(tasks, id = "", merged = []) {
   const free = new Set(tasks.filter((task) => isIn(merged, task)).map((task) => task.id));
   const crossed = crossings(tasks).filter(({ a, b }) => !free.has(a) && !free.has(b) && (!id || a === id || b === id));
   if (!crossed.length) return;
-  refuse(`The work crosses. ${crossed.slice(0, 5).map(({ a, b, place }) => `${a} and ${b} both change ${place}.`).join(" ")} Give both to one person, split the files, or let one need the other.`);
+  const finished = tasks.filter((task) => task.state === "done" && crossed.some(({ a, b }) => a === task.id || b === task.id)).map((task) => task.id);
+  refuse(`The work crosses. ${crossed.slice(0, 5).map(({ a, b, place }) => `${a} and ${b} both change ${place}.`).join(" ")} ${finished.length ? `${list(finished)} ${finished.length === 1 ? "is" : "are"} finished but not in the main branch. Merge ${list(finished)} first, or: ` : ""}Give both to one person, split the files, or let one need the other.`);
 }
 
 /**
@@ -253,6 +254,7 @@ export function readTeam(value) {
   const tasks = raw.map((task, index) => ({
     ...readTask(task, index, ids),
     state: ["todo", "doing", "done"].includes(task.state) ? task.state : "todo",
+    starters: (Array.isArray(task.starters) ? task.starters : []).slice(0, TEAM_LIMITS.people).map((name) => line(name, TEAM_LIMITS.name)).filter(Boolean),
     branch: matches(task.branch, /^[a-z0-9][a-z0-9-]{0,47}$/),
     commit: matches(task.commit, /^[0-9a-f]{40,64}$/),
     note: block(task.note), startedAt: time(task.startedAt), finishedAt: time(task.finishedAt),
@@ -292,7 +294,11 @@ export function start(team, name, id, now) {
   if (open) refuse(`Finish ${open.id} first. Each person does one task at a time.`);
   const waits = waitsFor(team, task);
   if (waits.length) refuse(`${task.id} waits for ${list(waits.map((need) => `${need} (${findTask(team, need).owner})`))}.`);
-  return change(team, task.id, { state: "doing", startedAt: now, branch: task.branch || branchOf(task, team.planned) }); // The note stays: it can say why the task is open again.
+  // The last one is the present one. The others stay, because their work can still be only on their own computer.
+  // An older Runthrough in the team drops the names. A branch without a start time still says that somebody put the task back.
+  const others = task.branch && !task.starters.length && !task.startedAt ? ["another person"] : task.starters;
+  const starters = [...others.filter((other) => !same(other, person.name)), person.name].slice(-TEAM_LIMITS.people);
+  return change(team, task.id, { state: "doing", starters, startedAt: now, branch: task.branch || branchOf(task, team.planned) }); // The note stays: it can say why the task is open again.
 }
 
 /**
@@ -330,7 +336,7 @@ export function finish(team, name, id, { note = "", changed = [], merged = [], c
   // The look at GitHub takes time. Meanwhile somebody can put the task back or replace the plan. Then the work belongs to another task.
   const old = findTask(seen, task.id);
   if (seen.planned !== team.planned || old.branch !== task.branch || old.startedAt !== task.startedAt) refuse(`Somebody changed ${task.id} or the plan at this moment. Look at team_status, then try again.`);
-  return change(team, task.id, { state: "done", finishedAt: now, commit, note: block(note) });
+  return change(team, task.id, { state: "done", starters: commit ? [person.name] : [], finishedAt: now, commit, note: block(note) });
 }
 
 /** Opens a finished task again, for example when its check failed. */
@@ -344,7 +350,7 @@ export function reopen(team, id, note = "", merged = []) {
   return next;
 }
 
-/** Puts a started task back, for example when a laptop is gone. Without a new note, the old one stays. */
+/** Puts a started task back, for example when a laptop is gone. Without a new note, the old one stays. `starters` and the branch stay too, so the next person hears whose work it is. */
 export function release(team, id, note = "") {
   const task = findTask(team, id);
   if (task.state !== "doing") refuse(`${task.id} is not in progress.`);
@@ -355,7 +361,7 @@ export function release(team, id, note = "") {
 export function hand(team, id, name, merged = [], note = "") {
   const task = findTask(team, id);
   const person = findPerson(team, name);
-  if (task.state !== "todo") refuse(`${task.id} is ${task.state === "done" ? "done" : "in progress"}, so it stays with ${task.owner}.`);
+  if (task.state !== "todo") refuse(`${task.id} is ${task.state === "done" ? "done" : "in progress"}, so it stays with ${task.owner}.${task.state === "doing" ? " If the work stopped, put it back first." : ""}`);
   if (same(task.owner, person.name)) refuse(`${task.id} is ${person.name}'s task already.`);
   const next = change(team, task.id, { owner: person.name, note: block(note) || task.note });
   refuseCrossing(next.tasks, task.id, merged);

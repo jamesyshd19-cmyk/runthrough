@@ -66,7 +66,7 @@ Describe the change and your checks in the pull request. Use fictional demo data
 
 - Tell us how building together went with your own team, on Windows, macOS or Linux. This helps the most now.
 - Show on the Build page how long a task took, next to its estimate.
-- Add a guide for one more AI tool that supports MCP. Test it with the tool first.
+- Do one task with an AI from [Use a different AI](docs/other-ais.md), and correct the guide. You can also add one more AI. Test it first.
 - Add a short guide to moving a saved demo between two laptops.
 - Add a print option to hide speaker notes on the run sheet.
 - Add a count of remaining characters to the speaker notes field.

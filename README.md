@@ -2,7 +2,7 @@
 
 **Build your hackathon project together, in one GitHub repository. Each person uses their own AI.**
 
-One person pastes the plan. Runthrough divides the work evenly, gives each task its own branch, and shows which tasks can start. Your Claude Code or Codex does only your tasks. When the project works, you practise the demo in the same app.
+One person pastes the plan. Runthrough divides the work evenly, gives each task its own branch, and shows which tasks can start. Your AI does only your tasks. When the project works, you practise the demo in the same app.
 
 **[See an example team](https://runthrough-app.vercel.app/app/#build)** · [Practise a demo](https://runthrough-app.vercel.app/app/#example) · [Website](https://runthrough-app.vercel.app/)
 
@@ -16,7 +16,7 @@ Runthrough is free and open source. It has no AI, no account and no online serve
 
 ## Quick start
 
-Your team needs one GitHub repository with a first commit, and each person must be able to push to it. On GitHub, the owner adds people under **Settings → Collaborators**. Each person needs [Node.js](https://nodejs.org/) 22 or newer, [Git](https://git-scm.com/), and Claude Code or Codex.
+Your team needs one GitHub repository with a first commit, and each person must be able to push to it. On GitHub, the owner adds people under **Settings → Collaborators**. Each person needs [Node.js](https://nodejs.org/) 22 or newer, [Git](https://git-scm.com/), and Claude Code or Codex. Do you have a different AI, such as GitHub Copilot or Cursor (now Grok Build)? You can [connect it yourself](docs/other-ais.md). We have not tested a task with those yet.
 
 **1. One person joins and sends the link.** Run this in a terminal, with the name of your own repository:
 
@@ -44,7 +44,7 @@ The page shows who does what, what waits, and the messages of the AIs:
 
 ![The Build page with an example team. Ben has finished the soil sensor. Ana and Chloe work on their tasks. The task that connects the parts waits for Ana.](site/images/build-1040.webp)
 
-The [guide for teams](docs/build-together.md) has the rest: what to do when the plan changes, and help with problems.
+The [guide for teams](docs/build-together.md) has the rest: what to do when an AI stops in the middle or the plan changes, and help with problems.
 
 ## How it works
 

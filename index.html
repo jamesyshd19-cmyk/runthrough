@@ -121,7 +121,7 @@
               <p id="join-problem" class="form-problem" role="alert" hidden></p>
               <button type="button" id="join-again" hidden></button>
             </form>
-            <datalist id="agents"><option value="Claude Code"></option><option value="Codex"></option></datalist>
+            <datalist id="agents"><option value="Claude Code"></option><option value="Codex"></option><option value="GitHub Copilot"></option><option value="Grok Build"></option></datalist>
           </section>
 
           <section id="team-start" aria-labelledby="start-heading" hidden>
@@ -353,27 +353,41 @@
       <h2 id="setup-title">Use it with your team</h2>
       <button type="button" class="close icon icon-close" aria-label="Close"></button>
     </div>
-    <p class="hint">Each person needs a computer with <a href="https://nodejs.org" target="_blank" rel="noopener">Node.js 22 or newer<span class="visually-hidden"> (opens a new tab)</span></a>, <a href="https://git-scm.com" target="_blank" rel="noopener">Git<span class="visually-hidden"> (opens a new tab)</span></a>, and <a href="https://code.claude.com/docs/en/overview" target="_blank" rel="noopener">Claude Code<span class="visually-hidden"> (opens a new tab)</span></a> or <a href="https://developers.openai.com/codex/" target="_blank" rel="noopener">Codex<span class="visually-hidden"> (opens a new tab)</span></a>.</p>
+    <p class="hint on-website">Each person needs a computer and their own AI that can work in its files, for example Claude Code or Codex. The invitation shows how to get everything else.</p>
     <ol class="ai-steps team-steps">
       <!-- The website shows the short path. The page of a team shows the commands to connect an AI by hand. -->
       <li class="on-website">
-        <h3>Choose your team’s repository</h3>
+        <h3>Choose your project on GitHub</h3>
         <div>
-          <label for="setup-repository">Your team’s repository on GitHub</label>
+          <label for="setup-repository">Your team’s repository</label>
           <input id="setup-repository" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ana/plant-pal" aria-describedby="setup-repository-problem">
           <p id="setup-repository-problem" class="form-problem" role="alert"></p>
         </div>
-        <p class="hint">No repository yet? <a href="https://github.com/new" target="_blank" rel="noopener">Make one on GitHub<span class="visually-hidden"> (opens a new tab)</span></a> and select “Add a README”.</p>
-        <p class="hint">The owner adds each friend under Settings, Collaborators. Each friend accepts on GitHub.</p>
-        <a id="setup-access" class="outside" target="_blank" rel="noopener" hidden>Open these settings on GitHub<span class="visually-hidden"> (opens a new tab)</span></a>
+        <p id="setup-new" class="hint">No repository yet? <a href="https://github.com/new" target="_blank" rel="noopener">Make one on GitHub<span class="visually-hidden"> (opens a new tab)</span></a> and select “Add a README”.</p>
+        <p id="setup-friends" class="hint" hidden>The owner must <a id="setup-access" target="_blank" rel="noopener">let each friend in on GitHub<span class="visually-hidden"> (opens a new tab)</span></a>. Each friend accepts there.</p>
       </li>
       <li class="on-website">
-        <h3>Send this link to your team</h3>
-        <div class="command"><code id="setup-link"></code><button type="button" id="copy-page" aria-label="Copy the link for your team">Copy</button></div>
-        <p class="hint">Everyone opens it, also you. The page shows each step, up to the command that joins the team.</p>
+        <h3>Send the invitation to your team</h3>
         <div id="setup-invite"></div>
-        <p class="hint">Do you have all the programs already? Then run the command yourself:</p>
-        <div class="command"><code id="setup-join"></code><button type="button" id="copy-join" aria-label="Copy the command that joins the team">Copy</button></div>
+        <details>
+          <summary>Join with one command</summary>
+          <p class="hint">If you have Node.js 22 or newer, Git, your AI and access on GitHub, run this in a terminal (on Windows, Command Prompt):</p>
+          <div class="command"><code id="setup-join"></code><button type="button" id="copy-join" aria-label="Copy the command that joins the team">Copy</button></div>
+          <p id="join-status" class="plan-status" role="status"></p>
+        </details>
+      </li>
+      <li class="on-website">
+        <h3>Build when everyone has joined</h3>
+        <p class="hint">One person gives the plan to their AI, and it becomes tasks for each person. Then each person tells their AI: “Do my next Runthrough task.”</p>
+        <details>
+          <summary>Write the plan now</summary>
+          <div id="setup-plan"><p class="hint">The text stays on this page until you copy it.</p></div>
+        </details>
+        <details>
+          <summary>Open the board of your team</summary>
+          <p class="hint">This website shows only the example. Your own board opens on your computer. Run this in the folder of your project:</p>
+          <div class="command"><code id="setup-board"></code><button type="button" id="copy-board" aria-label="Copy the command that opens your board">Copy</button></div>
+        </details>
       </li>
       <li class="on-team">
         <h3>In your team’s repository, run</h3>
@@ -386,20 +400,12 @@
           <div><dt>Claude Code</dt><dd class="command"><code id="setup-claude"></code><button type="button" id="copy-claude" aria-label="Copy the command for Claude Code">Copy</button></dd></div>
           <div><dt>Codex</dt><dd class="command"><code id="setup-codex"></code><button type="button" id="copy-codex" aria-label="Copy the command for Codex">Copy</button></dd></div>
         </dl>
+        <p class="hint">Do you use a different AI? <a href="https://github.com/jamesyshd19-cmyk/runthrough/blob/main/docs/other-ais.md" target="_blank" rel="noopener">See how to connect it<span class="visually-hidden"> (opens a new tab)</span></a>.</p>
         <p class="hint">Then start your AI in the same repository.</p>
       </li>
-      <li id="setup-plan" class="on-website">
-        <h3>One person gives the plan to their AI</h3>
-        <p class="hint">Do this when everyone has joined. The text stays on this page until you copy it.</p>
-      </li>
-      <li>
+      <li class="on-team">
         <h3>Each person asks for their next task</h3>
         <div class="command"><span id="setup-next"></span><button type="button" id="copy-setup-next" aria-label="Copy the words for the next task">Copy</button></div>
-      </li>
-      <li class="on-website">
-        <h3>See your own board</h3>
-        <div class="command"><code id="setup-board"></code><button type="button" id="copy-board" aria-label="Copy the command that opens your board">Copy</button></div>
-        <p class="hint">Run it in the folder of your project. This website shows only the example.</p>
       </li>
     </ol>
     <p id="setup-status" class="hint" role="status"></p>
@@ -420,6 +426,25 @@
       <button type="button" class="close icon icon-close" aria-label="Close"></button>
     </div>
     <p id="task-about" class="hint"></p>
+    <!-- Only for work that can be on this computer: the lines that put it on GitHub -->
+    <section id="task-save" class="task-save" aria-labelledby="save-title" hidden>
+      <div id="save-words" role="status">
+        <h3 id="save-title"></h3>
+        <p id="save-about" class="hint"></p>
+      </div>
+      <p id="save-place"></p>
+      <div id="save-box" class="command" hidden><code id="save-lines"></code><button type="button" id="copy-save" class="primary" aria-label="Copy the lines that save your work">Copy</button></div>
+      <p id="save-status" class="plan-status" role="status"></p>
+    </section>
+    <section id="task-ways" class="task-save" aria-labelledby="ways-title" hidden>
+      <h3 id="ways-title">How to go on</h3>
+      <ul class="ways">
+        <li><b>Wait.</b> When your AI works again, say “Do my next Runthrough task.” It goes on with this one.</li>
+        <li><b>Use another AI on this computer,</b> Claude Code or Codex. Connect it with “Connect your AI”, start it in the same folder, and say the same words.</li>
+        <li><b>Give the task to a teammate</b> who has usage left. Their AI goes on from the work on GitHub.</li>
+      </ul>
+    </section>
+    <p id="task-there" class="hint" role="status"></p>
     <form id="task-form">
       <div id="task-hand" class="task-hand">
         <div><label for="task-to">Give it to</label><select id="task-to"></select></div>
