@@ -73,7 +73,7 @@ export const teamTools = [
   },
   {
     name: "change_task",
-    description: "Changes the plan while the team works. Only when the user asks. add: a new task. give: a task that nobody started goes to another person. put_back: a started task is free again. open_again: a finished task was not good. remove: a task that nobody started. remove_person: a person without tasks, for example a name with a typing mistake.",
+    description: "Changes the plan while the team works. Only when the user asks. add: a new task. give: a task that nobody started goes to another person. put_back: a started task is free again, for example when the assistant of its owner stopped. Then give can move it. open_again: a finished task was not good. remove: a task that nobody started. remove_person: a person without tasks, for example a name with a typing mistake.",
     inputSchema: record({
       change: { type: "string", enum: ["add", "give", "put_back", "open_again", "remove", "remove_person"] },
       task: number, to: person("For give: the new owner. For remove_person: the person"), note: text("Why"), new_task: taskShape,
@@ -197,22 +197,26 @@ const calls = {
     return [`The plan is saved. Ready to start: ${ready.join(", ")}.`, board(team, me), isAlone(team) && ALONE, headline(team, me)];
   },
   async start_task(session, { task: id }) {
-    const { team, task, commands, push, again } = await session.startTask(id);
+    const { team, task, commands, push, again, before, isThere, base } = await session.startTask(id);
     const me = await session.me();
     if (!task) {
       const { merged, main } = await look(session, team);
       return [headline(team, me, merged, main), await news(session, team, me)];
     }
+    const handedOver = before && before !== me;
     const earlier = task.needs.map((need) => findTask(team, need)).filter((need) => need.note);
     return [
-      `${again ? "You are already on" : "You have"} ${task.id} ${task.title}.${again ? " If another session works on it, stop here." : ""}`,
+      `${again ? "You are already on" : "You have"} ${task.id} ${task.title}.${again ? " If another session works on it now, stop here. If the last session stopped in the middle, go on with its work." : ""}`,
+      // A finished task that opened again can have no branch any more, because its work is in the main branch.
+      handedOver && isThere && `${before} worked on this task before you. The branch has the work so far. After the commands below, look at it before you change anything: git log --stat ${base}..HEAD\nTell the user what is there and what is missing. Keep what works, and go on from it. Do not begin again.`,
+      handedOver && !isThere && !task.commit && `Stop before you run the commands. ${before} worked on this task before you, but GitHub has no branch for it. The work can still be on the computer of ${before}. Tell the user to ask ${before} to commit it and to run: ${push}\nIf ${before} pushes it, call start_task again, and look at that work before you change anything. If there is nothing to get, begin with the commands below.`,
       `Change only: ${task.files.join(", ")}`,
       `It is done when:\n${quote(task.done)}`,
       task.details && `Details:\n${quote(task.details)}`,
       task.note && `Note on this task:\n${quote(task.note)}`,
       ...earlier.map((need) => `From ${need.id} (${need.owner}):\n${quote(need.note)}`),
-      `Run these first. If there is work that is not committed, ask the user what to do with it.\n${commands.join("\n")}${commands.some((line) => line.startsWith("git merge")) ? "\nIf a merge conflicts, repair the files, commit, and then run the other commands." : ""}`,
-      `Then build it, do the check, commit, push with: ${push}\nThen call finish_task. If you need a file of another person, call send_message and do not change it. If the task has no code, do not push, and call finish_task with withoutCode.`,
+      `Run these first. If there is work that is not committed, ${again ? "it can be from the last session on this task. Do not remove it. Ask the user if you are not sure." : "ask the user what to do with it."}\n${commands.join("\n")}${commands.some((line) => line.startsWith("git merge")) ? "\nIf a merge conflicts, repair the files, commit, and then run the other commands." : ""}`,
+      `Then build it. After each part that works, commit and push with: ${push}\nYou can stop in the middle, for example when the user has no usage left. Then only the pushed work is safe. At the end, do the check, push the last commit, and call finish_task. If you need a file of another person, call send_message and do not change it. If the task has no code, do not push, and call finish_task with withoutCode.`,
       await news(session, team, me),
     ];
   },

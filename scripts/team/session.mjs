@@ -106,11 +106,12 @@ export function openSession(folder = process.cwd()) {
     },
     add: async ({ task }) => { const merged = await mergedNow(); return project.update((team) => addTask(theTeam(team), task, merged), "Add a task"); },
     remove: async ({ task }) => { await me(); return project.update((team) => removeTask(theTeam(team), task), "Remove a task"); },
-    async hand({ task, to, note = "" }) {
+    /** `stopped` is true only when a person says that the work on a started task stopped, for example because an AI has no usage left. */
+    async hand({ task, to, note = "", stopped = false }) {
       const merged = await mergedNow(), from = await me(), at = Date.now();
       return project.update((old) => {
-        const { id, owner } = findTask(theTeam(old), task), next = hand(old, id, to, merged, note), { owner: now, title } = findTask(next, id);
-        return tell(tell(next, from, [owner], id, `${now} has ${id} now. Do not work on it any more. ${note}`, at), from, [now], id, `You have ${id} now: ${title}. ${note}`, at);
+        const { id, owner } = findTask(theTeam(old), task), next = hand(stopped === true ? release(old, id, note) : old, id, to, merged, note), { owner: now, title } = findTask(next, id);
+        return tell(tell(next, from, [owner], id, `${now} has ${id} now. Do not work on it any more. ${note}`, at), from, [now], id, `You have ${id} now: ${title}. ${stopped === true ? `${owner} started it. ` : ""}${note}`, at);
       }, "Hand a task over");
     },
     leave: async ({ name }) => { await me(); return project.update((team) => leave(theTeam(team), name), "Take a person out"); },
@@ -137,14 +138,15 @@ export function openSession(folder = process.cwd()) {
     const old = theTeam(await project.read());
     const next = nextTask(old, name);
     const wanted = id ? findTask(old, id).id : next?.id;
-    if (!wanted) return { team: old, task: null, commands: [], push: "", again: false };
+    if (!wanted) return { team: old, task: null, commands: [], push: "", again: false, before: "" };
     const again = findTask(old, wanted).state === "doing" && findTask(old, wanted).owner === findPerson(old, name).name;
     // Check the repository first, so that a task is not taken when the work cannot start.
     await branches.check();
     const now = Date.now();
     const team = again ? old : await project.update((current) => start(theTeam(current), name, wanted, now), `Start ${wanted}`);
     const task = findTask(team, wanted);
-    return { team, task, again, ...await branches.startCommands(task, under(team, wanted)) };
+    // `before` is the person who worked on it last. In the new state it is this person.
+    return { team, task, again, before: again ? "" : findTask(old, wanted).startedBy, ...await branches.startCommands(task, under(team, wanted)) };
   }
 
   /** Marks a task as done, after a look at what its branch on GitHub really changed. */
@@ -156,7 +158,7 @@ export function openSession(folder = process.cwd()) {
     const task = findTask(old, wanted);
     // Someone else's task, or one that nobody started, gets the clear answer of the rule before a look at Git.
     finish(old, name, wanted, {}, 0);
-    const work = withoutCode ? { files: [], commit: "", link: "" } : await branches.pushedWork(task, under(old, wanted));
+    const work = withoutCode ? { files: [], commit: "", link: "" } : await branches.pushedWork(task, under(old, wanted), finished(old));
     const now = Date.now();
     const merged = await mergedCommits(old);
     const team = await project.update((current) => {
@@ -168,8 +170,24 @@ export function openSession(folder = process.cwd()) {
     return { team, task: findTask(team, wanted), link: work.link, unplanned: strayFiles(team, wanted, work.files, merged).unplanned };
   }
 
+  /**
+   * Is the work on this task safe on GitHub? The page asks only when a person opens the task. `isMine` is true when
+   * this computer can have work for it. Then `commands` save what is not on GitHub yet.
+   */
+  async function work(id) {
+    const name = await me();
+    const task = findTask(theTeam(await project.read()), id);
+    if (task.state === "done" || !task.branch) return { isMine: false, isThere: false, commands: [] };
+    const { here, ...found } = await branches.unsaved(task);
+    const isMine = here === task.branch || (task.state === "doing" && task.owner === name);
+    // The terminal of the person is mostly in another folder. A folder with a character that a terminal reads as a command stays out.
+    const isPlain = !(process.platform === "win32" ? /["%$`\n]/ : /["$`\\!\n]/).test(folder);
+    const drive = process.platform === "win32" ? /^[a-z]:/i.exec(folder) ?? [] : []; // In the Command Prompt, "cd" stays on its drive.
+    return { ...found, isMine, here: here === task.branch ? "" : here, commands: isMine && found.commands.length ? [...(isPlain ? [...drive, `cd "${folder}"`] : []), ...found.commands] : [] };
+  }
+
   return {
-    me, view, startTask, finishTask, savePlan,
+    me, view, work, startTask, finishTask, savePlan,
     previewPlan: async (plan) => { await me(); return dividePlan(await project.read(), plan); },
     read: () => project.read(),
     update: project.update,
