@@ -822,7 +822,7 @@ test("a package file of another person: a warning before the start, and the way 
   refused(() => finish(busy, "Ben", "T2", { changed: ["server/a.js"] }, NOW), /server\/a\.js \(T1, Ana\)\. Undo those changes\. Then ask the owner to make them/);
   // The owner of the package cannot go first if that task waits for this one.
   const waiting = start(plan([task({ owner: "Ana", files: ["package.json"], needs: ["T2"] }), task({ owner: "Ben", files: ["web/"] })]), "Ben", "T2", NOW);
-  refused(() => finish(waiting, "Ben", "T2", { changed: ["web/a.js", "package.json"] }, NOW), /Undo those changes, commit, push, and finish T2 again\. If your work needs a package, name it in the note\. T1 waits for T2, so Ana reads the note/);
+  refused(() => finish(waiting, "Ben", "T2", { changed: ["web/a.js", "package.json"] }, NOW), /Undo those changes, commit, push, and finish T2 again\. If your work needs a package, tell Ana its name with send_message, and write it in the note\. T1 waits for T2, so Ana adds/);
   // Work that is in the main branch belongs to everyone.
   const done = finish(start(team, "Ana", "T1", NOW), "Ana", "T1", { commit: "c1" }, NOW);
   assert.deepEqual([packagesOfOthers(done, "T2").length, packagesOfOthers(done, "T2", [], ["c1"])], [1, []]);

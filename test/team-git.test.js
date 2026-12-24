@@ -732,7 +732,7 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     assert.deepEqual([unmerged.map(({ id }) => id), renamed], [["T2"], [["T1", "T4"], ["T2", "T5"]]]);
     assert.deepEqual((await a.savePlan(idea, code)).messages.slice(-3).map(({ text }) => text), [
       "These old branches are gone, but their finished work is in the main branch: t1-build-a (T1, Ana).",
-      "These old branches are gone from GitHub, and their finished work is not in the main branch. Ask that person to push the branch again: t2-build-b (T2, Ben).",
+      "These old branches are gone from GitHub, and Runthrough does not see their finished work in the main branch. Look there first. If it is missing, ask that person to push the branch again: t2-build-b (T2, Ben).",
       "These old branches are not on GitHub. If there is work on them, it is only on the computer of that person: t3-build-c (T3, Cleo).",
     ]);
   });

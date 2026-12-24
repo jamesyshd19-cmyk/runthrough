@@ -94,7 +94,7 @@ export function openSession(folder = process.cwd()) {
         "The team has a new plan. The old tasks are not on the board any more. Do not work on them.",
         ...parts("These old branches stay on GitHub:", now.old.filter(isThere)),
         ...parts("These old branches are gone, but their finished work is in the main branch:", gone.filter(isIn)),
-        ...parts("These old branches are gone from GitHub, and their finished work is not in the main branch. Ask that person to push the branch again:", gone.filter((task) => task.commit && !isIn(task))),
+        ...parts("These old branches are gone from GitHub, and Runthrough does not see their finished work in the main branch. Look there first. If it is missing, ask that person to push the branch again:", gone.filter((task) => task.commit && !isIn(task))),
         ...parts("These old branches are not on GitHub. If there is work on them, it is only on the computer of that person:", gone.filter((task) => !task.commit)),
       ].reduce((all, text) => say(all, { from, text }, at), now.team);
     }, "Plan the work");
