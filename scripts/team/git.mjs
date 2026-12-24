@@ -247,10 +247,10 @@ export function openBranches(git) {
     const elsewhere = [];
     const names = counts ? (await git(["for-each-ref", "--count=100", "--sort=-committerdate", "--format=%(refname:lstrip=2)", "refs/heads"])).split("\n") : [];
     for (const name of names) if (name && ![here, branch, ...saves].includes(name) && !await isSent(`refs/heads/${name}`, files)) elsewhere.push(name);
-    let others = [], left = [], isStuck = false;
+    let others = [], left = [], isStuck = false, aside = "";
     const answer = (commands, conflicts = []) => ({
       isMine: counts || !isLocalSent || waiting.length > 0 || left.length > 0, isThere, here: isOn ? "" : here,
-      isSafe: !commands.length && !conflicts.length && !elsewhere.length && !left.length && !isStuck, conflicts, elsewhere, others: others.slice(0, MANY), left: left.slice(0, MANY), isStuck, commands,
+      isSafe: !commands.length && !conflicts.length && !elsewhere.length && !left.length && !isStuck, conflicts, elsewhere, others: others.slice(0, MANY), left: left.slice(0, MANY), isStuck, aside, commands,
     });
 
     const conflicts = counts ? (await git(["diff", "--name-only", "--diff-filter=U", "-z"])).split("\0").filter(Boolean) : [];
@@ -268,8 +268,11 @@ export function openBranches(git) {
     if (isHereSent && isLocalSent && !waiting.length) return answer([]);
 
     // The files of other tasks stay out of the commit. If a terminal could read one of the names wrong, or if there are many, the person moves them first.
-    isStuck = isDirty && (others.length > MANY || !others.every(({ file }) => /^[\p{L}\p{M}\p{N} _.,/@+()[\]-]+$/u.test(file)));
+    const isPlain = others.length <= MANY && others.every(({ file }) => /^[\p{L}\p{M}\p{N} _.,/@+()[\]-]+$/u.test(file));
+    isStuck = isDirty && !isPlain;
     if (isStuck) return answer([]);
+    // Open files can stop Git at a change of the branch or at a merge. This line keeps their prepared and their open version apart, and touches nothing else.
+    if (others.length && isPlain) aside = `git stash push -u -- ${others.map(({ file }) => `":(top,literal)${file}"`).join(" ")}`;
     const only = others.length ? ` -- ":(top)" ${others.map(({ file }) => `":(top,literal,exclude)${file}"`).join(" ")}` : "";
     // The commit names the files too. So a file of another task that somebody prepared with "git add" stays as it is. Git does not take names in the middle of a merge.
     const commit = isDirty ? [`git add -A${only}`, `git commit -m "Unfinished work on ${id}"${isMerging ? "" : only}`] : [];

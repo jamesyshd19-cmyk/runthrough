@@ -412,10 +412,15 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     a.write("c", "newer work on T2");
     const behind = await a.work("T2");
     assert.ok(behind.commands.some((line) => line.startsWith("git merge")));
-    assert.match(savedWords({ ok: true, ...behind }, "T2").about, /If Git refuses a line because of these files, move them out of this folder first/);
-    await a.git("rm", "-q", "--cached", "-f", "a");
-    await type(a, behind.commands);
+    await assert.rejects(type(a, behind.commands));
+    const again = await a.work("T2");
+    const [, aside, back] = /run (git stash push .+) in the folder of your project\. Git then keeps them apart, and (git stash pop --index) brings them back/.exec(savedWords({ ok: true, ...again }, "T2").about);
+    await type(a, [aside]);
+    await type(a, (await a.work("T2")).commands);
     assert.equal((await a.work("T2")).isSafe, true);
+    await type(a, [back]); // Both versions are still there.
+    assert.deepEqual([await a.git("show", ":a"), readFileSync(join(a.folder, "a"), "utf8")], ["half, and ready for a commit", "half, and newer"]);
+    await a.git("rm", "-q", "--cached", "-f", "a");
     await b.git("switch", "-q", "main");
 
     // The merge brings files of other tasks, and they belong in its commit. An open file does not.
