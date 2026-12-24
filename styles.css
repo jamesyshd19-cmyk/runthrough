@@ -355,6 +355,7 @@ legend { padding: 0; font-weight: 600; }
 .ai-steps label { font-size: 0.9375rem; }
 .ai details summary { width: fit-content; min-height: var(--control); padding: calc((var(--control) - 1.5rem) / 2) 0; font-size: 0.9375rem; font-weight: 500; cursor: pointer; }
 #ai-see { margin-top: 0.25rem; }
+#ai-about { min-height: 6rem; } /* Safari does not count the lines of the hint. */
 #ai-prompt { font-size: 0.875rem; }
 .ai-problem { margin-top: 0.75rem; padding: 0.75rem 1rem; color: var(--alert); background: var(--panel); border-radius: var(--radius); font-weight: 500; overflow-wrap: anywhere; }
 /* Two ways to use an assistant. They are radio buttons that look like one switch. */
@@ -477,6 +478,7 @@ dialog th { color: var(--muted); font-size: 0.875rem; font-weight: 500; }
   .message span { flex: 1; }
   .message #undo { margin: 0; padding: 0 0.5rem; border-color: transparent; text-decoration: underline; }
   :root:has(#message:not([hidden])) .rail-body { padding-bottom: 0; }
+  :root:has(#message:not([hidden])) .ready .rail-body { padding-bottom: 0.875rem; }
   .desk { padding-bottom: 7rem; }
   /* While a message shows, keep the field in use above it. */
   :root:has(#message:not([hidden])) { scroll-padding-bottom: 9rem; }
@@ -504,6 +506,10 @@ dialog th { color: var(--muted); font-size: 0.875rem; font-weight: 500; }
   /* Below the number, so they do not make the step longer. */
   .step .row-buttons { flex-direction: column; grid-row: 2 / 5; grid-column: 1; margin-top: 0; }
   .pair { grid-template-columns: 1fr; }
+  .pair textarea:placeholder-shown { min-height: 4.5rem; } /* Safari does not count the lines of the hint. */
+  #ai-copy { flex: 1 0 100%; }
+  #ai-step-prompt .button { flex: 1; text-align: center; }
+  #ai-prompt { font-size: 1rem; } /* iPhones zoom in on smaller text. */
 
   .question { grid-template-columns: var(--control) minmax(0, 1fr) var(--control); }
   .question-text { grid-column: 2 / -1; }

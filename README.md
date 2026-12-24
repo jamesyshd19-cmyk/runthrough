@@ -63,7 +63,7 @@ codex mcp add runthrough -- npx -y github:jamesyshd19-cmyk/runthrough
 ## Saving and sharing
 
 You can keep several plans in one browser. Tabs on the same address share saved plans.
-A different port, browser or device has separate storage. Clearing browser data can erase your plans.
+A different port, browser or device has separate storage. Clearing browser data can erase your plans. Safari can also delete them after a week without a visit.
 Use **Share or save → Save file** to keep a JSON copy with runs and answers.
 Use **Your plans → Open file** to restore it. If you have that plan already, you can join the two: the newest edit of each part stays, and so do the newest 50 runs. So two laptops can work on one plan.
 You can also print a run sheet.
