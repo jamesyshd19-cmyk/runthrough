@@ -10,7 +10,7 @@ Your AI divides the plan. Runthrough checks the division, and each AI builds onl
 
 **[Look at an example team](https://runthrough-app.vercel.app/app/#build)** in your browser, or [start with your own](#quick-start).
 
-> **Early alpha.** No real team has used it at an event yet. [What we tested](docs/tested.md) · [Tell us what broke](https://github.com/jamesyshd19-cmyk/runthrough/issues)
+> **Early alpha.** It passes its tests, but no real team has built a project with it on GitHub yet. [Be the first](https://github.com/jamesyshd19-cmyk/runthrough/issues/7). [What we tested](docs/tested.md) · [Tell us what broke](https://github.com/jamesyshd19-cmyk/runthrough/issues)
 
 Runthrough is free, and its code is public. It gives no AI usage: you use the AI that you already have. There is no Runthrough account and no online server.
 
@@ -45,6 +45,8 @@ Paste the plan, press **Copy it for your AI**, and paste it into your AI. You se
 ![The pages of two people, side by side. Ben waits for Ana’s task T2. When T2 is done, Ben’s page says that T4 is next. Then Ben’s AI works on T4, and Ana waits for it.](docs/images/two-laptops.png)
 
 *The real page, with an invented team.*
+
+**4. Merge, and practise.** When all tasks are done, the page shows in which order to merge on GitHub. Then open **Demo**, and [practise](docs/practise-the-demo.md) against the clock.
 
 The commands download and run code from this repository. You can read it first and [use one fixed version](docs/connect-your-ai.md#terminal-setup-for-claude-code-or-codex). The [guide for teams](docs/build-together.md) has the rest, for example what to do when an AI stops in the middle.
 
