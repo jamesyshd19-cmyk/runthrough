@@ -261,3 +261,22 @@ scenario("a time that is not finished does not change the plan", async open => {
   await p.go();
   assert.equal(await p.value("#limit"), "2:30");
 });
+
+scenario("a half typed time never takes the place of a time from another tab", async open => {
+  const a = controls(await open());
+  await a.fill("#moment", "A lamp turns on");
+  const b = controls(await open());
+  await a.evaluate(`{ const field = document.querySelector("#limit"); field.focus(); field.select(); }`);
+  await type(a, "2");
+  await b.fill("#limit", "5");
+  await type(a, ":");
+  await a.evaluate("document.activeElement.blur()");
+  await until(async () => await a.value("#limit") === "5", "Tab A does not show the time from tab B");
+  await b.go();
+  assert.equal(await b.value("#limit"), "5");
+  // A reload does not lose a time that is complete.
+  await a.evaluate(`{ const field = document.querySelector("#limit"); field.focus(); field.select(); }`);
+  await type(a, "4:30");
+  await a.go();
+  assert.equal(await a.value("#limit"), "4:30");
+});

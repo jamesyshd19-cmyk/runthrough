@@ -244,9 +244,10 @@ export function readAnswer(text, list = "steps") {
 
   const isLikePlan = (part) => /["“”„](?:runthrough|goal|timeLimitMinutes|steps|backup|questions)["“”„]/.test(part);
   // The start of an object, or a name with a colon. Normal sentences do not have these.
-  const isLikeData = (part) => /\{\s*(?:["“”„]|$)|["“”„]\w+["“”„]\s*:/.test(part);
+  const isLikeData = (part) => /\{\s*(?:["'“”„]|\w+\s*:|$)|["“”„]\w+["“”„]\s*:\s*(?:["“”„{[\d-]|true|false|null|$)/.test(part);
   let best = null;
   let bestEnd = 0;
+  let outerEnd = 0; // The end of a good object that can hold the plan, such as {"plan": {...}, "note": "..."}.
   let other = null;
   let isPrompt = false;
   let isDamaged = false;
@@ -261,10 +262,12 @@ export function readAnswer(text, list = "steps") {
       isPrompt = isExample(value); // Then this is the end of the prompt. The answer can only be after it.
       if (isPrompt) best = null;
       else best = best && list === "questions" ? { ...best, questions: [...best.questions, ...value.questions] } : value;
-      bestEnd = end;
+      bestEnd = Math.max(end, outerEnd);
       isDamaged = false;
-    } else if (value) other ??= value;
-    else if (isLikePlan(answer.slice(start, end))) isDamaged = true;
+    } else if (value) {
+      other ??= value;
+      outerEnd = Math.max(outerEnd, end);
+    } else if (isLikePlan(answer.slice(start, end))) isDamaged = true;
     // The plan can be inside another object, so look there too.
     start = answer.indexOf("{", isWanted ? end : start + 1);
   }

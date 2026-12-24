@@ -42,44 +42,34 @@ export const showTime = (seconds, unit = 1) => (unit === 60 && seconds % 60 ? fo
 /**
  * Connects a text field to a time in seconds. It reads "90", "2.5" and "1:20", so it is not a number field:
  * browsers drop the ":" there, and 2:30 became 230. `unit` is the size of a number without a unit.
+ * It saves when the user leaves the field, and never a half typed time: "2" can be the start of "2:30".
  * `onProblem` gets a sentence when the field cannot use what the user wrote.
  */
 export function connectTime(input, { min, max, unit = 1, step, read, write, onProblem }) {
-  const show = (seconds) => showTime(seconds, unit);
   const fit = (seconds) => Math.min(max, Math.max(min, seconds));
-  let before = read(); // The value from before the user typed.
-  let typed = null; // The last value from this typing. "2" is one, on the way to "2:30".
-  input.value = show(before);
-  input.addEventListener("input", () => {
-    if (typed === null) before = read();
-    const seconds = parseTime(input.value, unit);
-    if (!(seconds >= min && seconds <= max)) return;
-    typed = seconds;
-    write(seconds);
-  });
-  // When the user leaves the field, show the value that the plan really uses.
+  input.value = showTime(read(), unit);
   input.addEventListener("change", () => {
-    const seconds = parseTime(input.value, unit);
-    if (!Number.isFinite(seconds)) {
-      if (typed !== null && typed === read()) write(before);
-      if (input.value.trim()) onProblem(`“${input.value.trim()}” is not a time. Write ${unit === 60 ? "minutes, such as 3 or 2:30" : "seconds, such as 45 or 1:20"}.`);
-    } else {
-      const used = fit(seconds);
-      if (used !== read()) write(used); // An edit closes the last message, so the new one comes after it.
-      if (used !== seconds) onProblem(`The time must be from ${formatTime(min)} to ${formatTime(max)}.`);
-    }
-    typed = null;
-    input.value = show(read());
+    const text = input.value.trim();
+    const seconds = parseTime(text, unit);
+    const used = Number.isFinite(seconds) ? fit(seconds) : read();
+    if (used !== read()) write(used); // An edit closes the last message, so the new one comes after it.
+    input.value = showTime(read(), unit);
+    if (text && !Number.isFinite(seconds)) {
+      onProblem(`“${text}” is not a time. Write ${unit === 60 ? "minutes, such as 3 or 2:30" : "seconds, such as 45 or 1:20"}.`);
+    } else if (text && used !== seconds) onProblem(`The time must be from ${formatTime(min)} to ${formatTime(max)}.`);
   });
   input.addEventListener("keydown", (event) => {
     const change = { ArrowUp: step, ArrowDown: -step }[event.key];
     if (!change) return;
     event.preventDefault();
-    write(fit(read() + change));
-    typed = null;
-    input.value = show(read());
+    const seconds = parseTime(input.value, unit);
+    write(fit((Number.isFinite(seconds) ? seconds : read()) + change));
+    input.value = showTime(read(), unit);
   });
 }
+
+// A reload or a closed tab does not leave the field first, so finish the edit here.
+window.addEventListener("pagehide", () => document.activeElement?.dispatchEvent(new Event("change", { bubbles: true })));
 
 /** Runs `draw`, then puts the cursor back where it was if the same field is still on the page. */
 export function keepFocus(draw) {
