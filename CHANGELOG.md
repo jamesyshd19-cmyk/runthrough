@@ -12,7 +12,13 @@ When the plan changes in the middle:
 
 - The person who had a task, or who gets one, receives a message with the reason. The reason stays on the task when somebody starts it again.
 - A task that opens again after a squash merge starts with the newest main branch, so it does not conflict with its own first work.
-- When everything is merged, the page and the AI say how to get the finished project.
+- When everything is merged, the page and the AI say how to get the finished project. If GitHub does not answer, they do not guess.
+
+Practice, Questions and Submission:
+
+- Each part has the same heading and one line that says what it is for. An empty Practice page explains what a run is.
+- The end of a run asks what happened first, and says at once if the run counts.
+- A time turns red only when a step takes five seconds or more too long.
 
 ## 0.3.0
 
