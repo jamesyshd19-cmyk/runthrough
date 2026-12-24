@@ -123,4 +123,4 @@ Runthrough is free and open source under the [MIT license](LICENSE). You can use
 
 If you publish a changed version, please give it a different name and icon, so that people do not mix them up.
 
-[Changes](CHANGELOG.md) · Made by James Yoshida
+[Changes](CHANGELOG.md) · Started and maintained by James Yoshida
