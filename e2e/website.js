@@ -15,7 +15,7 @@ before(async () => {
 });
 after(() => rm(folder, { recursive: true, force: true, maxRetries: 4 }));
 
-const types = { html: "text/html", css: "text/css", js: "text/javascript", png: "image/png", webp: "image/webp", svg: "image/svg+xml", woff2: "font/woff2", webmanifest: "application/manifest+json" };
+const types = { html: "text/html", css: "text/css", js: "text/javascript", png: "image/png", jpg: "image/jpeg", webp: "image/webp", svg: "image/svg+xml", woff2: "font/woff2", webmanifest: "application/manifest+json" };
 const { headers: [{ headers }] } = JSON.parse(await readFile(new URL("../vercel.json", import.meta.url), "utf8"));
 /** The path of each request, in order. */
 export const asked = [];

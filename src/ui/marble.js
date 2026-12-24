@@ -13,7 +13,7 @@ const SKINS = [
 const NOBODY = ["#a39db0", "#cfcad8", ""];
 
 const EYES = {
-  awake: '<g fill="#fff"><ellipse cx="22.5" cy="27" rx="8.5" ry="10"/><ellipse cx="41.5" cy="27" rx="8.5" ry="10"/></g><g fill="#1b1430"><circle cx="24.5" cy="28" r="5"/><circle cx="39.5" cy="28" r="5"/></g><g fill="#fff"><circle cx="26.3" cy="26" r="1.6"/><circle cx="41.3" cy="26" r="1.6"/></g>',
+  awake: '<g fill="#fff"><ellipse cx="22.5" cy="27" rx="8.5" ry="10"/><ellipse cx="41.5" cy="27" rx="8.5" ry="10"/></g><g class="pupils"><g fill="#1b1430"><circle cx="23.5" cy="28" r="5"/><circle cx="40.5" cy="28" r="5"/></g><g fill="#fff"><circle cx="25.3" cy="26" r="1.6"/><circle cx="42.3" cy="26" r="1.6"/></g></g>',
   asleep: '<path d="M15.5 28q6.5 5 13 0M35.5 28q6.5 5 13 0" fill="none" stroke="#1b1430" stroke-width="3.2" stroke-linecap="round"/>',
   happy: '<path d="M15.5 30q6.5-9 13 0M35.5 30q6.5-9 13 0" fill="none" stroke="#1b1430" stroke-width="3.4" stroke-linecap="round"/>',
 };
@@ -27,4 +27,18 @@ export function marble(index, mood = "awake") {
   picture.setAttribute("aria-hidden", "true");
   picture.innerHTML = `<path fill="${colour}" d="M0 0h64v64H0z"/><g fill="${tint}">${pattern}</g><path fill="#1b1430" fill-opacity=".14" d="M64 0v64H0C34 62 60 42 64 0Z"/><path d="M9 20Q15 8 28 5.5" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="4" stroke-linecap="round"/><g class="eyes">${EYES[mood]}</g>`;
   return picture;
+}
+
+/** The large marble at the top looks at the mouse. */
+export function followMouse() {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  addEventListener("pointermove", ({ pointerType, clientX, clientY }) => {
+    if (pointerType !== "mouse") return;
+    for (const pupils of document.querySelectorAll(".face .pupils")) {
+      const { left, top, width, height } = pupils.ownerSVGElement.getBoundingClientRect();
+      if (!width) continue;
+      const x = clientX - left - width / 2, y = clientY - top - height * 0.42, far = Math.max(Math.hypot(x, y), width);
+      pupils.style.transform = `translate(${(x / far) * 3.2}px, ${(y / far) * 3.8}px)`;
+    }
+  }, { passive: true });
 }

@@ -82,6 +82,8 @@ function drawTask(view, task, onOpen) {
   return make("li", { className: `task is-${kind}` }, [button]);
 }
 
+let inMain = null; // The tasks that were in the main branch at the last look. A new one rolls in.
+
 /** `onOpen` gets the number of the task that a person wants to see. */
 export function drawBoard(view, onOpen) {
   const { people, colours } = everyone(view), { team, merged = [] } = view;
@@ -95,7 +97,13 @@ export function drawBoard(view, onOpen) {
   })));
   // One place for each task. It gets its marble when the work is in the main branch.
   const isIn = (task) => merged.includes(task.id) || (task.state === "done" && !task.commit);
-  $("team-tube").replaceChildren(...[...team.tasks].sort((a, b) => isIn(b) - isIn(a)).map((task) => (isIn(task) ? marble(colours.get(task.owner), "happy") : make("i"))));
+  $("team-tube").replaceChildren(...[...team.tasks].sort((a, b) => isIn(b) - isIn(a)).map((task) => {
+    if (!isIn(task)) return make("i");
+    const picture = marble(colours.get(task.owner), "happy");
+    if (inMain && !inMain.has(task.id)) picture.classList.add("rolls-in");
+    return picture;
+  }));
+  inMain = new Set(team.tasks.filter(isIn).map(({ id }) => id));
 }
 
 /** When everything is done: which branch comes first. The page of GitHub does the merge. */

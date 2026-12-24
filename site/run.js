@@ -281,6 +281,9 @@ function draw(now) {
   renderer.render(scene, camera);
 }
 
+/** A run that stands still needs a new picture only when the page moves. */
+const drawStill = () => { if (isStill()) requestAnimationFrame(draw); };
+
 addEventListener("pointermove", (event) => { if (event.pointerType === "mouse") Object.assign(pointer, { x: event.clientX, y: event.clientY }); }, { passive: true });
 addEventListener("team", (event) => { people = event.detail; build(); drawStill(); });
 
@@ -289,8 +292,6 @@ build();
 let wait;
 new ResizeObserver(() => { clearTimeout(wait); wait = setTimeout(() => { build(); drawStill(); }, 150); }).observe(document.body);
 
-/** A run that stands still needs a new picture only when the page moves. */
-const drawStill = () => { if (isStill()) requestAnimationFrame(draw); };
 function go() {
   renderer.setAnimationLoop(isStill() ? null : draw);
   stop.hidden = calm.matches; // Then nothing moves, so there is nothing to stop.

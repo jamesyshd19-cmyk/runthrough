@@ -6,8 +6,13 @@ import { website } from "./website.js";
 
 const page = (name, run) => scenario(name, run, website);
 const goodClipboard = () => {
+  window.pictures = 0; // How many times the page drew something.
+  const real = window.requestAnimationFrame;
+  window.requestAnimationFrame = (run) => real((now) => { window.pictures++; run(now); });
   Object.defineProperty(navigator, "clipboard", { value: { writeText: async (words) => { window.copied = words; } } });
 };
+/** How many pictures the page draws in a moment. */
+const drawn = (p) => p.evaluate("new Promise((done) => { const before = window.pictures; setTimeout(() => done(window.pictures - before), 400); })");
 const isRunning = (p) => until(() => p.evaluate('!document.getElementById("stop").hidden'), "The marble run did not start");
 async function visit(open, init = goodClipboard) {
   const p = controls(await open(init, "about:blank"));
@@ -26,6 +31,9 @@ page("a visitor changes the size of the team, stops the marbles and copies the c
   assert.equal(await p.evaluate('document.getElementById("more").disabled'), true);
   await p.click("#stop");
   assert.equal(await p.evaluate('document.getElementById("stop").getAttribute("aria-pressed")'), "true");
+  assert.ok(await drawn(p) <= 2, "The run still draws");
+  await p.click("#stop");
+  assert.ok(await drawn(p) > 3, "The run did not go on");
   await p.click("#copy");
   await until(() => p.evaluate('window.copied === "npx -y github:jamesyshd19-cmyk/runthrough"'), "The command was not copied");
 });
@@ -40,7 +48,8 @@ page("every link of the page goes to a place that is there", async (open) => {
   }
   for (const path of ["", "join/"]) { // The picture that a chat shows next to a link.
     const [, picture] = (await (await fetch(p.url + path)).text()).match(/og:image" content="https:\/\/[^/]+\/([^"]+)"/);
-    assert.equal((await fetch(p.url + picture)).status, 200, picture);
+    const answer = await fetch(p.url + picture);
+    assert.deepEqual([answer.status, answer.headers.get("content-type")?.split(";")[0]], [200, "image/jpeg"], picture);
   }
   assert.ok(links.some((link) => link.endsWith("app/#start")) && links.some((link) => link.endsWith("app/#install")));
 });
@@ -54,6 +63,7 @@ page("without 3D the page has one still marble, and with less motion it has no b
   await calm.go(calm.url);
   await until(() => calm.evaluate('document.getElementById("stop").hasAttribute("aria-pressed")'), "The marble run did not start");
   assert.equal(await calm.visible("#stop"), false);
+  await until(async () => await drawn(calm) === 0, "The run still draws");
 });
 
 page("the page fits each screen", async (open) => {
