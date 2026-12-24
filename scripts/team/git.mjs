@@ -128,7 +128,7 @@ export function openBranches(git) {
       try {
         return await git(["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", ...(isShort ? ["--unshallow"] : []), remote, `+refs/heads/*:refs/remotes/${remote}/*`]);
       } catch (error) {
-        if (left <= 1 || !/cannot lock ref|\.lock'|shallow/i.test(error.git ?? "")) throw error;
+        if (left <= 1 || !/cannot lock ref|\.lock'|shallow file has changed|--unshallow/i.test(error.git ?? "")) throw error;
       }
       await new Promise((resolve) => setTimeout(resolve, 50 + Math.random() * 200));
     }
