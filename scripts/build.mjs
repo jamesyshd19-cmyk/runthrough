@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { buildBundle } from "./bundle.mjs";
 
 const root = new URL("../", import.meta.url);
-const app = ["index.html", "styles.css", "src"];
+const app = ["index.html", "styles.css", "src", "assets"];
 
 /** Replaces the folder. Its address must end with "/". */
 export async function build(dist = new URL("dist/", root)) {
