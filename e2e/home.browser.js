@@ -67,6 +67,22 @@ page("without 3D the page has one still marble, and with less motion it has no b
   await until(async () => await drawn(calm) === 0, "The run still draws");
 });
 
+page("the page for a wrong address works at any depth, and goes to the start", async (open) => {
+  const p = await visit(open);
+  await p.go(`${p.url}404.html`);
+  assert.equal(await p.text("h1"), "Off the track.");
+  const addresses = await p.evaluate('[...document.querySelectorAll("a, link")].map((part) => part.getAttribute("href"))');
+  for (const address of addresses) {
+    assert.match(address, /^\//); // From the root, because the host shows this page at "/a/deep/address" too.
+    assert.equal((await fetch(new URL(address, p.url))).status, 200, address);
+  }
+  assert.equal(await p.evaluate('document.querySelector("main .button").href'), p.url);
+  for (const width of [320, 390, 1440]) {
+    await p.send("Emulation.setDeviceMetricsOverride", { width, height: 800, deviceScaleFactor: 1, mobile: false });
+    assert.equal(await p.evaluate("document.documentElement.scrollWidth"), width);
+  }
+});
+
 page("the page fits each screen", async (open) => {
   const p = await visit(open);
   for (const width of [320, 390, 768, 1440]) {
@@ -74,5 +90,7 @@ page("the page fits each screen", async (open) => {
     assert.equal(await p.evaluate("document.documentElement.scrollWidth"), width);
     const small = await p.evaluate('[...document.querySelectorAll("button, .button")].filter((button) => button.checkVisibility() && button.getBoundingClientRect().height < 43.5).map((button) => button.textContent || button.id)');
     assert.deepEqual(small, [], width);
+    // On a phone, the button to stop has its own place in the first part, so it covers no words.
+    if (await p.visible("#stop")) assert.equal(await p.evaluate('getComputedStyle(document.getElementById("stop")).position'), width < 800 ? "absolute" : "fixed", width);
   }
 });

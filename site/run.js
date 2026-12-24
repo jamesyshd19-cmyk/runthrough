@@ -2,7 +2,7 @@
 // The marks are normal elements, so site.css decides where the run goes on each screen.
 import {
   BufferGeometry, CanvasTexture, Color, DirectionalLight, DoubleSide, Float32BufferAttribute, Group, HemisphereLight, LatheGeometry, MathUtils, Mesh,
-  MeshPhysicalMaterial, MeshStandardMaterial, PCFShadowMap, PerspectiveCamera, PlaneGeometry, PMREMGenerator, RoomEnvironment, Scene,
+  MeshStandardMaterial, PCFShadowMap, PerspectiveCamera, PlaneGeometry, PMREMGenerator, RoomEnvironment, Scene,
   ShadowMaterial, SphereGeometry, SRGBColorSpace, Vector2, Vector3, WebGLRenderer,
 } from "./vendor/three.js";
 
@@ -31,55 +31,55 @@ const sun = new DirectionalLight("#fff3dc", 1.7);
 sun.castShadow = true;
 sun.shadow.radius = 7;
 sun.shadow.bias = -0.0006;
-sun.shadow.normalBias = 0.03;
 scene.add(sun, sun.target);
 // The floor shows only the shadow. The colour comes from the page.
-const floor = new Mesh(new PlaneGeometry(400, 400), new ShadowMaterial({ color: "#3a1d00", opacity: 0.18 }));
-floor.position.z = -1.6;
+const floor = new Mesh(new PlaneGeometry(400, 400), new ShadowMaterial({ color: "#3a1d00", opacity: 0.1 }));
 floor.receiveShadow = true;
 scene.add(floor);
 
 // ---------- The way ----------
 
-/** Straight lines with a true arc at each mark, so the ribbon never folds into itself. The height changes softly. */
-function trace(marks, radius) {
-  const corners = [];
-  marks.forEach((mark, i) => {
+/** Straight lines with a true arc at each mark. Two arcs share the line between them, each as much as it needs, so that no arc is tighter than the ribbon.
+ * An arc uses "most" of the line on each side of its mark, so a small turn gets a wide arc. */
+function trace(marks, most) {
+  const bends = marks.map((mark, i) => {
     const before = marks[i - 1], after = marks[i + 1];
-    if (!before || !after) return corners.push(mark.clone());
+    if (!before || !after) return { need: 0 };
     const a = new Vector2(before.x - mark.x, before.y - mark.y), b = new Vector2(after.x - mark.x, after.y - mark.y);
     const [toBefore, toAfter] = [a.length(), b.length()];
     a.normalize(); b.normalize();
     const half = Math.acos(MathUtils.clamp(a.dot(b), -1, 1)) / 2;
-    const cut = Math.min(radius / Math.tan(half), toBefore * (marks[i - 2] ? 0.5 : 0.98), toAfter * (marks[i + 2] ? 0.5 : 0.98));
-    const r = cut * Math.tan(half), middle = a.clone().add(b).normalize().multiplyScalar(r / Math.sin(half));
+    return { a, b, half, toBefore, toAfter, need: 1 / Math.tan(half) }; // The length of line that an arc with a radius of 1 needs.
+  });
+  const corners = [];
+  marks.forEach((mark, i) => {
+    const { a, b, half, toBefore, toAfter, need } = bends[i];
+    if (!a || need < 1e-3) return corners.push(mark.clone()); // An end, or a straight line.
+    const r = Math.min(most / need, toBefore / (need + bends[i - 1].need), toAfter / (need + bends[i + 1].need)), cut = r * need;
+    const middle = a.clone().add(b).normalize().multiplyScalar(r / Math.sin(half));
     const start = Math.atan2(a.y * cut - middle.y, a.x * cut - middle.x);
     let turn = Math.atan2(b.y * cut - middle.y, b.x * cut - middle.x) - start;
     if (Math.abs(turn) > Math.PI) turn -= Math.sign(turn) * 2 * Math.PI;
-    for (let k = 0; k <= 24; k++) {
-      const angle = start + turn * k / 24;
-      corners.push(new Vector3(mark.x + middle.x + Math.cos(angle) * r, mark.y + middle.y + Math.sin(angle) * r, mark.z));
+    const from = MathUtils.lerp(mark.z, marks[i - 1].z, cut / toBefore), to = MathUtils.lerp(mark.z, marks[i + 1].z, cut / toAfter);
+    const pieces = Math.ceil(Math.abs(turn) * r * 50); // Very small, because a large piece shows as a dent in the edge.
+    for (let k = 0; k <= pieces; k++) {
+      const t = k / pieces, angle = start + turn * t;
+      const height = MathUtils.lerp(MathUtils.lerp(from, mark.z, t), MathUtils.lerp(mark.z, to, t), t); // It changes softly.
+      corners.push(new Vector3(mark.x + middle.x + Math.cos(angle) * r, mark.y + middle.y + Math.sin(angle) * r, height));
     }
   });
 
-  const flat = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-  const at = corners.reduce((sum, corner, i) => [...sum, i ? sum[i - 1] + flat(corner, corners[i - 1]) : 0], []);
+  const at = [0];
+  for (let i = 1; i < corners.length; i++) at.push(at[i - 1] + Math.hypot(corners[i].x - corners[i - 1].x, corners[i].y - corners[i - 1].y));
   const length = at.at(-1), steps = Math.round(length * 10), points = [];
   for (let i = 0, j = 0; i <= steps; i++) {
     const d = length * i / steps;
     while (j < at.length - 2 && at[j + 1] < d) j++;
     points.push(corners[j].clone().lerp(corners[j + 1], (d - at[j]) / (at[j + 1] - at[j] || 1)));
   }
-  for (let pass = 0; pass < 3; pass++) {
-    const heights = points.map((point) => point.z);
-    points.forEach((point, i) => {
-      const near = heights.slice(Math.max(0, i - 12), i + 13);
-      point.z = near.reduce((sum, z) => sum + z, 0) / near.length;
-    });
-  }
   const frames = points.map((p, i) => {
     const along = new Vector3().subVectors(points[Math.min(steps, i + 1)], points[Math.max(0, i - 1)]).normalize();
-    const side = new Vector3().crossVectors(along, up).normalize();
+    const side = new Vector3(along.x, along.y, 0).cross(up).normalize(); // Without the slope, because a change of height must not bend the edges.
     return { p, along, side, top: new Vector3().crossVectors(side, along).normalize() };
   });
   return { length, frames };
@@ -121,10 +121,13 @@ const skins = COLOURS.map((colour, i) => {
   pen.fillRect(0, 0, 512, 256);
   pen.fillStyle = pen.strokeStyle = TINTS[i];
   pen.lineWidth = 30;
-  PATTERNS[i](pen);
+  for (const turn of [-512, 0, 512]) { // Also over the two ends, because they meet at the back of the marble.
+    pen.setTransform(1, 0, 0, 1, turn, 0);
+    PATTERNS[i](pen);
+  }
   const map = new CanvasTexture(picture);
   map.colorSpace = SRGBColorSpace;
-  return new MeshPhysicalMaterial({ map, roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.04 });
+  return new MeshStandardMaterial({ map, roughness: 0.25 });
 });
 const ball = new SphereGeometry(1, 36, 24);
 const white = new MeshStandardMaterial({ color: "#ffffff", roughness: 0.25 });
@@ -148,11 +151,12 @@ function makeMarble(lane) {
 function look(marble, x, y, dt) {
   marble.blink -= dt;
   if (marble.blink < 0) marble.blink = 2 + Math.random() * 5;
-  const open = marble.blink < 0.13 ? 0.12 : 1;
+  const isOpen = isStill() || marble.blink > 0.13;
   marble.face.rotation.set(-y * 0.13, x * 0.13, 0);
   for (const { x: place, eye, pupil } of marble.eyes) {
-    eye.scale.set(0.31, 0.37 * open, 0.16);
-    pupil.scale.set(0.17, 0.2 * open, 0.08);
+    eye.visible = isOpen;
+    eye.scale.set(0.31, 0.37, 0.16);
+    pupil.scale.set(...(isOpen ? [0.17, 0.2, 0.08] : [0.26, 0.05, 0.08])); // A closed eye is one line.
     pupil.position.set(place + x * 0.028, 0.2 + y * 0.03, 1);
   }
 }
@@ -160,20 +164,31 @@ function look(marble, x, y, dt) {
 // ---------- Build it for this screen and this team ----------
 
 const cream = new Color("#fff7e6"), paints = COLOURS.map((colour) => new Color(colour));
-const ribbon = new Mesh(new BufferGeometry(), new MeshPhysicalMaterial({ vertexColors: true, roughness: 0.45, clearcoat: 0.4, clearcoatRoughness: 0.35, side: DoubleSide }));
+const ribbon = new Mesh(new BufferGeometry(), new MeshStandardMaterial({ vertexColors: true, roughness: 0.45, side: DoubleSide }));
 ribbon.castShadow = ribbon.receiveShadow = true;
 scene.add(ribbon);
-const bowl = new Mesh(new LatheGeometry([[0, -1], [0.55, -0.96], [0.85, -0.62], [1, -0.06], [1.07, 0], [1.14, -0.06], [1.0, -0.72], [0.62, -1.12], [0, -1.14]].map((point) => new Vector2(...point)), 72), new MeshPhysicalMaterial({ color: "#fff7e6", roughness: 0.4, clearcoat: 0.5, side: DoubleSide }));
+/** A part of an ellipse, from one angle to the other. */
+const curve = (x, y, wide, high, from, to) => Array.from({ length: 17 }, (_, i) => {
+  const angle = MathUtils.lerp(from, to, i / 16) * Math.PI;
+  return new Vector2(x + Math.cos(angle) * wide, y + Math.sin(angle) * high);
+});
+// The inside, the round edge and the outside.
+const bowl = new Mesh(new LatheGeometry([...curve(0, 0, 1, 0.98, -0.5, 0), ...curve(1.07, 0, 0.07, 0.07, 1, 0), ...curve(0, 0, 1.14, 1.12, 0, -0.5)], 96), new MeshStandardMaterial({ color: "#fff7e6", roughness: 0.4, side: DoubleSide }));
 bowl.castShadow = bowl.receiveShadow = true;
 bowl.rotation.x = TILT;
 scene.add(bowl);
 
-let people = Number(document.getElementById("people").textContent), width = 0.6, way = { length: 1, frames: [] }, rolling = [], resting = [], drawn = 0;
+const pointer = { x: -1e4, y: 0 }, stop = document.getElementById("stop");
+let isStopped = false;
+const isStill = () => isStopped || calm.matches;
+
+let people = Number(document.getElementById("people").textContent), width = 0.6, way = { length: 1, frames: [] }, fall = { far: 1, deep: 1, wait: 1 }, rolling = [], resting = [], drawn = 0;
+let sharp = 2, slow = 0; // Two pixels for each pixel of the page, also on a simple screen, so that the edges are smooth.
 const laneAt = (lane) => (lane - (people - 1) / 2) * width;
 
 function build() {
   const wide = innerWidth, high = innerHeight;
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setPixelRatio(sharp);
   renderer.setSize(wide, high, false);
   camera.aspect = wide / high;
   camera.updateProjectionMatrix();
@@ -189,9 +204,11 @@ function build() {
   const half = people * width / 2, groove = width * 0.44, deep = width * 0.36, size = width * 0.42;
   const marks = [...document.querySelectorAll(".way")].map((mark) => {
     const { left, top } = mark.getBoundingClientRect();
-    return new Vector3(left / UNIT, -(top + scrollY) / UNIT, Number(mark.dataset.z ?? 0));
+    return new Vector3(left / UNIT, -(top + scrollY) / UNIT, Number(mark.dataset.z ?? 0) * width);
   });
-  way = trace(marks, half * 1.7 + 0.35);
+  sun.shadow.normalBias = width * 0.2; // Less than this, and the track throws a grainy shadow on itself.
+  floor.position.z = -width * 1.7; // Narrow lanes are nearer to the page, so that their shadow does not go under the words.
+  way = trace(marks, half * 3);
 
   // Across the ribbon: an edge, one round groove for each person with paint on its floor, and an edge.
   const outline = [[-half - width * 0.14, -width * 0.3, cream], [-half - width * 0.16, width * 0.16, cream], [-half - width * 0.06, width * 0.24, cream]];
@@ -204,44 +221,46 @@ function build() {
   ribbon.geometry = sweep(way.frames, outline);
 
   for (const marble of [...rolling, ...resting]) scene.remove(marble);
-  const each = Math.round((way.length + 1.5) / EVERY);
-  rolling = Array.from({ length: each * people }, (_, i) => {
-    const lane = i % people;
-    return Object.assign(makeMarble(lane), { at: ((i / people | 0) + lane * 0.382 % 1) / each, hop: 0.9 });
-  });
-  const end = way.frames.at(-1), r = half * 1.12 + 0.12;
+  const end = way.frames.at(-1), r = half * 0.95 + width * 0.65;
   bowl.scale.setScalar(r);
   bowl.position.copy(end.p).addScaledVector(end.along, r * 0.72).addScaledVector(up, -r * 0.42);
-  // A heap, from the outside of the bowl to its middle: how far out, and how high.
-  resting = [[0.72, -0.36], [0.44, -0.3], [0.14, -0.28], [0.5, 0], [0.2, 0.08]].flatMap(([far, height], ring) => {
-    const count = Math.max(1, Math.floor(Math.PI * far * r / size / 1.02));
-    return Array.from({ length: count }, (_, i) => {
-      const angle = i / count * 2 * Math.PI + ring * 0.7, marble = makeMarble((i + ring) % people);
-      const place = new Vector3(Math.cos(angle) * far * r, height * r, Math.sin(angle) * far * r).applyAxisAngle(new Vector3(1, 0, 0), TILT);
-      marble.rest = place.add(bowl.position);
-      marble.body.rotation.set(angle, angle * 2, 0);
-      return marble;
-    });
-  });
+  // Through the air to the middle of the bowl. There a marble waits, until the next one pushes it down.
+  fall = { far: r * 1.44, deep: r * 0.68 };
+  const each = Math.round((way.length + fall.far) / EVERY);
+  fall.wait = (way.length + fall.far) / (each * people - 1);
+  const order = [0, 3, 1, 4, 2, 5].filter((lane) => lane < people); // They come to the bowl one after the other.
+  rolling = Array.from({ length: each * people }, (_, i) => Object.assign(makeMarble(order[i % people]), { at: i / people / each, hop: isStill() ? 0 : 0.9 }));
+  // A heap of two layers, as balls lie in a box, so that no marble is in another one. The middle is free for the marbles from the track.
+  resting = [];
+  const step = size * 2.04, room = (r * 0.91 - size) / step;
+  for (const [layer, inner, outer] of [[0, 0.5, room], [1, 1.1, room * 0.85]]) for (let row = -6; row <= 6; row++) for (let place = -9; place <= 9; place++) {
+    const x = place + row / 2 + layer / 2, z = (row + layer / 3) * Math.sqrt(3) / 2, far = Math.hypot(x, z);
+    if (far < inner || far > outer) continue;
+    const marble = makeMarble(resting.length % people);
+    marble.rest = new Vector3(x * step, layer * step * 0.82 - r * 0.14, z * step).applyAxisAngle(new Vector3(1, 0, 0), TILT).add(bowl.position);
+    marble.body.rotation.set(x, z, 0);
+    marble.isFree = layer === 1;
+    resting.push(marble);
+  }
   for (const marble of [...rolling, ...resting]) marble.scale.setScalar(size);
 }
 
 // ---------- Move it ----------
 
-const pointer = { x: -1e4, y: 0 }, stop = document.getElementById("stop");
-let isStopped = false;
-const isStill = () => isStopped || calm.matches;
+const frame = { p: new Vector3(), along: new Vector3(), side: new Vector3(), top: new Vector3() }; // Where one marble is, between two points of the way.
 let last = performance.now(), clock = 0, seen = scrollY, push = 0;
 
 function draw(now) {
   const dt = MathUtils.clamp((now - last) / 1000, 0, 0.05), size = width * 0.42;
+  slow = Math.max(0, slow + (now - last > 24 ? 1 : -1));
+  if (slow > 60 && sharp === 2) renderer.setPixelRatio(sharp = Math.min(devicePixelRatio, 1.5)); // This computer is not fast enough.
   last = now;
   push += (Math.min(6, Math.abs(scrollY - seen) / 60) - push) * 0.1; // The run goes faster while the visitor scrolls.
   seen = scrollY;
   if (!isStill()) clock += dt * (SPEED + push);
   camera.position.y = -(scrollY + innerHeight / 2) / UNIT;
   sun.target.position.set(camera.position.x, camera.position.y, 0);
-  sun.position.set(camera.position.x - 7, camera.position.y + 11, 16);
+  sun.position.set(camera.position.x - 5, camera.position.y + 8, 16);
   const mouse = { x: pointer.x / UNIT, y: -(pointer.y + scrollY) / UNIT }, reach = innerHeight / UNIT * 0.6;
 
   // At the start the ribbon runs into the page.
@@ -252,30 +271,32 @@ function draw(now) {
   }
 
   const goal = new Vector3();
-  const see = (marble, x, y) => {
+  const see = (marble, x, y, isFree) => {
     const near = Math.hypot(mouse.x - marble.position.x, mouse.y - marble.position.y);
     goal.set(pointer.x < 0 ? x : mouse.x - marble.position.x, pointer.x < 0 ? y : mouse.y - marble.position.y, 0).clampLength(0, 3);
     look(marble, goal.x, goal.y, dt);
-    if (near < size * 1.4 && marble.hop < 0.01 && !isStill()) marble.lift = 3.2; // It jumps when you touch it.
+    if (isFree && near < size * 1.4 && marble.hop < 0.01 && !isStill()) marble.lift = 3.2; // It jumps when you touch it, if no other marble is above it.
     marble.lift -= dt * 9;
     marble.hop = Math.max(0, marble.hop + marble.lift * dt);
     if (!marble.hop) marble.lift = 0;
   };
 
   for (const marble of rolling) {
-    const far = (marble.at * (way.length + 1.5) + clock) % (way.length + 1.5), over = Math.max(0, far - way.length);
-    const frame = way.frames[Math.min(way.frames.length - 1, far / way.length * (way.frames.length - 1) | 0)];
-    marble.visible = Math.abs(frame.p.y - camera.position.y) < reach + 1 && far < drawn * way.length + (drawn === 1 ? 2 : 0);
+    const lap = way.length + fall.far + fall.wait, far = (marble.at * lap + clock) % lap, over = Math.max(0, far - way.length), air = Math.min(1, over / fall.far);
+    const next = Math.max(0, over - fall.wait) / fall.far, push = Math.max(0, size * 2 - fall.deep * (1 - next ** 3)); // The next marble comes down on this one.
+    const place = Math.min(0.99999, far / way.length) * (way.frames.length - 1), before = way.frames[place | 0], after = way.frames[(place | 0) + 1];
+    for (const name in frame) frame[name].lerpVectors(before[name], after[name], place % 1);
+    marble.visible = Math.abs(frame.p.y - camera.position.y) < reach + 1 && far < drawn * way.length + (drawn === 1 ? lap : 0);
     if (!marble.visible) continue;
-    marble.position.copy(frame.p).addScaledVector(frame.side, laneAt(marble.lane) * (1 - over * 0.4)).addScaledVector(frame.top, width * 0.26 + marble.hop).addScaledVector(frame.along, over).addScaledVector(up, -over * over);
+    marble.position.copy(frame.p).addScaledVector(frame.side, laneAt(marble.lane) * (1 - air) ** 2).addScaledVector(frame.top, width * 0.26 + marble.hop).addScaledVector(frame.along, fall.far * air * (1 - air / 2)).addScaledVector(up, -fall.deep * air ** 3 - (air === 1 ? push : 0));
     marble.body.quaternion.setFromAxisAngle(frame.side, -far / size);
-    see(marble, frame.along.x, frame.along.y);
+    see(marble, frame.along.x, frame.along.y, !over);
   }
   for (const marble of resting) {
     marble.visible = drawn === 1 && Math.abs(marble.rest.y - camera.position.y) < reach + 2;
     if (!marble.visible) continue;
     marble.position.copy(marble.rest).addScaledVector(up, marble.hop);
-    see(marble, 0, 0);
+    see(marble, 0, 0, marble.isFree);
   }
   bowl.visible = drawn === 1;
   renderer.render(scene, camera);

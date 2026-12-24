@@ -5,7 +5,8 @@ import { checkReadiness, isFullRun } from "../readiness.js";
 import { clearRunInProgress, loadRunInProgress, loadSettings, saveRunInProgress, saveSettings } from "../storage.js";
 import { $, ask, make } from "./dom.js";
 import { app, catchUp, newestPlan, planWithMarks, redrawAll, replacePlan, say, storage, switchTo, tabStorage } from "./state.js";
-import { paint } from "./people.js";
+import { marble } from "./marble.js";
+import { colourOf, paint } from "./people.js";
 import { overPlan, whatItMeans } from "./practice.js";
 import { playCue, wakeSound } from "./sound.js";
 
@@ -166,6 +167,7 @@ function drawStage() {
   const step = steps[session.index];
   const next = steps[session.index + 1];
   paint($("stage"), step.owner);
+  $("stage-face").replaceChildren(marble(colourOf(step.owner)));
   $("stage-count").textContent = `Step ${session.index + 1} of ${steps.length}`;
   $("stage-owner").textContent = step.owner || "No owner";
   $("stage-title").textContent = step.title;

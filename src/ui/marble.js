@@ -4,7 +4,7 @@ export const COLOURS = 6;
 
 const SKINS = [
   ["#ff4b2b", "#ffb7a3", '<path d="M-2 40q34 16 68 0v30H-2z"/>'],
-  ["#2b3bff", "#a7b0ff", '<circle cx="10" cy="44" r="5"/><circle cx="26" cy="51" r="5"/><circle cx="43" cy="51" r="5"/><circle cx="57" cy="42" r="5"/><circle cx="34" cy="6" r="5"/><circle cx="52" cy="13" r="5"/>'],
+  ["#2b3bff", "#a7b0ff", '<circle cx="11.5" cy="44" r="4.5"/><circle cx="24" cy="53" r="4.5"/><circle cx="40" cy="53" r="4.5"/><circle cx="52.5" cy="44" r="4.5"/><circle cx="37" cy="8" r="4.5"/><circle cx="50.5" cy="16" r="4.5"/>'],
   ["#00a86b", "#8ce9c0", '<path d="M-2 42q8.5-8 17 0t17 0 17 0 17 0v9q-8.5 8-17 0t-17 0-17 0-17 0z"/>'],
   ["#ff6fbf", "#ffd3ea", '<path d="M32 64Q12 46 10 14L0 20v44zM32 64q20-18 22-50l10 6v44z"/>'],
   ["#ff9f0a", "#ffe2a8", '<path d="M32 0h32v64H32z"/>'],
