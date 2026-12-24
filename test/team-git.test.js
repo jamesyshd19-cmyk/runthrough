@@ -1403,6 +1403,14 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     assert.deepEqual((await a.finishTask({})).unplanned, [file]);
   });
 
+  test("names the planned files that the branch does not have", async () => {
+    const { a } = await repo();
+    const branch = await begin(a, [{ ...task("Ana", "data"), files: ["data/ideas.js", ".gitignore", "pages/"] }]);
+    await a.commit("data/ideas.js");
+    await a.git("push", "origin", branch);
+    assert.deepEqual((await a.finishTask({})).absent, [".gitignore", "pages/"]);
+  });
+
   test("a linked worktree keeps its branch, index, files, tags and local hooks", async () => {
     const { root, a, bare } = await repo();
     const folder = join(root, "linked worktree");

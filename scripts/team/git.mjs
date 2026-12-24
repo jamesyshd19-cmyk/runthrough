@@ -565,9 +565,10 @@ export function openBranches(git) {
     }
     const [lost] = await missing(await missing(earlier, base, finished), ref, finished);
     if (lost) throw new TeamError(`Your branch does not have the finished work of ${lost.id} (${lost.owner}). Run: git merge --no-edit ${lost.commit}`);
-    const files = await newFiles(ref, base, earlier, finished);
+    const [files, all] = await Promise.all([newFiles(ref, base, earlier, finished), git(["ls-tree", "-r", "-z", "--name-only", ref])]);
     if (!files.length) throw new TeamError(`The branch ${task.branch} on GitHub has no new work. Commit and push it first. If this task has no files, or its work is in the main branch already, finish it with withoutCode.`);
-    return { files, open, commit: ref, link: pullRequestLink(await git(["remote", "get-url", remote]), base.slice(remote.length + 1), task.branch) };
+    const absent = task.files.filter((place) => !all.split("\0").some((file) => file && isFileOf({ files: [place] }, file)));
+    return { files, open, absent, commit: ref, link: pullRequestLink(await git(["remote", "get-url", remote]), base.slice(remote.length + 1), task.branch) };
   }
 
   /**
