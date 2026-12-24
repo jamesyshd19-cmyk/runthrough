@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { readFile, readdir } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { readFile, readdir, rename } from "node:fs/promises";
 import { join as joinPath } from "node:path";
 import { until } from "./browser.js";
 
@@ -56,14 +57,19 @@ export function controls(page) {
     await click(/^Share or save$/i);
     await click(/^Save (a )?file$/i);
     return until(async () => {
-      const file = (await readdir(page.directory)).find(name => name.endsWith(".json"));
+      const file = (await readdir(page.directory)).find(name => name.endsWith(".json") && !name.startsWith("saved-"));
       if (!file) return null;
       const path = joinPath(page.directory, file);
+      let plan;
       try {
-        return { path, plan: JSON.parse(await readFile(path, "utf8")) };
+        plan = JSON.parse(await readFile(path, "utf8"));
       } catch {
         return null; // The browser is still writing it.
       }
+      // The browser writes the next download over this one, so give it another name.
+      const saved = joinPath(page.directory, `saved-${randomUUID()}.json`);
+      await rename(path, saved);
+      return { path: saved, plan };
     }, "Missing JSON download");
   }
   async function start() {
