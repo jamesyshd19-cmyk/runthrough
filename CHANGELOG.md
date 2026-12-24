@@ -4,7 +4,7 @@
 
 Build together, each person with their own AI:
 
-- The team shares one project in its own Git repository. There is no account and no server.
+- The team shares one project in its own Git repository. There is no account and no online server.
 - One person gives the plan to their AI. Runthrough divides the tasks by minutes and refuses a plan in which the work crosses.
 - Each AI gets only the tasks of its own person, one at a time, on its own branch. A finished branch that changed another person's files is refused.
 - The AIs can send each other messages.

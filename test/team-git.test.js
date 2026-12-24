@@ -223,6 +223,14 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     assert.equal((await a.read()).tasks.length, 2);
   });
 
+  test("a project that nobody can read again never leaves the computer", async () => {
+    const { a } = await repo();
+    await a.act("join", { name: "Ana" });
+    await a.plan({ tasks: [task("Ana", "a")] });
+    await refused(a.update((team) => ({ ...team, tasks: [team.tasks[0], team.tasks[0]] })), /wrong task number/);
+    assert.equal((await a.read()).tasks.length, 1);
+  });
+
   test("personal Git settings do not change what Runthrough sees", async () => {
     const { a, clone } = await repo();
     const b = await clone("Ben");
