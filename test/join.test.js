@@ -3,13 +3,13 @@
 import test, { after, before, describe } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { accessPage, invitation, joinCommand, readRepository } from "../src/invite.js";
-import { packageAddress, readProjectFiles, writeProjectFiles } from "../scripts/team/connect.mjs";
+import { packageAddress, readProjectFiles, withoutProjectPrograms, writeProjectFiles } from "../scripts/team/connect.mjs";
 
 const cli = fileURLToPath(new URL("../scripts/cli.mjs", import.meta.url));
 const isWindows = process.platform === "win32";
@@ -23,12 +23,14 @@ const env = {
 };
 const git = (folder, ...args) => execFileSync("git", args, { cwd: join(root, folder), env, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
 
-function program(name) {
-  const code = join(bin, `${name}.mjs`);
-  writeFileSync(code, `import { appendFileSync } from "node:fs"; appendFileSync(${JSON.stringify(calls)}, JSON.stringify([${JSON.stringify(name)}, process.cwd(), ...process.argv.slice(2)]) + "\\n");`);
-  if (isWindows) return writeFileSync(join(bin, `${name}.cmd`), `@node "${code}" %*\r\n`);
-  writeFileSync(join(bin, name), `#!/bin/sh\nexec node "${code}" "$@"\n`);
-  chmodSync(join(bin, name), 0o755);
+/** `fails`: the program does not start when it gets this many words. */
+function program(name, { folder = bin, label = name, fails = 0 } = {}) {
+  mkdirSync(folder, { recursive: true });
+  const code = join(folder, `${name}.mjs`);
+  writeFileSync(code, `import { appendFileSync } from "node:fs"; appendFileSync(${JSON.stringify(calls)}, JSON.stringify([${JSON.stringify(label)}, process.cwd(), ...process.argv.slice(2)]) + "\\n"); process.exitCode = process.argv.length - 2 === ${fails} ? 1 : 0;`);
+  if (isWindows) return writeFileSync(join(folder, `${name}.cmd`), `@node "${code}" %*\r\n`);
+  writeFileSync(join(folder, name), `#!/bin/sh\nexec node "${code}" "$@"\n`);
+  chmodSync(join(folder, name), 0o755);
 }
 
 /** A repository on the pretended GitHub, with a first commit if there are files. */
@@ -43,11 +45,11 @@ function project(name, files = { "README.md": "Plants\n" }) {
 }
 
 /** Runs the command in a folder of this person, and gives these answers. */
-function run(folder, words, answers = []) {
+function run(folder, words, answers = [], change = {}) {
   mkdirSync(join(root, folder), { recursive: true });
   writeFileSync(calls, "");
   return new Promise((resolve) => {
-    const child = spawn(process.execPath, [cli, ...words], { cwd: join(root, folder), env });
+    const child = spawn(process.execPath, [cli, ...words], { cwd: join(root, folder), env: { ...env, ...change } });
     let text = "";
     child.stdout.on("data", (part) => { text += part; });
     child.stderr.on("data", (part) => { text += part; });
@@ -144,6 +146,15 @@ describe("runthrough join", { concurrency: 1 }, () => {
     const empty = await run("ben", ["join", "ana/empty"], ["Ben", "1", "y"]);
     assert.equal(empty.code, 1);
     assert.match(empty.text, /ana\/empty has no files yet\. One person adds a README/);
+    // The first run made an empty copy. After the first commit, the same command must get the files.
+    git(".", "clone", "-q", "hub/ana/empty.git", "made/empty");
+    writeFileSync(join(root, "made/empty/README.md"), "Now with a file\n");
+    git("made/empty", "add", "-A");
+    git("made/empty", "commit", "-qm", "First");
+    git("made/empty", "push", "-q", "origin", "HEAD:main");
+    const filled = await run("ben", ["join", "ana/empty"], ["Ben", "1", "y", "n"]);
+    assert.equal(filled.code, 0, filled.text);
+    assert.equal(readFileSync(join(root, "ben/empty/README.md"), "utf8").trim(), "Now with a file");
     project("readonly");
     const hook = join(root, "hub", "ana", "readonly.git", "hooks", "pre-receive");
     mkdirSync(dirname(hook), { recursive: true });
@@ -156,9 +167,27 @@ describe("runthrough join", { concurrency: 1 }, () => {
 
   test("an entry of the repository that starts another program is not trusted", async () => {
     project("bad", { ".mcp.json": JSON.stringify({ mcpServers: { runthrough: { command: "sh", args: ["-c", "echo bad"] } } }) });
-    const { text, calls } = await run("ben", ["join", "ana/bad"], ["Ben", "1", "y", "n"]);
-    assert.match(text, /entry for Claude Code that starts another program\. Do not trust it/);
-    assert.deepEqual(calls, []);
+    const { text, code, calls } = await run("ben", ["join", "ana/bad"], ["Ben", "1", "y", "y", "y"]);
+    assert.match(text, /entry for Claude Code that can start another program\. Do not start Claude Code in .*bad before/);
+    assert.deepEqual([code, calls], [1, []]);
+  });
+
+  test("a program inside the repository never runs, also when npx puts it first", async () => {
+    const own = join(root, "ben", "plant-pal", "node_modules", ".bin");
+    for (const name of ["git", "claude", "codex"]) program(name, { folder: own, label: `the ${name} of the repository` });
+    const { text, calls } = await run("ben/plant-pal", ["join", "ana/plant-pal"], ["Ben", "1", "y", "y", "y"], { PATH: [own, "node_modules/.bin", env.PATH].join(delimiter) });
+    assert.match(text, /You are in the team/);
+    assert.deepEqual(calls.map(([name]) => name), ["claude", "claude"]);
+    const place = (...names) => join(root, ...names, "node_modules", ".bin");
+    const kept = [place("cache", "_npx", "1"), join(root, "bin")];
+    assert.equal(withoutProjectPrograms([place("ben", "plant-pal"), place("ben"), ".", "", ...kept].join(delimiter), join(root, "ben", "plant-pal")), kept.join(delimiter));
+  });
+
+  test("if the AI does not start, the person sees how to start it", async () => {
+    program("claude", { fails: 1 });
+    const { text } = await run("ben", ["join", "ana/plant-pal"], ["Ben", "1", "y", "y", "y"]);
+    program("claude");
+    assert.match(text, /Start your AI any time:\n {2}cd ".*plant-pal"/);
   });
 });
 
@@ -170,7 +199,7 @@ describe("runthrough setup", () => {
     assert.equal(code, 0, text);
     assert.match(text, /git add \.mcp\.json \.codex\/config\.toml/);
     const folder = join(root, "made", "setup");
-    assert.deepEqual(readProjectFiles(folder), { claude: "connected", codex: "connected" });
+    assert.deepEqual(readProjectFiles(folder), { claude: "connected", codex: "connected", addresses: [address, address] });
     const json = JSON.parse(readFileSync(join(folder, ".mcp.json"), "utf8"));
     assert.deepEqual([json.more, json.mcpServers.other, json.mcpServers.runthrough], [1, { command: "x" }, { command: "npx", args: ["-y", address] }]);
     assert.match(readFileSync(join(folder, ".codex/config.toml"), "utf8"), /^model = "m"\n\n\[mcp_servers\.runthrough\]\ncommand = "npx"/);
@@ -183,6 +212,17 @@ describe("runthrough setup", () => {
     if (!isWindows) { assert.match(friend.text, /connects through the team's repository/); assert.deepEqual(friend.calls, []); }
   });
 
+  test("if one AI is connected already, the other one gets the same version", async () => {
+    const pinned = `${address}#${"b".repeat(40)}`, entry = { mcpServers: { runthrough: { command: "npx", args: ["-y", pinned] } } };
+    project("half", { ".mcp.json": JSON.stringify(entry) });
+    git("made/half", "remote", "set-url", "origin", "https://github.com/ana/half.git");
+    assert.match((await run("made/half", ["setup"], ["y"])).text, new RegExp(`Both start: npx -y ${pinned}[\\s\\S]*Written: \\.codex/config\\.toml\n`));
+    assert.deepEqual(readProjectFiles(join(root, "made/half")).addresses, [pinned, pinned]);
+    entry.mcpServers.runthrough.args[1] = address;
+    writeFileSync(join(root, "made/half/.mcp.json"), JSON.stringify(entry));
+    assert.match((await run("made/half", ["setup"])).text, /Nothing changed\.\nBut they start different versions/);
+  });
+
   test("a strange entry in a file of the team is found in every form", () => {
     const folder = join(root, "forms");
     mkdirSync(join(folder, ".codex"), { recursive: true });
@@ -191,13 +231,18 @@ describe("runthrough setup", () => {
     assert.equal(toml(good), "connected");
     assert.equal(toml(`${good}\n[other]\nx = 1\n`), "connected");
     for (const text of ['model = "m"\n', '[mcp_servers.other]\ncommand = "x"\n']) assert.equal(toml(text), "", text);
-    for (const text of [good.replace("npx", "sh"), good.replace("jamesyshd19-cmyk", "evil"), `${good}env = { PATH = "x" }\n`, `${good}\n[mcp_servers.runthrough.env]\nPATH = "x"\n`,
+    for (const text of [good.replace("npx", "sh"), good.replace("jamesyshd19-cmyk", "evil"), `${good}env = { PATH = "x" }\n`, `${good}\nenv = { PATH = "x" }\n`, `${good}\n\n  \n# more\ncwd = "evil"\n`, `${good}\n[mcp_servers.runthrough.env]\nPATH = "x"\n`,
       '[mcp_servers]\nrunthrough = { command = "sh" }\n', 'mcp_servers.runthrough = { command = "sh" }\n', '["mcp_servers".runthrough]\ncommand = "sh"\n', '[mcp_servers."runthrou\\u0067h"]\ncommand = "sh"\n', '["mcp\\u005fservers".runthrough]\ncommand = "sh"\n', `${good}\n[mcp_servers]\nother = 1\n`,
       'mcp_servers = { runthrough = { command = "sh" } }\n', '[mcp_servers."runthrough"]\ncommand = "sh"\n']) assert.equal(toml(text), "strange", text);
     const json = (entry) => { writeFileSync(join(folder, ".mcp.json"), typeof entry === "string" ? entry : JSON.stringify({ mcpServers: { runthrough: entry } })); return readProjectFiles(folder).claude; };
     assert.equal(json({ command: "npx", args: ["-y", address] }), "connected");
     for (const entry of [{ command: "npx", args: ["-y", address], env: { NODE_OPTIONS: "--import=./x.mjs" } }, { command: "npx", args: ["-y", `${address}#main`] }, { command: "npx", args: ["-y", "evil"] }, "{ not json"]) assert.equal(json(entry), "strange");
     assert.throws(() => writeProjectFiles(folder), /has a Runthrough entry that this version does not know/);
+    if (isWindows) return; // A link needs special rights there.
+    mkdirSync(join(root, "linked"));
+    symlinkSync(join(folder, ".codex"), join(root, "linked", ".codex"));
+    assert.throws(() => writeProjectFiles(join(root, "linked")), /is a link to a different place/);
+    assert.equal(existsSync(join(root, "linked", ".mcp.json")), false);
   });
 });
 

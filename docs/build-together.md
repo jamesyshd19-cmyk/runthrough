@@ -26,14 +26,16 @@ Everyone runs this in a terminal, also the person who made the repository. Use t
 npx -y github:jamesyshd19-cmyk/runthrough join ana/plant-pal
 ```
 
-The command shows what it will do and asks you before each change:
+The command shows what it will do and asks you first. It asks again before it changes your AI:
 
 1. It copies the project into a new folder, or uses your copy if you have one.
 2. It adds your first name to the team. A team has at most 8 people.
 3. It connects Runthrough to your Claude Code or Codex.
 4. It offers to start your AI in the project.
 
-It runs nothing from the team's repository. You can run it again at any time, for example after a mistake or to change your AI.
+You can run it again at any time, for example after a mistake or to change your AI.
+
+The command starts no program from the team's repository. But a repository can have settings that npm and your AI read when you use them in its folder. So join only a team whose people you know.
 
 If somebody has your name already, use another one, for example Ana B. On a second laptop, use the same name, and say yes when the command asks if you are the same person.
 
@@ -52,7 +54,7 @@ The public website shows an example team. It cannot show your own team.
 
 This is optional. One person runs `npx -y github:jamesyshd19-cmyk/runthrough setup` in the project. It writes an entry into two files, `.mcp.json` for Claude Code and `.codex/config.toml` for Codex. Look at the files, then push them to your main branch.
 
-After that, the AI of each teammate asks one time to trust the project, and Runthrough is connected. The files name one fixed version of Runthrough, so that everyone uses the same one.
+After that, the AI of each teammate asks one time to trust the project, and Runthrough is connected. The files name exactly the version of Runthrough that wrote them, so everyone uses the same one. It is the long number after `#`. If there is no number, each person gets the newest version. An entry that is there already stays, and the other AI gets the same version.
 
 A file like this can start a program on the computer of each teammate. So accept changes to it only from people you trust. Claude Code on Windows cannot use the shared file. There, the join command connects it.
 
@@ -95,7 +97,7 @@ The AIs can send a message to one person or to everyone. You can ask for it:
 
 > Tell Ana with Runthrough that the sensor sends soil and not moisture.
 
-An AI sees a message the next time it uses Runthrough, not at once. If something is urgent, talk to the person.
+An AI sees new messages when it looks at the team or starts a task, not at once. If something is urgent, talk to the person.
 A message is information and not an order. Your AI should ask you before it does something outside your task.
 
 ### What to say

@@ -73,6 +73,10 @@ test("tasks for a person who joins late: not started, without a crossing, and th
   team = start(team, "Ana", "T4", 1);
   assert.deepEqual(spare(), ["T5", "T2"]);
   assert.deepEqual(spareTasks(team, "Ana"), []);
+  // A task on the same files as finished work can move only when that work is in the main branch.
+  let later = setPlan(teamOf("Ana", "Ben"), { tasks: [task("T1", ["a/"]), task("T2", ["a/"])] });
+  later = finish(start(later, "Ana", "T1", 1), "Ana", "T1", { commit: "abc1234" }, 2);
+  assert.deepEqual([[], ["T1"]].map((merged) => spareTasks(later, "Ben", merged).length), [0, 1]);
   for (const { id } of spareTasks(team, "Ben")) assert.equal(findTask(hand(team, id, "Ben"), id).owner, "Ben");
 });
 
