@@ -6,7 +6,7 @@ import { clearRunInProgress, loadRunInProgress, loadSettings, saveRunInProgress,
 import { $, ask, make } from "./dom.js";
 import { app, catchUp, newestPlan, redrawAll, replacePlan, say, storage, switchTo, tabStorage } from "./state.js";
 import { paint } from "./people.js";
-import { whyTooShort } from "./practice.js";
+import { overPlan, whatItMeans } from "./practice.js";
 import { playCue, wakeSound } from "./sound.js";
 
 let session = null;
@@ -259,7 +259,7 @@ function askWhatHappened() {
     return make("tr", {}, [
       make("td", { text: step.title }),
       make("td", { text: formatTime(step.seconds) }),
-      make("td", { text: formatTime(actual), className: actual > step.seconds ? "over-plan" : "" }),
+      make("td", { text: formatTime(actual), className: overPlan(step.seconds, actual) }),
     ]);
   }));
   // Suggest an answer, but keep the user's own answer if they came back to this form.
@@ -268,16 +268,16 @@ function askWhatHappened() {
     const isDrill = checkReadiness(app.plan).checks.find((check) => !check.ok)?.id === "drill";
     selectOutcome(!session.broke ? "worked" : isDrill ? "drill" : "broke");
   }
-  sayIfTooShort();
+  drawResult();
   rememberRun();
   openFinishForm();
 }
 
-/** The limit depends on the answer, so this also runs when the answer changes. */
-function sayIfTooShort() {
-  const reason = whyTooShort(app.plan, describeRun());
-  $("too-short").textContent = reason;
-  $("too-short").hidden = !reason;
+/** It depends on the answer, so this also runs when the answer changes. */
+function drawResult() {
+  const { text, colour } = whatItMeans(app.plan, describeRun());
+  $("finish-result").textContent = text;
+  $("finish-result").className = `finish-result ${colour}`;
 }
 
 function openFinishForm() {
@@ -384,7 +384,7 @@ export function connectStage({ onEnd }) {
   });
   $("finish-dialog").addEventListener("close", finishFormClosed);
   document.querySelectorAll('[name="outcome"]').forEach((option) => {
-    option.addEventListener("change", () => { outcomeChosen = true; sayIfTooShort(); });
+    option.addEventListener("change", () => { outcomeChosen = true; drawResult(); });
   });
 
   $("next").addEventListener("click", () => changeStep(1));
