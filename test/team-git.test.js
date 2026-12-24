@@ -170,6 +170,24 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     assert.equal((await a.read()).tasks[0].state, "todo");
   });
 
+  test("a plan before the first commit keeps no guess about the main branch, and sees a new .gitignore", async () => {
+    const { a, bare, clone } = await repo(true);
+    await bare("symbolic-ref", "HEAD", "refs/heads/master");
+    await a.act("join", { name: "Ana" });
+    const plan = { tasks: [task("Ana", "a")] };
+    const { code, hasIgnore } = await a.previewPlan(plan);
+    assert.equal(hasIgnore, false);
+    await a.savePlan(plan, code);
+    await a.commit("base", "first");
+    await a.git("push", "-q", "origin", "HEAD:master");
+    assert.equal((await a.previewPlan(plan)).hasIgnore, false);
+    const other = await clone("other");
+    await other.commit(".gitignore", "node_modules\n");
+    await other.git("push", "-q", "origin", "HEAD:master");
+    assert.equal((await a.previewPlan(plan)).hasIgnore, true);
+    assert.match((await a.startTask()).commands.join("\n"), /origin\/master/);
+  });
+
   test("a remote with another name is in every command", async () => {
     const { a } = await repo();
     await a.git("remote", "rename", "origin", "upstream");

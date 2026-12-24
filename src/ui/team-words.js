@@ -85,7 +85,7 @@ export function nextThing(view, now) {
   const task = team.tasks.find((item) => item.id === next);
   if (task?.state === "doing") return { title: `${task.id}: ${task.title}`, hint: `Your AI has this task. ${stateOf(view, task, now).text}.`, act: "stopped", button: "My AI stopped" };
   if (task) return { title: `Next: ${task.id}, ${task.title}`, hint: "You can start it now. Copy the words, and paste them into your AI.", act: "next", button: "Copy “Do my next task”" };
-  if (isAllMerged(team, view.merged)) return { title: "Everything is in the main branch", hint: `Get it with “git switch ${view.main || "main"}” and “git pull”. If Git says that your changes would be overwritten, save or undo them first. Try the whole project, then practise the demo.`, act: "demo", button: "Go to the demo" };
+  if (isAllMerged(team, view.merged)) return { title: "Everything is in the main branch", hint: `Get it with “git switch ${view.main || "main"}” and “git pull”. If you have work that is not committed, save it first. Try the whole project, then practise the demo.`, act: "demo", button: "Go to the demo" };
   if (team.tasks.every((item) => item.state === "done")) return { title: "All tasks are done", hint: `Merge on GitHub in this order: ${listNames(openToMerge(team, view.merged).map((item) => item.branch))}. Then practise the demo.`, act: "demo", button: "Go to the demo" };
   const take = (item) => `Nobody works on ${item.id} now. ${item.owner} can press “Change” at ${item.id} on the board and give it to ${me}.`;
   const [help] = helpTasks(team, me, view.merged);

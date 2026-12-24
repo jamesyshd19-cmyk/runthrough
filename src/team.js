@@ -455,8 +455,13 @@ export function spareTasks(team, name, merged = []) {
   return team.tasks.filter((task) => task.state === "todo" && !same(task.owner, name) && fits(task)).sort((a, b) => waits(a) - waits(b));
 }
 
-/** Finished branches that are not in the main branch, in the order in which they ended. Work that others need comes first. */
-export const openToMerge = (team, merged = []) => team.tasks.filter((task) => task.state === "done" && task.commit && !merged.includes(task.id)).sort((a, b) => a.finishedAt - b.finishedAt);
+/** Finished branches that are not in the main branch. Work that others need comes first, then the order in which they ended, because the clocks of two computers can differ. */
+export function openToMerge(team, merged = []) {
+  const left = team.tasks.filter((task) => task.state === "done" && task.commit && !merged.includes(task.id)).sort((a, b) => a.finishedAt - b.finishedAt);
+  const order = [];
+  while (left.length) order.push(...left.splice(left.findIndex((task) => { const needed = before(team.tasks, task.id); return !left.some((other) => needed.has(other.id)); }), 1));
+  return order;
+}
 
 /** What a person who waits or is finished can offer to do: spare tasks that are ready. Before the first start, the plan is still new, and nobody needs help. */
 export const helpTasks = (team, name, merged) => (team.tasks.every((task) => task.state === "todo") ? [] : spareTasks(team, name, merged).filter((task) => !waitsFor(team, task).length));
