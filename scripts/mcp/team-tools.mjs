@@ -1,7 +1,7 @@
 // The tools that a person's own assistant uses to work in a team. Each answer is short text:
 // what happened, what to do now, and what the teammates said.
 import { PlanError } from "../../src/plan.js";
-import { NAME_TAKEN, TEAM_LIMITS, TeamError, findTask, helpTasks, inbox, isAllMerged, markSeen, minutesOf, nextTask, spareTasks, waitsFor } from "../../src/team.js";
+import { NAME_TAKEN, TEAM_LIMITS, TeamError, findTask, helpTasks, inbox, isAllMerged, isFileOf, markSeen, minutesOf, nextTask, openToMerge, spareTasks, waitsFor } from "../../src/team.js";
 import { openSession } from "../team/session.mjs";
 import { validate } from "./tools.mjs";
 
@@ -144,9 +144,9 @@ function headline(team, me, merged = [], main = "") {
   const next = nextTask(team, me);
   const mine = team.tasks.filter((task) => task.owner === me);
   const done = team.tasks.filter((task) => task.state === "done").length;
-  if (main && isAllMerged(team, merged)) return `All ${done} tasks are done, and the main branch has all the code. Tell the user to get it with: git switch ${main} and then git pull. Then try the whole project, plan the demo with create_demo_plan and practise it in the app.`;
+  if (main && isAllMerged(team, merged)) return `All ${done} tasks are done, and the main branch has all the code. Tell the user to get it with: git switch ${main} and then git pull. If there is work that is not committed, ask the user what to do with it first. Then try the whole project, plan the demo with create_demo_plan and practise it in the app.`;
   if (done === team.tasks.length && !merged) return `All ${done} tasks are done. GitHub did not say if the branches are merged. Call team_status in a minute to see it.`;
-  if (done === team.tasks.length) return `All ${done} tasks are done. The people merge the branches on GitHub and try the whole project. Then plan the demo with create_demo_plan and practise it in the app.`;
+  if (done === team.tasks.length) return `All ${done} tasks are done. The people merge these branches on GitHub in this order: ${openToMerge(team, merged).map((task) => `${task.branch} (${task.id}, ${task.owner})`).join(", ")}. Then they try the whole project. Then plan the demo with create_demo_plan and practise it in the app.`;
   const now = next ? `${next.state === "doing" ? "You work on" : "Next for you:"} ${next.id} ${next.title}.`
     : !mine.length ? noTask(team, me, merged)
     : mine.every((task) => task.state === "done") ? `All your tasks are done.${offer(team, me, merged)}`
@@ -194,7 +194,7 @@ const calls = {
   },
   async plan_work(session, { division, ...plan }) {
     if (!division) {
-      const { team: next, code, replaces, old, unmerged, renamed } = await session.previewPlan(plan);
+      const { team: next, code, replaces, old, unmerged, renamed, hasIgnore } = await session.previewPlan(plan);
       const idle = next.people.map((item) => item.name).filter((name) => !minutesOf(next, name));
       return ["Not saved yet. This is the division:", board(next, await session.me()),
         isAlone(next) && ALONE,
@@ -202,6 +202,7 @@ const calls = {
         replaces && !old.length && `Tell the user: this replaces the plan of ${replaces} tasks that the team has now. Nobody has started it.`,
         old.length && `Tell the user: THIS REPLACES THE WHOLE PLAN. Every old task goes from the board (${replaces}), also the finished ones. If the user wants to add or change only some tasks, use change_task. Pushed branches stay on GitHub, and code in the main branch stays there. Everyone gets a message with the old branches. Work that somebody did not push is only on the computer of that person.`,
         unmerged.length && `${unmerged.map((task) => `${task.id} (${task.owner})`).join(", ")}: has work that is not in the main branch. If the new plan needs this work, merge it first.`,
+        !hasIgnore && !isAlone(next) && !next.tasks.some((task) => isFileOf(task, ".gitignore")) && "Tell the user: the project has no .gitignore, and no task has it. If two people add it, their work conflicts. Put it into the files of the task that comes first, and call plan_work again without division.",
         renamed.length && `The tasks have new numbers: ${renamed.map(([was, id]) => `${was} is now ${id}`).join(", ")}. The needs are right already. If a title, a check or details name a task by its number, write the new numbers in the plan, also as id and in needs, and call plan_work again without division.`,
         `Show it to the user. If they agree, call plan_work again with the same plan and division: "${code}".`];
     }

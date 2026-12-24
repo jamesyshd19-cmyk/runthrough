@@ -255,7 +255,9 @@ export function openSession(folder = process.cwd()) {
     async previewPlan(plan) {
       await me();
       const team = theTeam(await project.read()), next = dividePlan(team, plan), merged = await mergedOf(next.old.filter((task) => task.commit));
-      return { ...next, unmerged: next.old.filter((task) => task.commit && !merged.includes(task.commit)) };
+      // If GitHub does not answer, nobody knows, so there is no warning.
+      const hasIgnore = !await isEmpty() && await branches.check().then(() => branches.filesNamed((file) => file === ".gitignore")).then((files) => files.length > 0, () => true);
+      return { ...next, hasIgnore, unmerged: next.old.filter((task) => task.commit && !merged.includes(task.commit)) };
     },
     read: () => project.read(),
     update: project.update,

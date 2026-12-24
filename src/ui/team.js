@@ -5,7 +5,7 @@ import { CONNECT_COMMANDS, hasContent } from "../assist.js";
 import { accessPage, invitation, joinCommand, joinPage, readRepository, repositoryName } from "../invite.js";
 import { LIMITS, createStep } from "../plan.js";
 import { exampleTeam } from "../team-example.js";
-import { NAME_TAKEN, waitsFor } from "../team.js";
+import { NAME_TAKEN, seenTask, waitsFor } from "../team.js";
 import { $, ask, isLive, keepFocus, make } from "./dom.js";
 import { app, onDraw, replaceWithUndo } from "./state.js";
 import { drawBoard, drawMessages, drawPeople, tick } from "./team-board.js";
@@ -280,8 +280,11 @@ function drawChecked() {
 
 /** A team with people and a demo plan with nothing in it: one button joins the two. */
 function drawDemoLink() {
-  $("team-demo").hidden = !isLive || !view?.team?.tasks.length || hasContent(app.plan);
+  $("team-demo").hidden = !isLive || !view?.team?.tasks.length || !isNewDemo(app.plan);
 }
+
+/** Nobody changed anything in this demo, also no time and no number of steps. */
+const isNewDemo = (plan) => !hasContent(plan) && !plan.runs.length && plan.steps.every((step, index) => index === 0 && step.seconds === createStep().seconds);
 
 function planDemo() {
   const { team } = view;
@@ -375,12 +378,12 @@ async function changeTask(event) {
   event.preventDefault();
   const action = event.submitter?.value ?? "hand";
   const task = openTask;
-  const { tasks, planned } = view.team, item = tasks.find(({ id }) => id === task), { branch } = item;
+  const { team } = view, item = team.tasks.find(({ id }) => id === task), { branch } = item;
   if (action === "remove" && !await ask({ title: `Remove ${task}?`, text: `The task goes away for the whole team.${branch ? ` Its work stays on GitHub, on the branch ${branch}, only if somebody pushed it. A new task starts without that work.` : ""}`, yes: "Remove it", no: "Keep it" })) return;
   const rest = action === "hand" && $("task-all").checked ? restOf(item) : [];
   const doing = [item, ...rest].filter(({ state }) => state === "doing").map(({ id }) => id);
   // What the person sees here decides. If a task changes in the meantime, the rule refuses this.
-  const seen = [item, ...rest].map(({ id, owner, state, startedAt }) => ({ id, owner, state, startedAt, planned }));
+  const seen = [item, ...rest].map((one) => seenTask(team, one));
   const more = action === "hand" ? { to: $("task-to").value, ...(rest.length && { task: [task, ...rest.map(({ id }) => id)] }), ...(doing.length && { stopped: rest.length ? doing : true, note: $("task-note").value }) } : action === "remove" ? {} : { note: $("task-note").value };
   const isOpen = branch && !(work?.ok && (work.isSafe || !work.isMine));
   const others = rest.some((other) => other.branch) ? ` Runthrough looked only at the work on ${task}. Of the other tasks, the next person gets only the work that is on GitHub.` : "";
@@ -544,7 +547,7 @@ function act() {
     case "plan": $("plan-text").focus(); break;
     case "invite": $("copy-invite").focus(); copyInvitation(); break;
     case "next": copy(NEXT, $("team-copied")); break;
-    case "demo": openView("demo"); break;
+    case "demo": isLive && isNewDemo(app.plan) ? planDemo() : openView("demo"); break;
     case "check": check(); break;
     case "stopped": openTaskDialog(view.next); break;
   }

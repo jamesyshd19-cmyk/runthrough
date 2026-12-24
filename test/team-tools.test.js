@@ -353,7 +353,7 @@ test("a saved change counts, also when GitHub does not answer right after it", a
   goAway();
   assert.match(await finish("T3"), /All 3 tasks are done\. GitHub did not say if the branches are merged/);
   comeBack();
-  assert.match((await ana.call("team_status")).text, /All 3 tasks are done\. The people merge the branches/);
+  assert.match((await ana.call("team_status")).text, /All 3 tasks are done\. The people merge these branches on GitHub in this order: t1-data \(T1, Ana\)\. Then they try/);
 });
 
 test("a person who joins a finished project hears the real name of the main branch", async (t) => {
@@ -384,6 +384,8 @@ test("the assistant offers work to a person who waits or is finished, and moves 
   const row = (title, owner, files, more) => ({ title, owner, files, minutes: 30, done: "It runs", ...more });
   const night = { name: "Night", goal: "It works", tasks: [row("Server", "Ana", ["s/"]), row("Page", "Ben", ["w/"], { needs: ["T1"] }), row("Text", "Ana", ["t/"]), row("Style", "Ana", ["t/css/"]), row("Video", "Cem", ["v/"])] };
   const saved = (await ana.call("plan_work", { ...night, division: /division: "(\w+)"/.exec((await ana.call("plan_work", night)).text)[1] })).text;
+  assert.match((await ana.call("plan_work", night)).text, /the project has no \.gitignore, and no task has it/);
+  assert.doesNotMatch((await ana.call("plan_work", { ...night, tasks: [{ ...night.tasks[0], files: ["s/", ".gitignore"] }, ...night.tasks.slice(1)] })).text, /gitignore, and no task/);
   assert.doesNotMatch(saved, /Offer the user/);
   assert.doesNotMatch((await ben.call("start_task")).text, /Offer the user/, "Nobody started yet");
 

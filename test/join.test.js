@@ -208,6 +208,21 @@ describe("runthrough join", { concurrency: 1 }, () => {
     for (const [line] of guide.matchAll(/^.* mcp add .*$/gm)) assert.ok(line.endsWith(` -- npx -y ${address}`), line);
   });
 
+  test("a person with a new Git hears how to set the name and the address", async () => {
+    project("new-git");
+    const config = join(root, "gitconfig-new");
+    writeFileSync(config, readFileSync(env.GIT_CONFIG_GLOBAL, "utf8").replace(/\[user\]\n.*\n.*\n/, ""));
+    const fresh = await run("fresh", ["join", "ana/new-git"], ["Mia", "1", "y", "n"], { GIT_CONFIG_GLOBAL: config });
+    assert.equal(fresh.code, 0, fresh.text);
+    assert.match(fresh.text, /You are in the team: Mia[^]*Git does not know your name[^]*git config --global user\.email "you@example\.com"[^]*settings\/emails/);
+    writeFileSync(config, `${readFileSync(config, "utf8")}[user]\n name = Test\n`);
+    const half = await run("half", ["join", "ana/new-git"], ["Kim", "1", "y", "n"], { GIT_CONFIG_GLOBAL: config });
+    assert.match(half.text, /user\.email/);
+    assert.doesNotMatch(half.text, /user\.name/);
+    const known = await run("known", ["join", "ana/new-git"], ["Noa", "1", "y", "n"]);
+    assert.doesNotMatch(known.text, /Git does not know your name/);
+  });
+
   test("nobody becomes another person by mistake", async () => {
     const zoe = await run("zoe", ["join", "ana/plant-pal"], ["Ben", "1", "y", "n", "Zoe", "n"]);
     assert.equal(zoe.code, 0, zoe.text);

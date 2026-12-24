@@ -191,10 +191,16 @@ export async function joinCommand(repositoryText, { folder = process.cwd(), inpu
 
     if (team.people.length === 1) talk.say(`\nYou are the first. Send your friends this page. It shows them each step:\n  ${joinPage(repository.full)}`);
 
+    // Without these, the first commit of the AI fails, or Git makes up an address from the name of the computer.
+    const git = openRepository(copy.path);
+    const missing = [];
+    for (const [key, words] of [["user.name", "Your Name"], ["user.email", "you@example.com"]]) if (!await git(["config", "--get", key]).catch(() => "")) missing.push(`  git config --global ${key} "${words}"`);
+    if (missing.length) talk.say(`\nGit does not know your name or your email address yet, so it cannot save your work well. Run this with your own words before you start. It counts for all your projects:\n${missing.join("\n")}\nEveryone who can see a project sees your name and your address. To keep your address private, use the one that GitHub gives you on https://github.com/settings/emails`);
+
     const isConnected = await connect(talk, chosen, copy.path);
     const task = nextTask(team, name);
     const words = task ? "Do my next Runthrough task." : "Show the Runthrough team status.";
-    talk.say(`\n${task ? `Your next task is ${task.id}, ${task.title}.` : team.tasks.length ? "The plan has no task for you that is ready. Tell your team that you are here." : "There is no plan yet. Tell your team that you are here."}`);
+    talk.say(`\n${task ? `Your next task is ${task.id}, ${task.title}.` : team.tasks.length ? "The plan has no task for you that is ready. Tell your team that you are here." : team.people.length === 1 ? "There is no plan yet. When your friends have joined, one of you gives the plan to their AI." : "There is no plan yet. Tell your team that you are here."}`);
     talk.say(`\nThe board of your team opens in the browser with these two commands:\n  cd "${copy.path}"\n  npx -y ${RUNTHROUGH}`);
     const byHand = chosen.ai ? `\nStart your AI in the same folder at any time:\n  ${chosen.ai} "${words}"`
       : `\nWhen it is connected, open this folder in ${chosen.name}:\n  ${copy.path}\nThen say to it:\n  ${words}`;

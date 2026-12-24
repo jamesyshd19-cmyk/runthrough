@@ -148,11 +148,14 @@ export function openBranches(git) {
   async function refresh() {
     const remote = await findRemote(git);
     const [head] = await Promise.all([
-      main ?? git(["ls-remote", "--symref", remote, "HEAD"]).then((answer) => plain(/^ref: refs\/heads\/(\S+)\s+HEAD/m.exec(answer)?.[1] ?? "main", "main branch")),
+      main ?? git(["ls-remote", "--symref", remote, "HEAD"]).then((answer) => {
+        const name = /^ref: refs\/heads\/(\S+)\s+HEAD/m.exec(answer)?.[1];
+        return name && plain(name, "main branch");
+      }),
       getBranches(remote),
     ]);
-    main = head;
-    return { remote, main: `${remote}/${main}` };
+    main = head; // An empty repository has no name yet. The first push decides it, so nobody keeps a guess.
+    return { remote, main: `${remote}/${head ?? "main"}` };
   }
 
   /** Commits never change, so an answer about two of them stays true. The key has two full commit numbers, never a name that can move. */
@@ -462,7 +465,7 @@ export function openBranches(git) {
   const filesNamed = async (isWanted) => (await git(["ls-tree", "-r", "--full-tree", "--name-only", "-z", `${await findRemote(git)}/${await mainName()}`])).split("\0").filter((file) => file && isWanted(file));
 
   /** The name of the main branch on GitHub. */
-  const mainName = async () => main ?? (await refresh(), main);
+  const mainName = async () => main ?? (await refresh(), main ?? "main");
 
   return { check, startCommands, isOnGitHub, unsaved, pushedWork, merged, pushed, filesNamed, mainName };
 }

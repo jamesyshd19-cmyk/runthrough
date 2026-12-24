@@ -10,7 +10,7 @@ import { promisify } from "node:util";
 import { explain, openBranches, openRepository } from "../scripts/team/git.mjs";
 import { openSession } from "../scripts/team/session.mjs";
 import { savedWords } from "../src/ui/team-words.js";
-import { TeamError } from "../src/team.js";
+import { TeamError, seenTask } from "../src/team.js";
 
 const run = promisify(execFile);
 const ref = "refs/runthrough/state";
@@ -166,8 +166,26 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     const name = "main;touch${IFS}PWNED";
     await bare("branch", name, "main");
     await bare("symbolic-ref", "HEAD", "refs/heads/" + name);
-    await refused(a.startTask(), /not safe in a command/);
+    await refused(openSession(a.folder).startTask(), /not safe in a command/); // A session keeps the name from its first look.
     assert.equal((await a.read()).tasks[0].state, "todo");
+  });
+
+  test("a plan before the first commit keeps no guess about the main branch, and sees a new .gitignore", async () => {
+    const { a, bare, clone } = await repo(true);
+    await bare("symbolic-ref", "HEAD", "refs/heads/master");
+    await a.act("join", { name: "Ana" });
+    const plan = { tasks: [task("Ana", "a")] };
+    const { code, hasIgnore } = await a.previewPlan(plan);
+    assert.equal(hasIgnore, false);
+    await a.savePlan(plan, code);
+    await a.commit("base", "first");
+    await a.git("push", "-q", "origin", "HEAD:master");
+    assert.equal((await a.previewPlan(plan)).hasIgnore, false);
+    const other = await clone("other");
+    await other.commit(".gitignore", "node_modules\n");
+    await other.git("push", "-q", "origin", "HEAD:master");
+    assert.equal((await a.previewPlan(plan)).hasIgnore, true);
+    assert.match((await a.startTask()).commands.join("\n"), /origin\/master/);
   });
 
   test("a remote with another name is in every command", async () => {
@@ -1364,8 +1382,8 @@ test("the tasks of a person who leaves move in one step, with one message for ea
   await refused(c.act("hand", { task: ["T2", "T3"], to: "Ana", stopped: ["T3"] }), /T3 is not in progress/);
   const before = await a.git("ls-remote", "origin", ref);
   // Ben starts T2 again after somebody looked at the board. An old decision may not stop the new work.
-  const { tasks, planned } = await c.read(), seen = tasks.slice(1, 3).map(({ id, owner, state, startedAt }) => ({ id, owner, state, startedAt, planned }));
-  for (const old of [{ owner: "Cleo" }, { state: "todo" }, { startedAt: seen[0].startedAt - 1 }, { planned: planned - 1 }]) {
+  const now = await c.read(), seen = now.tasks.slice(1, 3).map((item) => seenTask(now, item));
+  for (const old of [{ owner: "Cleo" }, { state: "todo" }, { startedAt: seen[0].startedAt - 1 }, { planned: now.planned - 1 }]) {
     for (const action of ["hand", "release", "remove", "reopen"]) await refused(c.act(action, { task: "T2", to: "Ana", stopped: true, seen: [{ ...seen[0], ...old }] }), /T2 changed in the meantime, so nothing is saved/);
   }
   await c.act("hand", { task: ["T2", "T3"], to: "ana", seen, note: "Ben went home", stopped: ["T2"] });
