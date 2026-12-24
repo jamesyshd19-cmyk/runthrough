@@ -37,7 +37,7 @@
         <nav aria-label="Page">
           <a href="#how">How it works</a>
           <a href="https://github.com/jamesyshd19-cmyk/runthrough">GitHub</a>
-          <a class="small button" href="app/#start">Open the app</a>
+          <a class="small button" href="app/">Try the example</a>
         </nav>
       </header>
       <svg id="still" class="marble" aria-hidden="true" hidden><use href="#m-red"/></svg>
@@ -79,7 +79,7 @@
         <li><svg class="marble"><use href="#m-red"/></svg><b>Ana</b><span>Claude Code</span></li>
         <li><svg class="marble"><use href="#m-blue"/></svg><b>Ben</b><span>Codex</span></li>
         <li><svg class="marble"><use href="#m-green"/></svg><b>Chloe</b><span>Claude Code</span></li>
-        <li><svg class="marble"><use href="#m-pink"/></svg><b>Dev</b><span>Copilot</span></li>
+        <li><svg class="marble"><use href="#m-pink"/></svg><b>Dev</b><span>Codex</span></li>
       </ul>
     </div>
   </section>
@@ -108,10 +108,10 @@
       </div>
       <div class="stage" role="group" aria-label="An example of a practice run">
         <p class="who"><svg class="marble"><use href="#m-green"/></svg> Chloe</p>
-        <p class="line">“This is our plant. It is dry.”</p>
+        <p class="line" id="line" aria-live="polite">“This is our plant. It is dry.”</p>
         <p class="clock">1:42</p>
         <p class="next">Next: Ana, the message arrives</p>
-        <a class="button broke" href="app/#practice">It broke</a>
+        <a class="button broke" id="broke" href="app/#practice">It broke</a>
       </div>
     </div>
   </section>
@@ -122,9 +122,9 @@
       <h2>Ready? Roll.</h2>
       <p class="actions">
         <a class="button" href="app/#start">Start a team</a>
-        <span class="command"><code id="command">npx -y github:jamesyshd19-cmyk/runthrough</code><button type="button" id="copy">Copy</button></span>
+        <a class="button plain" href="app/#install">Install the app</a>
       </p>
-      <p class="need">Each person needs GitHub, Node.js 22 and an AI that can work in their files. Early alpha, free and open source. You can also <a href="app/#install">install it as an app</a>.</p>
+      <p class="need">Each person needs GitHub, Node.js 22 and an AI that can work in their files. Early alpha, free and open source.</p>
     </div>
     <footer class="in">
       <p>Made by one student in Canada.</p>
