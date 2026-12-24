@@ -88,7 +88,8 @@ button:disabled { opacity: .5; cursor: not-allowed; transform: none; }
 @media (forced-colors: active) { .icon::before, .mark::before { forced-color-adjust: none; background: CanvasText; } }
 
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.marble { display: block; flex: none; width: 2.25rem; aspect-ratio: 1; border-radius: 50%; }
+/* A little smaller than its box, because the box cuts the edge when its size is not a whole number of pixels. */
+.marble { display: block; flex: none; width: 2.25rem; aspect-ratio: 1; clip-path: circle(49%); }
 
 /* Plan and Build are about the team, the rest is about the demo. Each has its own words at the top. */
 [data-part="team"] .for-demo, [data-part="demo"] .for-team { display: none !important; }
@@ -117,7 +118,7 @@ input.project:is(:hover, :focus, :placeholder-shown) { border-color: var(--ink);
 .band-in:has(.tools:not([hidden])) .about { grid-column: 1; }
 .band-in > .tools { grid-column: 2; grid-row: 1; justify-self: end; }
 .now { grid-column: 1; padding-top: 1.1rem; }
-.now h2 { max-width: 17em; font-size: clamp(2.1rem, 4.7vw, 4.1rem); font-weight: 900; line-height: .98; letter-spacing: -.045em; }
+.now h2 { max-width: 17em; font-size: clamp(2.1rem, 4vw, 3.5rem); font-weight: 900; line-height: .98; letter-spacing: -.045em; }
 .now .lead { margin-top: .9rem; }
 .now .actions { margin-top: 1.4rem; }
 .now .actions:not(:has(button:not([hidden]))) { display: none; }
@@ -126,13 +127,21 @@ input.project:is(:hover, :focus, :placeholder-shown) { border-color: var(--ink);
 #team-copied:not(:empty) { margin-top: .8rem; font-weight: 700; }
 .lead { max-width: 40em; font-size: 1.125rem; overflow-wrap: anywhere; }
 
-/* The marble sits on the edge of the page below it. */
-.face { grid-column: 2; align-self: end; justify-self: end; margin-bottom: -4.5rem; }
-.face .marble { width: clamp(9rem, 19vw, 16.5rem); animation: roll-in .9s cubic-bezier(.2, .9, .3, 1.1); }
+/* The marble stands on the edge of the page below it. */
+.face { grid-column: 2; align-self: end; justify-self: end; margin-bottom: -2.5rem; }
+#demo-face { grid-row: 2 / span 2; }
+#team-unread { background: var(--cream); }
+.actions:has(#team-unread[hidden]) #team-act[data-act="stopped"] { margin-left: 0; }
+#team-act[data-act="stopped"] { order: 1; padding-inline: 0; margin-left: .4rem; background: none; text-decoration: underline 2px; text-underline-offset: .2em; }
+/* Questions and Submission have a title of their own. */
+:is([data-view="questions"], [data-view="submission"]) .band-in > :is(.now, .face, .check-list) { display: none; }
+/* When the page offers a whole demo below, that is the main button. */
+.planner:has(:is(#team-demo, #demo-example):not([hidden])) #fix { color: var(--ink); background: var(--soft); }
+.face .marble { width: clamp(8.5rem, 16vw, 14rem); animation: roll-in .9s cubic-bezier(.2, .9, .3, 1.1); }
 .face .pupils { transition: transform .12s; }
 @keyframes roll-in { from { transform: translateX(var(--from, 60vw)) rotate(calc(var(--turn, 1) * 1.4turn)); } }
 
-.check-list { grid-column: 1 / -1; margin-top: 1.5rem; }
+.check-list { grid-column: 1; margin-top: .75rem; }
 .check-list summary { width: fit-content; font-weight: 700; }
 .checks { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .6rem; }
 .check { gap: .55rem; padding: .4rem 1rem .4rem .5rem; font-weight: 600; text-align: left; }
@@ -167,7 +176,9 @@ footer { display: flex; flex-wrap: wrap; gap: .5rem 2rem; justify-content: space
 .person-name h3 { font-size: 1.375rem; }
 .person-name p { font-size: .9375rem; }
 .you { display: inline-block; padding: 0 .5rem; color: #fff; background: var(--ink); border-radius: 99px; font-size: .8125rem; font-weight: 700; line-height: 1.35rem; letter-spacing: 0; vertical-align: .2em; }
-.person .person-name > .marble { order: 1; z-index: 1; width: 5rem; margin-right: -1.9rem; }
+/* A thin ring, because the marble has the colour of its own lane. */
+.person .person-face { order: 1; z-index: 1; margin-right: -1.9rem; padding: 4px; background: var(--cream); border-radius: 50%; }
+.person .person-face .marble { width: 5rem; }
 .tasks { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: .6rem; align-items: stretch; min-height: 6.25rem; margin-right: -1rem; padding: .7rem 2rem .7rem 2.6rem; background: var(--owner); border-radius: 99px 0 0 99px; }
 .tasks:has(> :nth-child(4)) { grid-auto-flow: row; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); border-radius: 3.1rem 0 0 3.1rem; }
 .tasks.no-tasks { align-items: center; padding-left: 3rem; color: var(--ink); background: var(--soft); font-weight: 600; }
@@ -211,7 +222,10 @@ footer { display: flex; flex-wrap: wrap; gap: .5rem 2rem; justify-content: space
 .plan-people .person-name .marble { width: 3.5rem; }
 .plan-time { margin: .75rem 0; font-weight: 700; }
 .plan-people ul { display: grid; gap: .6rem; }
-.plan-people ul li { padding: 1rem 1.15rem; background: #fff; border-radius: 22px; overflow-wrap: anywhere; }
+.plan-people ul li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .2rem 1rem; padding: 1rem 1.25rem; background: #fff; border-radius: 22px; overflow-wrap: anywhere; }
+.plan-people li .link { min-height: 1.75rem; justify-content: start; text-align: left; text-decoration-color: var(--owner); }
+.plan-people li p { grid-column: 1 / -1; color: var(--muted); }
+.plan-people li > span { font-weight: 700; font-variant-numeric: tabular-nums; }
 .facts { display: grid; gap: .45rem; margin-top: .6rem; overflow-wrap: anywhere; }
 .facts div { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); gap: .5rem; }
 .facts dt { color: var(--muted); font-size: .9375rem; font-weight: 700; line-height: 1.6; }
@@ -235,6 +249,13 @@ summary { width: fit-content; min-height: var(--control); padding-block: calc((v
 .team-steps .is-later::before { color: var(--ink); background: none; box-shadow: inset 0 0 0 2.5px var(--ink); }
 .team-steps .is-later > .hint { display: none; }
 .team-steps .is-finished::before { color: transparent; background: var(--check) center / 1.2rem no-repeat, var(--mint); }
+/* The first friends, large, and an empty place for the next one. */
+#invite-place .team-joined { gap: 1.25rem; margin-bottom: 1.25rem; }
+#invite-place .team-joined li { flex-direction: column; gap: .1rem; padding: 0; background: none; text-align: center; }
+#invite-place .team-joined :is(.marble, .marble + b) { margin-bottom: .1rem; }
+#invite-place .team-joined .marble { width: 5rem; }
+#invite-place .team-joined::after { width: 5rem; height: 5rem; border: 3px dashed var(--edge); border-radius: 50%; content: ""; }
+#step-plan:not(.is-later) summary { display: none; }
 .team-joined { display: flex; flex-wrap: wrap; gap: .5rem; }
 .team-joined li { display: flex; gap: .5rem; align-items: center; min-width: 0; padding: .3rem 1rem .3rem .3rem; background: #fff; border-radius: 99px; overflow-wrap: anywhere; }
 .team-joined span { color: var(--muted); font-size: .9375rem; }
@@ -250,8 +271,7 @@ summary { width: fit-content; min-height: var(--control); padding-block: calc((v
 
 /* ---------- Messages ---------- */
 
-.talk { display: grid; grid-template-columns: minmax(0, 1fr) minmax(17rem, 23rem); gap: 1.5rem 3rem; align-items: start; margin-top: 1.1rem; }
-.talk:has(.say[hidden]) { grid-template-columns: minmax(0, 1fr); }
+.talk { display: grid; gap: 1.5rem; max-width: 46rem; margin-top: 1.1rem; }
 .messages { display: grid; gap: .8rem; margin-bottom: 1rem; }
 .message-row { display: flex; gap: .7rem; align-items: end; max-width: 44rem; }
 .message-row > div { min-width: 0; padding: .8rem 1.15rem; background: #fff; border-radius: 24px 24px 24px 6px; }
@@ -262,11 +282,11 @@ summary { width: fit-content; min-height: var(--control); padding-block: calc((v
 .message-top span:not(.new) { opacity: .75; }
 .new { padding: 0 .55rem; background: var(--sun); border-radius: 99px; font-size: .8125rem; font-weight: 800; }
 .message-words { white-space: pre-line; overflow-wrap: anywhere; }
-.say { display: grid; gap: .6rem; justify-items: start; }
-.say > textarea, .say-to { width: 100%; }
-.say > label { margin-bottom: -.3rem; }
-.say-to { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
-.say-to > div { min-width: 0; }
+/* One line that looks like one field. */
+.say { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: .25rem; align-items: end; padding: .35rem; background: #fff; border-radius: 1.75rem; }
+.say :is(select, textarea) { background-color: transparent; border-color: transparent; border-radius: 1.4rem; outline-offset: -3px; }
+.say select { max-width: 9rem; font-weight: 700; }
+.say p:not(:empty) { grid-column: 1 / -1; padding: 0 1rem .4rem; }
 
 /* ---------- The demo ---------- */
 
@@ -376,7 +396,7 @@ dialog::backdrop { background: rgb(27 20 48 / .55); }
 dialog form { display: grid; gap: .75rem; }
 dialog form label:has(+ :is(input, textarea)) { margin-bottom: -.45rem; }
 /* The buttons stay in view when the window is longer than the screen. */
-dialog .actions { position: sticky; bottom: calc(-1 * var(--pad)); z-index: 1; margin: .5rem calc(-1 * var(--pad)) calc(-1 * var(--pad)); padding: 1rem var(--pad) var(--pad); background: var(--cream); }
+dialog .actions { position: sticky; bottom: calc(-1 * var(--pad)); z-index: 1; margin: 0 calc(-1 * var(--pad)) calc(-1 * var(--pad)); padding: 1.5rem var(--pad) var(--pad); background: linear-gradient(transparent, var(--cream) 1.25rem); }
 .dialog-top { display: flex; gap: 1rem; align-items: start; justify-content: space-between; margin-bottom: 1rem; }
 .dialog-top h2 { flex: 1; padding-top: .35rem; }
 #task-face .marble { width: 3.25rem; }
@@ -395,6 +415,7 @@ legend { font-weight: 800; }
   @keyframes slide { from { opacity: 0; transform: translateX(4rem); } }
 }
 #task-form, .task-save { margin-top: 1.5rem; }
+#task-form .actions { position: static; margin: 0; padding: 0; background: none; } /* Above these buttons is the choice of the person, so nothing may cover it. */
 :is(.task-save, #save-words) > * + *:not(:empty) { margin-top: .5rem; }
 .task-hand { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .6rem; align-items: end; }
 .task-rest, .task-rest:not([hidden]) + button { grid-column: 1 / -1; justify-self: start; } /* The button comes after the last choice. */
@@ -441,19 +462,22 @@ legend { font-weight: 800; }
 
 /* ---------- The practice run ---------- */
 
-/* The colour drains from the top as the step's time runs out. */
+/* The colour drains as the step's time runs out. The line at the top stays outside it, so that the edge never cuts its words. */
 .is-running, .is-running body { overflow: hidden; }
-.stage { --front: var(--ink); --back: var(--cream); position: fixed; inset: 0; z-index: 10; color: var(--front); background: var(--back); }
+.stage { --front: var(--ink); --back: var(--cream); --side: clamp(1rem, 3vw, 2.5rem); --low: var(--side); position: fixed; inset: 0; z-index: 10; color: var(--front); background: var(--back); }
 /* Over time: a dark screen and a yellow clock. No other state is dark. */
 .stage.is-over { --front: #fff; --back: var(--ink); }
 .is-over :is(.stage-time, .stage-state) { color: var(--sun); }
-.fill { position: absolute; inset: 0; background: var(--fill); transform-origin: bottom; transition: transform 200ms linear; }
+.fill { grid-area: 2 / 1 / 4; margin: 0 calc(-1 * var(--side)) calc(-1 * var(--low)); background: var(--fill); transform-origin: bottom; transition: transform 200ms linear; }
 .is-over .fill { visibility: hidden; }
-.stage-content { position: relative; display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); gap: 1rem; height: 100%; padding: clamp(1rem, 3vw, 2.5rem); }
+.stage-content { position: relative; display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); gap: 1rem; height: 100%; padding: var(--low) var(--side); }
 .stage-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; font-size: 1.25rem; font-weight: 800; font-variant-numeric: tabular-nums; }
 .stage-top .over { padding: 0 .8rem; color: var(--back); background: var(--front); border-radius: 99px; }
-.stage-main { display: grid; gap: 1.5rem clamp(2rem, 5vw, 5rem); align-content: safe center; align-items: center; min-width: 0; overflow: auto; overflow-wrap: anywhere; }
+.stage-main { position: relative; display: grid; grid-area: 2 / 1; gap: 1.5rem clamp(2rem, 5vw, 5rem); align-content: safe center; align-items: center; min-width: 0; overflow: auto; overflow-wrap: anywhere; }
 .stage-main.has-side { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
+.stage-who { display: flex; gap: 1.1rem; align-items: center; }
+#stage-face { flex: none; padding: 4px; background: var(--cream); border-radius: 50%; }
+.stage-who .marble { width: clamp(3.5rem, min(8vw, 12vh), 6.5rem); }
 .stage-owner { font-size: clamp(2rem, min(5.5vw, 9vh), 4.25rem); font-weight: 900; line-height: 1.05; letter-spacing: -.045em; }
 .stage-title { max-width: 32ch; margin-top: .3rem; font-size: clamp(1.25rem, min(2.6vw, 4.5vh), 2.25rem); font-weight: 700; line-height: 1.2; }
 .stage-time { font-size: clamp(4.5rem, min(20vw, 30vh), 16rem); font-weight: 900; line-height: 1; letter-spacing: -.06em; font-variant-numeric: tabular-nums; }
@@ -464,15 +488,16 @@ legend { font-weight: 800; }
 .stage-notes { font-size: clamp(1.25rem, 2.2vw, 2rem); font-weight: 600; line-height: 1.35; }
 .stage-backup { padding: 1.5rem; color: #fff; background: var(--ink); border-radius: 28px; font-size: clamp(1.25rem, 2vw, 1.75rem); font-weight: 600; line-height: 1.35; }
 .is-over .stage-backup { color: var(--ink); background: #fff; }
-.stage-bottom { position: relative; }
+.stage-bottom { position: relative; grid-area: 3 / 1; }
 /* In the gap below the text, with a line where the text is cut. */
 .stage-more { position: absolute; right: 0; bottom: 100%; left: 0; font-size: .9375rem; font-weight: 800; line-height: 1rem; text-align: right; border-top: 2px solid; }
 .stage-next { margin-bottom: .75rem; font-size: 1.125rem; font-weight: 600; overflow-wrap: anywhere; }
 .stage-trigger { margin-bottom: .25rem; }
 .stage-actions { display: flex; flex-wrap: wrap; gap: .6rem; }
-.stage-actions button { min-height: 3.25rem; padding-inline: 1.5rem; background: color-mix(in srgb, var(--front) 14%, transparent); }
+.stage-actions button { min-height: 3.25rem; padding-inline: 1.25rem; background: none; }
 .stage-actions button:hover { background: color-mix(in srgb, var(--front) 24%, transparent); }
 .stage-actions #full-screen { margin-left: auto; } /* What the team needs in the run is on the left. */
+.stage-actions #broke { color: var(--ink); background: var(--cream); }
 .stage-actions .stage-primary { min-width: 10rem; color: var(--back); background: var(--front); }
 .stage-actions .stage-primary:hover { background: color-mix(in srgb, var(--front) 85%, var(--back)); }
 :is(.stage, .quiz) :focus-visible { outline-color: var(--front); }
@@ -515,7 +540,7 @@ legend { font-weight: 800; }
   .now { padding-top: .6rem; }
   .now h2 { font-size: clamp(2.1rem, 10.5vw, 2.9rem); }
   .now .actions button { flex: 1 1 auto; }
-  .face { position: absolute; top: .6rem; right: var(--side); margin: 0; }
+  .face, #demo-face { position: absolute; top: .6rem; right: var(--side); grid-area: auto; margin: 0; }
   .face .marble { width: 3.25rem; }
   .about { padding-right: 4rem; }
   .desk { padding-top: 1.25rem; }
@@ -524,7 +549,8 @@ legend { font-weight: 800; }
   .board, .person { grid-template-columns: minmax(0, 1fr); }
   .lanes { gap: 1.25rem; }
   .person-name { justify-content: start; margin-bottom: -.4rem; }
-  .person .person-name > .marble { order: 0; width: 3.5rem; margin-right: 0; }
+  .person .person-face { order: 0; margin-right: 0; }
+  .person .person-face .marble { width: 3.5rem; }
   .person-name > div { display: flex; flex-wrap: wrap; gap: 0 .6rem; align-items: baseline; }
   .tasks, .tasks:has(> :nth-child(2)), .tasks.no-tasks { min-height: 0; margin: 0; padding: .6rem; border-radius: 2.3rem; }
   .tasks.no-tasks { padding: .9rem 1.25rem; }
@@ -532,7 +558,10 @@ legend { font-weight: 800; }
   .tube { flex-direction: row; align-items: center; margin-block: 1.25rem 0; padding: .5rem 1.1rem .5rem .5rem; }
   .tube div { flex-wrap: wrap; justify-content: start; }
   .tube :is(.marble, i) { width: 2.5rem; height: 2.5rem; }
-  .talk, .join { grid-template-columns: minmax(0, 1fr); }
+  .tube div:has(> :nth-child(6)) :is(.marble, i) { width: 1.65rem; height: 1.65rem; }
+  .join { grid-template-columns: minmax(0, 1fr); }
+  .say { grid-template-columns: minmax(0, 1fr) auto; }
+  .say select { grid-column: 1 / -1; }
   .notice .primary { flex: 1 0 auto; }
   .ai-steps > li { padding-left: 0; }
   .ai-steps h3 { padding-left: 3.1rem; }
@@ -577,14 +606,15 @@ legend { font-weight: 800; }
 
   .keys { display: none; }
   .stage-top { font-size: 1.0625rem; }
-  .stage-next { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  /* The end of this line is the useful part, so it can use two lines. */
-  .stage-trigger { display: -webkit-box; margin-bottom: .4rem; font-size: 1rem; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .stage-next { display: -webkit-box; overflow: hidden; font-size: 1rem; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .stage-trigger { margin-bottom: .4rem; }
   /* Next and Back, then the other four. Two rows leave the most space for the notes. */
-  .stage-actions #full-screen { margin-left: 0; }
-  .stage-actions button { flex: 1 1 20%; padding: .25rem; }
-  .stage-actions .stage-primary { flex-basis: 70%; min-height: 4rem; font-size: 1.25rem; }
+  .stage-actions { gap: .4rem; }
+  .stage-actions #full-screen { flex-basis: 28%; margin-left: 0; }
+  .stage-actions button { flex: 1 1 18%; padding: .25rem; }
+  .stage-actions .stage-primary { flex-basis: 64%; min-height: 4rem; font-size: 1.25rem; }
 }
+@media (max-width: 40rem) and (max-height: 45rem) { .stage-next:not(.stage-trigger) { -webkit-line-clamp: 1; } } /* The words to say need the space. */
 @media (max-width: 24rem) { .parts a { padding-inline: .3rem; font-size: .875rem; } }
 @media (max-width: 60rem) and (orientation: portrait) {
   .stage-main.has-side { grid-template-columns: minmax(0, 1fr); }
@@ -599,7 +629,8 @@ legend { font-weight: 800; }
 
 /* A low window: "Over time" must fit below the clock without scrolling. */
 @media (max-height: 45rem) and (min-width: 60.01rem) {
-  .stage-content { gap: .6rem; padding-block: 1.25rem; }
+  .stage { --low: 1.25rem; }
+  .stage-content { gap: .6rem; }
   .stage-owner { font-size: 2.5rem; }
   .stage-title { font-size: 1.375rem; }
   .stage-time { font-size: 24vh; }
@@ -609,7 +640,8 @@ legend { font-weight: 800; }
 
 /* A phone on its side: the clock needs all the height there is. */
 @media (max-height: 30rem) and (min-width: 30rem) {
-  .stage-content { gap: .4rem; padding: .75rem 1.25rem; }
+  .stage { --side: 1.25rem; --low: .75rem; }
+  .stage-content { gap: .4rem; }
   .stage-top { font-size: 1rem; }
   .stage-owner { font-size: 1.75rem; }
   .stage-title { font-size: 1.125rem; }
@@ -618,7 +650,7 @@ legend { font-weight: 800; }
   .stage-notes, .stage-backup { font-size: 1.125rem; }
   .stage-backup { padding: .75rem 1rem; }
   .stage-next { margin-bottom: .4rem; font-size: 1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .stage-actions button, .stage-actions .stage-primary { flex: none; min-height: 2.75rem; min-width: 0; padding: .4rem 1rem; font-size: 1rem; }
+  .stage-actions :is(button, .stage-primary, #full-screen) { flex: none; min-height: 2.75rem; min-width: 0; padding: .4rem .75rem; font-size: 1rem; }
   .keys { display: none; }
 }
 
