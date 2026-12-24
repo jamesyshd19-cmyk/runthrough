@@ -30,6 +30,14 @@ describe("the files that npx gets", { concurrency: 1 }, () => {
     assert.doesNotMatch(stdout + stderr, /ERR_MODULE_NOT_FOUND|node:internal/);
   });
 
+  test("the app gets each part that it copies", async () => {
+    const env = { ...process.env, HOME: folder, USERPROFILE: folder, LOCALAPPDATA: join(folder, "Local"), APPDATA: join(folder, "Roaming"), XDG_DATA_HOME: join(folder, "data"), NO_OPEN: "1", PORT: "47310" };
+    for (const words of [[], ["--remove"]]) {
+      const { status, stderr } = spawnSync(process.execPath, [script, "app", ...words], { cwd: folder, env, encoding: "utf8", timeout: 60_000 });
+      assert.equal(status, 0, stderr);
+    }
+  });
+
   test("an AI gets the tools for the team and for the demo", () => {
     const ask = (id, method, params = {}) => JSON.stringify({ jsonrpc: "2.0", id, method, params });
     const { status, stdout, stderr } = run([], [
@@ -54,7 +62,7 @@ describe("the files that npx gets", { concurrency: 1 }, () => {
         const answer = await fetch(new URL(`/${path}`, url));
         assert.equal(answer.status, 200, path);
         const text = await answer.text();
-        for (const [, name] of text.matchAll(path === "index.html" ? /(?:src|href)="((?:src|styles)[^"#]*)"/g : /(?:from|import\()\s*"(\.[^"]+)"/g)) wait.push(new URL(name, `file:///${path}`).pathname.slice(1));
+        for (const [, name] of text.matchAll(path === "index.html" ? /(?:src|href)="((?:src|styles|assets)[^"#]*)"/g : /(?:from|import\()\s*"(\.[^"]+)"/g)) wait.push(new URL(name, `file:///${path}`).pathname.slice(1));
       }
       assert.ok(seen.size > 20, [...seen].join());
     } finally { server.close(); server.closeAllConnections(); }

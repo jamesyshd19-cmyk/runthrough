@@ -1,0 +1,15 @@
+{
+  "name": "Runthrough",
+  "short_name": "Runthrough",
+  "description": "Plan, build and practise a hackathon project with your team.",
+  "start_url": "../",
+  "scope": "../",
+  "display": "standalone",
+  "background_color": "#ffc83a",
+  "theme_color": "#ffc83a",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
