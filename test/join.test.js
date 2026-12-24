@@ -199,7 +199,7 @@ describe("runthrough setup", () => {
     assert.equal(code, 0, text);
     assert.match(text, /git add \.mcp\.json \.codex\/config\.toml/);
     const folder = join(root, "made", "setup");
-    assert.deepEqual(readProjectFiles(folder), { claude: "connected", codex: "connected" });
+    assert.deepEqual(readProjectFiles(folder), { claude: "connected", codex: "connected", addresses: [address, address] });
     const json = JSON.parse(readFileSync(join(folder, ".mcp.json"), "utf8"));
     assert.deepEqual([json.more, json.mcpServers.other, json.mcpServers.runthrough], [1, { command: "x" }, { command: "npx", args: ["-y", address] }]);
     assert.match(readFileSync(join(folder, ".codex/config.toml"), "utf8"), /^model = "m"\n\n\[mcp_servers\.runthrough\]\ncommand = "npx"/);
@@ -210,6 +210,17 @@ describe("runthrough setup", () => {
     // On Windows, Claude Code needs its own command.
     const friend = await run("dan", ["join", "ana/setup"], ["Dan", "1", "y", "n"]);
     if (!isWindows) { assert.match(friend.text, /connects through the team's repository/); assert.deepEqual(friend.calls, []); }
+  });
+
+  test("if one AI is connected already, the other one gets the same version", async () => {
+    const pinned = `${address}#${"b".repeat(40)}`, entry = { mcpServers: { runthrough: { command: "npx", args: ["-y", pinned] } } };
+    project("half", { ".mcp.json": JSON.stringify(entry) });
+    git("made/half", "remote", "set-url", "origin", "https://github.com/ana/half.git");
+    assert.match((await run("made/half", ["setup"], ["y"])).text, new RegExp(`Both start: npx -y ${pinned}[\\s\\S]*Written: \\.codex/config\\.toml\n`));
+    assert.deepEqual(readProjectFiles(join(root, "made/half")).addresses, [pinned, pinned]);
+    entry.mcpServers.runthrough.args[1] = address;
+    writeFileSync(join(root, "made/half/.mcp.json"), JSON.stringify(entry));
+    assert.match((await run("made/half", ["setup"])).text, /Nothing changed\.\nBut they start different versions/);
   });
 
   test("a strange entry in a file of the team is found in every form", () => {
