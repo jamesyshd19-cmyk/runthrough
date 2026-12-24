@@ -149,7 +149,14 @@ export function openSession(folder = process.cwd()) {
         return tell(next, from, [owner], id, `You have a new task, ${id}: ${title}.`, at);
       }, "Add a task");
     },
-    remove: async ({ task, seen }) => { await me(); return project.update((team) => { checkSeen(theTeam(team), seen); return removeTask(team, task); }, "Remove a task"); },
+    async remove({ task, seen }) {
+      const from = await me(), at = Date.now();
+      return project.update((old) => {
+        checkSeen(theTeam(old), seen);
+        const { id, title, owner } = findTask(theTeam(old), task);
+        return tell(removeTask(old, id), from, [owner], "", `I removed your task ${id}: ${title}.`, at); // No number with it, because the task is gone.
+      }, "Remove a task");
+    },
     /**
      * `task` is one number, or a list of tasks that move in one step. `stopped` is true only when a person says that the work on a
      * started task stopped, for example because an AI has no usage left. In a list, `stopped` has the numbers of these tasks.
@@ -169,7 +176,13 @@ export function openSession(folder = process.cwd()) {
         return tell(told, from, [now], about, `You have ${list(ids)} now${isOne ? `: ${tasks[0].title}` : ""}. ${halted.map(({ id, owner }) => `${owner} started ${isOne ? "it" : id}. `).join("")}${note}`, at);
       }, "Hand a task over");
     },
-    leave: async ({ name }) => { await me(); return project.update((team) => leave(theTeam(team), name), "Take a person out"); },
+    async leave({ name }) {
+      const from = await me(), at = Date.now();
+      return project.update((old) => {
+        const gone = findPerson(theTeam(old), name).name, next = leave(old, gone);
+        return gone === from ? next : say(next, { from, text: `I took ${gone} out of the team.` }, at); // For everyone, because a person who is out gets no message.
+      }, "Take a person out");
+    },
     async release({ task, note = "", seen }) {
       const from = await me(), at = Date.now();
       return project.update((old) => {

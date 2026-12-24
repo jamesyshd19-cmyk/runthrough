@@ -168,8 +168,12 @@ test("full links work across sessions and show all missing checks", async (t) =>
 });
 
 test("bad arguments and broken links give fixable tool errors", async (t) => {
-  const { call } = await server(t);
-  for (const args of [null, {}, { ...draft, steps: [] }, { ...draft, timeLimitMinutes: 0 },
+  const { call, send } = await server(t);
+  // What is no object at all is an error of the program that asks, and not of the assistant.
+  for (const [index, args] of [null, [], "draft"].entries()) {
+    assert.equal((await send(rpc(90 + index, "tools/call", { name: "create_demo_plan", arguments: args }))).error.code, -32602);
+  }
+  for (const args of [{}, { ...draft, steps: [] }, { ...draft, timeLimitMinutes: 0 },
     { ...draft, runs: [] }, { ...draft, link: "other" }, { ...draft, questions: [{ text: "?", owner: "", answer: "no" }] },
     { ...draft, steps: [{ ...draft.steps[0], seconds: 1 }] }]) {
     const result = await call("create_demo_plan", args);

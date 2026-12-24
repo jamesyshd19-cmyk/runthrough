@@ -65,6 +65,7 @@ export async function serveTools({ tools, callTool, instructions }) {
         if (!tools.some((tool) => tool.name === params.name)) {
           return failure(id, -32602, `Choose one of these tools: ${tools.map((tool) => tool.name).join(", ")}.`);
         }
+        if (params.arguments !== undefined && !object(params.arguments)) return failure(id, -32602, "Send the arguments as an object.");
         return success(await callTool(params.name, params.arguments));
     }
     return failure(id, -32601, "Method not found");
