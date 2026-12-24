@@ -9,6 +9,7 @@ const MESSAGE_MS = 8000;
 const MAX_ANSWERS = 50;
 const CANNOT_SAVE = "This browser cannot save your plan. Use “Share or save” to save a file before you close the page.";
 
+const OLD_TAB = "Another tab with an older version of this page keeps changing this plan, so your last edits may not be saved. Reload that tab, and then edit the plan again.";
 const CANNOT_READ = "The saved copy of this plan cannot be read, so it was not replaced. Use “Share or save” to save your changes in a file.";
 
 /** Some privacy settings block storage. The page still works, but it cannot remember the plan. */
@@ -40,7 +41,8 @@ let undo = null;     // { plan, parts } to put back what an edit changed, or { d
 let unsaved = false; // The last save failed, so the edits are only on this screen.
 let hiding = null;   // The timer that hides a message.
 let isLate = false;  // Another tab saved while the user was typing here, so this screen is not up to date.
-let answers = 0;     // How often this tab saved again after a tab with an older version of the app, since the last edit here.
+let metOld = false;  // A tab with an older version of the app saved this plan.
+let answers = 0;     // How often this tab then saved again by itself, since the last edit here.
 // Both of these have `marks`, which say when each field was edited. `app.plan` never has them.
 let seen = withMarks(app.plan); // The plan at the last save. It shows what the user changed since then.
 let known = seen;    // Everything that this tab knows. It has more than the screen while the user types or practises.
@@ -90,8 +92,12 @@ function readStored() {
   return openCopy(storage, app.plan.id).plan;
 }
 
+/** The plan on this screen, for a run that goes on after a reload. */
+export const planWithMarks = () => ({ ...app.plan, marks: seen.marks });
+
 /** Finds the marks of a plan that opens now. A plan that is not saved here has none yet. */
 function withMarks(plan) {
+  if (plan.marks) return structuredClone(plan);
   const stored = openCopy(storage, plan.id).plan;
   const isSaved = stored && changedParts(plan, stored).length === 0;
   return markEdits(structuredClone(plan), isSaved ? stored : plan);
@@ -119,15 +125,15 @@ export function save() {
  */
 function sync(other = null) {
   const stored = readStored();
-  const ours = { ...app.plan, marks: seen.marks };
+  const ours = planWithMarks();
   known = [stored, known, other].filter(Boolean).reduce(mergePlans, ours);
   const { marks, ...plain } = known;
   const isSaved = stored && mergePlans(stored, stored.marks ? known : plain) === stored;
-  // An older version cannot see which edit of a field is newer. Without a limit, it could answer each save with another one forever.
-  const isOlder = [stored, other].some((copy) => copy && !copy.marks);
-  if (isOlder && !isSaved) answers += 1;
-  const mustSave = !isSaved && (!isOlder || answers <= MAX_ANSWERS);
-  unsaved = mustSave && !savePlan(storage, known);
+  // An older version cannot see which edit of a field is newer. Without a limit, all tabs could answer each other forever.
+  if (other && !other.marks) metOld = true;
+  if (metOld && !isSaved) answers += 1;
+  const isTooMuch = answers > MAX_ANSWERS;
+  unsaved = !isSaved && (isTooMuch || !savePlan(storage, known));
   isLate = known !== ours && (app.running || isTyping());
   if (known !== ours && !isLate) {
     dropOldUndo(changedParts(app.plan, known));
@@ -135,7 +141,8 @@ function sync(other = null) {
     redrawAll();
   }
   // It also refuses to write over a saved copy that nobody can read.
-  if (unsaved && !app.running) say(openPlan(storage, app.plan.id).problem === "unreadable" ? CANNOT_READ : CANNOT_SAVE, { stay: true });
+  const isUnreadable = openPlan(storage, app.plan.id).problem === "unreadable";
+  if (unsaved && !app.running) say(isUnreadable ? CANNOT_READ : isTooMuch ? OLD_TAB : CANNOT_SAVE, { stay: true });
 }
 
 /** A redraw replaces the fields. That would break a word or a number that is only half there. */
@@ -225,9 +232,10 @@ export function joinWithUndo(other, text) {
 /** Shows another plan. The plan that was open does not change. */
 export function switchTo(plan, text, { saveNow = false } = {}) {
   if (undo?.parts) undo = null; // It belongs to the plan we leave. A deleted plan can still come back.
-  app.plan = plan;
   unsaved = false;
-  seen = withMarks(plan);
+  metOld = false;
+  answers = 0;
+  adopt(withMarks(plan));
   known = seen;
   isLate = false;
   rememberInTab();
@@ -306,7 +314,7 @@ function showOtherTab(other = null) {
 /** The newest copy of this plan, for a run that just ended. */
 export function newestPlan() {
   const stored = readStored();
-  adopt([stored, known].filter(Boolean).reduce(mergePlans, { ...app.plan, marks: seen.marks }));
+  adopt([stored, known].filter(Boolean).reduce(mergePlans, planWithMarks()));
   return app.plan;
 }
 
