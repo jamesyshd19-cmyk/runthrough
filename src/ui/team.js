@@ -21,6 +21,7 @@ const PLAN_LETTERS = 20_000;
 const GIVE = "Paste it into your AI, in the folder of your project. It shows you the division before it saves it.";
 const NEXT = "Do my next Runthrough task.";
 const TEST = "Show the Runthrough team status.";
+const BLOCKED = "This browser blocked the copy. The text is selected. Copy it with Ctrl+C or ⌘C.";
 
 let demoIsPlanned = false;
 let view = null;      // The last answer of the server, or the example.
@@ -300,7 +301,6 @@ function fillDemo() {
   replaceWithUndo({ ...app.plan, name: team.name.slice(0, LIMITS.shortText), moment: team.goal.slice(0, LIMITS.longText), steps }, "The demo has the goal and the people of the team.");
 }
 
-
 // ---------- One task ----------
 
 function openTaskDialog(id) {
@@ -419,14 +419,26 @@ async function copy(text, status, source) {
     status.textContent = source ? "Copied." : `Copied: “${text}”`;
   } catch {
     if (source) getSelection().selectAllChildren(source);
-    status.textContent = source
-      ? "This browser blocked the copy. The text is selected. Copy it with Ctrl+C or ⌘C."
+    status.textContent = source ? BLOCKED
       : `This browser blocked the copy. Write this to your AI: “${text}”`;
   }
 }
 
+/** The same for a text that is not on the page: `box` shows it when the browser blocks the copy. `next` is what to do with it. */
+async function copyHidden(text, status, box, next) {
+  try {
+    await navigator.clipboard.writeText(text);
+    status.textContent = `Copied. ${next}`;
+  } catch {
+    box.value = text;
+    box.hidden = false;
+    box.select();
+    status.textContent = `${BLOCKED} ${next}`;
+  }
+}
+
 /** The page has no AI, so it gives the plan to the person as one text. It sends and keeps nothing. */
-async function copyPlan(event) {
+function copyPlan(event) {
   event.preventDefault();
   clearPlanStatus();
   const plan = $("plan-text").value.trim();
@@ -439,15 +451,7 @@ async function copyPlan(event) {
     return;
   }
   const words = planWords(plan, isLive ? (view?.team?.people ?? []).map(({ name }) => name) : []); // The example team is not the visitor's team.
-  try {
-    await navigator.clipboard.writeText(words);
-    $("plan-status").textContent = `Copied. ${GIVE}`;
-  } catch {
-    $("plan-copy").value = words;
-    $("plan-copy").hidden = false;
-    $("plan-copy").select();
-    $("plan-status").textContent = `This browser blocked the copy. The text is selected. Copy it with Ctrl+C or ⌘C. ${GIVE}`;
-  }
+  copyHidden(words, $("plan-status"), $("plan-copy"), GIVE);
 }
 
 // ---------- The invitation ----------
@@ -489,20 +493,10 @@ function repositoryToCopy() {
 const copyInvitation = () => copyWords((repository) => invitation({ repository, from: isLive ? view.me : "" })); // The visitor is not Ana of the example.
 
 /** The whole message, or only its link. */
-async function copyWords(make) {
+function copyWords(make) {
   clearInvite();
   const repository = repositoryToCopy();
-  if (!repository) return;
-  const words = make(repository);
-  try {
-    await navigator.clipboard.writeText(words);
-    $("invite-status").textContent = "Copied. Send it to your team chat.";
-  } catch {
-    $("invite-copy").value = words;
-    $("invite-copy").hidden = false;
-    $("invite-copy").select();
-    $("invite-status").textContent = "This browser blocked the copy. The text is selected. Copy it with Ctrl+C or ⌘C. Send it to your team chat.";
-  }
+  if (repository) copyHidden(make(repository), $("invite-status"), $("invite-copy"), "Send it to your team chat.");
 }
 
 function copyJoin() {
@@ -606,7 +600,7 @@ async function joinTeam({ again = false } = {}) {
 }
 
 function connectForms() {
-  $("join-form").addEventListener("submit", async (event) => {
+  $("join-form").addEventListener("submit", (event) => {
     event.preventDefault();
     joinTeam();
   });
@@ -648,7 +642,6 @@ export function connectTeam() {
   for (const id of ["team-use", "team-connect", "start-connect"]) $(id).addEventListener("click", openSetup);
   for (const id of ["setup-dialog", "app-dialog"]) $(id).addEventListener("close", () => { if (!$(id).open) leaveStart(); });
   $("get-app").addEventListener("click", openApp);
-  $("app-remove").textContent = "--remove";
   $("team-act").addEventListener("click", act);
   $("team-check").addEventListener("click", check);
   $("team-to-demo").addEventListener("click", () => {
@@ -662,7 +655,6 @@ export function connectTeam() {
   $("messages-older").addEventListener("click", () => { showAll = true; draw(); });
 
   if (!isLive) {
-    $("planner").classList.add("is-example");
     $("wordmark").replaceChildren(make("a", { href: "../" }, [...$("wordmark").childNodes])); // The app is one folder below the website.
     const now = Date.now();
     const team = exampleTeam(now);

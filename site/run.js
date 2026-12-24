@@ -188,8 +188,7 @@ const laneAt = (lane) => (lane - (people - 1) / 2) * width;
 
 function build() {
   const wide = innerWidth, high = innerHeight;
-  renderer.setPixelRatio(sharp);
-  renderer.setSize(wide, high, false);
+  renderer.setDrawingBufferSize(wide, high, sharp);
   camera.aspect = wide / high;
   camera.updateProjectionMatrix();
   camera.position.x = wide / UNIT / 2;

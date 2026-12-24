@@ -14,7 +14,7 @@ function drawList() {
   const plans = listPlans(storage);
   const rows = plans.map(drawEntry);
   if (!plans.some((entry) => entry.id === app.plan.id)) {
-    rows.unshift(make("li", { className: "is-open" }, [
+    rows.unshift(make("li", {}, [
       make("div", {}, [make("b", { text: nameOf(app.plan) }), make("p", { className: "hint", text: "Open now. Not saved yet" })]),
     ]));
   }
@@ -40,7 +40,7 @@ function drawEntry(entry) {
     : [action("Save its data", () => download(storage.getItem(planKey(entry.id)), "unreadable-runthrough.json"))];
   buttons.push(action("Delete", () => deletePlan(entry.id, name)));
 
-  return make("li", { className: isOpen ? "is-open" : "" }, [
+  return make("li", {}, [
     make("div", {}, [
       make("b", { text: name }),
       ...(goal ? [make("p", { className: "plan-goal", text: goal })] : []),
