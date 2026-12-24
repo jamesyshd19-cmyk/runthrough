@@ -108,13 +108,14 @@ export function aloneNote({ team, me }) {
 export function savedWords(work, id) {
   if (!work) return { title: "Looking at your work…", about: "", lines: "" };
   if (!work.ok) return { title: "Runthrough cannot see if your work is on GitHub", about: work.problem, lines: "" };
-  const { isThere, isSafe, here, folder = "", conflicts = [], elsewhere = [], others: foreign = [], left = [], isStuck = false, aside = "", commands } = work;
+  const { isThere, isSafe, here, folder = "", conflicts = [], elsewhere = [], others: foreign = [], left = [], isStuck = false, aside = "", back = "", commands } = work;
   if (conflicts.length) return {
     title: "Repair these files first", lines: "", place: conflicts.join("\n"),
     about: "They have two versions that do not fit together. Open each file. Keep the lines that you want, and remove the lines that start with <<<<<<<, ======= or >>>>>>>. Then run “git add” with the names of only these files, in the folder of your project. After that, this window shows the next lines.",
   };
   const names = (items) => `${items.slice(0, 5).join(", ")}${items.length > 5 ? " and more" : ""}`;
-  const theirs = foreign.length ? ` This folder also has open files of other tasks: ${names(foreign.map(({ file, id: other, owner }) => `${file} (${other}, ${owner})`))}. ${isStuck ? "" : "They are not saved with this task. "}If such a task is not yours, send the files to that person, and then undo your changes to them here.${aside && commands.some((line) => /^git (switch|merge)/.test(line)) ? ` If Git refuses a line because of these files, run ${aside} in the folder of your project. Git then keeps them apart. Open this window again and save your work. At the end, git stash pop --index brings the files back. If that fails, Git still has them. Do not remove the stash, and ask your team or an AI for help.` : ""}` : "";
+  const openOnes = foreign.length ? ` This folder also has open files of other tasks: ${names(foreign.map(({ file, id: other, owner }) => `${file} (${other}, ${owner})`))}. ${isStuck ? "" : "They are not saved with this task. "}If such a task is not yours, send the files to that person, and then undo your changes to them here.${aside && commands.some((line) => /^git (switch|merge)/.test(line)) ? ` If Git refuses a line because of these files, run ${aside} in the folder of your project. Git then keeps them apart. Open this window again: it shows how to go on, and how to get the files back.` : ""}` : "";
+  const theirs = `${openOnes}${back ? ` Git keeps files of other tasks apart in this folder. When your work is saved, run ${back} there to bring them back. If that fails, Git still has them. Do not remove the stash, and ask your team or an AI for help.` : ""}`;
   if (isStuck) return { title: "Move the files of other tasks first", about: `${theirs.trim()} After that, this window shows the lines that save your own work.`, lines: "" };
   if (isSafe) return isThere
     ? { title: "Your work is on GitHub", about: `The work in this folder is there. The next person can go on from it.${theirs}`, lines: "" }
