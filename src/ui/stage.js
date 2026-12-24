@@ -66,7 +66,7 @@ function openStage(newSession) {
   document.documentElement.classList.add("is-running");
   runClock();
   showStep();
-  $("next").focus();
+  $("next").focus({ preventScroll: true });
 }
 
 function runClock() {
@@ -189,11 +189,14 @@ function drawStage() {
   drawClock();
 }
 
+/** The words of the step come first. With a very large zoom, the whole run scrolls. */
+const toTop = () => { for (const id of ["stage", "stage-main"]) $(id).scrollTop = 0; };
+
 /** Shows the step, and reads it out for people who use a screen reader. */
 function showStep() {
   secondsLeft = secondsLeftNow();
   drawStage();
-  $("stage-main").scrollTop = 0;
+  toTop();
   const step = app.plan.steps[session.index];
   $("stage-announce").textContent = `Step ${session.index + 1}. ${step.owner || "No owner"}. ${step.title}. ${step.seconds} seconds.`;
 }
@@ -210,7 +213,7 @@ function changeStep(by) {
   const hadFocus = document.activeElement === $("back");
   session = goTo(session, session.index + by, now);
   showStep();
-  if (hadFocus && $("back").disabled) $("next").focus();
+  if (hadFocus && $("back").disabled) $("next").focus({ preventScroll: true });
 }
 
 function togglePause() {
@@ -225,8 +228,8 @@ function useBackup() {
   outcomeChosen = false;
   drawStage();
   $("stage-announce").textContent = `Use the backup. ${$("stage-backup-text").textContent}`;
-  $("stage-main").scrollTop = 0;
-  $("next").focus();
+  toTop();
+  $("next").focus({ preventScroll: true });
 }
 
 async function stopRun() {
@@ -303,7 +306,7 @@ async function finishFormClosed() {
     // Escape closes the form. Go back to the paused run, so nothing is lost by accident.
     runClock();
     drawStage();
-    $("next").focus();
+    $("next").focus({ preventScroll: true });
   }
 }
 

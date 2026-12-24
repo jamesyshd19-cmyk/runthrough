@@ -53,6 +53,7 @@ export const app = { plan: started.plan, running: false };
 
 let undo = null;     // { plan, parts } to put back what an edit changed, or { deleted } to restore a whole plan.
 let unsaved = false; // The last save failed, so the edits are only on this screen.
+let cameFrom = "";   // Where the keyboard was when the message came.
 let hiding = null;   // The timer that hides a message.
 let isLate = false;  // Another tab saved while the user was typing here, so this screen is not up to date.
 let metOld = false;  // A tab with an older version of the app saved this plan.
@@ -92,6 +93,7 @@ export function redrawAll() {
 export function say(text, { stay = false } = {}) {
   clearTimeout(hiding);
   if (text && !undo && !stay) hiding = setTimeout(() => say(""), MESSAGE_MS);
+  if ($("message").hidden) cameFrom = document.activeElement?.id;
   $("message-text").textContent = text;
   $("message").hidden = !text && !undo;
   $("undo").hidden = !undo;
@@ -349,9 +351,10 @@ export function listenForOtherTabs() {
   $("planner").addEventListener("focusout", catchUpLater);
   window.addEventListener("blur", catchUpLater);
   $("undo").addEventListener("click", undoLast);
-  $("close-message").addEventListener("click", () => {
+  $("close-message").addEventListener("click", ({ detail }) => {
     undo = null;
     say("");
+    if (!detail && cameFrom) $(cameFrom)?.focus({ preventScroll: true }); // Pressed with the keyboard, and the button is gone now.
   });
 }
 
