@@ -587,7 +587,7 @@ scenario("a plan that arrives while a person types their name takes nothing away
   await p.click('.views a[href="#plan"]'); // Joining works there too, and the keyboard gets a place that shows.
   await p.fill("#join-name", "Maya");
   await p.click(/^Join the team$/);
-  await until(() => p.evaluate('document.activeElement.id === "team-check"'), "The keyboard lost its place");
+  await until(() => p.evaluate('document.activeElement.id === "team-verdict"'), "The keyboard lost its place");
 }, typing.serve);
 
 const taken = teamServer({ team: join(emptyTeam("Garden"), { name: "Ana", agent: "Claude Code" }) });
@@ -630,7 +630,7 @@ scenario("a name in use is refused, and only the extra button makes a person the
   await p.click("#join-again");
   await see(p, "#team-joined", /Ana \(you\), with Codex/);
   assert.deepEqual(taken.state.posts.at(-1).body, { do: "join", name: "Ana", agent: "Codex", again: true });
-  assert.equal(await p.evaluate("document.activeElement.id"), "start-connect");
+  assert.equal(await p.evaluate("document.activeElement.id"), "team-verdict");
 }, taken.serve);
 
 const single = teamServer({ team: join(emptyTeam("Garden"), { name: "Ana", agent: "Codex" }), me: "Ana", empty: true });
@@ -737,7 +737,7 @@ scenario("the first step invites friends, and after the plan a button opens the 
   await p.wait("#team-join #join-form");
   await p.fill("#join-name", "Maya");
   await p.click(/^Join the team$/);
-  await until(() => p.evaluate('document.activeElement.id === "team-check"'), "The keyboard lost its place");
+  await until(() => p.evaluate('document.activeElement.id === "team-verdict"'), "The keyboard lost its place");
   await p.evaluate("history.back()");
   await p.wait("#invite-actions");
   assert.match(await p.text("#invite-note"), /gives no access by itself.*GitHub/);
