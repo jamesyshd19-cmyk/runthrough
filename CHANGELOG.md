@@ -20,7 +20,7 @@ A new look:
 
 A new license:
 
-- Runthrough has the [PolyForm Shield license](LICENSE) now, not MIT. You can use and change it for free, also for paid work. You cannot use it to offer something that competes with Runthrough, such as your own copy. Versions from before 24 December 2026 stay under MIT.
+- Runthrough has the [PolyForm Shield license](LICENSE) now, not MIT. You can use and change it for free, also for paid work. You cannot use it to offer something that competes with Runthrough, such as your own copy. Each version that came with MIT keeps it.
 
 The app for your computer:
 

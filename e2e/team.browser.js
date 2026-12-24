@@ -276,7 +276,7 @@ scenario("a new team: join, see the steps, then the plan arrives", async open =>
   await see(p, "#invite-status", /^Copied/);
   await p.evaluate("window.copied = undefined");
   await p.click("#plan-fold summary"); // A person alone can still write the plan.
-  assert.equal(await p.visible("#plan-public"), false);
+  assert.equal(await p.evaluate('document.querySelector("#plan-public").textContent'), ""); // A screen reader reads it with the field, also when it is hidden.
   empty.state.isPublic = true;
   await p.click("#team-check");
   await p.wait("#plan-public"); // Before the plan is there, a person hears who can read it.
