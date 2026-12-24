@@ -35,6 +35,10 @@ When an AI stops in the middle, for example because it has no usage left:
 - The lines that save a task leave out open files of other tasks. The page names these files, so nobody commits or forgets them by mistake.
 - Each AI is told to push after the first file and after each part that works.
 
+When you make the plan:
+
+- Before a plan is saved, your AI says what is weak in the division: uneven time, more than two tasks for one person, or a person who cannot start at once. You decide if it is good.
+
 When the plan changes in the middle:
 
 - All open tasks of a person who leaves can go to a teammate in one step, on the page or with the AI. Before, two tasks in the same files blocked each other.

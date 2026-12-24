@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import {
   NAME_TAKEN, TEAM_LIMITS, TeamError, addTask, before, branchOf, checkName, checkSeen, crossings, divide, emptyTeam, findPerson, findTask, finish, hand, helpTasks, inbox,
   join, leave, markSeen, minutesOf, nextTask, openToMerge, packagesOfOthers, placesMeet, readPlace, readTeam, release, removeTask, reopen, say, seenTask, setPlan,
-  isAllMerged, spareTasks, start, strayFiles, under, waitsFor,
+  isAllMerged, spareTasks, start, strayFiles, under, waitsFor, weakPoints,
 } from "../src/team.js";
 
 const NOW = 1_000_000;
@@ -867,6 +867,18 @@ test("the number of a started task that somebody removed does not come back", ()
     assert.notEqual(next.tasks[0].id, "A1");
   }
   assert.equal(setPlan(first, { tasks: [task({ owner: "Ana" })] }).tasks[0].id, "T1"); // Nobody started, and nothing is gone.
+});
+
+test("a division says what is weak: uneven time, many tasks, and people who cannot start", () => {
+  const row = (owner, files, minutes, needs = []) => task({ owner, files: [files], minutes, needs });
+  assert.deepEqual(weakPoints(plan([row("Ana", "a/", 180), row("Ben", "b/", 10), row("Cleo", "c/", 60)])), ["The time is not even: Ana has 180 minutes, and Ben has 10."]);
+  assert.deepEqual(weakPoints(plan([row("Ana", "a/", 40), row("Ben", "b/", 40, ["T1"]), row("Cleo", "c/", 40, ["T2"])])), ["Ben and Cleo cannot start at once, because each of their tasks waits for another one."]);
+  assert.deepEqual(weakPoints(plan([row("Ana", "a/", 20), row("Ana", "b/", 20), row("Ana", "c/", 20), row("Ben", "d/", 45), row("Cleo", "e/", 60)])), ["Ana has 3 tasks. One or two for each person are easier to follow."]);
+  assert.deepEqual(weakPoints(plan([row("Ana", "a/", 60), row("Ana", "b/", 60), row("Ana", "c/", 60)])), ["Ana has 3 tasks. One or two for each person are easier to follow."]);
+  // A normal plan, and one for a person alone, say nothing.
+  assert.deepEqual(weakPoints(plan([row("Ana", "a/", 60), row("Ben", "b/", 45), row("Cleo", "c/", 50), row("Cleo", "d/", 20, ["T1"])])), []);
+  const alone = join(emptyTeam("Garden"), { name: "Ana", agent: "Codex" });
+  assert.deepEqual(weakPoints(setPlan(alone, { goal: "g", tasks: [row("Ana", "a/", 60), row("Ana", "b/", 60), row("Ana", "c/", 60)] })), []);
 });
 
 test("open branches have the order in which they ended, without the merged ones and tasks without code", () => {

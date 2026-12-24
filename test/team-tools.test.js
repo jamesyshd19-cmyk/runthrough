@@ -384,6 +384,7 @@ test("the assistant offers work to a person who waits or is finished, and moves 
   const row = (title, owner, files, more) => ({ title, owner, files, minutes: 30, done: "It runs", ...more });
   const night = { name: "Night", goal: "It works", tasks: [row("Server", "Ana", ["s/"]), row("Page", "Ben", ["w/"], { needs: ["T1"] }), row("Text", "Ana", ["t/"]), row("Style", "Ana", ["t/css/"]), row("Video", "Cem", ["v/"])] };
   const saved = (await ana.call("plan_work", { ...night, division: /division: "(\w+)"/.exec((await ana.call("plan_work", night)).text)[1] })).text;
+  assert.match((await ana.call("plan_work", { ...night, tasks: night.tasks.map((one, index) => ({ ...one, minutes: index ? 30 : 300 })) })).text, /what is weak in this division:\n- The time is not even: Ana has \d+ minutes, and (Ben|Cem) has 30\.[^]*Offer to make it better[^]*Show it to the user/);
   assert.match((await ana.call("plan_work", night)).text, /the project has no \.gitignore, and no task has it/);
   assert.doesNotMatch((await ana.call("plan_work", { ...night, tasks: [{ ...night.tasks[0], files: ["s/", ".gitignore"] }, ...night.tasks.slice(1)] })).text, /gitignore, and no task/);
   assert.doesNotMatch(saved, /Offer the user/);
