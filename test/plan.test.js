@@ -327,12 +327,24 @@ test("normalizePlan replaces missing, empty and repeated step ids", () => {
 
 // normalizePlan: runs
 
-test("normalizePlan gives missing and repeated run ids new unique ids", () => {
-  const runs = [sampleRun({ id: "same" }), sampleRun({ id: "same" }), sampleRun({ id: undefined })];
+test("normalizePlan gives each run without a usable id its own new id", () => {
+  const runs = [undefined, "", 7, "x".repeat(81), "x".repeat(81)].map((id) => sampleRun({ id }));
   const ids = normalizePlan({ ...samplePlan(), runs }).runs.map((run) => run.id);
-  assert.equal(ids[0], "same");
-  assert.ok(ids[2]);
-  assert.equal(new Set(ids).size, 3);
+  assert.ok(ids.every((id) => typeof id === "string" && id !== "" && id.length <= 80));
+  assert.equal(new Set(ids).size, 5);
+});
+
+test("normalizePlan drops a copy of a run, so it cannot count as more practice", () => {
+  const runs = [sampleRun({ id: "same", note: "first" }), sampleRun({ id: "other" }), sampleRun({ id: "same", note: "copy" })];
+  const plan = normalizePlan({ ...samplePlan(), runs });
+  assert.deepEqual(plan.runs.map((run) => [run.id, run.note]), [["same", "first"], ["other", runs[1].note]]);
+});
+
+test("normalizePlan drops copies before it counts the newest 50, and only copies of valid runs", () => {
+  const real = Array.from({ length: 50 }, (_, i) => sampleRun({ id: `r${i}` }));
+  const broken = sampleRun({ id: "r0", outcome: "unknown" });
+  const plan = normalizePlan({ ...samplePlan(), runs: [broken, ...real, ...real] });
+  assert.deepEqual(plan.runs.map((run) => run.id), real.map((run) => run.id));
 });
 
 test("normalizePlan keeps only the newest 50 runs, in order", () => {

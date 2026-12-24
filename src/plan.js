@@ -137,6 +137,16 @@ function cleanRun(run) {
   };
 }
 
+/** A run that repeats an earlier id is a copy. It gets no new id, because then it would count as more practice. */
+function withoutCopies(runs) {
+  const used = new Set();
+  return runs.filter((run) => {
+    if (used.has(run.id)) return false;
+    if (isUsableId(run.id)) used.add(run.id);
+    return true;
+  });
+}
+
 const isUsableRun = (run) => OUTCOMES.includes(run.outcome) && isDate(run.at);
 
 /** Builds a clean plan from a file or saved data. Never trust what is inside `value`. */
@@ -149,8 +159,8 @@ export function normalizePlan(value) {
   const submission = isObject(value.submission) ? value.submission : {};
   const steps = cleanList(value.steps, LIMITS.steps, cleanStep);
   const deleted = new Set(Array.isArray(value.deletedRuns) ? value.deletedRuns.filter(isUsableId) : []);
-  const runs = objectsIn(value.runs)
-    .filter((run) => isUsableRun(run) && !deleted.has(run.id))
+  const keptRuns = objectsIn(value.runs).filter((run) => isUsableRun(run) && !deleted.has(run.id));
+  const runs = withoutCopies(keptRuns)
     .slice(-LIMITS.runs)
     .map(cleanRun);
 

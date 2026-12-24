@@ -195,6 +195,29 @@ test("fromLink accepts 100,000 characters and refuses one more", () => {
   assert.throws(() => fromLink(linkWith(json.padEnd(75001))), PlanError);
 });
 
+test("toLink refuses a plan that fromLink would refuse, and says to use a file", () => {
+  // Most Japanese characters take three bytes, so this plan has fewer letters than the limit.
+  const text = "植".repeat(LIMITS.longText);
+  const planWith = (count) => ({
+    ...createPlan(),
+    questions: Array.from({ length: LIMITS.questions }, () => createQuestion({ text })),
+    submission: { dueAt: "", items: Array.from({ length: count }, () => createItem({ text })) },
+    steps: Array.from({ length: LIMITS.steps }, () => createStep({ title: text, notes: text })),
+  });
+  assert.ok(fromLink(hashOf(toLink(planWith(0), BASE))));
+  assert.throws(() => toLink(planWith(LIMITS.items), BASE), (error) =>
+    error instanceof PlanError && /file/.test(error.message));
+});
+
+test("toLink and fromLink have the same limit", () => {
+  const plan = { ...createPlan(), moment: "" };
+  const spare = 75000 - Buffer.from(hashOf(toLink(plan, BASE)).slice("#plan=".length), "base64url").length;
+  const longest = toLink({ ...plan, moment: "a".repeat(spare) }, BASE);
+  assert.equal(hashOf(longest).length, "#plan=".length + 100000);
+  assert.ok(fromLink(hashOf(longest)));
+  assert.throws(() => toLink({ ...plan, moment: "a".repeat(spare + 1) }, BASE), PlanError);
+});
+
 test("the largest plan in plain letters fits in a link", () => {
   const short = "a".repeat(LIMITS.shortText);
   const long = "a".repeat(LIMITS.longText);

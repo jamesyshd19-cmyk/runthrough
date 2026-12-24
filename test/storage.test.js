@@ -45,6 +45,15 @@ function blockedStorage() {
   return { get length() { return fail(); }, key: fail, getItem: fail, setItem: fail, removeItem: fail };
 }
 
+// Storage where only one key cannot be read.
+function cannotRead(storage, blockedKey) {
+  const getItem = (key) => {
+    if (key === blockedKey) throw new Error("Storage is blocked");
+    return storage.getItem(key);
+  };
+  return { ...storage, getItem };
+}
+
 const planNamed = (name, id = name) => ({ ...createPlan(), name, id });
 const run = { at: "2026-01-10T10:00:00.000Z", presenter: "Ana", outcome: "worked", seconds: 90, steps: [], note: "" };
 
@@ -97,6 +106,44 @@ test("savePlan returns false when the storage is full or blocked, and keeps the 
   const storage = fakeStorage({ [planKey("p1")]: text }, text.length + 20);
   assert.equal(savePlan(storage, planNamed("A much longer name than before", "p1")), false);
   assert.equal(storage.getItem(planKey("p1")), text);
+});
+
+test("two tabs that save one after the other keep the runs of both", () => {
+  const storage = fakeStorage();
+  const start = addRun(planNamed("Plant Pal", "p1"), run);
+  savePlan(storage, start);
+  const one = addRun(start, { ...run, at: "2026-01-11T10:00:00.000Z" });
+  const two = { ...addRun(start, { ...run, at: "2026-01-12T10:00:00.000Z" }), name: "Newer name" };
+  assert.equal(savePlan(storage, one), true);
+  assert.equal(savePlan(storage, two), true); // this tab never saw the run of the first tab
+  const { plan } = openPlan(storage, "p1");
+  assert.equal(plan.name, "Newer name");
+  assert.deepEqual(plan.runs, [start.runs[0], one.runs[1], two.runs[1]]);
+  assert.equal(two.runs.length, 2); // the caller's plan did not change
+});
+
+test("a run that either tab deleted does not come back with a save", () => {
+  const start = addRun(planNamed("Plant Pal", "p1"), run);
+  const deleted = deleteRun(start, start.runs[0].id);
+  for (const [first, second] of [[start, deleted], [deleted, start]]) {
+    const storage = fakeStorage();
+    savePlan(storage, first);
+    savePlan(storage, second);
+    const { plan } = openPlan(storage, "p1");
+    assert.deepEqual([plan.runs, plan.deletedRuns], [[], [start.runs[0].id]]);
+  }
+});
+
+test("savePlan never replaces saved text that it cannot read", () => {
+  for (const text of ["{broken", "", '{"version":2,"steps":[]}']) {
+    const storage = fakeStorage({ [planKey("p1")]: text });
+    assert.equal(savePlan(storage, planNamed("Plant Pal", "p1")), false);
+    assert.deepEqual(storage.all(), { [planKey("p1")]: text });
+  }
+  const storage = fakeStorage({ [planKey("p1")]: JSON.stringify(planNamed("Old", "p1")) });
+  const before = storage.all();
+  assert.equal(savePlan(cannotRead(storage, planKey("p1")), planNamed("New", "p1")), false);
+  assert.deepEqual(storage.all(), before);
 });
 
 test("openPlan says why a plan did not open", () => {
@@ -326,6 +373,17 @@ test("a beta plan never replaces unreadable text under its own key", () => {
   assert.deepEqual(opened, { ...plan, id: opened.id });
   assert.deepEqual(openPlan(storage, opened.id).plan, opened);
   assert.equal(storage.getItem(planKey("p1")), "{broken");
+  assert.equal(storage.getItem(BETA_KEY), null);
+});
+
+test("the move stops if the browser blocks the plan's own key", () => {
+  const saved = addRun(planNamed("Newer", "p1"), run);
+  const storage = fakeStorage({ [BETA_KEY]: betaText(planNamed("Beta", "p1")), [planKey("p1")]: JSON.stringify(saved) });
+  const before = storage.all();
+  assert.equal(startPlan(cannotRead(storage, planKey("p1"))).problem, "blocked");
+  assert.deepEqual(storage.all(), before);
+
+  assert.deepEqual(startPlan(storage), { plan: saved, problem: null }); // the next start finishes the move
   assert.equal(storage.getItem(BETA_KEY), null);
 });
 

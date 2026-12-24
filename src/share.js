@@ -65,9 +65,14 @@ function fromBase64Url(data) {
   return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
 }
 
-/** Puts the plan after the `#`, because browsers do not send that part to a server. */
+/**
+ * Puts the plan after the `#`, because browsers do not send that part to a server.
+ * Throws a PlanError if the plan is too big, so nobody sends a link that does not open.
+ */
 export function toLink(plan, base) {
-  return base.split("#")[0] + LINK_START + toBase64Url(JSON.stringify(forLink(plan)));
+  const data = toBase64Url(JSON.stringify(forLink(plan)));
+  if (data.length > MAX_LINK_DATA) throw new PlanError("This plan is too big for a link. Save it as a file and send the file.");
+  return base.split("#")[0] + LINK_START + data;
 }
 
 /** Returns the plan in a link, or null if the link has no plan. Throws a PlanError if the data is broken. */

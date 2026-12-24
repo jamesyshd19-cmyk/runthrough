@@ -5,6 +5,9 @@ export { isFullRun };
 
 const GOOD_RUNS_NEEDED = 2;
 
+/** A shorter run gives the team no time to switch to the backup, so it does not count as practice of it. */
+export const MIN_BACKUP_SECONDS = 10;
+
 const isWritten = (text) => text.trim() !== "";
 
 /** Counts back from the newest live run, and stops at the first one that failed or was too long. */
@@ -26,7 +29,7 @@ export function goodRunStreak(plan) {
 }
 
 export function checkReadiness(plan) {
-  const practisedBackup = (runs) => runs.some((run) => run.outcome !== "worked");
+  const practisedBackup = (runs) => runs.some((run) => run.outcome !== "worked" && run.seconds >= MIN_BACKUP_SECONDS);
   const ranWell = (runs) => countGoodRuns(plan, runs) >= GOOD_RUNS_NEEDED;
 
   const planCheck = (id, ok) => ({ id, ok, stale: false });

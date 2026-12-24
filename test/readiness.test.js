@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { addRun } from "../src/plan.js";
-import { checkReadiness, goodRunStreak, isFullRun } from "../src/readiness.js";
+import { MIN_BACKUP_SECONDS, checkReadiness, goodRunStreak, isFullRun } from "../src/readiness.js";
 
 // A complete plan with no practice runs yet. The planned total is 90 seconds.
 function samplePlan() {
@@ -97,6 +97,16 @@ test("the drill check needs a drill or a broken run", () => {
 test("the drill check is stale when the demo changed after the drill", () => {
   const plan = changeDemo(practise(samplePlan(), ["drill"]));
   assert.deepEqual(getCheck(plan, "drill"), { id: "drill", ok: false, stale: true });
+});
+
+test("using the backup for less than 10 seconds does not count", () => {
+  assert.equal(MIN_BACKUP_SECONDS, 10);
+  for (const outcome of ["drill", "broke"]) {
+    assert.equal(getCheck(practise(samplePlan(), [outcome], 10), "drill").ok, true, outcome);
+    const short = practise(samplePlan(), [outcome], 9);
+    assert.deepEqual(getCheck(short, "drill"), { id: "drill", ok: false, stale: false }, outcome);
+    assert.equal(getCheck(changeDemo(short), "drill").stale, false, outcome);
+  }
 });
 
 // The runs check
@@ -203,12 +213,10 @@ test("a short run that worked neither counts nor breaks the streak", () => {
   assert.equal(getCheck(plan, "runs").ok, true);
 });
 
-test("a short run that broke still breaks the streak and still practises the backup", () => {
-  const plan = practise(practise(samplePlan(), ["worked", "worked"]), ["broke"], 10);
+test("a run that broke after a few seconds still breaks the streak", () => {
+  const plan = practise(practise(samplePlan(), ["worked", "worked"]), ["broke"], 3);
   assert.equal(goodRunStreak(plan), 0);
   assert.equal(getCheck(plan, "runs").ok, false);
-  assert.equal(getCheck(plan, "drill").ok, true);
-  assert.equal(getCheck(practise(samplePlan(), ["drill"], 0), "drill").ok, true);
 });
 
 test("short runs of an old version do not make the runs check stale", () => {

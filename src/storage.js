@@ -31,9 +31,15 @@ function writePlan(storage, plan, now) {
   storage.setItem(planKey(plan.id), JSON.stringify({ ...plan, savedAt }));
 }
 
+/**
+ * Another tab can save this plan at any time. So this reads the saved copy first, and keeps its runs.
+ * It does not write over a copy that it cannot read.
+ */
 export function savePlan(storage, plan, now = Date.now()) {
   return worked(() => {
-    writePlan(storage, plan, now);
+    const saved = openPlan(storage, plan.id);
+    if (saved.problem !== null && saved.problem !== "missing") throw new Error(`The saved copy is ${saved.problem}`);
+    writePlan(storage, saved.plan ? mergeRuns(plan, saved.plan) : plan, now);
     storage.setItem(LAST_KEY, plan.id);
   });
 }
@@ -129,6 +135,7 @@ function moveBetaPlan(storage) {
 
   const moved = worked(() => {
     const existing = openPlan(storage, plan.id);
+    if (existing.problem === "blocked") throw new Error("We cannot see what is saved there");
     if (existing.problem === "unreadable") plan = { ...plan, id: createPlan().id };
     if (existing.plan) plan = mergeRuns(existing.plan, plan);
     // mergeRuns returns the same object if there is nothing new. Then we need no free space.

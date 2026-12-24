@@ -45,8 +45,8 @@ Exports:
   - `done` is `true` only if the value is exactly `true`.
   - A `dueAt` that `Date.parse` cannot read becomes `""`. A valid one is saved as an ISO string.
   - Entries that are not objects are dropped from every list. Then only the first `LIMITS` entries of `steps`, `items` and `questions` are kept. A plan with no steps gets one empty step.
-  - An `id` that is missing, empty, not a string or longer than `shortText` is replaced with a new unique id. A repeated id stays on the first entry of that list that used it.
-  - Runs with an unknown `outcome`, or an `at` that `Date.parse` cannot read, are dropped. Runs listed in `deletedRuns` are dropped. Then only the last `LIMITS.runs` runs are kept, in order. `at` is saved as an ISO string.
+  - An `id` that is missing, empty, not a string or longer than `shortText` is replaced with a new unique id. A repeated id stays on the first entry of that list that used it. Runs have a different rule for repeated ids.
+  - Runs with an unknown `outcome`, or an `at` that `Date.parse` cannot read, are dropped. Runs listed in `deletedRuns` are dropped. A run that repeats the `id` of an earlier run is a copy, so it is dropped too. Then only the last `LIMITS.runs` runs are kept, in order. `at` is saved as an ISO string.
   - `deletedRuns` keeps the last `LIMITS.deletedRuns` usable ids, without repeats.
   - A list that is not an array (except `steps`) becomes `[]`. Unknown fields are removed.
 - `totalSeconds(plan)` returns the sum of the planned step times.
@@ -81,7 +81,7 @@ A session is `{ index, spent: [ms per step], since: ms or null, broke: boolean }
 2. `steps`: every step has a title and an owner.
 3. `time`: the planned total is not longer than the time limit.
 4. `backup`: both the trigger and the action are written.
-5. `drill`: the team has used the backup (`"broke"` or `"drill"`) in the current version of the demo.
+5. `drill`: the team has used the backup (`"broke"` or `"drill"`) in the current version of the demo, in a run of at least `MIN_BACKUP_SECONDS` (10).
 6. `runs`: the last two live runs of the current version are both good.
 
 A good run worked, finished inside the time limit and is a full run. "Inside the time limit" includes a run exactly at the limit. `isFullRun(plan, run)` returns `true` if the run took at least half of the planned total. So nobody can get "ready" by clicking through the steps. "Current version" means the run's `fingerprint` matches the plan's. Check 6 skips drills when it looks for the last two live runs. It also skips a run that worked but is not a full run: that run does not count, and it does not break the streak. A `"broke"` run is a live run that did not work, even if it was short.
@@ -105,7 +105,7 @@ A good run worked, finished inside the time limit and is a full run. "Inside the
 
 - `toText(plan)` returns a Markdown run sheet to paste into a chat: name, moment, time limit, numbered steps with owner and time, and the backup plan. If there are written submission items, it adds them as `- [ ]` or `- [x]` lines with their owners. Empty fields read `not decided yet`. An empty name reads `Untitled demo`. It does not include practice runs, notes or questions. Times read `m:ss`. Line breaks inside a field become spaces, so each field stays on its own line.
 - `toFile(plan)` returns formatted JSON. `fromFile(text)` parses it and returns `normalizePlan(...)`. Text that is not valid JSON throws `PlanError`.
-- `toLink(plan, base)` returns `base` with any old `#` part replaced by `#plan=` and the plan as base64url of its UTF-8 JSON. The link has no practice runs, no `deletedRuns` and no question answers. Browsers do not send the part after `#` to a server.
+- `toLink(plan, base)` returns `base` with any old `#` part replaced by `#plan=` and the plan as base64url of its UTF-8 JSON. The link has no practice runs, no `deletedRuns` and no question answers. Browsers do not send the part after `#` to a server. If the data is longer than `fromLink` accepts, it throws `PlanError` with a message that says to use a file.
 - `fromLink(hash)` returns the plan in a `#plan=` hash, or `null` if the hash is something else. It removes runs, `deletedRuns` and answers that someone added to the link by hand. Data that is too long (over 100,000 characters) or broken throws `PlanError`.
 
 ## Saving (`src/storage.js`)
@@ -113,14 +113,16 @@ A good run worked, finished inside the time limit and is a full run. "Inside the
 Each plan has its own key, `runthrough:plan:<id>`, so two projects can never overwrite each other. Saved text is the plan plus `savedAt`, an ISO date string.
 
 - `planKey(id)` returns the key for a plan.
-- `savePlan(storage, plan, now = Date.now())` returns `true`, or `false` if the storage throws. It also remembers the plan as the last one opened, in `runthrough:last`.
+- `savePlan(storage, plan, now = Date.now())` returns `true` or `false`. It never throws. It also remembers the plan as the last one opened, in `runthrough:last`.
+  - It first reads the copy that is saved now, and writes `mergeRuns(plan, copy)`. So two tabs that save one after the other keep the runs of both, and a deleted run stays deleted. The text comes from `plan`. The `plan` of the caller does not change.
+  - It returns `false` if the storage throws. It also returns `false`, and leaves the saved text as it is, if it cannot read that text.
 - `readSaved(text)` returns the plan in saved text, or throws `PlanError`.
 - `openPlan(storage, id)` returns `{ plan, problem }`. `problem` is `null`, or `plan` is `null` and `problem` is `"missing"`, `"unreadable"` or `"blocked"` (the storage throws). The plan always gets the `id` from its key, even if the saved text says something else.
 - `listPlans(storage)` returns `[{ id, name, savedAt, readable }]`, newest first. Text we cannot read has `readable: false`, an empty name and `savedAt: null`, and comes last. It never throws. Blocked storage returns `[]`.
 - `removePlan(storage, id)` returns `true`, or `false` if the storage throws.
 - `startPlan(storage, wantedId = null)` returns `{ plan, problem }` for a page that opens. It never returns a `null` plan.
-  1. It first moves a plan from the first beta. That version used the single key `runthrough:plan`. The plan is saved under its own key, and the old key is removed only after that worked. If its key already exists, the runs are merged. A plan without an `id` gets the fixed id `first-beta-plan`. Text it cannot read stays where it is. If the text under its own key is unreadable, the beta plan gets a new `id` instead. This step does not change which plan was opened last.
-  2. Then it opens `wantedId`, or else the last plan opened, or else the newest readable plan, or else a new plan. It skips plans that are missing or unreadable. If step 1 could not finish, for example because the storage is full, the beta plan is still in its old place. Then it comes after the last plan opened, and `problem` is `"blocked"`.
+  1. It first moves a plan from the first beta. That version used the single key `runthrough:plan`. The plan is saved under its own key, and the old key is removed only after that worked. If its key already exists, the runs are merged. A plan without an `id` gets the fixed id `first-beta-plan`. Text it cannot read stays where it is. If the text under its own key is unreadable, the beta plan gets a new `id` instead. If the browser blocks the read of its own key, the move stops and both texts stay as they are. This step does not change which plan was opened last.
+  2. Then it opens `wantedId`, or else the last plan opened, or else the newest readable plan, or else a new plan. It skips plans that are missing or unreadable. If step 1 could not finish, for example because the storage is full or a read is blocked, the beta plan is still in its old place. Then it comes after the last plan opened, and `problem` is `"blocked"`.
   3. `problem` is `"blocked"` if the storage throws, `"unreadable"` if the wanted or last plan could not be read, or `null`. Nothing unreadable is ever changed or removed.
 - `loadSettings(storage)` returns `{ sound: boolean }`. The default is `false`. `saveSettings(storage, settings)` returns `true` or `false`. The key is `runthrough:settings`.
 
