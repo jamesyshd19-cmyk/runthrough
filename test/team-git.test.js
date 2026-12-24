@@ -231,6 +231,21 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     assert.equal((await a.read()).tasks.length, 1);
   });
 
+  test("the page and the assistant can look at GitHub at the same time from one folder", async () => {
+    const { a, clone } = await repo();
+    const c = await clone("Cleo");
+    const branch = await begin(a);
+    await a.commit("a");
+    await a.git("push", "origin", branch);
+    await a.finishTask({});
+    const others = Array.from({ length: 3 }, () => openSession(a.folder));
+    for (const text of ["one", "two"]) {
+      await c.commit("other", text);
+      await c.git("push", "origin", "main");
+      for (const view of await Promise.all(others.map((session) => session.view()))) assert.equal(view.team.tasks[0].state, "done");
+    }
+  });
+
   test("personal Git settings do not change what Runthrough sees", async () => {
     const { a, clone } = await repo();
     const b = await clone("Ben");

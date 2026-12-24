@@ -120,14 +120,26 @@ export function openBranches(git) {
   let main;
   const has = (ref) => git(["rev-parse", "--verify", "--quiet", `${ref}^{commit}`], { ok: true });
 
+  /** The page and the assistant use the same folder. When both get a new commit at once, Git refuses one of them, and a new try finds the work done. */
+  async function getBranches(remote) {
+    for (let left = TRIES; ; left -= 1) {
+      // All branches by name, also in a copy of the repository that has only one branch or only the last commits.
+      const isShort = await git(["rev-parse", "--is-shallow-repository"]) === "true";
+      try {
+        return await git(["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", ...(isShort ? ["--unshallow"] : []), remote, `+refs/heads/*:refs/remotes/${remote}/*`]);
+      } catch (error) {
+        if (left <= 1 || !/cannot lock ref|\.lock'|shallow/i.test(error.git ?? "")) throw error;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 50 + Math.random() * 200));
+    }
+  }
+
   /** Gets all branches from GitHub. Never changes a file, the index or a branch of the person. */
   async function refresh() {
     const remote = await findRemote(git);
-    // All branches by name, also in a copy of the repository that has only one branch or only the last commits.
-    const isShort = await git(["rev-parse", "--is-shallow-repository"]) === "true";
     const [head] = await Promise.all([
       main ?? git(["ls-remote", "--symref", remote, "HEAD"]).then((answer) => plain(/^ref: refs\/heads\/(\S+)\s+HEAD/m.exec(answer)?.[1] ?? "main", "main branch")),
-      git(["fetch", "--quiet", "--no-tags", ...(isShort ? ["--unshallow"] : []), remote, `+refs/heads/*:refs/remotes/${remote}/*`]),
+      getBranches(remote),
     ]);
     main = head;
     return { remote, main: `${remote}/${main}` };
