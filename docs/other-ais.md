@@ -10,7 +10,7 @@ Runthrough gives no AI usage. You use your own AI, with its own limits and price
 1. Run the join command of your team, for example `npx -y github:jamesyshd19-cmyk/runthrough join ana/plant-pal`.
 2. When it asks for your AI, type `3` and the name of your AI. The command copies the project and adds you to the team.
 3. Connect Runthrough with one of the blocks below.
-4. Open the project folder in your AI and say: **Show the Runthrough team status.** The answer must name your team.
+4. Open the project folder in your AI and say: **Show the Runthrough team status.** The answer must have your name.
 5. When a task is ready for you, say: **Do my next Runthrough task.** The sentence is the same for each AI.
 
 The first start downloads Runthrough and can be slow. If it fails, start your AI again.

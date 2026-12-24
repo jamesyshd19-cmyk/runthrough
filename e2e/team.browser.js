@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
-import { checkName, emptyTeam, finish, hand, join, nextTask, reopen, release, removeTask, say, setPlan, start, waitsFor } from "../src/team.js";
+import { checkName, checkSeen, emptyTeam, finish, hand, join, nextTask, reopen, release, removeTask, say, setPlan, start, waitsFor } from "../src/team.js";
 import { invitation, joinCommand, joinPage } from "../src/invite.js";
 import { exampleTeam } from "../src/team-example.js";
 import { scenario, until } from "./browser.js";
@@ -43,6 +43,7 @@ function teamServer({ team = null, me = "", merged = [], empty = false, website 
         await state.hold;
         try {
           if (state.problem) throw Error(state.problem);
+          checkSeen(state.team, body.seen);
           actions[body.do](body);
         } catch (error) {
           return send("application/json", JSON.stringify({ ok: false, problem: error.message, code: error.code }));
@@ -781,7 +782,7 @@ scenario("when an AI stops in the middle, the page shows how to save the work, t
   await p.fill("#task-note", "No usage left");
   await p.click(/^Give it$/);
   await until(() => stopped.state.team.tasks[1].owner === "Ben", "The task was not given");
-  assert.deepEqual(stopped.state.posts.at(-1).body, { do: "hand", task: "T2", to: "Ben", owner: "Ana", stopped: true, note: "No usage left" });
+  assert.deepEqual(stopped.state.posts.at(-1).body, { do: "hand", task: "T2", to: "Ben", seen: stopped.state.posts.at(-1).body.seen, stopped: true, note: "No usage left" });
   await until(async () => !await p.visible("#task-dialog"), "The dialog stayed open");
   await until(async () => /Ready.*No usage left/.test(await task(p, "T2")), "The board did not change");
 }, stopped.serve);
@@ -867,16 +868,26 @@ scenario("a person who leaves gives all open tasks in one step, and a person who
   await p.click(/^Give them$/);
   await see(p, "#ask-text", /^Runthrough looked only at the work on T3\. Of the other tasks, the next person gets only the work that is on GitHub\.$/);
   // Ben starts T2 again while this question is open. An old yes may not stop the new work.
-  await change(start(release(before, "T2"), "Ben", "T2", Date.now() + 5));
-  await until(async () => !await p.evaluate('document.querySelector("#task-all").checked'), "The window did not change");
+  const again = leaving.state.team = start(release(before, "T2"), "Ben", "T2", Date.now() + 5); // The page has not looked yet.
   await p.click(/^Go on$/);
-  await see(p, "#task-problem", /^The task changed in the meantime, so nothing is saved\./);
+  await see(p, "#task-problem", /^T2 changed in the meantime, so nothing is saved\./);
+  assert.equal(leaving.state.team, again);
+  await change(again);
+  await untick("The tick stayed after T2 started again");
   await p.click("#task-all");
   await p.click(/^Give them$/);
   await p.click(/^Go on$/);
   await until(async () => !await p.visible("#task-dialog"), "The dialog stayed open");
-  assert.deepEqual(leaving.state.posts.at(-1).body, { do: "hand", task: ["T3", "T2"], to: "Ana", owner: "Ben", stopped: ["T2"], note: "Ben went home" });
+  assert.deepEqual(leaving.state.posts.at(-1).body, { do: "hand", task: ["T3", "T2"], to: "Ana", stopped: ["T2"], note: "Ben went home",
+    seen: ["T3", "T2"].map(id => { const { owner, state, startedAt } = again.tasks.find(item => item.id === id); return { id, owner, state, startedAt }; }) });
   assert.deepEqual(leaving.state.team.tasks.map(({ owner }) => owner), ["Ana", "Ana", "Ana", "Chloe", "Ana"]);
+
+  // A new board keeps the open part and the place of the keyboard.
+  await p.click("#show-T1");
+  await p.evaluate('document.querySelector("#show-T1").focus()');
+  await change(say(leaving.state.team, { from: "Ana", text: "Hello" }, Date.now()));
+  await see(p, "#messages, #team-messages", /Hello/);
+  assert.deepEqual(await p.evaluate('[document.activeElement.id, document.querySelector("#more-T1").open]'), ["show-T1", true]);
 
   // The next window starts without the tick, and a person with one open task has no such choice.
   await p.click("#change-T5");
@@ -893,3 +904,11 @@ scenario("a person who leaves gives all open tasks in one step, and a person who
   await see(p, "#ask-text", /^The task goes away for the whole team\. Its work stays on GitHub, on the branch t2-page, only if somebody pushed it\. A new task starts without that work\.$/);
   await p.click(/^Keep it$/);
 }, leaving.serve);
+
+const local = teamServer({ team: join(emptyTeam("Garden"), { name: "Ana", agent: "Codex" }), me: "Ana", repository: "" });
+scenario("without an address on GitHub, the plan is the next step", async open => {
+  const p = controls(await open());
+  await p.go(p.url);
+  await see(p, "#invite-note", /no address on GitHub/);
+  assert.deepEqual(await p.evaluate('["copy-invite", "copy-plan"].map(id => document.getElementById(id).classList.contains("primary"))'), [false, true]);
+}, local.serve);

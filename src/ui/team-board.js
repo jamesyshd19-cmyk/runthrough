@@ -73,7 +73,7 @@ function drawTask(view, task, onChange) {
     make("h4", { text: task.title }),
     ...(facts.length ? [make("dl", { className: "facts" }, facts)] : []),
     make("div", { className: "task-end" }, [
-      make("details", { id: `more-${task.id}` }, [make("summary", { text: moreName, "aria-label": `${moreName}, ${task.id}` }), make("dl", { className: "facts" }, more)]),
+      make("details", { id: `more-${task.id}` }, [make("summary", { id: `show-${task.id}`, text: moreName, "aria-label": `${moreName}, ${task.id}` }), make("dl", { className: "facts" }, more)]),
       ...(onChange ? [makeButton("Change", () => onChange(task.id), { id: `change-${task.id}`, className: "link task-change", "aria-label": `Change ${task.id}` })] : []),
     ]),
   ]);
