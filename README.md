@@ -16,7 +16,7 @@ Runthrough is free and open source. It has no AI, no account and no online serve
 
 ## Quick start
 
-Your team needs one GitHub repository with a first commit, and each person must be able to push to it. On GitHub, the owner adds people under **Settings → Collaborators**. Each person needs [Node.js](https://nodejs.org/) 22 or newer, [Git](https://git-scm.com/), and Claude Code or Codex.
+Your team needs one GitHub repository with a first commit, and each person must be able to push to it. On GitHub, the owner adds people under **Settings → Collaborators**. Each person needs [Node.js](https://nodejs.org/) 22 or newer, [Git](https://git-scm.com/), and Claude Code or Codex. Do you have a different AI, such as GitHub Copilot or Cursor? You can [connect it yourself](docs/other-ais.md). We have not tested a task with those yet.
 
 **1. One person joins and sends the link.** Run this in a terminal, with the name of your own repository:
 

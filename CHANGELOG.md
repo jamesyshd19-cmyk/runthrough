@@ -2,6 +2,13 @@
 
 ## Not released yet
 
+More AIs:
+
+- A person with a different AI can join the team too. The join command has a third answer, "a different one". It does everything except the connection, and shows the command and a guide. Before, it stopped without Claude Code or Codex.
+- A new guide, [Use a different AI](docs/other-ais.md), has the settings for GitHub Copilot, Cursor, Antigravity CLI and opencode. It says what we tested.
+
+Joining and the website:
+
 - `runthrough join owner/name` brings a friend into the team with one command: it copies the project, adds the name and connects their Claude Code or Codex. It shows what it will do and asks first.
 - The join command checks first that you can push to the project. If you are not signed in to GitHub, it asks and then starts GitHub's own sign-in in your browser. It says if the access is missing, if the account can only read, or if there is no connection. Runthrough does not see your password.
 - `runthrough setup` writes two files for the team's repository that connect the AI of each teammate.
