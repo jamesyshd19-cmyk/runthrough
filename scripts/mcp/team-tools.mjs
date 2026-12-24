@@ -64,7 +64,7 @@ export const teamTools = [
   },
   {
     name: "send_message",
-    description: "Sends a message to a teammate, or to everyone. Their assistant shows it the next time that it uses Runthrough. Use it when a name or a shape that others use changes, when you are blocked, or when you need a file of another person.",
+    description: "Sends a message to a teammate, or to everyone. Their assistant sees it when it looks at the team or starts a task. Use it when a name or a shape that others use changes, when you are blocked, or when you need a file of another person.",
     inputSchema: record({ to: person("A name, or leave it out for everyone"), text: text("The message"), task: number }, ["text"]),
     annotations: answer,
   },
