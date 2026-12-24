@@ -47,7 +47,7 @@ button:disabled { opacity: 0.55; cursor: not-allowed; transform: none; }
 
 :focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; border-radius: 2px; }
 .ready :focus-visible, .run :focus-visible, .contribute :focus-visible, footer :focus-visible { outline-color: #fff; }
-.hero :focus-visible { outline-color: var(--front); }
+.hero :focus-visible { outline-color: #fff; }
 main:focus { outline: none; }
 
 .wrap { width: 100%; max-width: 100rem; margin-inline: auto; padding-inline: var(--edge); }
@@ -56,31 +56,30 @@ main:focus { outline: none; }
 .skip { position: absolute; z-index: 5; top: 0; left: 0; padding: 0.75rem 1.25rem; color: var(--ink); background: #fff; transform: translateY(-110%); }
 .skip:focus { transform: none; }
 
-/* First screen: the colour drains from the top as the step's time runs out. */
-.hero { --owner: var(--blue); --front: #fff; --back: var(--ink); position: relative; display: flex; flex-direction: column; min-height: 100svh; overflow: hidden; color: var(--front); background: var(--back); }
-/* Over time: a white screen and a red clock, as in the app. */
-.hero.is-over { --front: var(--ink); --back: #fff; }
-.is-over :is(.stage-time, .stage-state) { color: var(--late); }
-.is-over .fill { visibility: hidden; }
-.hero button { color: var(--front); background: var(--back); border-color: var(--front); }
-.hero button:hover { background: color-mix(in srgb, var(--back) 88%, var(--front)); }
-.hero .button { color: var(--back); background: var(--front); border-color: var(--front); }
-.hero .button:hover { background: color-mix(in srgb, var(--front) 88%, var(--back)); }
-.hero .outline { color: var(--front); background: transparent; }
-.hero .outline:hover { color: var(--back); background: var(--front); }
-.fill { position: absolute; inset: 0; background: var(--owner); transform-origin: bottom; transition: transform 200ms linear; }
-.top { position: relative; display: flex; flex-wrap: wrap; gap: 0 2rem; align-items: center; justify-content: space-between; padding-block: 1rem; }
+.hero { display: flex; flex-direction: column; min-height: 100svh; color: #fff; background: var(--ink); }
+.top { display: flex; flex-wrap: wrap; gap: 0 2rem; align-items: center; justify-content: space-between; padding-block: 1rem; }
 .wordmark { font: 700 1.75rem/1 var(--display); }
 .wordmark span { margin-left: 0.35rem; font: 600 1rem/1 var(--text); white-space: nowrap; }
 .top nav { display: flex; gap: clamp(1rem, 2.5vw, 2rem); }
 .top nav a { display: inline-flex; align-items: center; min-height: 2.75rem; font-size: 1.0625rem; font-weight: 600; text-decoration: none; }
 .top nav a:hover { text-decoration: underline; }
-.hero-main { position: relative; flex: 1; display: flex; flex-direction: column; justify-content: space-between; gap: 2rem; padding-block: clamp(1rem, 3svh, 2.5rem) clamp(1.25rem, 3svh, 2.5rem); }
+.hero-main { flex: 1; display: flex; flex-direction: column; }
+.pitch { padding-block: clamp(1rem, 3svh, 2.5rem) clamp(1.5rem, 4svh, 3rem); }
 .pitch-row { display: flex; flex-wrap: wrap; gap: 1.5rem 4rem; align-items: center; margin-top: clamp(1.25rem, 3svh, 2rem); }
 .pitch-row > p:first-child { max-width: 35rem; font-size: clamp(1.125rem, 1.5vw, 1.3125rem); }
 .actions { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; }
 
-.stage { display: grid; grid-template: "time now" 1fr "time buttons" auto / minmax(0, 7fr) minmax(0, 5fr); gap: 0.75rem 2rem; }
+/* The colour drains from the top as the step's time runs out. */
+.stage { --owner: var(--blue); --front: #fff; --back: var(--ink); position: relative; flex: 1; display: flex; overflow: hidden; color: var(--front); background: var(--back); }
+.fill { position: absolute; inset: 0; background: var(--owner); transform-origin: bottom; transition: transform 200ms linear; }
+/* Over time: a white screen and a red clock, as in the app. */
+.stage.is-over { --front: var(--ink); --back: #fff; }
+.is-over :is(.stage-time, .stage-state) { color: var(--late); }
+.is-over .fill { visibility: hidden; }
+.stage button { color: var(--front); background: var(--back); border-color: var(--front); }
+.stage button:hover { background: color-mix(in srgb, var(--back) 88%, var(--front)); }
+.stage :focus-visible { outline-color: var(--front); }
+.stage-body { position: relative; display: grid; grid-template: "time now" 1fr "time buttons" auto / minmax(0, 7fr) minmax(0, 5fr); gap: 0.75rem 2rem; padding-block: clamp(1.25rem, 3svh, 2.5rem); }
 /* The numerals have empty space above and below, so the line is shorter than the letters. */
 .stage-time { grid-area: time; align-self: end; font: 700 min(23.5vw, 48svh, 24rem)/0.74 var(--display); font-variant-numeric: tabular-nums; white-space: nowrap; margin-left: -0.03em; padding-bottom: 0.03em; }
 .stage-now { grid-area: now; align-self: end; min-width: 0; }
@@ -88,11 +87,13 @@ main:focus { outline: none; }
 .stage-hint { margin-bottom: 0.75rem; padding-bottom: 0.75rem; border-bottom: 3px solid; font-size: clamp(1.125rem, 1.5vw, 1.3125rem); font-weight: 600; line-height: 1.35; }
 .stage-count { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1.5rem; font-variant-numeric: tabular-nums; }
 .stage-count .over { padding: 0 0.6rem; color: var(--back); background: var(--front); font-weight: 600; }
-.stage-owner { margin-top: 0.5rem; font: 700 clamp(2.5rem, 5vw, 4.5rem)/1.05 var(--display); }
+.stage-count .strong { font-weight: 700; }
+.stage-who { display: flex; flex-wrap: wrap; gap: 0 1.5rem; align-items: baseline; justify-content: space-between; margin-top: 0.5rem; }
+.stage-owner { font: 700 clamp(2.5rem, 5vw, 4.5rem)/1.05 var(--display); }
 .stage-title { font-size: clamp(1.25rem, 1.9vw, 1.75rem); line-height: 1.25; }
 .stage-title { min-height: 2.5em; }
 .stage-backup { margin-top: 0.5rem; padding: 0.75rem 1rem; color: var(--back); background: var(--front); border-radius: 6px; }
-.stage-state { min-height: 1.2em; margin-bottom: 0.5rem; font: 700 clamp(1.5rem, 2.4vw, 2.25rem)/1.2 var(--display); }
+.stage-state { font: 700 clamp(1.5rem, 2.4vw, 2.25rem)/1.2 var(--display); }
 .controls { display: flex; flex-wrap: wrap; gap: 0.6rem; }
 #next { min-width: 8rem; }
 #pause { min-width: 7rem; }
@@ -135,13 +136,12 @@ picture img { width: 100%; }
 .edit label { font-weight: 600; }
 .edit textarea { display: block; width: 100%; margin: 0.5rem 0 0.75rem; padding: 0.75rem 1rem; color: var(--ink); background: #fff; border: 0; border-radius: 4px; font-size: 1.25rem; line-height: 1.4; resize: vertical; }
 .verdict-count { font-size: clamp(1.125rem, 1.5vw, 1.375rem); font-weight: 600; }
-.meter { display: grid; grid-template-columns: repeat(6, 1fr); gap: 0.375rem; margin-block: 0.75rem 0.5rem; }
+.meter { display: grid; grid-template-columns: repeat(6, 1fr); gap: 0.375rem; margin-block: 0.75rem 1rem; }
 .meter span { height: clamp(2.25rem, 4vw, 3.5rem); color: var(--ink); background: #fff; border: 3px solid #fff; font-size: clamp(1.25rem, 2.2vw, 2rem); font-weight: 700; line-height: calc(clamp(2.25rem, 4vw, 3.5rem) - 6px); text-align: center; }
 .meter span::before { content: "✓"; }
 .meter .todo { background: transparent; }
 .meter .todo::before { content: none; }
-/* Two lines, so nothing moves when the words change. */
-.verdict { display: grid; align-content: center; min-height: 2.1em; font: 700 min(5.2vw, 5.25rem)/1.05 var(--display); text-wrap: balance; }
+.verdict { font: 700 min(5.6vw, 5.75rem)/1.1 var(--display); text-wrap: balance; }
 .checks { display: grid; margin-top: 1.5rem; font-size: clamp(1.125rem, 1.5vw, 1.375rem); }
 .checks li { display: grid; grid-template-columns: 2.25rem 1fr; padding: 0.7rem 0; border-top: 1px solid rgb(255 255 255 / 0.5); line-height: 1.35; }
 .checks li::before { content: "✓" / "Done:"; font-weight: 700; }
@@ -151,15 +151,9 @@ picture img { width: 100%; }
 .checks .stale small { display: none; }
 .checks .stale::after { content: "The demo changed. Do this again."; grid-column: 2; font-weight: 500; }
 
-.after { padding-block: var(--space); }
-.after h2 { max-width: 13em; }
-.after-grid { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: clamp(2rem, 3vw, 3rem); margin-top: clamp(2rem, 4vw, 3.5rem); }
-.question { background: var(--blue); }
-.question img { height: 100%; object-fit: contain; object-position: top; }
-.submission { display: flex; flex-direction: column; gap: 1.25rem; justify-content: space-between; }
-.submission h3 { font: 700 clamp(2rem, 3.2vw, 3rem)/1.05 var(--display); }
-.submission p { margin-top: -0.5rem; font-size: clamp(1.125rem, 1.5vw, 1.25rem); }
-.submission picture { border: 1px solid var(--ink); }
+.questions { padding-top: var(--space); }
+.questions .two { align-items: end; }
+.questions picture { margin-top: clamp(2rem, 4vw, 3.5rem); }
 
 .run { color: #fff; background: var(--ink); padding-block: var(--space); }
 .run-top { display: flex; flex-wrap: wrap; gap: 1.5rem 3rem; align-items: end; justify-content: space-between; }
@@ -194,13 +188,10 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 0.75rem 2rem; align-items: c
 @media (min-width: 56.01rem) and (max-width: 63.9rem) {
   .controls { display: grid; grid-template-columns: 1fr 1fr; }
 }
-@media (max-width: 70rem) {
-  .after-grid { grid-template-columns: minmax(0, 1fr); }
-}
 @media (max-width: 56rem) {
   .two, .practise .wrap, .run-notes { grid-template-columns: minmax(0, 1fr); }
   .practise .wrap > div { order: -1; }
-  .stage { grid-template: "now" "time" "buttons" / minmax(0, 1fr); gap: 0.75rem; }
+  .stage-body { grid-template: "now" "time" "buttons" / minmax(0, 1fr); gap: 0.75rem; }
   .stage-time { justify-self: start; padding-top: 0.08em; font-size: min(38vw, 40svh); }
   .is-broken .stage-time { font-size: 24vw; }
   .verdict { font-size: min(11vw, 5rem); }
@@ -208,8 +199,8 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 0.75rem 2rem; align-items: c
 @media (max-width: 40rem) {
   .top { gap: 0 1rem; padding-block: 0.375rem; }
   .top nav a:not(:first-child) { display: none; }
-  .hero-main { gap: 0.75rem; padding-top: 0.25rem; }
-  .stage { gap: 0.375rem; }
+  .pitch { padding-block: 0.25rem 0.875rem; }
+  .stage-body { gap: 0.25rem; padding-block: 0.75rem 1.25rem; }
   h1 { font-size: min(12.2vw, 4rem); text-wrap: wrap; }
   .pitch-row { gap: 0.875rem; margin-top: 0.625rem; }
   .stage-time { font-size: min(35vw, 40svh); }
@@ -217,12 +208,13 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 0.75rem 2rem; align-items: c
   .actions { width: 100%; }
   .actions .button { flex: 1 1 auto; padding-inline: 0.75rem; }
   .stage-hint { margin-bottom: 0.5rem; padding-bottom: 0.5rem; font-size: 1rem; }
-  .stage-owner { margin-top: 0.125rem; }
+  .stage-who { margin-top: 0.125rem; }
   .controls { display: grid; grid-template-columns: 1fr 1fr; }
   .controls button { min-width: 0; }
 }
 @media (max-width: 22rem) {
   .top nav { display: none; }
+  .stage-state { font-size: 1.25rem; }
   .actions .button { padding-inline: 0.25rem; }
 }
 @media (prefers-reduced-motion: reduce) {

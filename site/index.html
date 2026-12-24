@@ -26,9 +26,7 @@
 <body>
   <a class="skip" href="#main">Skip to the main text</a>
 
-  <!-- The first screen is a practice run. The colour behind everything is the timer. -->
-  <div class="hero" id="hero">
-    <div class="fill" id="fill"></div>
+  <div class="hero">
     <header class="top wrap">
       <p class="wordmark">Runthrough <span>Early beta</span></p>
       <nav aria-label="Page">
@@ -38,8 +36,8 @@
       </nav>
     </header>
 
-    <main id="main" class="hero-main wrap" tabindex="-1">
-      <section class="pitch" aria-labelledby="title">
+    <main id="main" class="hero-main" tabindex="-1">
+      <section class="pitch wrap" aria-labelledby="title">
         <h1 id="title">Practise your hackathon demo against the clock.</h1>
         <div class="pitch-row">
           <p>A free, open-source tool for hackathon teams. Give each person a step and a time, then practise until you are ready.</p>
@@ -50,25 +48,28 @@
         </div>
       </section>
 
-      <section class="stage" aria-label="A short practice run you can control">
-        <div class="stage-now">
-          <p class="stage-hint" id="hint">A sample run. The colour is the time left.</p>
-          <p class="stage-count"><span id="count">Step 1 of 4</span><span id="total">0:50 left in total</span></p>
-          <p class="stage-owner" id="owner">Ana</p>
-          <p class="stage-title" id="step">Show the problem</p>
-          <p class="stage-backup" id="backup" hidden><strong>Use the backup.</strong> Ben says “here is one from this morning” and plays the 30-second video.</p>
-        </div>
-        <p class="stage-time" id="time" role="timer" aria-live="off">0:10</p>
-        <div class="stage-buttons">
-          <p class="stage-state" id="state"></p>
-          <div class="controls" id="controls" hidden>
-            <button type="button" id="next">Next</button>
-            <button type="button" id="back">Back</button>
-            <button type="button" id="pause">Pause</button>
-            <button type="button" id="broke">It broke</button>
+      <!-- A small practice run. The colour behind it is the timer. The headline stays outside, so the edge never cuts it. -->
+      <section class="stage" id="stage" aria-label="A short practice run you can control">
+        <div class="fill" id="fill"></div>
+        <div class="stage-body wrap">
+          <div class="stage-now">
+            <p class="stage-hint">A sample run. The colour is the time left.</p>
+            <p class="stage-count"><span id="count">Step 1 of 4</span><span id="total">0:50 left in total</span></p>
+            <p class="stage-who"><span class="stage-owner" id="owner">Ana</span> <span class="stage-state" id="state"></span></p>
+            <p class="stage-title" id="step">Show the problem</p>
+            <p class="stage-backup" id="backup" hidden><strong>Use the backup.</strong> Ben says “here is one from this morning” and plays the 30-second video.</p>
           </div>
+          <p class="stage-time" id="time" role="timer" aria-live="off">0:10</p>
+          <div class="stage-buttons">
+            <div class="controls" id="controls" hidden>
+              <button type="button" id="next">Next</button>
+              <button type="button" id="back">Back</button>
+              <button type="button" id="pause">Pause</button>
+              <button type="button" id="broke">It broke</button>
+            </div>
+          </div>
+          <p class="hidden-text" id="announce" aria-live="polite"></p>
         </div>
-        <p class="hidden-text" id="announce" aria-live="polite"></p>
       </section>
     </main>
   </div>
@@ -78,12 +79,12 @@
       <h2 id="problem-title"><span>You build for 24 hours.</span> <span>Judges see three minutes.</span></h2>
     </div>
     <div class="day" aria-hidden="true">
-      <div class="day-bar"><span>24:00</span></div>
+      <div class="day-bar"><span>24 h</span></div>
       <div class="day-demo"></div>
     </div>
     <div class="wrap day-end">
       <p class="lead">If this bar is a 24-hour hackathon, the thin red line at the end is a three-minute demo. Practise that part too.</p>
-      <p class="day-label" aria-hidden="true">3:00</p>
+      <p class="day-label" aria-hidden="true">3 min</p>
     </div>
   </section>
 
@@ -112,7 +113,7 @@
         <img src="images/times-768.png" width="1472" height="1616" loading="lazy" decoding="async" alt="Planned times against actual times after one practice run. “Show the problem” took 0:41 and not 0:30, so it is 0:11 over. “Put the sensor in dry soil and wait for the message” is 0:06 over. The other two steps are under their time.">
       </picture>
       <div>
-        <h2 id="practise-title">See who ran over.</h2>
+        <h2 id="practise-title">See which step ran over.</h2>
         <p class="lead">After each run, compare the plan with the real times. Then write down one thing to fix before the next run.</p>
         <p class="lead">Ask someone who did not build the feature to present. If they can run it, anyone on the team can.</p>
       </div>
@@ -137,10 +138,10 @@
   <section class="ready is-ready" id="ready" aria-labelledby="ready-title">
     <div class="wrap two">
       <div>
-        <h2 id="ready-title">When the demo changes, “ready” starts again.</h2>
-        <p class="lead">You are ready when the plan is complete, you have practised the backup, and your last two live runs worked inside the time limit. Only runs of the demo you have now count.</p>
+        <h2 id="ready-title">“Ready” means you practised this exact demo.</h2>
+        <p class="lead">Complete the plan, practise the backup, and do two good runs in a row inside the time limit. If you change the demo, those runs no longer count.</p>
         <div class="edit" id="edit" hidden>
-          <label for="moment">Try it: change one word of this demo</label>
+          <label for="moment">Try it: change one word</label>
           <textarea id="moment" rows="3" maxlength="400" autocomplete="off" spellcheck="false">A dry plant sends a message to its owner, and the owner waters it</textarea>
           <button type="button" id="restore" disabled>Put it back</button>
         </div>
@@ -157,35 +158,23 @@
           <li>Fits the time limit</li>
           <li>A backup plan</li>
           <li data-check="run">Backup practised <small>In a run of at least 10 seconds</small></li>
-          <li data-check="run">Two good runs in a row <small>Each takes at least half of the planned time</small></li>
+          <li data-check="run">Two good runs in a row <small>At least half of the planned time, and 3 seconds for each step</small></li>
         </ul>
       </div>
     </div>
   </section>
 
-  <section class="after" aria-labelledby="after-title">
-    <div class="wrap">
-      <h2 id="after-title">Then the judges ask questions. Practise those too.</h2>
-      <div class="after-grid">
-        <picture class="question">
-          <source media="(max-width: 29.99rem)" srcset="images/question-320.png" width="640" height="960">
-          <source media="(max-width: 47.99rem)" srcset="images/question-480.png" width="960" height="880">
-          <source media="(max-width: 70rem)" srcset="images/question-768.png" width="1536" height="1000">
-          <source media="(max-width: 86rem)" srcset="images/question-480.png" width="960" height="880">
-          <img src="images/question-768.png" width="1536" height="1000" loading="lazy" decoding="async" alt="One question fills a blue screen, the colour for Ana, who answers it: “What do people use today, and why is this better?” Her answer is below the question.">
-        </picture>
-        <div class="submission">
-          <h3>Do not forget to submit</h3>
-          <p>Keep the deadline and the list of things to hand in with the same plan. Each item has an owner.</p>
-          <picture>
-            <source media="(max-width: 29.99rem)" srcset="images/submission-320.png" width="632" height="760">
-            <source media="(max-width: 47.99rem)" srcset="images/submission-480.png" width="940" height="712">
-            <source media="(max-width: 70rem)" srcset="images/submission-768.png" width="1472" height="604">
-            <img src="images/submission-480.png" width="940" height="712" loading="lazy" decoding="async" alt="Two items in the submission list. Ben has recorded the demo video. Chloe must still publish the code and copy the public link.">
-          </picture>
-        </div>
-      </div>
+  <section class="questions" aria-labelledby="questions-title">
+    <div class="wrap two">
+      <h2 id="questions-title">Then the judges ask questions.</h2>
+      <p class="lead">Decide who answers what, and practise with the answers hidden. The same plan also holds your submission list and its deadline.</p>
     </div>
+    <picture>
+      <source media="(max-width: 29.99rem)" srcset="images/question-320.png" width="640" height="712">
+      <source media="(max-width: 47.99rem)" srcset="images/question-480.png" width="960" height="592">
+      <source media="(max-width: 74.99rem)" srcset="images/question-768.png" width="1536" height="682">
+      <img src="images/question-1280.png" width="2560" height="1046" loading="lazy" decoding="async" alt="One question fills a blue screen, the colour for Ana, who answers it: “What do people use today, and why is this better?” Her answer is below the question.">
+    </picture>
   </section>
 
   <section class="run" id="run" aria-labelledby="run-title">

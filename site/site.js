@@ -54,18 +54,18 @@ function draw() {
   // Over time, the screen turns white, as in the app. A paused run stays dark.
   const isOver = !finished && !paused && left <= 0;
 
-  $("hero").style.setProperty("--owner", step.colour);
-  $("hero").classList.toggle("is-over", isOver);
-  $("hero").classList.toggle("is-broken", broke && !finished);
+  $("stage").style.setProperty("--owner", step.colour);
+  $("stage").classList.toggle("is-over", isOver);
+  $("stage").classList.toggle("is-broken", broke && !finished);
   $("fill").style.transform = `scaleY(${finished ? 1 : Math.max(0, share)})`;
   setText("time", formatTime(finished ? used : left));
   setText("count", finished ? "Run finished" : `Step ${index + 1} of ${STEPS.length}`);
-  setText("total", totalLeft < 0 ? `${formatTime(-totalLeft)} over the limit` : `${formatTime(totalLeft)} left in total`);
+  setText("total", finished ? `${formatTime(used)} used of ${formatTime(LIMIT)}` : totalLeft < 0 ? `${formatTime(-totalLeft)} over the limit` : `${formatTime(totalLeft)} left in total`);
   $("total").classList.toggle("over", totalLeft < 0);
-  setText("owner", finished ? "Finished" : step.owner);
-  setText("step", finished ? `${used > LIMIT ? "Too long" : "On time"}. Fix one thing, then go again.` : step.title);
-  setText("hint", `This sample ${finished ? "run is finished" : paused ? "run is paused" : "plays by itself"}. The colour is the time left.`);
-  setText("state", finished ? "" : paused ? "Paused" : !isOver ? "" : index === STEPS.length - 1 ? "Over time. Finish." : "Over time. Move on.");
+  $("total").classList.toggle("strong", finished);
+  setText("owner", finished ? (used > LIMIT ? "Too long" : "On time") : step.owner);
+  setText("step", finished ? "Fix one thing, then go again." : step.title);
+  setText("state", finished ? "" : paused ? "Paused" : !isOver ? "Playing by itself" : index === STEPS.length - 1 ? "Over time. Finish." : "Over time. Move on.");
   setText("next", finished ? "Restart" : index === STEPS.length - 1 ? "Finish" : "Next");
   setText("pause", paused ? "Continue" : "Pause");
   $("back").disabled = finished || index === 0;
@@ -126,7 +126,7 @@ $("broke").addEventListener("click", () => {
   pressed();
 });
 
-new IntersectionObserver(([entry]) => { onScreen = entry.isIntersecting; }).observe(document.querySelector(".stage"));
+new IntersectionObserver(([entry]) => { onScreen = entry.isIntersecting; }).observe($("stage"));
 $("controls").hidden = false;
 draw();
 setInterval(tick, 200);
@@ -147,7 +147,7 @@ function drawReady() {
   const done = checks.filter((check) => !check.classList.contains("todo")).length;
   [...$("meter").children].forEach((part, index) => part.classList.toggle("todo", checks[index].classList.contains("todo")));
   $("ready").classList.toggle("is-ready", done === checks.length);
-  setText("verdict-count", same ? "All six checks done" : `Not ready yet: ${done} of 6 done`);
+  setText("verdict-count", done === checks.length ? "All six checks done" : `Not ready yet: ${done} of 6 done`);
   setText("verdict", same ? "Ready to show" : moment ? "Practise the backup" : "Decide the one thing judges must see");
   $("restore").disabled = same;
 }
