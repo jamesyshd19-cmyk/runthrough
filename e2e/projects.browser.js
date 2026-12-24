@@ -1,0 +1,72 @@
+import assert from "node:assert/strict";
+import { scenario, until } from "./browser.js";
+import { controls } from "./controls.js";
+
+scenario("duplicate a plan, edit the copy and reopen the original", async open => {
+  const p = controls(await open());
+  await p.fill("#name", "Original project");
+  await p.fill("#moment", "Measure rainfall");
+  await p.click(/^Your plans$/i);
+  await p.click(/duplicate/i);
+  assert.equal(await p.value("#name"), "Original project copy");
+  await p.fill("#moment", "Measure temperature");
+  await p.click(/plans/i);
+  await p.click(/^Open: Original project$/);
+  assert.equal(await p.value("#moment"), "Measure rainfall");
+  await p.go();
+  assert.equal(await p.value("#name"), "Original project");
+});
+
+scenario("submission tasks and judge questions survive a reload", async open => {
+  const p = controls(await open());
+  await p.fill("#name", "Field trip");
+  await p.click(/Submission/i);
+  await p.click(/Add (an? )?item/i);
+  await p.fill('[id^="item-"]', "Send the video");
+  await p.click('#items input[type="checkbox"]');
+  await p.click(/Questions/i);
+  await p.click(/Add (a )?question/i);
+  await p.fill('[id^="question-"]', "What does it cost?");
+  await p.fill('[id^="answer-"]', "Five dollars");
+  await p.click(/^Practise the questions$/i);
+  assert.equal(await p.text("#quiz-question"), "What does it cost?");
+  assert.equal(await p.text("#quiz-answer"), "");
+  await p.click(/^Show the answer$/i);
+  assert.equal(await p.text("#quiz-answer"), "Five dollars");
+  await p.click("#quiz-close");
+  await p.go();
+  const { plan } = await p.download();
+  assert.equal(plan.submission.items[0].text, "Send the video");
+  assert.equal(plan.submission.items[0].done, true);
+  assert.equal(plan.questions[0].text, "What does it cost?");
+  assert.equal(plan.questions[0].answer, "Five dollars");
+});
+
+scenario("a share link opens a separate copy without runs or answers", async open => {
+  const p = controls(await open(() => {
+    // Keep the test link off the system clipboard.
+    Object.defineProperty(navigator, "clipboard", {
+      value: { async writeText(text) { window.copied = text; } },
+    });
+  }));
+  await p.click(/example/i);
+  await p.start();
+  await p.save("Do not share");
+  await p.click(/Questions/i);
+  await p.fill('[id^="question-"]', "Who helped?");
+  await p.fill('[id^="answer-"]', "Private answer");
+  const { plan } = await p.download();
+  await p.click(/^Share or save$/i);
+  await p.click(/^Copy a link$/i);
+  const link = await until(() => p.evaluate("window.copied"), "No link copied");
+  assert.ok(link.startsWith(p.url + "#plan="));
+  const recipient = controls(await open(null, link));
+  await recipient.click(/Open as|Open shared|Open this plan/i);
+  await until(() => recipient.evaluate('location.hash === ""'), "Share link was not cleared");
+  const { plan: copy } = await recipient.download();
+  assert.notEqual(copy.id, plan.id);
+  assert.equal(copy.name, plan.name);
+  assert.deepEqual(copy.runs, []);
+  assert.equal(copy.questions[0].text, "Who helped?");
+  assert.equal(copy.questions[0].answer, "");
+});

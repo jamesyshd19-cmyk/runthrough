@@ -1,57 +1,65 @@
 # Runthrough
 
-Practise your hackathon demo until it is ready to show.
+Plan a hackathon demo, practise it against a clock and check if you are ready to show it.
 
-Teams often finish the build and then rush the demo. Runthrough helps you agree on the one thing judges must see, decide who shows each part, and practise against the clock.
+**Early beta.** No hackathon team has tested it yet.
 
-![A practice run. The screen is the timer, and its colour shows whose turn it is.](docs/practice-run.png)
+![A practice run with a timer and the current speaker](docs/practice-run.png)
 
-**This is an early beta.** No hackathon team has tested it yet.
+## Quick start
 
-## What it does
+1. On GitHub, select **Code → Download ZIP**. Extract the ZIP.
+2. Install [Node.js](https://nodejs.org/) 22 or newer. Open a terminal in the folder with `package.json`.
+3. Run `npm start`. There are no packages to install.
 
-- **Plan the demo.** Write the one thing judges must see. Give each step an owner and a time.
-- **Practise it.** During a run, the whole screen is the timer. Each teammate has a colour, so everyone can see whose turn it is from across the room.
-- **Plan for failure.** Decide when to switch to a backup and what to do. Then practise it.
-- **Know if you are ready.** You need one backup practice, and your last two live runs must work inside the time limit. If you change the demo, those checks start again.
+The app opens in your browser. If it does not, open the address in the terminal.
+The server runs only on your computer. It tries port 4173 first, then the next free port.
+Set `NO_OPEN=1` to skip the browser launch. Press Ctrl+C to stop the server.
 
-There is no login and no server. Your plan stays in your browser. Use **Save file** to move it to another laptop.
+## Try a demo
 
-## Run it on your computer
+- Start with the example or make your own plan. Write the moment the judges must see.
+- Give each step a speaker, a time and optional notes. Keep the total within the event limit.
+- Decide when to switch to a backup and what to show. Practise the switch.
+- Run the demo. Record what happened. To pass the practice checks, use the backup at least once and finish two successful live runs in a row within the limit. A successful run must take at least half the planned time to count.
+- Change a step, the key moment, the limit or the backup and practise again. Earlier runs stay in the history.
+- Track submission tasks and deadlines. Write answers to questions from judges, then practise with the answers hidden.
 
-You need [Node.js](https://nodejs.org) 22 or newer. There is nothing else to install.
+## Saving and sharing
 
-```sh
-npm start
-```
+You can keep several plans in one browser. Tabs on the same address share saved plans.
+A different port, browser or device has separate storage. Clearing browser data can erase your plans.
+Use **Share or save → Save file** to keep a JSON copy with runs and answers.
+Use **Your plans → Open file** to restore it. A file with the same plan ID replaces the text and combines the run histories.
+You can also print a run sheet.
 
-Open http://127.0.0.1:4173 in your browser.
+A share link contains a copy of the plan, including notes. It leaves out runs and answers.
+Anyone with the link can read it. Check the contents before you share it.
+A link to 127.0.0.1 only works if the recipient also runs the app at that address.
 
-## Run the tests
+There is no account or live sync between devices. Each plan keeps up to 50 runs.
+Runthrough relies on your report of what worked. It cannot test your demo or record your screen.
 
-```sh
-npm test
-```
+## Code map
 
-## Find your way around the code
-
-| File | What it does |
+| Path | Purpose |
 | --- | --- |
-| `index.html`, `styles.css` | The page and how it looks |
-| `src/app.js` | Reads the page, calls the rules, draws the result |
-| `src/plan.js` | The plan, its limits, and cleaning of files people open |
-| `src/session.js` | The clock for one practice run |
-| `src/readiness.js` | Decides if the demo is ready |
-| `src/share.js`, `src/storage.js` | Copying, saving and loading |
-| `test/` | One test file for each rule file |
+| `index.html`, `styles.css` | App layout and appearance |
+| `src/app.js`, `src/ui/` | Screen updates and user actions |
+| `src/plan.js`, `src/starters.js` | Plan data, limits and examples |
+| `src/session.js`, `src/readiness.js` | Timing and readiness checks |
+| `src/submission.js` | Checklist progress and deadline |
+| `src/share.js`, `src/storage.js` | Files, links and browser storage |
+| `site/` | Project website |
+| `scripts/` | Local server and build |
 
-[How it works](docs/how-it-works.md) lists every rule. Start there, then read `src/readiness.js`. It is short, and it holds the main idea.
+## Tests and build
 
-## Known limits
+- `npm test` runs the rule tests in `test/`.
+- `npm run test:browser` runs the app tests in `e2e/` with an installed Chrome, Chromium or Edge. It skips them if it finds none. Set `CHROME_PATH` to the browser executable if needed.
+- `npm run build` replaces `dist/` with the website and the app in `dist/app/`. The output is ready for static hosting such as GitHub Pages. The command does not publish it.
 
-- One plan per browser. Teammates do not see changes live. Use one tab at a time, because every tab shows the plan that was saved last.
-- The readiness result depends on honest answers. It cannot check that your app works.
-- It does not record your screen.
+See [How it works](docs/how-it-works.md) and [Contributing](CONTRIBUTING.md).
 
 ## License
 

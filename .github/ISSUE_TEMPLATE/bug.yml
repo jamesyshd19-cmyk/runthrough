@@ -1,0 +1,20 @@
+name: Bug report
+description: Tell us how to repeat a problem.
+body:
+  - type: textarea
+    id: steps
+    attributes:
+      label: What steps caused the problem?
+      description: Use sample data. Leave out private links and plans.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What did you expect and what happened?
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser, version and operating system

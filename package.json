@@ -8,6 +8,8 @@
   "engines": { "node": ">=22" },
   "scripts": {
     "start": "node scripts/serve.mjs",
-    "test": "node --test"
+    "build": "node scripts/build.mjs",
+    "test": "node --test \"test/*.test.js\"",
+    "test:browser": "node --test --test-concurrency=2 \"e2e/*.browser.js\""
   }
 }

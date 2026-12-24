@@ -1,0 +1,80 @@
+import assert from "node:assert/strict";
+import { readFile, readdir } from "node:fs/promises";
+import { join } from "node:path";
+import { until } from "./browser.js";
+
+// This function runs in the page. Use the control name, or a selector for repeated fields.
+function find(selector, name) {
+  return [...document.querySelectorAll(selector)].find(el => {
+    const label = el.getAttribute("aria-label") || el.labels?.[0]?.innerText || el.innerText;
+    return el.checkVisibility() && (!name || name.test(label.trim()));
+  });
+}
+
+export function controls(page) {
+  const { evaluate, send, key } = page;
+  const element = target => target instanceof RegExp
+    ? `(${find})('button, [role="button"], summary, .views a', ${target})`
+    : `(${find})(${JSON.stringify(target)})`;
+  const visible = target => evaluate(`Boolean(${element(target)})`);
+  const wait = target => until(() => visible(target), "Expected to see " + target);
+  const text = target => evaluate(`${element(target)}?.innerText`);
+  const value = target => evaluate(`${element(target)}?.value`);
+  async function click(target) {
+    await wait(target);
+    await evaluate(`{
+      const control = ${element(target)};
+      if (control.disabled) throw Error("Disabled: " + control.innerText);
+      control.click();
+    }`);
+  }
+  async function fill(target, value) {
+    await wait(target);
+    await evaluate(`{
+      const field = ${element(target)};
+      field.focus();
+      field.value = ${JSON.stringify(value)};
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+      field.dispatchEvent(new Event("change", { bubbles: true }));
+    }`);
+  }
+  async function upload(path) {
+    await click(/^Your plans$/i);
+    const { root } = await send("DOM.getDocument");
+    const { nodeId } = await send("DOM.querySelector", { nodeId: root.nodeId, selector: 'input[type="file"]' });
+    await send("DOM.setFileInputFiles", { nodeId, files: [path] });
+  }
+  async function download() {
+    await send("Page.setDownloadBehavior", { behavior: "allow", downloadPath: page.directory });
+    await click(/^Share or save$/i);
+    await click(/^Save (a )?file$/i);
+    const file = await until(async () => {
+      const files = await readdir(page.directory);
+      return files.find(name => name.endsWith(".json"));
+    }, "Missing JSON download");
+    const path = join(page.directory, file);
+    return { path, plan: JSON.parse(await readFile(path, "utf8")) };
+  }
+  async function start() {
+    await send("Page.bringToFront");
+    await click(/Start a run/i);
+    await wait("#presenter");
+    await key("Enter");
+    await wait('[role="timer"]');
+  }
+  async function finish() {
+    await send("Page.bringToFront");
+    for (let step = 0; step <= 12; step++) {
+      if (await visible("#note")) return;
+      await key("ArrowRight");
+    }
+    assert.fail("The last step did not open the run summary");
+  }
+  async function save(note) {
+    await finish();
+    await fill("#note", note);
+    await click(/Save this run/i);
+    await until(async () => !await visible('[role="timer"]'), "Run summary stayed open");
+  }
+  return { ...page, visible, wait, text, value, click, fill, upload, download, start, finish, save };
+}
