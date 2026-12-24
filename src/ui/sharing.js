@@ -9,6 +9,9 @@ import { openApp, openStart } from "./team.js";
 
 export const EXAMPLE_MESSAGE = "This is an example. Change it to match your demo.";
 
+/** All windows, or all but the one with this id. */
+const closeWindows = (but = "") => document.querySelectorAll("dialog[open]").forEach((dialog) => { if (dialog.id !== but) dialog.close(); });
+
 const isLocal = () => ["127.0.0.1", "localhost", "[::1]"].includes(location.hostname);
 
 async function copy(text, message) {
@@ -57,7 +60,7 @@ export function openSharedLink() {
   for (const [address, [id]] of Object.entries(windows)) if (address !== location.hash) $(id).close(); // Back can leave the address while its window is open.
   if (windows[location.hash]) {
     const [id, open] = windows[location.hash];
-    document.querySelectorAll(`dialog[open]:not(#${id})`).forEach((dialog) => dialog.close());
+    closeWindows(id);
     open();
     return;
   }
@@ -75,7 +78,7 @@ export function openSharedLink() {
   }
   if (!plan) return;
 
-  document.querySelectorAll("dialog[open]").forEach((dialog) => dialog.close());
+  closeWindows();
   showPlan(plan, {
     title: "Open this plan?",
     hint: "It came from a link. It becomes a new plan. Your own plans do not change.",
@@ -91,7 +94,7 @@ async function openExampleLink() {
   forgetLink();
   const example = examplePlan();
   if (app.plan.name === example.name && fingerprint(app.plan) === fingerprint(example)) return; // It is open already.
-  document.querySelectorAll("dialog[open]").forEach((dialog) => dialog.close());
+  closeWindows();
   if (hasContent(app.plan)) showExample();
   else if (await readyToLeave()) switchTo(example, EXAMPLE_MESSAGE, { saveNow: true });
 }
