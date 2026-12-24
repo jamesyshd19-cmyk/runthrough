@@ -209,7 +209,7 @@ function drawInvite(hasTasks, isMember) {
   $("invite-access").hidden = !isLive;
   if (repository) $("invite-access").href = accessPage(repository);
   $("invite-note").hidden = !isMember;
-  $("invite-note").textContent = !isLive ? "Everyone opens the link in it, also you. The page shows each step."
+  $("invite-note").textContent = !isLive ? "Your friends open the link in it. The page shows them each step."
     : canInvite
     ? "The invitation gives no access by itself: the owner of the repository does that on GitHub."
     : "Runthrough cannot make an invitation, because this project has no address on GitHub.";

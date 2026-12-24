@@ -66,7 +66,7 @@ export function nextThing(view, now) {
   if (isAllMerged(team, view.merged)) return { title: "Everything is in the main branch", hint: `Get it with “git switch ${view.main || "main"}” and “git pull”. If you have work that is not committed, save it first. Try the whole project, then practise the demo.`, act: "demo", button: "Go to the demo" };
   if (team.tasks.every((item) => item.state === "done")) {
     const branches = openToMerge(team, view.merged);
-    return { title: `Merge ${count(branches.length, "branch", "branches")}`, hint: "All tasks are done. Bring the branches together in the order that Build shows, and then practise the demo.", ...(repositoryName(view.repository) && branches[0]?.branch && { act: "merge", button: `Open ${branches[0].id} on GitHub` }) };
+    return { title: `Merge ${count(branches.length, "branch", "branches")}`, hint: "All tasks are done. Build shows the order. Then practise the demo.", ...(repositoryName(view.repository) && branches[0]?.branch && { act: "merge", button: `Open ${branches[0].id} on GitHub` }) };
   }
   const take = (item) => `Nobody works on “${item.title}” now. ${item.owner} can open it here and give it to you.`;
   const [help] = helpTasks(team, me, view.merged);

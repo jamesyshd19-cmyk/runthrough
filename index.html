@@ -179,6 +179,7 @@
         <div id="view-build" class="view">
           <section id="team-merge" aria-labelledby="merge-heading" hidden>
             <h2 id="merge-heading">Merge in this order</h2>
+            <p class="hint">On GitHub, choose “Create a merge commit”. After “Squash and merge”, the next branch can conflict.</p>
             <ol id="merge-list" class="merge-list"></ol>
           </section>
           <section id="team-build" aria-label="Who does what" hidden>
@@ -372,15 +373,15 @@
         <p id="setup-new" class="hint">No repository yet? <a href="https://github.com/new" target="_blank" rel="noopener">Make one on GitHub<span class="visually-hidden"> (opens a new tab)</span></a> and select “Add a README”.</p>
       </li>
       <li class="on-website">
+        <h3>Join your own team</h3>
+        <p class="hint">Run this in a terminal (on Windows, Command Prompt). You need Node.js 22 or newer, Git and your AI. The command copies the project and connects your AI.</p>
+        <div class="command"><code id="setup-join"></code><button type="button" id="copy-join" aria-label="Copy the command that joins the team">Copy</button></div>
+        <p id="join-status" class="plan-status" role="status"></p>
+      </li>
+      <li class="on-website">
         <h3>Send the invitation to your team</h3>
         <p class="hint">First, ask your friends for their GitHub user names. The owner of the repository adds them on GitHub, under Settings, Collaborators. A friend cannot join before this. <a id="setup-access" target="_blank" rel="noopener" hidden>Add friends on GitHub<span class="visually-hidden"> (opens a new tab)</span></a></p>
         <div id="setup-invite"></div>
-        <details>
-          <summary>Join with one command</summary>
-          <p class="hint">If you have Node.js 22 or newer, Git, your AI and access on GitHub, run this in a terminal (on Windows, Command Prompt):</p>
-          <div class="command"><code id="setup-join"></code><button type="button" id="copy-join" aria-label="Copy the command that joins the team">Copy</button></div>
-          <p id="join-status" class="plan-status" role="status"></p>
-        </details>
       </li>
       <li class="on-website">
         <h3>Build when everyone has joined</h3>
