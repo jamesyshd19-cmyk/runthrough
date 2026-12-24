@@ -7,10 +7,11 @@
 - A list for the submission, with a deadline.
 - Questions that judges can ask, with a practice mode.
 - Planned times next to real times, and one button to use the real times.
-- Share links, plan files, and a run sheet to print.
+- Share links, plan files, and a run sheet to print. A file from a teammate can join your copy.
+- Two tabs can edit one plan at the same time.
 - A practice run continues after a reload.
 - Optional sounds with 10 seconds left and at zero.
-- Stricter checks: a run that is too short does not count, and an empty plan passes nothing.
+- Stricter checks: a run that is too short or skips a step does not count, and an empty plan passes nothing.
 - A new design for computers and phones, with a dark theme.
 - A website.
 

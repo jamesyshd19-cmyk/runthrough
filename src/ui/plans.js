@@ -1,8 +1,8 @@
 // The list of plans in this browser, and opening a plan from a file.
-import { createPlan, duplicatePlan, mergeRuns } from "../plan.js";
+import { changedParts, createPlan, duplicatePlan, mergePlans, mergeRuns } from "../plan.js";
 import { fromFile } from "../share.js";
 import { listPlans, openPlan, planKey } from "../storage.js";
-import { $, download, make, makeButton } from "./dom.js";
+import { $, ask, download, make, makeButton } from "./dom.js";
 import { app, deletePlan, newPlan, readyToLeave, replaceWithUndo, say, storage, switchTo } from "./state.js";
 
 const MAX_FILE_BYTES = 5_000_000; // The largest plan we can save is smaller than this.
@@ -62,6 +62,20 @@ async function duplicate(id) {
   switchTo(copy, `This is a copy: “${nameOf(copy)}”.`, { saveNow: true });
 }
 
+/** A file from a teammate can hold newer edits of the same project. Returns the function that combines two copies, or null. */
+async function chooseMerge(plan, saved) {
+  const hasTimes = Object.keys(plan.edited).length > 0; // files from the first beta have none
+  if (!hasTimes || changedParts(plan, saved).length === 0) return mergeRuns;
+  const useFile = await ask({
+    title: "You have this plan already",
+    text: "Join them to keep the newest edit of each part, from this browser or from the file. Practice runs from both stay.",
+    yes: "Use the file",
+    no: "Join them",
+  });
+  if (useFile === null) return null;
+  return useFile ? mergeRuns : mergePlans;
+}
+
 async function openFile(file) {
   let plan;
   try {
@@ -74,9 +88,10 @@ async function openFile(file) {
   if (plan.id !== app.plan.id && !await readyToLeave()) return;
   const saved = plan.id === app.plan.id ? { plan: app.plan, problem: null } : openPlan(storage, plan.id);
   if (saved.plan) {
-    // The same project. Take the text from the file, and keep the runs of both.
-    if (saved.plan !== app.plan) switchTo(saved.plan, "");
-    replaceWithUndo(mergeRuns(plan, saved.plan), "Opened the file. It replaced the saved version of this plan.", saved.plan);
+    const merge = await chooseMerge(plan, saved.plan);
+    if (!merge) return;
+    if (plan.id !== app.plan.id) switchTo(saved.plan, "");
+    replaceWithUndo(merge(plan, app.plan), "Opened the file.");
   } else {
     // Never write over saved data that we could not read.
     if (saved.problem === "unreadable") plan = { ...plan, id: createPlan().id };

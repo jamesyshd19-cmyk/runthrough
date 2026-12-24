@@ -6,6 +6,7 @@ import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
+const FIRST_PORT = 4173;
 const root = new URL("../", import.meta.url);
 const allowed = /^\/(index\.html|styles\.css|src\/(?:ui\/)?[a-z][a-z0-9-]*\.js)$/;
 const types = { html: "text/html", css: "text/css", js: "text/javascript" };
@@ -43,8 +44,13 @@ export async function serve(port = 0) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const { url } = await serve(Number(process.env.PORT ?? 4173));
+  const wanted = Number(process.env.PORT ?? FIRST_PORT);
+  const { url } = await serve(wanted);
   console.log(`Open Runthrough at ${url}`);
+  if (!url.includes(`:${wanted}/`)) {
+    // A browser keeps separate storage for each address, so saved plans can seem to be gone.
+    console.log(`Plans that you saved at port ${wanted} do not show here. To see them, close the program that uses that port and start again.`);
+  }
   const env = process.env;
   if (process.stdout.isTTY && env.npm_lifecycle_event === "start" &&
       !env.NO_OPEN && !env.CI && !env.NODE_TEST_CONTEXT && env.NODE_ENV !== "test") {

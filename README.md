@@ -37,8 +37,8 @@ The app opens in your browser. If it does not, open the address that the termina
 | Steps and owners | Each step has a title and an owner |
 | Fits the time limit | The planned time is within the limit |
 | A backup plan | You wrote when to switch and what to do |
-| Backup practised | You used the backup in a run of this version, for at least 10 seconds |
-| Two good runs in a row | Both runs worked, were within the limit and took at least half of the planned time |
+| Backup practised | You used the backup in a run of this version that took at least 10 seconds |
+| Two good runs in a row | Both runs worked, were within the limit, took at least half of the planned time and skipped no step |
 
 If you change the demo, the two practice checks start again. A run of the old version proves nothing about the new one.
 
@@ -49,7 +49,7 @@ The app also has a submission list with a deadline, questions that judges can as
 You can keep several plans in one browser. Tabs on the same address share saved plans.
 A different port, browser or device has separate storage. Clearing browser data can erase your plans.
 Use **Share or save → Save file** to keep a JSON copy with runs and answers.
-Use **Your plans → Open file** to restore it. A file with the same plan ID replaces the text and combines the run histories.
+Use **Your plans → Open file** to restore it. If you have that plan already, you can join the two: the newest edit of each part stays, and so do all runs. So two laptops can work on one plan.
 You can also print a run sheet.
 
 A share link contains a copy of the plan, including notes. It leaves out runs and answers.

@@ -37,7 +37,10 @@ export async function until(check, message, timeout = PATIENCE) {
 
 let browser, profile, endpoint, browserSend;
 before(async () => {
-  if (!executable) return;
+  if (!executable) {
+    assert.ok(!env.CI, "CI needs Chrome, Chromium or Edge.");
+    return;
+  }
   profile = await mkdtemp(join(tmpdir(), "runthrough-"));
   browser = spawn(executable, [
     "--headless", "--no-first-run", "--disable-background-networking",
@@ -135,7 +138,8 @@ async function open(t, url, errors, init, address) {
 }
 
 export function scenario(name, run) {
-  const skip = executable ? false : "Install Chrome, Chromium or Edge, or set CHROME_PATH.";
+  // In CI, a missing browser must fail. A skipped test looks like a test that passed.
+  const skip = executable || env.CI ? false : "Install Chrome, Chromium or Edge, or set CHROME_PATH.";
   test(name, { skip, timeout: 90_000 }, async t => {
     const { server, url } = await serve();
     const errors = [];

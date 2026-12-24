@@ -789,7 +789,7 @@ test("stepTimes accepts an imported run with missing step times", () => {
 test("useActualTimes rounds up to 5 seconds and holds the limits", () => {
   const secondsAfter = (...actual) => useActualTimes(practise(samplePlan(), actual)).steps.map((step) => step.seconds);
   assert.deepEqual(secondsAfter(41, 45), [45, 45]);
-  assert.deepEqual(secondsAfter(0, 2000), [5, 900]);
+  assert.deepEqual(secondsAfter(3, 2000), [5, 900]);
 });
 
 test("useActualTimes changes only the step times, and only in a new plan", () => {

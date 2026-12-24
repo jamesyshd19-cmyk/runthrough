@@ -194,14 +194,20 @@ test("goodRunStreak does not count runs from another version", () => {
 
 // Full runs
 
+test("a run that skips a step is not full", () => {
+  const run = (...times) => ({ seconds: 90, steps: times.map((actual) => ({ actual })) });
+  assert.equal(isFullRun(samplePlan(), run(87, 3)), true);
+  assert.equal(isFullRun(samplePlan(), run(88, 2)), false);
+});
+
 test("a run is full if it took at least half of the planned time", () => {
   const plan = samplePlan(); // the planned total is 90 seconds
-  assert.equal(isFullRun(plan, { seconds: 45 }), true);
-  assert.equal(isFullRun(plan, { seconds: 44 }), false);
-  assert.equal(isFullRun(plan, { seconds: 0 }), false);
+  assert.equal(isFullRun(plan, { steps: [], seconds: 45 }), true);
+  assert.equal(isFullRun(plan, { steps: [], seconds: 44 }), false);
+  assert.equal(isFullRun(plan, { steps: [], seconds: 0 }), false);
   plan.steps[1].seconds = 61; // half of 91 is 45.5
-  assert.equal(isFullRun(plan, { seconds: 45 }), false);
-  assert.equal(isFullRun(plan, { seconds: 46 }), true);
+  assert.equal(isFullRun(plan, { steps: [], seconds: 45 }), false);
+  assert.equal(isFullRun(plan, { steps: [], seconds: 46 }), true);
 });
 
 test("clicking through the steps does not make the demo ready", () => {

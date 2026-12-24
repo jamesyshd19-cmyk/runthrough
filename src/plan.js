@@ -349,9 +349,12 @@ export function mergePlans(plan, other) {
 
 // ---------- Planned and actual times ----------
 
-/** Someone who only clicks through the steps did not practise. A real run takes at least half of the planned time. */
+/** A step that ends sooner was skipped. */
+export const MIN_STEP_PRACTICE = 3;
+
+/** Someone who only clicks through the steps did not practise. A full run takes at least half of the planned time, and skips no step. */
 export function isFullRun(plan, run) {
-  return run.seconds >= totalSeconds(plan) / 2;
+  return run.seconds >= totalSeconds(plan) / 2 && run.steps.every((step) => step.actual >= MIN_STEP_PRACTICE);
 }
 
 /** Compares each planned time with the average time in the complete runs of this version that worked. */

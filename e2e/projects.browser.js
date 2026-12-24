@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { writeFile } from "node:fs/promises";
 import { scenario, until } from "./browser.js";
 import { controls } from "./controls.js";
 
@@ -69,4 +70,21 @@ scenario("a share link opens a separate copy without runs or answers", async ope
   assert.deepEqual(copy.runs, []);
   assert.equal(copy.questions[0].text, "Who helped?");
   assert.equal(copy.questions[0].answer, "");
+});
+
+scenario("a file from a teammate joins the newest edits of both", async open => {
+  const p = controls(await open());
+  await p.click(/example/i);
+  const { path, plan } = await p.download();
+  // The teammate changed the moment after us. We changed the backup.
+  await p.fill("#backup-action", "Our newer backup");
+  plan.moment = "From the teammate";
+  plan.edited.moment = Date.now() + 1000;
+  await writeFile(path, JSON.stringify(plan));
+  await p.upload(path, { join: true });
+  await until(async () => await p.value("#moment") === "From the teammate", "The file did not join");
+  assert.equal(await p.value("#backup-action"), "Our newer backup");
+  await p.click(/^Undo$/i);
+  assert.equal(await p.value("#moment"), "A dry plant sends a message to its owner, and the owner waters it");
+  assert.equal(await p.value("#backup-action"), "Our newer backup");
 });

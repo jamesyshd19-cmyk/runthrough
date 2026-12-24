@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
-import { join } from "node:path";
+import { join as joinPath } from "node:path";
 import { until } from "./browser.js";
 
 // This function runs in the page. Use the control name, or a selector for repeated fields.
@@ -38,11 +38,16 @@ export function controls(page) {
       field.dispatchEvent(new Event("change", { bubbles: true }));
     }`);
   }
-  async function upload(path) {
+  async function upload(path, { join = false } = {}) {
     await click(/^Your plans$/i);
+    await evaluate('document.querySelector("#message-text").textContent = ""');
     const { root } = await send("DOM.getDocument");
     const { nodeId } = await send("DOM.querySelector", { nodeId: root.nodeId, selector: 'input[type="file"]' });
     await send("DOM.setFileInputFiles", { nodeId, files: [path] });
+    // The app asks what to do if it has another version of the same plan.
+    await until(async () => await visible(/^Use the file$/) || await evaluate('document.querySelector("#message-text").textContent !== ""'),
+      "The file did not open");
+    if (await visible(/^Use the file$/)) await click(join ? /^Join them$/ : /^Use the file$/);
   }
   async function download() {
     await page.saveDownloadsHere();
@@ -51,7 +56,7 @@ export function controls(page) {
     return until(async () => {
       const file = (await readdir(page.directory)).find(name => name.endsWith(".json"));
       if (!file) return null;
-      const path = join(page.directory, file);
+      const path = joinPath(page.directory, file);
       try {
         return { path, plan: JSON.parse(await readFile(path, "utf8")) };
       } catch {
