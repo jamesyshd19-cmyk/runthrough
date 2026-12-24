@@ -194,7 +194,7 @@ test("the assistant that takes over half-finished work looks at it first, or ask
   await ana.call("change_task", { change: "put_back", task: "T2" });
   await ana.call("change_task", { change: "give", task: "T2", to: "Ana" });
   const none = (await ana.call("start_task", { task: "T2" })).text;
-  assert.match(none, /Stop before you run the commands\. Ben worked on this task before you, but GitHub has no branch for it\.[^]*ask Ben to commit it and to run: git push -u origin t2-meal-page\nIf Ben pushes it, call start_task again/);
+  assert.match(none, /Stop before you run the commands\. Ben worked on this task before you, but GitHub has no branch for it\.[^]*ask Ben to open the Build page and to press “Change” at T2\.[^]*When the work is on GitHub, call start_task again/);
   // A second start still says it, until GitHub has the branch.
   assert.match((await ana.call("start_task")).text, /^You are already on T2[^]*Stop before you run the commands\. Ben worked on this task before you[^]*If the user has decided this already, go on with your work\./);
 

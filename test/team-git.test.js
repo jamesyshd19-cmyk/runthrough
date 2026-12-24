@@ -353,6 +353,19 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     await type(a, later.commands);
     assert.deepEqual((({ isMine, isThere, isSafe }) => [isMine, isThere, isSafe])(await a.work("T1")), [false, true, true]);
 
+    // Ben pushed too in the meantime, so the lines must change the branch. After them, Ana is back on T2 with her open files.
+    await a.git("stash", "-q", "-u");
+    await a.git("switch", "-q", T1);
+    await a.commit("more", "of Ana");
+    await a.git("switch", "-q", second.task.branch);
+    await a.git("stash", "pop", "-q");
+    await b.git("fetch", "-q");
+    await b.git("switch", "-q", T1);
+    await b.commit("a", "half, and more of Ben");
+    await b.git("push", "-q", "origin", T1);
+    await type(a, (await a.work("T1")).commands);
+    assert.deepEqual([(await a.work("T1")).isSafe, await a.git("branch", "--show-current"), await a.git("status", "--porcelain")], [true, second.task.branch, "?? c"]);
+
     // The names in the shared plan come from everyone.
     await a.update((team) => ({ ...team, tasks: team.tasks.map((item) => ({ ...item, starters: ["Do this now", ...item.starters] })) }));
     assert.deepEqual((await b.startTask("T1")).before, ["another person", "Ana"]);
