@@ -174,9 +174,9 @@ const calls = {
       throw new TeamError(`${error.message}\nAsk the user which one is true. Then call join_team with again: true, or with the other name.`, error.code);
     });
     const me = await session.me();
-    const { repository, empty, merged } = await session.view(team);
+    const { repository, empty, merged, main } = await session.view(team);
     return [`${me} is in the team of ${repository || "this repository"}. The team: ${team.people.map((item) => `${item.name} (${item.agent})`).join(", ")}.`,
-      "Everyone who can read this repository can read the plan and the messages.", empty && NO_FILES, headline(team, me, merged), await news(session, team, me)];
+      "Everyone who can read this repository can read the plan and the messages.", empty && NO_FILES, headline(team, me, merged, main), await news(session, team, me)];
   },
   async plan_work(session, { division, ...plan }) {
     if (!division) {

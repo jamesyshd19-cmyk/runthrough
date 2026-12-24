@@ -230,3 +230,21 @@ test("a person can take out their own name, and work without code does not wait 
   assert.match((await zed.call("finish_task", { note: "In the shared folder", withoutCode: true })).text, /is done/);
   assert.match((await zed.call("team_status")).text, /Slides: done, without code on a branch\. Files/);
 });
+
+test("a person who joins a finished project hears the real name of the main branch", async (t) => {
+  git("", "init", "-q", "--bare", "-b", "trunk", "trunk.git");
+  git("", "clone", "-q", "trunk.git", "trunk");
+  writeFileSync(join(root, "trunk", "README.md"), "Meals\n");
+  git("trunk", "add", "-A");
+  git("trunk", "commit", "-qm", "First");
+  git("trunk", "push", "-q", "origin", "HEAD:trunk");
+  git("", "clone", "-q", "trunk.git", "trunk-ben");
+  const [ana, ben] = await Promise.all([assistant(t, "trunk"), assistant(t, "trunk-ben")]);
+  await ana.call("join_team", { name: "Ana", agent: "Claude Code" });
+  const one = { ...plan, tasks: [plan.tasks[0]] };
+  const division = /division: "(\w+)"/.exec((await ana.call("plan_work", one)).text)[1];
+  await ana.call("plan_work", { ...one, division });
+  await ana.call("start_task");
+  await ana.call("finish_task", { note: "Nothing to build", withoutCode: true });
+  assert.match((await ben.call("join_team", { name: "Ben", agent: "Codex" })).text, /git switch trunk and then git pull/);
+});
