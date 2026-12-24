@@ -251,15 +251,17 @@ describe("the real launcher of this system", { concurrency: 1 }, () => {
     for (const path of [places.top, places.entry].filter(Boolean)) assert.ok(!existsSync(path), path);
   });
 
-  test("when an installation fails at the end, the app from before is back", { skip: process.platform !== "linux" }, async () => {
+  test("when the entry in the menu fails, the new app is there, and a second try makes the entry", { skip: process.platform !== "linux" }, async () => {
     assert.equal((await run(cli, [])).status, 0);
-    const old = readFileSync(join(places.data, "launcher.json"), "utf8"), menu = dirname(places.entry);
+    const menu = dirname(places.entry), folder = () => JSON.parse(readFileSync(join(places.data, "launcher.json"), "utf8")).folder;
     rmSync(menu, { recursive: true });
     writeFileSync(menu, "in the way");
     assert.equal((await run(cli, [], top)).status, 1);
-    assert.equal(readFileSync(join(places.data, "launcher.json"), "utf8"), old);
+    assert.equal(folder(), top);
     assert.deepEqual(readdirSync(dirname(places.top)).filter((name) => name.startsWith(".runthrough")), []);
     rmSync(menu);
+    assert.equal((await run(cli, [])).status, 0);
+    assert.ok(existsSync(places.entry) && folder() === project);
     assert.equal((await run(cli, ["--remove"])).status, 0);
   });
 
