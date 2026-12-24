@@ -66,14 +66,16 @@ export function nextThing(view, now) {
   if (isAllMerged(team, view.merged)) return { title: "Everything is in the main branch", hint: `Get it with “git switch ${view.main || "main"}” and “git pull”. If you have work that is not committed, save it first. Try the whole project, then practise the demo.`, act: "demo", button: "Go to the demo" };
   if (team.tasks.every((item) => item.state === "done")) {
     const branches = openToMerge(team, view.merged);
-    return { title: `Merge ${count(branches.length, "branch", "branches")}`, hint: "All tasks are done. Bring the branches together in the order below, and then practise the demo.", ...(repositoryName(view.repository) && branches[0]?.branch && { act: "merge", button: "Open the first one" }) };
+    return { title: `Merge ${count(branches.length, "branch", "branches")}`, hint: "All tasks are done. Bring the branches together in the order that Build shows, and then practise the demo.", ...(repositoryName(view.repository) && branches[0]?.branch && { act: "merge", button: "Open the first one" }) };
   }
   const take = (item) => `Nobody works on “${item.title}” now. ${item.owner} can open it here and give it to you.`;
   const [help] = helpTasks(team, me, view.merged);
   const more = help ? ` ${take(help)}` : "";
-  const waiting = mine.find((item) => item.state !== "done");
+  // A task can also wait for a later task of the same person. The friend who must act is behind that one.
+  const blockers = (item) => team.tasks.filter(({ id, owner }) => owner !== me && waits[item.id]?.includes(id));
+  const waiting = mine.find((item) => blockers(item).length);
   if (waiting) {
-    const first = team.tasks.filter((item) => waits[waiting.id]?.includes(item.id));
+    const first = blockers(waiting);
     return { title: `You wait for ${listNames([...new Set(first.map((item) => item.owner))])}`, hint: `${listNames(first.map((item) => `“${item.title}”`))} must be done first. Then you can start “${waiting.title}”.${more}` };
   }
   if (mine.length) return { title: "Your tasks are done", hint: `${count(team.tasks.filter((item) => item.state !== "done").length, "task")} of the team ${team.tasks.filter((item) => item.state !== "done").length === 1 ? "is" : "are"} still open.${more}` };
@@ -113,7 +115,7 @@ export function savedWords(work, id) {
   if (!commands.length) return { title: elsewhere.length ? "Look at your other branches first" : `Files of ${id} are only in this folder`, about: `${others}${theirs}`.trim(), lines: "" };
   return {
     title: "Save your work first", lines: commands.join("\n"), place: folder,
-    about: `You need no AI for this. First take passwords and keys out of the files. Then run these lines in a new terminal window${folder ? ", in the folder below" : ""}, and press Enter at the end. They put your work on GitHub, on the branch of ${id}.${here ? ` Now this folder is on “${here}”.` : ""}${others && ` ${others}`}${theirs}`,
+    about: `You need no AI for this. First take passwords and keys out of the files: everyone who can read the repository can read the branch. Then run these lines in a new terminal window${folder ? ", in the folder below" : ""}, and press Enter at the end. They put your work on GitHub, on the branch of ${id}.${here ? ` Now this folder is on “${here}”.` : ""}${others && ` ${others}`}${theirs}`,
   };
 }
 

@@ -607,9 +607,10 @@ function connectForms() {
     event.preventDefault();
     const text = $("say-text").value;
     $("say-status").textContent = "";
-    if (!(await send($("say-form"), "say-problem", { do: "say", to: $("say-to").value, text })).ok) return;
+    const about = view.team.tasks.find(({ id }) => new RegExp(`\\b${id}\\b`, "i").test(text))?.id; // “T2 is ready” belongs to T2.
+    if (!(await send($("say-form"), "say-problem", { do: "say", to: $("say-to").value, text, task: about })).ok) return;
     if ($("say-text").value === text) $("say-text").value = ""; // The user may have written more in the meantime.
-    $("say-status").textContent = "Sent.";
+    $("say-status").textContent = about ? `Sent, about ${about}.` : "Sent.";
   });
   $("plan-form").addEventListener("submit", copyPlan);
   $("plan-text").addEventListener("input", clearPlanStatus); // The text on the clipboard is old now.
