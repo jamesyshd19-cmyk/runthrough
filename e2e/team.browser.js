@@ -62,7 +62,7 @@ const markup = '<img src=x onerror="window.ran=true">';
 const text = (p, selector) => p.evaluate(`document.querySelector(${JSON.stringify(selector)}).textContent`);
 const people = p => p.evaluate('[...document.querySelectorAll(".person h3")].map(name => name.textContent.trim())');
 const task = async (p, id) => (await p.evaluate('[...document.querySelectorAll(".task")].map(task => task.textContent)')).find(words => words.startsWith(id));
-const see = (p, selector, words) => until(async () => words.test(await text(p, selector)), `Expected ${words} in ${selector}`);
+const see = (p, selector, words) => until(async () => words.test(await p.evaluate(`document.querySelector(${JSON.stringify(selector)})?.textContent ?? ""`)), `Expected ${words} in ${selector}`);
 const goodClipboard = () => {
   Object.defineProperty(navigator, "clipboard", { value: { writeText: async words => { window.copied = words; } } });
 };
