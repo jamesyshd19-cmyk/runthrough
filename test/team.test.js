@@ -226,6 +226,9 @@ test("a second plan replaces the first only when nobody works", () => {
     assert.deepEqual(third.tasks.map(({ id, needs }) => [id, needs]), [[`T${from + 1}`, []], [`T${from + 2}`, [`T${from + 1}`]]]);
     assert.equal(third.highest, from + 2);
     assert.ok(third.tasks.every((item) => item.state === "todo" && !item.branch));
+    // Also not when nobody started the plan in between.
+    const fourth = setPlan(third, { tasks: [task(), task({ files: ["web/"] })] });
+    assert.deepEqual(fourth.tasks.map(({ id }) => id), [`T${from + 3}`, `T${from + 4}`]);
   }
 });
 
@@ -800,9 +803,11 @@ test("a package file of another person: a warning before the start, and the way 
   assert.deepEqual(packagesOfOthers(team, "T2"), [{ file: "package.json", id: "T1", owner: "Ana" }]);
   assert.deepEqual(packagesOfOthers(team, "T1"), []);
   const busy = start(team, "Ben", "T2", NOW);
-  refused(() => finish(busy, "Ben", "T2", { changed: ["web/a.js", "package.json"] }, NOW), /package\.json \(T1, Ana\)\. Undo those changes, and commit\. But do not finish without a package that your work needs\. Ask Ana to add it and to finish T1\. .*Then merge the finished branch of T1 into yours, .*finish T2 again\./);
+  refused(() => finish(busy, "Ben", "T2", { changed: ["web/a.js", "package.json"] }, NOW), /package\.json \(T1, Ana\)\. Undo those changes, and commit\. But do not finish without a package that your work needs\. Ask Ana to add it and to finish T1\. .*Then merge the finished branch that has the package into yours, .*finish T2 again\./);
   refused(() => finish(busy, "Ben", "T2", { changed: ["server/a.js"] }, NOW), /server\/a\.js \(T1, Ana\)\. Undo those changes\. Then ask the owner to make them/);
   // Work that is in the main branch belongs to everyone.
   const done = finish(start(team, "Ana", "T1", NOW), "Ana", "T1", { commit: "c1" }, NOW);
-  assert.deepEqual([packagesOfOthers(done, "T2").length, packagesOfOthers(done, "T2", ["c1"])], [1, []]);
+  assert.deepEqual([packagesOfOthers(done, "T2").length, packagesOfOthers(done, "T2", [], ["c1"])], [1, []]);
+  // A folder can have such a file too.
+  assert.deepEqual(packagesOfOthers(team, "T1", ["web/package.json", "docs/package.json"]), [{ file: "web/package.json", id: "T2", owner: "Ben" }]);
 });

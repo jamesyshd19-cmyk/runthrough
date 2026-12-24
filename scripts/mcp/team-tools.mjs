@@ -224,16 +224,19 @@ const calls = {
       again && before.length && !isThere && !task.commit && `${start(one)} worked on this task before you, but GitHub has no branch for it yet. If the user has not decided to begin again without that work, ask them first. Otherwise go on with your work.`,
       `Change only: ${task.files.join(", ")}`,
       ...packages.slice(0, 3).map(({ file, id: other, owner }) => `${file} belongs to ${other} (${owner}). If this task needs a new package, ask ${owner} with send_message before you install it.`),
+      packages.length > 3 && `There are ${packages.length - 3} more such files. Look at team_status before you install a package.`,
       `It is done when:\n${quote(task.done)}`,
       task.details && `Details:\n${quote(task.details)}`,
       task.note && `Note on this task:\n${quote(task.note)}`,
       ...earlier.map((need) => `From ${need.id} (${need.owner}):\n${quote(need.note)}`),
       `Run these first. If there is work that is not committed, ${again ? "it can be from the last session on this task. Do not remove it. Ask the user if you are not sure." : "ask the user what to do with it."}\n${commands.join("\n")}${commands.some((line) => line.startsWith("git merge")) ? "\nIf a merge conflicts, repair the files, commit, and then run the other commands." : ""}`,
-      `Then build it. After the first file and after each part that works, commit and push with: ${push}\nDo not wait until the task is finished. You can stop in the middle, for example when the user has no usage left. Then only the pushed work is safe. At the end, do the check, push the last commit, and call finish_task. If you need a file of another person, call send_message and do not change it. If the task has no code, do not push, and call finish_task with withoutCode.`,
+      `Then build it. After the first file and after each part that works, commit and push with: ${push}\nDo not wait until the task is finished. You can stop in the middle, for example when the user has no usage left. Then only the pushed work is safe. At the end, do the check, push the last commit, and call finish_task. If you need a file of another person, call send_message and do not change it. If the task has no code, do not push, and call finish_task with task ${task.id} and withoutCode.`,
       await news(session, team, me),
     ];
   },
   async finish_task(session, values) {
+    // With code, the branch shows which task it is. Without code, an old session could finish a new task by mistake.
+    if (values.withoutCode && !values.task) throw new TeamError("Say which task is done without code, for example T2.");
     const { team, task, link, unplanned } = await session.finishTask(values);
     const { me, merged, main } = await look(session, team);
     const free = team.tasks.filter((other) => other.state === "todo" && other.needs.includes(task.id) && !waitsFor(team, other).length);

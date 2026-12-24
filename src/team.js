@@ -196,8 +196,9 @@ export function setPlan(team, value) {
   if (circle) refuse(`${circle.id} waits for itself through the tasks that it needs. Remove one of the needs.`);
   refuseCrossing(tasks);
   // An old session can still know a number of the old plan. So after the first start, each new task gets a new number.
-  const isNew = team.tasks.some((task) => task.branch || task.state !== "todo");
-  const first = highestNumber(team, team.tasks) + 1, renew = (id) => `T${first + ids.indexOf(id)}`;
+  // The present plan can have new numbers already, and then a number before them is missing.
+  const highest = highestNumber(team, team.tasks), first = highest + 1, renew = (id) => `T${first + ids.indexOf(id)}`;
+  const isNew = team.tasks.some((task) => task.branch || task.state !== "todo") || Array.from({ length: highest }, (_, index) => `T${index + 1}`).some((id) => !team.tasks.some((task) => task.id === id));
   if (isNew) for (const task of tasks) Object.assign(task, { id: renew(task.id), needs: task.needs.map(renew) });
   return { ...team, name: line(value.name, TEAM_LIMITS.title) || team.name, goal: block(value.goal) || team.goal, tasks, planned: team.planned + 1, highest: highestNumber(team, tasks) };
 }
@@ -339,12 +340,12 @@ export function strayFiles(team, id, changed, merged = []) {
 
 /** The files that name the packages of a project. An install changes them, also when nobody thinks of it. */
 const PACKAGE_FILES = ["package.json", "package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml", "bun.lock", "bun.lockb", "requirements.txt", "pyproject.toml", "poetry.lock", "uv.lock", "pipfile", "pipfile.lock", "environment.yml", "cargo.toml", "cargo.lock", "go.mod", "go.sum", "gemfile", "gemfile.lock", "composer.json", "composer.lock", "pubspec.yaml", "pubspec.lock", "podfile", "podfile.lock"];
-const isPackageFile = (file) => PACKAGE_FILES.includes(file.split("/").at(-1).toLowerCase());
+export const isPackageFile = (file) => PACKAGE_FILES.includes(file.split("/").at(-1).toLowerCase());
 
-/** The package files that belong to tasks of other people, for a person who starts this task. */
-export function packagesOfOthers(team, id, merged = []) {
+/** The package files that belong to tasks of other people, for a person who starts this task. `files` has the ones that the project has already. */
+export function packagesOfOthers(team, id, files = [], merged = []) {
   const places = team.tasks.flatMap((task) => task.files).filter(isPackageFile);
-  return strayFiles(team, id, [...new Set(places)], merged).taken;
+  return strayFiles(team, id, [...new Set([...places, ...files])], merged).taken;
 }
 
 export function finish(team, name, id, { note = "", changed = [], merged = [], commit = "", seen = team }, now) {
@@ -354,7 +355,7 @@ export function finish(team, name, id, { note = "", changed = [], merged = [], c
   if (task.state !== "doing") refuse(task.state === "done" ? `${task.id} is done already.` : `Start ${task.id} before you finish it.`);
   const { taken } = strayFiles(team, id, changed, merged);
   const shared = taken.find(({ file }) => isPackageFile(file));
-  if (shared) refuse(`This branch changes files of other people: ${taken.slice(0, 5).map(({ file, id: other, owner }) => `${file} (${other}, ${owner})`).join(", ")}. Undo those changes, and commit. But do not finish without a package that your work needs. Ask ${shared.owner} to add it and to finish ${shared.id}. If ${shared.id} is done already, ${shared.owner} opens it again first, or gets a new task for it. Then merge the finished branch of ${shared.id} into yours, look if your work runs, push, and finish ${task.id} again.`);
+  if (shared) refuse(`This branch changes files of other people: ${taken.slice(0, 5).map(({ file, id: other, owner }) => `${file} (${other}, ${owner})`).join(", ")}. Undo those changes, and commit. But do not finish without a package that your work needs. Ask ${shared.owner} to add it and to finish ${shared.id}. If ${shared.id} is done already, ${shared.owner} opens it again first, or gets a new task for it. Then merge the finished branch that has the package into yours, look if your work runs, push, and finish ${task.id} again.`);
   if (taken.length) refuse(`This branch changes files of other people: ${taken.slice(0, 5).map(({ file, id: other, owner }) => `${file} (${other}, ${owner})`).join(", ")}. Undo those changes. Then ask the owner to make them, or add a task for them that needs the task of the owner.`);
   // The look at GitHub takes time. Meanwhile somebody can put the task back or replace the plan. Then the work belongs to another task.
   const old = findTask(seen, task.id);

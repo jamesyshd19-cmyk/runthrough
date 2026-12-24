@@ -695,7 +695,11 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     await b.act("release", { task: "T2" });
     const team = await b.savePlan(idea, (await b.previewPlan(idea)).code);
     assert.deepEqual(team.tasks.map(({ id, needs, state }) => [id, needs, state]), [["T3", [], "todo"], ["T4", ["T3"], "todo"]]);
-    assert.match(team.messages.at(-1).text, /^The team has a new plan\. The old tasks are not on the board any more\. Do not work on them\. Pushed branches stay on GitHub: t1-build-a \(T1, Ana\), t2-build-b \(T2, Ben\)\.$/);
+    assert.deepEqual(team.messages.slice(-3).map(({ text }) => text), [
+      "The team has a new plan. The old tasks are not on the board any more. Do not work on them.",
+      "These old branches stay on GitHub: t1-build-a (T1, Ana).",
+      "These old branches are not on GitHub. If there is work on them, it is only on the computer of that person: t2-build-b (T2, Ben).",
+    ]);
     const fresh = await a.startTask();
     assert.deepEqual([fresh.task.id, fresh.task.branch], ["T3", "2-t3-build-x"]);
   });
@@ -782,6 +786,29 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     await c.commit("a", "newer\n");
     await c.git("push", "-q", "origin", "main");
     assert.deepEqual((await a.view()).merged, ["T1"]);
+  });
+
+  test("work that somebody takes back on a branch, or in a conflict, never counts as merged", async () => {
+    for (const how of ["on another branch", "on the same branch", "in the conflict"]) {
+      const { a } = await repo();
+      await begin(a);
+      await a.commit("a", "of Ana\n");
+      await a.git("push", "-q", "origin", T1);
+      await a.finishTask({});
+      if (how === "on another branch") await a.git("switch", "-q", "-c", "other");
+      if (how !== "in the conflict") await a.git("revert", "--no-edit", "HEAD");
+      await a.git("push", "-q", "origin", "HEAD");
+      await a.git("switch", "-q", "main");
+      await a.commit("a", "of Cleo\n");
+      await a.git("push", "-q", "origin", "main");
+      if (how === "in the conflict") {
+        await a.git("switch", "-q", T1);
+        await assert.rejects(a.git("merge", "-q", "main"));
+        await a.commit("a", "of Cleo\n"); // Nothing of Ana is left.
+        await a.git("push", "-q", "origin", T1);
+      }
+      assert.deepEqual((await a.view()).merged, [], how);
+    }
   });
 
   test("a squash merge still counts after later work changes the same lines", async () => {

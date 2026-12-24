@@ -2,7 +2,7 @@
 // The assistant's tools and the page on this computer both use it, so they always agree.
 import { createHash } from "node:crypto";
 import {
-  TeamError, addTask, checkName, findPerson, findTask, finish, hand, isAllMerged, isFileOf, join, leave, nextTask, packagesOfOthers, release, removeTask, reopen, say, setPlan, start, startersOf, strayFiles, under, waitsFor,
+  TeamError, addTask, checkName, findPerson, findTask, finish, hand, isAllMerged, isFileOf, join, leave, nextTask, isPackageFile, packagesOfOthers, release, removeTask, reopen, say, setPlan, start, startersOf, strayFiles, under, waitsFor,
 } from "../../src/team.js";
 import { findRemote, openBranches, openProject, openRepository, pullRequestLink } from "./git.mjs";
 
@@ -57,8 +57,8 @@ export function openSession(folder = process.cwd()) {
 
   /** The commits of finished tasks that are in the main branch. */
   async function mergedCommits(team, options) {
-    const commits = finished(team).map((task) => task.commit);
-    return commits.length ? [...await branches.merged(commits, options)] : [];
+    const tasks = finished(team);
+    return tasks.length ? [...await branches.merged(tasks, options)] : [];
   }
 
   async function mergedTasks(team, options) {
@@ -81,11 +81,19 @@ export function openSession(folder = process.cwd()) {
   /** Saves a plan only if it is the division that the person saw. Someone else can have saved a plan in the meantime. */
   async function savePlan(plan, code) {
     const from = await me(), at = Date.now();
+    const onGitHub = await branches.pushed((await project.read())?.tasks.map((task) => task.branch).filter(Boolean) ?? []);
     return project.update((team) => {
       const now = dividePlan(team, plan);
       if (now.code !== code) throw new TeamError("This is not the division that the user agreed to. The team or the plan changed. Call plan_work without division, and show the new division to the user.");
       if (!now.old.length) return now.team;
-      return say(now.team, { from, text: `The team has a new plan. The old tasks are not on the board any more. Do not work on them. Pushed branches stay on GitHub: ${now.old.map((task) => `${task.branch} (${task.id}, ${task.owner})`).join(", ")}.` }, at);
+      // A message has a limit, so a long list goes into more than one. No branch may get lost.
+      const isThere = (task) => onGitHub.includes(task.branch);
+      const parts = (start, tasks) => Array.from({ length: Math.ceil(tasks.length / 10) }, (_, index) => `${start} ${tasks.slice(index * 10, index * 10 + 10).map((task) => `${task.branch} (${task.id}, ${task.owner})`).join(", ")}.`);
+      return [
+        "The team has a new plan. The old tasks are not on the board any more. Do not work on them.",
+        ...parts("These old branches stay on GitHub:", now.old.filter(isThere)),
+        ...parts("These old branches are not on GitHub. If there is work on them, it is only on the computer of that person:", now.old.filter((task) => !isThere(task))),
+      ].reduce((all, text) => say(all, { from, text }, at), now.team);
     }, "Plan the work");
   }
 
@@ -164,7 +172,9 @@ export function openSession(folder = process.cwd()) {
       return next;
     }, `Start ${wanted}`);
     const task = findTask(team, wanted);
-    return { team, task, again, before: earlier(team, task), packages: packagesOfOthers(team, wanted, await mergedCommits(team, { maxAge: 60_000 })), ...await branches.startCommands(task, under(team, wanted)) };
+    const commands = await branches.startCommands(task, under(team, wanted));
+    const packages = packagesOfOthers(team, wanted, await branches.filesNamed(isPackageFile), await mergedCommits(team, { maxAge: 60_000 }));
+    return { team, task, again, before: earlier(team, task), packages, ...commands };
   }
 
   /** Marks a task as done, after a look at what its branch on GitHub really changed. */

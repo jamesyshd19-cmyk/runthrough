@@ -114,7 +114,8 @@ test("two assistants join, divide a plan, work and hear from each other", async 
   assert.match(changed, /The plan changed:[^]*T1 Reservation server: done, in the main branch/);
   assert.match((await ben.call("team_status")).text, /Ana to Ben about T2, just now:\n> T2 is not in progress any more\. Ben sleeps/);
   assert.match((await ben.call("start_task")).text, /You have T2[^]*Note on this task:\n> Ben sleeps/);
-  assert.match((await ben.call("finish_task", { note: "On paper", withoutCode: true })).text, /All 2 tasks are done/);
+  assert.match((await ben.call("finish_task", { withoutCode: true })).text, /Say which task is done without code/);
+  assert.match((await ben.call("finish_task", { task: "T2", note: "On paper", withoutCode: true })).text, /All 2 tasks are done/);
   assert.match((await ana.call("team_status")).text, /the main branch has all the code\. Tell the user to get it with: git switch main and then git pull/);
 });
 
@@ -284,8 +285,9 @@ test("a person can take out their own name, and work without code does not wait 
 
   await zed.call("join_team", { name: "Zed", agent: "Codex" });
   await zed.call("change_task", { change: "add", new_task: { title: "Slides", owner: "Zed", files: ["slides.md"], minutes: 20, done: "Three slides" } });
-  assert.match((await zed.call("start_task")).text, /Slides/);
-  assert.match((await zed.call("finish_task", { note: "In the shared folder", withoutCode: true })).text, /is done/);
+  const slides = (await zed.call("start_task")).text;
+  assert.match(slides, /Slides/);
+  assert.match((await zed.call("finish_task", { task: /call finish_task with task (T\d+) and withoutCode/.exec(slides)[1], note: "In the shared folder", withoutCode: true })).text, /is done/);
   assert.match((await zed.call("team_status")).text, /Slides: done, without code on a branch\. Files/);
 });
 
@@ -367,6 +369,6 @@ test("a person who joins a finished project hears the real name of the main bran
   const division = /division: "(\w+)"/.exec((await ana.call("plan_work", one)).text)[1];
   await ana.call("plan_work", { ...one, division });
   await ana.call("start_task");
-  await ana.call("finish_task", { note: "Nothing to build", withoutCode: true });
+  await ana.call("finish_task", { task: "T1", note: "Nothing to build", withoutCode: true });
   assert.match((await ben.call("join_team", { name: "Ben", agent: "Codex" })).text, /git switch trunk and then git pull/);
 });
