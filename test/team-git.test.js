@@ -248,10 +248,11 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
       const status = await a.git("status", "--porcelain");
       const before = await a.work("T1");
       assert.equal(before.isMine, true, where);
-      assert.equal(before.commands[0], `cd "${a.folder}"`, where);
+      const isWindows = process.platform === "win32"; // There, the drive is a line of its own.
+      assert.deepEqual(before.commands.slice(0, isWindows ? 2 : 1), [...(isWindows ? [a.folder.slice(0, 2)] : []), `cd "${a.folder}"`], where);
       assert.equal(before.commands.at(-1), `git push -u origin ${T1}`, where);
       assert.equal(await a.git("status", "--porcelain"), status, "Only a look: " + where);
-      await type(a, before.commands.slice(1));
+      await type(a, before.commands);
       const after = await a.work("T1");
       assert.deepEqual([after.isMine, after.isThere, after.commands], [true, true, []], where);
       assert.match(await bare("ls-tree", "--name-only", T1), /^(a|other)$/m, where);
@@ -270,7 +271,7 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     a.write("a", "half");
     b.write("b", "something of Ben");
     assert.deepEqual((({ isMine, isThere, commands }) => [isMine, isThere, commands])(await b.work("T1")), [false, false, []]); // Never commands for the task of another person.
-    await type(a, (await a.work("T1")).commands.slice(1));
+    await type(a, (await a.work("T1")).commands);
     assert.equal((await b.work("T1")).isThere, true);
     // GitHub goes away after the plan was read. The answer is "not known", and never "safe".
     const branches = openBranches(openRepository(a.folder));
