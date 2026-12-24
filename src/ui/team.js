@@ -263,20 +263,18 @@ function lastRead() {
 
 const unseen = () => unread(view, lastRead()).filter(({ number }) => !onScreen.has(number));
 
-/** A message counts when half of it was on the screen, or when a long one filled half of the screen. One that arrives above or below the screen stays new. */
+/** A message counts when its end was on the screen, also a very long one. One that arrives above or below the screen stays new. */
 const watch = isLive && new IntersectionObserver((entries) => {
-  for (const { target, intersectionRatio, intersectionRect } of entries) {
-    if (intersectionRatio >= .5 || intersectionRect.height > innerHeight / 2) onScreen.add(Number(target.dataset.number));
-  }
+  for (const { target, isIntersecting } of entries) if (isIntersecting) onScreen.add(Number(target.dataset.number));
   const [first] = unseen();
   const last = first ? first.number - 1 : newest(); // After a reload, only what comes after the last message without a gap is new.
   if (last > lastRead()) writeText(storage, readKey(), String(last));
   drawNow();
-}, { threshold: [.1, .2, .3, .4, .5] });
+});
 
 function watchMessages() {
   watch.disconnect();
-  for (const row of $("messages").children) watch.observe(row);
+  $("messages").querySelectorAll("[data-number]").forEach((end) => watch.observe(end));
 }
 
 // A plan or a message that is only half written stays after a reload, but only in this tab.
