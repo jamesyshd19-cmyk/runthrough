@@ -182,6 +182,7 @@ function drawInvite(hasTasks, isMember) {
 
 function clearInvite() {
   $("invite-status").textContent = "";
+  $("join-status").textContent = "";
   $("invite-copy").hidden = true;
 }
 
@@ -409,7 +410,7 @@ async function copyWords(make) {
 function copyJoin() {
   clearInvite();
   const repository = repositoryToCopy();
-  if (repository) copy(joinCommand(repository), $("invite-status"), $("setup-join"));
+  if (repository) copy(joinCommand(repository), $("join-status"), $("setup-join"));
 }
 
 function openInvite() {

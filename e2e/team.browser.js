@@ -139,7 +139,7 @@ scenario("the address #start opens the setup on the website, and reload and Back
   await p.wait("#setup-dialog");
   assert.equal(await p.visible("#view-build"), true);
   assert.equal(await p.evaluate(`document.querySelector('.views a[aria-current]').hash`), "#build");
-  assert.match(await p.text("#setup-dialog"), /^Use it with your team\s+Each person needs a computer and their own AI, for example Claude Code or Codex\./);
+  assert.match(await p.text("#setup-dialog"), /^Use it with your team\s+Each person needs a computer and their own AI that can work in its files, for example Claude Code or Codex\./);
   assert.deepEqual(await p.evaluate('[...document.querySelectorAll("#setup-dialog h3")].filter(title => title.checkVisibility()).map(title => title.textContent)'),
     ["Choose your project on GitHub", "Send the invitation to your team", "Build when everyone has joined"]);
   assert.equal(await p.evaluate(`[...document.querySelectorAll('#setup-dialog a[href^="http"]')].every(link => link.target === "_blank" && link.rel === "noopener")`), true);

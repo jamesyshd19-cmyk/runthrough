@@ -139,7 +139,7 @@ async function connect(talk, { ai, name, program }, path) {
   if (!ai) {
     // Other AIs read these files too, so a strange entry in one of them counts here.
     if ([files.claude, files.codex].includes("strange")) throw new TeamError(`Stop: this repository has a "runthrough" entry that can start another program. Do not start ${name} in ${path} before your team has looked at it.`);
-    talk.say(`\nYou connect ${name} yourself. Add a local MCP server with the name "runthrough" and this command:\n  npx -y ${packageAddress()}\nThis guide shows where, for GitHub Copilot, Cursor and others:\n  ${OTHER_AIS}`);
+    talk.say(`\nYou connect ${name} yourself. Add a local MCP server with the name "runthrough" and this command:\n  npx -y ${packageAddress()}\nThis guide shows where, for GitHub Copilot, Cursor (now Grok Build) and others:\n  ${OTHER_AIS}`);
     return false;
   }
   const byProject = files[ai];

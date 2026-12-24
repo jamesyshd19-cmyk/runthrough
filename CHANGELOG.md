@@ -5,7 +5,7 @@
 More AIs:
 
 - A person with a different AI can join the team too. The join command has a third answer, "a different one". It does everything except the connection, and shows the command and a guide. Before, it stopped without Claude Code or Codex.
-- A new guide, [Use a different AI](docs/other-ais.md), has the settings for GitHub Copilot, Cursor, Antigravity CLI and opencode. It says what we tested.
+- A new guide, [Use a different AI](docs/other-ais.md), has the settings for GitHub Copilot, Cursor (now Grok Build), Antigravity CLI and opencode. It says what we tested.
 
 Joining and the website:
 

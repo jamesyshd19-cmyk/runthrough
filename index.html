@@ -121,7 +121,7 @@
               <p id="join-problem" class="form-problem" role="alert" hidden></p>
               <button type="button" id="join-again" hidden></button>
             </form>
-            <datalist id="agents"><option value="Claude Code"></option><option value="Codex"></option><option value="GitHub Copilot"></option><option value="Cursor"></option></datalist>
+            <datalist id="agents"><option value="Claude Code"></option><option value="Codex"></option><option value="GitHub Copilot"></option><option value="Grok Build"></option></datalist>
           </section>
 
           <section id="team-start" aria-labelledby="start-heading" hidden>
@@ -353,7 +353,7 @@
       <h2 id="setup-title">Use it with your team</h2>
       <button type="button" class="close icon icon-close" aria-label="Close"></button>
     </div>
-    <p class="hint on-website">Each person needs a computer and their own AI, for example Claude Code or Codex. The invitation shows how to get everything else.</p>
+    <p class="hint on-website">Each person needs a computer and their own AI that can work in its files, for example Claude Code or Codex. The invitation shows how to get everything else.</p>
     <ol class="ai-steps team-steps">
       <!-- The website shows the short path. The page of a team shows the commands to connect an AI by hand. -->
       <li class="on-website">
@@ -371,8 +371,9 @@
         <div id="setup-invite"></div>
         <details>
           <summary>Join with one command</summary>
-          <p class="hint">If you have Node.js 22 or newer, Git, your AI and access on GitHub, run this in a terminal:</p>
+          <p class="hint">If you have Node.js 22 or newer, Git, your AI and access on GitHub, run this in a terminal (on Windows, Command Prompt):</p>
           <div class="command"><code id="setup-join"></code><button type="button" id="copy-join" aria-label="Copy the command that joins the team">Copy</button></div>
+          <p id="join-status" class="plan-status" role="status"></p>
         </details>
       </li>
       <li class="on-website">

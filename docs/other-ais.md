@@ -22,7 +22,7 @@ If the start line that the join command shows ends in `#` and a long number, it 
 | --- | --- |
 | [GitHub Copilot in VS Code](#github-copilot-in-vs-code) | Not tested |
 | [GitHub Copilot CLI](#github-copilot-cli) | Not tested |
-| [Cursor](#cursor) | Not tested |
+| [Cursor, now Grok Build](#cursor-now-grok-build) | Not tested |
 | [Antigravity CLI from Google](#antigravity-cli) | Not tested |
 | [opencode](#opencode) | Only the connection, with version 2.5.1 on a Mac. No task yet |
 
@@ -53,9 +53,9 @@ Then run `copilot` in the project folder. It asks if you trust the folder, and i
 The plans are the same as for Copilot in VS Code. To remove the server, run `copilot mcp remove runthrough`.
 Source: [MCP servers in Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers).
 
-## Cursor
+## Cursor, now Grok Build
 
-The documentation of Cursor now uses the name Grok Build. The file still has the name `.cursor/mcp.json`.
+Cursor has a [new name](https://grok.com/news/cursor-is-now-grok-build) since 30 November 2026: Grok Build. The file still has the name `.cursor/mcp.json`.
 Make this file in the project folder. It is only for this project. If the file is there already, add only the `runthrough` part:
 
 ```json
@@ -71,11 +71,11 @@ Make this file in the project folder. It is only for this project. If the file i
 }
 ```
 
-Restart the program. It asks before it uses a tool, but its **Auto-review** mode can agree for you.
+Restart the program. It can use a tool without a question, because its **Auto-review** mode is the recommended one. Look at **Settings > Agents > Approvals & Execution** first.
 Do not commit the file, unless your team wants it. It can start a program on the computer of each teammate.
 
 The free plan has a limited number of agent requests.
-Sources: [MCP in Cursor](https://docs.grok.com/build/agents-window/mcp), [prices](https://grok.com/pricing).
+Sources: [MCP](https://docs.grok.com/build/agents-window/mcp), [modes](https://docs.grok.com/build/agents-window/agent/security/run-modes), [prices](https://grok.com/pricing).
 
 ## Antigravity CLI
 
@@ -118,7 +118,7 @@ Find the page about MCP servers in the documentation of your AI. Add a local ser
 
 ## If your team ran "runthrough setup"
 
-Then the project has a file `.mcp.json` that starts Runthrough. By their documentation, Copilot CLI and Copilot in VS Code read this file too.
+Then the project has a file `.mcp.json` that starts Runthrough. By its documentation, Copilot CLI reads this file too. Copilot in VS Code can perhaps use it.
 So first trust the project and ask for the team status. If that works, you do not have to connect Runthrough yourself. We have not tested this.
 
 ## Problems
