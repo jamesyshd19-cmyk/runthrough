@@ -308,7 +308,7 @@ Give each person one or two tasks and about the same time.
 ${plan}
 --- Our plan ends here ---`);
   assert.equal(empty.state.posts.length, 3); // The two tries to join, and the message. The plan is not sent.
-  assert.equal(await p.evaluate('JSON.stringify([{ ...localStorage }, { ...sessionStorage }]).includes("Garden")'), false);
+  assert.equal(await p.evaluate('JSON.stringify({ ...localStorage }).includes("Garden")'), false); // Only this tab keeps the draft, until the team has its tasks.
   assert.equal(await p.visible("#plan-fold summary"), false); // With friends the field stays open, so the button at the top always finds it.
   await p.click("#team-act");
   assert.equal(await p.evaluate("document.activeElement.id"), "plan-text");
@@ -317,6 +317,7 @@ ${plan}
   empty.state.team = setPlan(empty.state.team, { goal: "Water the plant", tasks: [{ title: "Read the sensor", files: ["sensor/"], done: "A value prints." }] });
   await p.click("#team-check");
   await p.wait("#team-build");
+  assert.equal(await p.evaluate('JSON.stringify({ ...sessionStorage }).includes("Garden")'), false);
   await see(p, "#messages", /I can bring a sensor\./); // The plan keeps the messages.
   assert.match(await task(p, "T1"), /Ready to start/);
   await p.click("#open-T1"); // The lane has the title and the state. The rest is one step away.
