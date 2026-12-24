@@ -3,6 +3,9 @@ import { formatTime, parseTime } from "../plan.js";
 
 export const $ = (id) => document.getElementById(id);
 
+/** True on a person's own computer, where the page shows their team. False on the public website, which shows an example. */
+export const isLive = document.querySelector('meta[name="runthrough-team"]')?.content === "on";
+
 /** Makes an element. Text is always set as text, never as HTML, so a shared plan cannot run code. */
 export function make(tag, { text, ...properties } = {}, children = []) {
   const element = document.createElement(tag);

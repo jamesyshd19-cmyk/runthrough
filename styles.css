@@ -153,6 +153,8 @@ button:disabled:hover { background: var(--page); }
 .rail-body { display: flex; flex-direction: column; gap: 2rem; height: 100%; padding: 1.5rem; overflow-y: auto; }
 .rail :focus-visible { outline-color: #fff; }
 .wordmark { font: 700 1.5rem/1 var(--display); }
+.wordmark a { text-decoration: none; }
+.wordmark a:hover { text-decoration: underline; text-decoration-thickness: 2px; }
 .tagline { margin-top: 0.5rem; color: #cfd9d4; font-size: 0.9375rem; line-height: 1.4; }
 .ready .tagline { color: #fff; }
 
@@ -214,7 +216,7 @@ button:disabled:hover { background: var(--page); }
 .views a:hover { color: var(--text); border-color: var(--soft-edge); }
 .views a[aria-current] { color: var(--text); border-color: var(--text); }
 .count { color: var(--muted); font-size: 0.875rem; font-weight: 500; font-variant-numeric: tabular-nums; }
-.count:empty { display: none; }
+.count:empty, [data-view="build"] #build-count { display: none; } /* The board says the same. */
 
 .view { display: grid; gap: 2.5rem; }
 .view[hidden] { display: none; }
@@ -337,9 +339,11 @@ footer { margin-top: 3rem; padding-top: 1rem; color: var(--muted); font-size: 0.
 #team-copied:empty { display: none; }
 
 .team-bar { display: flex; flex-wrap: wrap; gap: 0.75rem 1.5rem; align-items: center; justify-content: space-between; padding: 0.75rem 0.75rem 0.75rem 1rem; background: var(--panel); border-radius: var(--radius); }
+.team-bar p { flex: 1 1 24rem; max-width: 64ch; }
+#demo-example { margin-bottom: 2rem; }
 .team-problem { overflow-wrap: anywhere; }
-.team-goal { max-width: 32ch; font-size: clamp(1.5rem, 2.4vw, 2rem); line-height: 1.2; overflow-wrap: anywhere; }
-.team-goal.is-long { max-width: 64ch; font-size: 1.1875rem; line-height: 1.35; }
+/* Smaller than the name of the project, so that the name and the board lead. */
+.team-goal { max-width: 64ch; font-size: 1.1875rem; line-height: 1.35; overflow-wrap: anywhere; }
 .team-progress { margin: 0.5rem 0 1.25rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .team-alone { max-width: 68ch; margin: -0.75rem 0 1.25rem; }
 .team-alone:empty { display: none; }
@@ -603,6 +607,11 @@ dialog th { color: var(--muted); font-size: 0.875rem; font-weight: 500; }
   .task-change { min-height: var(--control); margin-bottom: -0.625rem; }
   .task summary { min-height: var(--control); margin-block: -0.5rem -0.35rem; line-height: var(--control); }
   [data-view="build"] .rail-body { padding-bottom: 0.875rem; }
+  /* A new visitor reads what the example is before the task of Ana. */
+  .is-example .rail .for-build { display: none; }
+  .is-example[data-view="build"] .tagline { display: block; }
+  /* The finger gets 44 px, and the strip stays as it is. */
+  .wordmark a { display: inline-block; margin-block: -0.75rem; padding-block: 0.75rem; }
 }
 
 @media (max-width: 44rem) {
