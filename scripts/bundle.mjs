@@ -6,7 +6,7 @@ import { tools } from "./mcp/tools.mjs";
 
 const root = new URL("../", import.meta.url);
 const entry = "scripts/mcp.mjs";
-const sources = ["LICENSE", entry, "scripts/mcp/links.mjs", "scripts/mcp/tools.mjs",
+const sources = ["LICENSE", entry, "scripts/mcp/links.mjs", "scripts/mcp/server.mjs", "scripts/mcp/tools.mjs",
   "src/assist.js", "src/plan.js", "src/readiness.js", "src/share.js"];
 const repository = "https://github.com/jamesyshd19-cmyk/runthrough";
 const guide = repository + "/blob/main/docs/connect-your-ai.md";

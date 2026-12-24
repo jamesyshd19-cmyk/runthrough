@@ -1,0 +1,336 @@
+// The rules for a team that builds together, each person with their own AI agent.
+// Pure functions: each takes the team's project and gives back a new one, or throws a TeamError
+// with a sentence that an agent or a person can act on. Nothing here reads a clock, a file or Git.
+
+export const TEAM_LIMITS = { people: 8, tasks: 60, files: 20, needs: 10, messages: 300, name: 40, title: 120, text: 2000, minutes: 600 };
+const SMALLEST_TASK = 5;
+const DEFAULT_MINUTES = 30;
+
+export class TeamError extends Error {}
+const refuse = (message) => { throw new TeamError(message); };
+
+// ---------- Reading what a person or an AI wrote ----------
+
+const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+/** One line without control characters, so that a name or a title can never look like another line of the board. */
+const line = (value, limit) => (typeof value === "string" || typeof value === "number" ? String(value) : "")
+  .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\s]+/gu, " ").trim().slice(0, limit).trim();
+const block = (value, limit = TEAM_LIMITS.text) => (typeof value === "string" ? value : "")
+  .replace(/\r\n?|[\u2028\u2029]/g, "\n").replace(/[^\P{Cc}\n\t]|\p{Cf}/gu, "").trim().slice(0, limit).trim();
+/** A list or an object where a name belongs is a mistake. An empty name would mean "nobody" or "everyone". */
+const nameOf = (value) => value !== null && typeof value === "object" ? refuse("Write each name as plain text.") : line(value, TEAM_LIMITS.name);
+const same = (a, b) => a.toLowerCase() === b.toLowerCase();
+const list = (names) => names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+
+/**
+ * A place in the repository: one file ("server/api.js") or a whole folder ("server/").
+ * No patterns such as "*.js": two patterns can overlap in a way that nobody sees.
+ */
+export function readPlace(value) {
+  const raw = line(value, 300).replaceAll("\\", "/").replace(/^\.\//, "").replace(/\/\*\*?$/, "/");
+  if (!raw || raw === "/" || raw === "." || raw === "*") refuse("Name the files or folders of each task. The whole repository is too much for one task.");
+  // Square brackets are fine: some frameworks have files such as app/[id]/page.js.
+  if (/[*?{}]/.test(raw)) refuse(`Use a file or a folder such as "server/" and not the pattern "${raw}".`);
+  if (raw.startsWith("/") || /^[a-z]:/i.test(raw) || raw.split("/").includes("..")) refuse(`"${raw}" is not inside the repository. Start from its main folder.`);
+  // "src/./x" and "src//x" are "src/x". Two names for one place would hide a crossing.
+  return raw.split("/").filter((part, index, all) => part !== "." && (part || index === all.length - 1)).join("/") || refuse("Name a file or a folder.");
+}
+
+/** Case does not count, because "Server/" and "server/" are the same folder on most laptops. */
+export function placesMeet(a, b) {
+  const [x, y] = [a, b].map((place) => place.toLowerCase().replace(/\/$/, ""));
+  return x === y || x.startsWith(`${y}/`) || y.startsWith(`${x}/`);
+}
+
+// ---------- The plan ----------
+
+export const emptyTeam = (name = "") => ({ runthroughTeam: 1, name: line(name, TEAM_LIMITS.title), goal: "", people: [], tasks: [], messages: [], planned: 0 });
+
+export function findPerson(team, name) {
+  const wanted = line(name, TEAM_LIMITS.name);
+  return team.people.find((person) => same(person.name, wanted))
+    ?? refuse(`${wanted || "This person"} is not in the team. The team has ${list(team.people.map((person) => person.name)) || "nobody yet"}.`);
+}
+
+export function findTask(team, id) {
+  return team.tasks.find((task) => same(task.id, line(id, 10)))
+    ?? refuse(`There is no task ${line(id, 10) || "with that number"}. The tasks are ${list(team.tasks.map((task) => task.id)) || "not planned yet"}.`);
+}
+
+/** Adds a person, or changes which AI they use. */
+export function join(team, value) {
+  const { name, agent = "" } = value ?? {};
+  const clean = line(name, TEAM_LIMITS.name);
+  if (!clean) refuse("Say who you are, for example Maya.");
+  if (same(clean, "everyone")) refuse(`"Everyone" is the word for the whole team. Use another name.`);
+  const known = team.people.some((person) => same(person.name, clean));
+  if (!known && team.people.length >= TEAM_LIMITS.people) refuse(`A team has at most ${TEAM_LIMITS.people} people.`);
+  const kind = line(agent, TEAM_LIMITS.name);
+  return {
+    ...team,
+    people: known
+      ? team.people.map((person) => (same(person.name, clean) ? { ...person, agent: kind || person.agent } : person))
+      : [...team.people, { name: clean, agent: kind }],
+  };
+}
+
+function readTask(value, index, ids) {
+  if (!isObject(value)) refuse(`Task ${index + 1} is not a task.`);
+  const title = line(value.title, TEAM_LIMITS.title);
+  if (!title) refuse(`Task ${index + 1} has no title.`);
+  const files = Array.isArray(value.files) ? value.files.map(readPlace) : [];
+  if (files.length > TEAM_LIMITS.files) refuse(`"${title}" names ${files.length} places. Use folders, at most ${TEAM_LIMITS.files}.`);
+  if (!files.length) refuse(`"${title}" does not say which files or folders it changes. Without them, nobody can see if two tasks cross.`);
+  const done = block(value.done);
+  if (!done) refuse(`"${title}" does not say when it is done. Write a check that anyone can do.`);
+  const minutes = ["number", "string"].includes(typeof value.minutes) ? Math.round(Number(value.minutes)) : NaN;
+  if (value.needs != null && !Array.isArray(value.needs)) refuse(`Write the needs of "${title}" as a list, for example ["T1"].`);
+  const needs = (Array.isArray(value.needs) ? value.needs : []).map((need) => {
+    const id = ids.find((known) => same(known, line(need, 10)));
+    return id ?? refuse(`"${title}" needs ${line(need, 10) || "a task without a number"}, but the plan has no such task.`);
+  });
+  if (needs.length > TEAM_LIMITS.needs) refuse(`"${title}" needs ${needs.length} tasks. The most is ${TEAM_LIMITS.needs}.`);
+  return {
+    id: ids[index], title, owner: nameOf(value.owner), files: [...new Set(files)], needs: [...new Set(needs)],
+    done, details: block(value.details),
+    minutes: Number.isFinite(minutes) && minutes > 0 ? Math.min(Math.max(minutes, SMALLEST_TASK), TEAM_LIMITS.minutes) : DEFAULT_MINUTES,
+    state: "todo", branch: "", commit: "", note: "", startedAt: 0, finishedAt: 0,
+  };
+}
+
+/** Every task that must be finished before this one, however far back. */
+export function before(tasks, id, seen = new Set()) {
+  for (const need of tasks.find((task) => task.id === id)?.needs ?? []) {
+    if (!seen.has(need)) before(tasks, need, seen.add(need));
+  }
+  return seen;
+}
+
+/** Two tasks that can run at the same time, by different people, in the same place. */
+export function crossings(tasks) {
+  const found = [];
+  tasks.forEach((a, index) => tasks.slice(index + 1).forEach((b) => {
+    if (same(a.owner, b.owner) || before(tasks, a.id).has(b.id) || before(tasks, b.id).has(a.id)) return;
+    const place = a.files.find((x) => b.files.some((y) => placesMeet(x, y)));
+    if (place) found.push({ a: a.id, b: b.id, place });
+  }));
+  return found;
+}
+
+/**
+ * Gives each task without an owner to a person, so that everyone gets about the same minutes.
+ * The longest tasks go first, each to the person with the least work. If two people are equal,
+ * it goes to the one who already works in the same place or on a task before it.
+ */
+export function divide(tasks, names) {
+  if (!names.length) refuse("Nobody is in the team yet. Each person joins first.");
+  const load = new Map(names.map((name) => [name, 0]));
+  const result = tasks.map((task) => {
+    const owner = names.find((name) => same(name, task.owner));
+    if (task.owner && !owner) refuse(`"${task.title}" is for ${task.owner}, who is not in the team. The team has ${list(names)}.`);
+    if (owner) load.set(owner, load.get(owner) + task.minutes);
+    return { ...task, owner: owner ?? "" };
+  });
+  const near = (task, name) => result.filter((other) => other.owner === name
+    && (task.needs.includes(other.id) || other.needs.includes(task.id) || task.files.some((x) => other.files.some((y) => placesMeet(x, y))))).length;
+  for (const task of result.filter((item) => !item.owner).sort((a, b) => b.minutes - a.minutes)) {
+    task.owner = [...names].sort((a, b) => load.get(a) - load.get(b) || near(task, b) - near(task, a))[0];
+    load.set(task.owner, load.get(task.owner) + task.minutes);
+  }
+  return result;
+}
+
+export const minutesOf = (team, name) => team.tasks.filter((task) => same(task.owner, name)).reduce((sum, task) => sum + task.minutes, 0);
+
+/** Reads a plan for the whole team, divides it, and refuses one in which the work crosses. */
+export function setPlan(team, value) {
+  if (!isObject(value) || !Array.isArray(value.tasks) || !value.tasks.length) refuse("The plan has no tasks.");
+  if (value.tasks.length > TEAM_LIMITS.tasks) refuse(`A plan has at most ${TEAM_LIMITS.tasks} tasks.`);
+  const busy = team.tasks.filter((task) => task.state !== "todo");
+  if (busy.length) refuse(`The team already works on this plan (${list(busy.map((task) => task.id))}). Add or change single tasks.`);
+  const ids = value.tasks.map((task, index) => line(task?.id, 10).toUpperCase() || `T${index + 1}`);
+  const twice = ids.find((id, index) => ids.indexOf(id) !== index);
+  if (twice) refuse(`Two tasks have the number ${twice}.`);
+  const odd = ids.find((id) => !/^[A-Z0-9-]+$/.test(id));
+  if (odd) refuse(`"${odd}" is not a task number. Use letters and numbers, for example T1.`);
+
+  const tasks = divide(value.tasks.map((task, index) => readTask(task, index, ids)), team.people.map((person) => person.name));
+  const circle = tasks.find((task) => before(tasks, task.id).has(task.id));
+  if (circle) refuse(`${circle.id} waits for itself through the tasks that it needs. Remove one of the needs.`);
+  refuseCrossing(tasks);
+  return { ...team, name: line(value.name, TEAM_LIMITS.title) || team.name, goal: block(value.goal) || team.goal, tasks, planned: team.planned + 1 };
+}
+
+/** Adds one task to a plan that the team already works on. */
+export function addTask(team, value) {
+  if (team.tasks.length >= TEAM_LIMITS.tasks) refuse(`A plan has at most ${TEAM_LIMITS.tasks} tasks.`);
+  const highest = Math.max(0, ...team.tasks.map((task) => Number(/^T(\d+)$/.exec(task.id)?.[1] ?? 0)));
+  const ids = [...team.tasks.map((task) => task.id), `T${highest + 1}`];
+  const task = readTask(value, ids.length - 1, ids);
+  if (task.needs.includes(task.id)) refuse("A task cannot need itself.");
+  const tasks = divide([...team.tasks, task], team.people.map((person) => person.name));
+  refuseCrossing(tasks, task.id);
+  return { ...team, tasks };
+}
+
+/** Removes a task that nobody has started and that no other task needs. */
+export function removeTask(team, id) {
+  const task = findTask(team, id);
+  if (task.state !== "todo") refuse(`${task.id} is ${task.state === "done" ? "done" : "in progress"}. Only a task that nobody started can go.`);
+  const needed = team.tasks.filter((other) => other.needs.includes(task.id));
+  if (needed.length) refuse(`${list(needed.map((other) => other.id))} still needs ${task.id}.`);
+  return { ...team, tasks: team.tasks.filter((other) => other.id !== task.id) };
+}
+
+/** Finished work cannot cross with new work: it is on its branch already. */
+function refuseCrossing(tasks, id = "") {
+  const crossed = crossings(tasks.filter((task) => task.state !== "done")).filter(({ a, b }) => !id || a === id || b === id);
+  if (!crossed.length) return;
+  refuse(`The work crosses. ${crossed.slice(0, 5).map(({ a, b, place }) => `${a} and ${b} both change ${place}.`).join(" ")} Give both to one person, split the files, or let one need the other.`);
+}
+
+/**
+ * Reads the shared project as another laptop wrote it. Every teammate can write to it,
+ * so nothing in it is trusted: wrong parts are refused, texts are made short and plain.
+ */
+export function readTeam(value) {
+  if (!isObject(value) || value.runthroughTeam !== 1 || !["people", "tasks", "messages"].every((key) => Array.isArray(value[key]))) {
+    refuse("The team's shared project cannot be read. Perhaps a newer version of Runthrough wrote it.");
+  }
+  const people = value.people.slice(0, TEAM_LIMITS.people).filter(isObject)
+    .map((person) => ({ name: line(person.name, TEAM_LIMITS.name), agent: line(person.agent, TEAM_LIMITS.name) })).filter((person) => person.name);
+  const raw = value.tasks.slice(0, TEAM_LIMITS.tasks).filter(isObject);
+  const ids = raw.map((task) => line(task.id, 10));
+  if (ids.some((id, index) => !/^[A-Z0-9-]+$/.test(id) || ids.indexOf(id) !== index)) refuse("The team's shared project has a wrong task number, so it cannot be read.");
+  const matches = (value, pattern) => (typeof value === "string" && pattern.test(value) ? value : "");
+  const time = (x) => (Number.isFinite(x) && x > 0 ? x : 0);
+  const tasks = raw.map((task, index) => ({
+    ...readTask(task, index, ids),
+    state: ["todo", "doing", "done"].includes(task.state) ? task.state : "todo",
+    branch: matches(task.branch, /^[a-z0-9][a-z0-9-]{0,47}$/),
+    commit: matches(task.commit, /^[0-9a-f]{40,64}$/),
+    note: block(task.note), startedAt: time(task.startedAt), finishedAt: time(task.finishedAt),
+  }));
+  const messages = value.messages.slice(-TEAM_LIMITS.messages).filter((message) => isObject(message) && Number.isSafeInteger(message.number) && message.number > 0 && message.number < 1e9).map((message) => ({
+    number: message.number, from: line(message.from, TEAM_LIMITS.name), to: line(message.to, TEAM_LIMITS.name), text: block(message.text),
+    task: line(message.task, 10), at: time(message.at), seen: (Array.isArray(message.seen) ? message.seen : []).slice(0, TEAM_LIMITS.people).map((name) => line(name, TEAM_LIMITS.name)),
+  }));
+  return { ...emptyTeam(value.name), goal: block(value.goal), people, tasks, messages, planned: time(value.planned) };
+}
+
+// ---------- Doing the work ----------
+
+const change = (team, id, values) => ({ ...team, tasks: team.tasks.map((task) => (task.id === id ? { ...task, ...values } : task)) });
+export const waitsFor = (team, task) => task.needs.filter((id) => findTask(team, id).state !== "done");
+export const branchOf = ({ id, title }) => `${id}-${title}`.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").slice(0, 48).replace(/^-+|-+$/g, "");
+
+/** What this person does now: the task they are on, or the first of their tasks that is free to start. */
+export function nextTask(team, name) {
+  const person = findPerson(team, name);
+  const mine = team.tasks.filter((task) => same(task.owner, person.name));
+  return mine.find((task) => task.state === "doing") ?? mine.find((task) => task.state === "todo" && !waitsFor(team, task).length) ?? null;
+}
+
+/** One task at a time, only your own, and only when the work before it is done. */
+export function start(team, name, id, now) {
+  const person = findPerson(team, name);
+  const task = findTask(team, id);
+  if (!same(task.owner, person.name)) refuse(`${task.id} is ${task.owner}'s task. Do not do it. Send ${task.owner} a message if you need it.`);
+  if (task.state === "done") refuse(`${task.id} is done.`);
+  if (task.state === "doing") refuse(`${task.id} has already been started. Another session of ${person.name} may be on it.`);
+  const open = team.tasks.find((other) => other.state === "doing" && same(other.owner, person.name));
+  if (open) refuse(`Finish ${open.id} first. Each person does one task at a time.`);
+  const waits = waitsFor(team, task);
+  if (waits.length) refuse(`${task.id} waits for ${list(waits.map((need) => `${need} (${findTask(team, need).owner})`))}.`);
+  return change(team, task.id, { state: "doing", startedAt: now, branch: branchOf(task), note: "" });
+}
+
+/**
+ * The finished tasks whose code a person needs under this one: the tasks that it needs,
+ * and their own earlier tasks. Otherwise their next task would not have their own last work.
+ */
+export function under(team, id) {
+  const task = findTask(team, id);
+  const needed = before(team.tasks, task.id);
+  return team.tasks.filter((other) => other.id !== task.id && other.state === "done" && other.branch && (needed.has(other.id) || same(other.owner, task.owner)));
+}
+
+/**
+ * Files that this task changed but that belong to another person's task, and files that are in no task.
+ * A finished task still owns its files until its branch is in the main branch (`merged` has those numbers).
+ */
+export function strayFiles(team, id, changed, merged = []) {
+  const task = findTask(team, id);
+  const needed = before(team.tasks, task.id);
+  const outside = changed.filter((file) => !task.files.some((place) => placesMeet(file, place)));
+  const taken = outside.flatMap((file) => {
+    const other = team.tasks.find((item) => !same(item.owner, task.owner) && !needed.has(item.id) && !merged.includes(item.id) && item.files.some((place) => placesMeet(file, place)));
+    return other ? [{ file, id: other.id, owner: other.owner }] : [];
+  });
+  return { taken, unplanned: outside.filter((file) => !taken.some((item) => item.file === file)) };
+}
+
+export function finish(team, name, id, { note = "", changed = [], merged = [], commit = "" }, now) {
+  const person = findPerson(team, name);
+  const task = findTask(team, id);
+  if (!same(task.owner, person.name)) refuse(`${task.id} is ${task.owner}'s task.`);
+  if (task.state !== "doing") refuse(task.state === "done" ? `${task.id} is done already.` : `Start ${task.id} before you finish it.`);
+  const { taken } = strayFiles(team, id, changed, merged);
+  if (taken.length) refuse(`This branch changes files of other people: ${taken.slice(0, 5).map(({ file, id: other, owner }) => `${file} (${other}, ${owner})`).join(", ")}. Undo those changes, or ask the owner.`);
+  return change(team, task.id, { state: "done", finishedAt: now, commit, note: block(note) });
+}
+
+/** Opens a finished task again, for example when its check failed. */
+export function reopen(team, id, note = "") {
+  const task = findTask(team, id);
+  if (task.state !== "done") refuse(`${task.id} is not done.`);
+  const later = team.tasks.filter((other) => other.state !== "todo" && before(team.tasks, other.id).has(task.id));
+  if (later.length) refuse(`${list(later.map((other) => other.id))} already builds on ${task.id}. Add a new task for the change.`);
+  const next = change(team, task.id, { state: "todo", finishedAt: 0, note: block(note) });
+  refuseCrossing(next.tasks, task.id);
+  return next;
+}
+
+/** Puts a started task back, for example when a laptop is gone. */
+export function release(team, id, note = "") {
+  const task = findTask(team, id);
+  if (task.state !== "doing") refuse(`${task.id} is not in progress.`);
+  return change(team, task.id, { state: "todo", startedAt: 0, note: block(note) });
+}
+
+/** Another person takes a task that nobody has started. The new split may not cross. */
+export function hand(team, id, name) {
+  const task = findTask(team, id);
+  const person = findPerson(team, name);
+  if (task.state !== "todo") refuse(`${task.id} is ${task.state === "done" ? "done" : "in progress"}, so it stays with ${task.owner}.`);
+  const next = change(team, task.id, { owner: person.name });
+  refuseCrossing(next.tasks, task.id);
+  return next;
+}
+
+// ---------- Talking ----------
+
+/** A message to one person, or to everyone when `to` is empty. */
+export function say(team, value, now) {
+  const { from, to = "", text, task = "" } = value ?? {};
+  const sender = findPerson(team, from).name;
+  const wanted = nameOf(to);
+  const receiver = !wanted || same(wanted, "everyone") ? "" : findPerson(team, wanted).name;
+  const words = block(text);
+  if (!words) refuse("The message is empty.");
+  const number = 1 + Math.max(0, ...team.messages.map((message) => message.number));
+  const message = { number, from: sender, to: receiver, text: words, task: task ? findTask(team, task).id : "", at: now, seen: [sender] };
+  return { ...team, messages: [...team.messages, message].slice(-TEAM_LIMITS.messages) };
+}
+
+export const inbox = (team, name) => {
+  const person = findPerson(team, name).name;
+  return team.messages.filter((message) => (!message.to || message.to === person) && !message.seen.includes(person));
+};
+
+/** Marks messages as read, up to the last one that this person was shown. */
+export function markSeen(team, name, last) {
+  const person = findPerson(team, name).name;
+  const isNew = (message) => message.number <= last && (!message.to || message.to === person) && !message.seen.includes(person);
+  return { ...team, messages: team.messages.map((message) => (isNew(message) ? { ...message, seen: [...message.seen, person] } : message)) };
+}

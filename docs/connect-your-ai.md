@@ -1,5 +1,7 @@
 # Plan a demo with your own assistant
 
+This page is about the demo plan. To divide and build the whole project with your team, read [Build together](build-together.md).
+
 Your assistant writes the draft. Runthrough checks the timing, owners and backup.
 Open the draft to practise and complete the six checks. Your usual assistant limits apply.
 

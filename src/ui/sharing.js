@@ -46,7 +46,8 @@ function saveFile() {
 
 // ---------- Opening a shared link ----------
 
-const forgetLink = () => history.replaceState(null, "", location.pathname + location.search);
+/** The link is about a demo plan, so a reload shows the demo again. */
+const forgetLink = () => history.replaceState(null, "", `${location.pathname}${location.search}#demo`);
 
 /** If the address contains a plan, shows what is inside and asks before it opens. */
 export function openSharedLink() {

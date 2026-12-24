@@ -1,0 +1,232 @@
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { createServer } from "node:http";
+import { readFile } from "node:fs/promises";
+import { emptyTeam, finish, hand, join, nextTask, reopen, release, removeTask, say, setPlan, start, waitsFor } from "../src/team.js";
+import { exampleTeam } from "../src/team-example.js";
+import { scenario, until } from "./browser.js";
+import { controls } from "./controls.js";
+
+const root = new URL("../", import.meta.url);
+
+/** The page as the server on a person's computer gives it, and /api/team with the real rules but without Git. `website` gives the public page. */
+function teamServer({ team = null, me = "", merged = [], website = false } = {}) {
+  const state = { team, me, merged, problem: "", gets: 0, posts: [] };
+  const actions = {
+    join: ({ name, agent }) => { state.team = join(state.team ?? emptyTeam("Garden"), { name, agent }); state.me = name; },
+    say: (values) => { state.team = say(state.team, { from: state.me, ...values }, Date.now()); },
+    hand: ({ task, to }) => { state.team = hand(state.team, task, to); },
+    release: ({ task, note }) => { state.team = release(state.team, task, note); },
+    reopen: ({ task, note }) => { state.team = reopen(state.team, task, note); },
+    remove: ({ task }) => { state.team = removeTask(state.team, task); },
+  };
+  const answer = () => state.problem ? { ok: false, problem: state.problem } : {
+    ok: true, me: state.me, repository: "team/garden", team: state.team, merged: state.merged, checkedAt: Date.now(),
+    waits: Object.fromEntries((state.team?.tasks ?? []).map(task => [task.id, waitsFor(state.team, task)]).filter(([, needs]) => needs.length)),
+    next: state.me ? nextTask(state.team, state.me)?.id ?? "" : "",
+  };
+  async function serve() {
+    const server = createServer(async (request, response) => {
+      const path = request.url.split("?")[0];
+      const send = (type, body) => response.writeHead(200, { "Content-Type": type, "Cache-Control": "no-store" }).end(body);
+      if (path === "/api/team") {
+        if (request.method === "GET") {
+          state.gets++;
+          return send("application/json", JSON.stringify(answer()));
+        }
+        let text = "";
+        for await (const part of request) text += part;
+        const body = JSON.parse(text);
+        state.posts.push({ body, header: request.headers["x-runthrough"], type: request.headers["content-type"] });
+        try {
+          actions[body.do](body);
+        } catch (error) {
+          return send("application/json", JSON.stringify({ ok: false, problem: error.message }));
+        }
+        return send("application/json", JSON.stringify(answer()));
+      }
+      const file = await readFile(new URL("." + (path === "/" ? "/index.html" : path), root), "utf8");
+      if (path !== "/") return send(path.endsWith(".css") ? "text/css" : "text/javascript", file);
+      send("text/html", website ? file : file.replace("img-src", "connect-src 'self'; img-src")
+        .replace("</title>", '</title>\n  <meta name="runthrough-team" content="on">'));
+    });
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    return { server, url: `http://127.0.0.1:${server.address().port}/` };
+  }
+  return { state, serve };
+}
+
+const text = (p, selector) => p.evaluate(`document.querySelector(${JSON.stringify(selector)}).textContent`);
+const people = p => p.evaluate('[...document.querySelectorAll(".person h3")].map(name => name.textContent.trim())');
+const task = async (p, id) => (await p.evaluate('[...document.querySelectorAll(".task")].map(task => task.textContent)')).find(words => words.startsWith(id));
+const see = (p, selector, words) => until(async () => words.test(await text(p, selector)), `Expected ${words} in ${selector}`);
+const goodClipboard = () => {
+  Object.defineProperty(navigator, "clipboard", { value: { writeText: async words => { window.copied = words; } } });
+};
+
+/** Every request of the page goes through `fetch`. The website may not send one. */
+const watchFetch = () => {
+  window.requests = 0;
+  const real = window.fetch;
+  window.fetch = (...values) => { window.requests++; return real(...values); };
+  Object.defineProperty(navigator, "clipboard", { value: { writeText: async words => { window.copied = words; } } });
+};
+
+const website = teamServer({ website: true });
+scenario("the public website opens on an example team, asks no server and shows the setup", async open => {
+  const p = controls(await open(watchFetch));
+  await p.go(p.url);
+  await p.wait("#team-example");
+  assert.match(await p.text("#team-example"), /This is an example team/);
+  assert.deepEqual(await people(p), ["Ana You", "Ben", "Chloe"]);
+  assert.match(await p.text("#team-progress"), /1 of 5 tasks done/);
+  assert.match(await task(p, "T1"), /Done and merged/);
+  assert.match(await task(p, "T2"), /Working for 1 h 10 min/);
+  assert.match(await task(p, "T4"), /Waits for T2 \(Ana\)/);
+  assert.match(await p.text("#team-verdict"), /^T2: Send a message/);
+  assert.equal(await p.visible("#say-form"), false);
+  assert.equal(await p.visible(".task-change"), false);
+  await p.click("#team-use");
+  assert.match(await p.text("#setup-run"), /^npx -y github:/);
+  await p.click("#copy-codex");
+  await until(() => p.evaluate('/^codex mcp add runthrough/.test(window.copied)'), "The command was not copied");
+  await p.key("Escape");
+  await p.click('.views a[href="#demo"]');
+  assert.equal(await p.visible("#verdict"), true);
+  assert.equal(await p.visible("#team-verdict"), false);
+  assert.equal(await p.evaluate("window.requests"), 0);
+  assert.equal(website.state.gets, 0);
+}, website.serve);
+
+scenario("the addresses of the other parts, and of the example demo, work as before", async open => {
+  const p = controls(await open());
+  for (const view of ["demo", "practice", "questions", "submission", "build"]) {
+    await p.go(`${p.url}?${view}#${view}`);
+    assert.equal(await p.visible(`#view-${view}`), true, view);
+  }
+  await p.go(`${p.url}?example#example`);
+  await until(() => p.evaluate('document.querySelector("#moment").value !== ""'), "The example demo did not open");
+  assert.equal(await p.visible("#view-demo"), true);
+  assert.equal(await p.visible("#view-build"), false);
+});
+
+const empty = teamServer();
+scenario("a new team: join, see the steps, then the plan arrives", async open => {
+  const p = controls(await open(goodClipboard));
+  await p.go(p.url);
+  await see(p, "#team-verdict", /Join the team/);
+  assert.equal(await p.visible("#team-build"), false);
+  assert.equal(await p.visible("#team-example"), false);
+  await p.fill("#join-name", "Everyone");
+  await p.click(/^Join the team$/);
+  await see(p, "#join-problem", /Use another name/);
+  await p.fill("#join-name", "Maya");
+  await p.fill("#join-agent", "Codex");
+  await p.click(/^Join the team$/);
+  await see(p, "#team-joined", /Maya \(you\), with Codex/);
+  assert.equal(await p.visible("#join-form"), false);
+  assert.deepEqual(empty.state.posts.at(-1), { body: { do: "join", name: "Maya", agent: "Codex" }, header: "1", type: "application/json" });
+  await p.click("#copy-divide");
+  await until(() => p.evaluate('window.copied === "Here is our plan. Divide it for the team with Runthrough."'), "The words were not copied");
+
+  empty.state.team = setPlan(empty.state.team, { goal: "Water the plant", tasks: [{ title: "Read the sensor", files: ["sensor/"], done: "A value prints." }] });
+  await p.click("#team-check");
+  await p.wait("#team-build");
+  assert.match(await task(p, "T1"), /Ready/);
+  assert.match(await p.text("#team-verdict"), /Next: T1/);
+  await p.click("#team-act");
+  await until(() => p.evaluate('window.copied === "Do my next Runthrough task."'), "The words were not copied");
+
+  // The demo is empty, so it can start with this team. The board does not change.
+  await p.click("#team-to-demo");
+  assert.equal(await p.value("#moment"), "Water the plant");
+  assert.equal(await p.value('[id^="owner-"]'), "Maya");
+}, empty.serve);
+
+const busy = teamServer({ team: exampleTeam(Date.now()), me: "Chloe", merged: ["T1"] });
+scenario("the board has your row first, and only a person can hand over or put back a task", async open => {
+  const p = controls(await open());
+  await p.go(p.url);
+  await p.wait("#team-build");
+  assert.deepEqual(await people(p), ["Chloe You", "Ana", "Ben"]);
+  assert.equal(await p.visible("#change-T1"), false); // Merged work stays.
+  assert.equal(await p.visible("#more-T1 dl"), false); // Finished work is short. The rest is under "More".
+  await p.click("#change-T4");
+  await p.fill("#task-to", "Chloe");
+  await p.click(/^Give it$/);
+  await until(() => busy.state.team.tasks[3].owner === "Chloe", "The task was not given");
+  await until(async () => !await p.visible("#task-dialog"), "The dialog stayed open");
+  await until(() => p.evaluate('document.querySelector(".person .tasks").children.length === 2'), "The board did not change");
+  await p.click("#change-T3");
+  await p.fill("#task-note", "Lunch");
+  await p.click(/^Put it back$/);
+  await until(async () => /Ready.*Lunch/.test(await task(p, "T3")), "The task was not put back");
+  await p.click("#change-T5");
+  await p.click(/^Remove the task$/);
+  await p.click(/^Remove it$/);
+  await until(async () => !await task(p, "T5"), "The task was not removed");
+  assert.match(await p.text("#team-progress"), /1 of 4 tasks done/);
+}, busy.serve);
+
+const markup = '<img src=x onerror="window.ran=true">';
+const hostile = teamServer({ me: "Ana" });
+hostile.state.team = join(join(emptyTeam(markup), { name: "Ana", agent: markup }), { name: markup, agent: "Codex" });
+hostile.state.team = setPlan(hostile.state.team, { goal: markup, tasks: [
+  { title: markup, owner: "Ana", files: ["a/"], done: markup },
+  { title: "Two", owner: markup, files: ["<b>b"], done: "x", needs: ["T1"] },
+] });
+hostile.state.team = finish(start(hostile.state.team, "Ana", "T1", 1), "Ana", "T1", { note: markup }, 2);
+scenario("text of the team stays text, a message arrives, and a typed one is not lost", async open => {
+  const p = controls(await open());
+  await p.go(p.url);
+  await p.wait("#say-form");
+  await p.fill("#say-text", markup);
+  await p.evaluate('document.querySelector("#say-to").selectedIndex = 1');
+  await p.click("#team-check"); // A check in the middle of writing changes nothing in the form.
+  await until(() => hostile.state.gets > 1, "There was no second check");
+  assert.equal(await p.value("#say-text"), markup);
+  await p.click(/^Send$/);
+  await see(p, "#say-status", /Sent/);
+  assert.equal(await p.value("#say-text"), "");
+  assert.deepEqual(hostile.state.posts.at(-1).body, { do: "say", to: markup, text: markup, task: "" });
+  assert.equal(await text(p, ".message-words"), markup);
+
+  hostile.state.team = say(hostile.state.team, { from: markup, to: "Ana", text: "Newest", task: "T1" }, Date.now());
+  await p.click("#team-check");
+  await see(p, ".message-words", /^Newest$/); // The newest comes first.
+  assert.match(await p.text("#team-unread"), /1 new message$/);
+  assert.equal(await p.evaluate('Boolean(window.ran || document.querySelector("img, #view-build b b"))'), false);
+}, hostile.serve);
+
+const weak = teamServer({ team: exampleTeam(Date.now()), me: "Ana" });
+scenario("a failed check keeps the last board and says so, and the page asks again by itself", async open => {
+  const p = controls(await open(() => {
+    // 15 seconds become 0.3, so the test does not wait.
+    const later = window.setTimeout;
+    window.setTimeout = (run, wait, ...more) => later(run, wait === 15000 ? 300 : wait, ...more);
+  }));
+  await p.go(p.url);
+  await p.wait("#team-build");
+  weak.state.problem = "GitHub does not answer.";
+  await see(p, "#team-problem", /last check failed.*GitHub does not answer/);
+  assert.equal((await people(p)).length, 3);
+  assert.match(await p.text("#team-checked"), /Checked|Checking/);
+  weak.state.problem = "";
+  weak.state.team = say(weak.state.team, { from: "Ben", text: "I am back" }, Date.now());
+  await see(p, ".message-words", /I am back/);
+  assert.equal(await p.visible("#team-problem"), false);
+}, weak.serve);
+
+const eight = teamServer({ me: "Person 1" });
+eight.state.team = Array.from({ length: 8 }, (_, n) => n + 1).reduce((team, n) => join(team, { name: `Person ${n}`, agent: "Claude Code" }), emptyTeam("Big"));
+eight.state.team = setPlan(eight.state.team, { goal: "G".repeat(200), tasks: Array.from({ length: 16 }, (_, n) => ({ title: `Task${"x".repeat(100)}`, files: [`folder${n}/${"y".repeat(80)}`], done: "z".repeat(200) })) });
+scenario("the Build page fits phones, tablets and desktops, with long words and eight people", async open => {
+  const p = controls(await open());
+  await p.go(p.url);
+  await p.wait("#team-build");
+  for (const width of [320, 390, 768, 1024, 1440]) {
+    await p.send("Emulation.setDeviceMetricsOverride", { width, height: 800, deviceScaleFactor: 1, mobile: false });
+    assert.equal(await p.evaluate("document.documentElement.scrollWidth"), width);
+  }
+}, eight.serve);

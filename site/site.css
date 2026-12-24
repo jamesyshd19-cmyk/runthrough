@@ -49,16 +49,16 @@ body::before {
 }
 @keyframes drain { from { clip-path: inset(0); } to { clip-path: inset(0 0 0 100%); } }
 
-h1, h2, h3, p, ol, ul, dl, dd { margin: 0; padding: 0; }
+h1, h2, h3, h4, p, ol, ul, dl, dd, figure { margin: 0; padding: 0; }
 ol, ul { list-style: none; }
 p, li { text-wrap: pretty; }
 a { color: inherit; text-underline-offset: 0.2em; }
 a:hover { text-decoration-thickness: 2px; }
 
-h1, h2, h3 { font-weight: 600; letter-spacing: -0.025em; text-wrap: balance; }
+h1, h2, h3, h4 { font-weight: 600; letter-spacing: -0.025em; text-wrap: balance; }
 h1 { font-size: clamp(2.125rem, 4vw, 3.5rem); line-height: 1.08; letter-spacing: -0.035em; }
 h2 { font-size: clamp(1.75rem, 3vw, 2.5rem); line-height: 1.15; }
-h3 { font-size: 1.25rem; line-height: 1.3; letter-spacing: -0.015em; }
+h3, h4 { font-size: 1.25rem; line-height: 1.3; letter-spacing: -0.015em; }
 .lead { max-width: 36rem; color: var(--muted); font-size: 1.125rem; }
 h2 + .lead { margin-top: var(--s2); }
 .lead + .lead { margin-top: var(--s2); }
@@ -94,7 +94,7 @@ section { padding-block: var(--section); }
 .top nav a:hover { text-decoration: underline; }
 .hero main { padding-block: 4.25rem var(--section); }
 h1 span { display: block; }
-.hero .lead { max-width: 32rem; margin-top: 1.25rem; color: #fff; }
+.hero .lead { max-width: 37rem; margin-top: 1.25rem; color: #fff; }
 .facts { margin-top: 0.75rem; color: var(--muted); font-size: 0.9375rem; }
 .facts span { display: inline-block; }
 
@@ -102,7 +102,6 @@ h1 span { display: block; }
 
 picture { display: block; }
 img { display: block; width: 100%; height: auto; }
-.shot img { border: 1px solid var(--line); border-radius: 16px; background: #fff; }
 
 /* The first picture has a bar on top, so nobody takes it for a form. All of it is one link. */
 .window { position: relative; margin-top: 3.25rem; overflow: hidden; border: 1px solid #5a6b63; border-radius: 16px; }
@@ -113,21 +112,58 @@ img { display: block; width: 100%; height: auto; }
 .window a:focus-visible::after { outline: 3px solid var(--focus); outline-offset: -4px; }
 .window:hover { border-color: #fff; }
 
-/* ---------- Four steps. The numbers have the colours of the first three speakers. ---------- */
+/* ---------- Three steps. The numbers have the colours of the speakers. ---------- */
 
-.step, .intro { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: var(--s3) var(--s4); align-items: start; }
-h2 + .step { margin-top: var(--s4); }
-.step + .step { margin-top: 5rem; }
-.step p { margin-top: var(--s2); color: var(--muted); }
+.intro, .moment { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: var(--s3) var(--s4); align-items: start; }
+h2 + .intro { margin-top: var(--s4); }
+.intro .lead { max-width: 38rem; }
 .name { font-size: 1.75rem; line-height: 2.125rem; display: flex; align-items: center; gap: 0.75rem; }
 .number { display: grid; flex: none; place-items: center; width: 2.25rem; height: 2.25rem; color: #fff; background: var(--blue); border-radius: 6px; font: 700 1.25rem/1 var(--display); letter-spacing: 0; }
-.step + .step .number { background: var(--red); }
-#breaks .number { color: #14201b; background: #fff; }
-#ready .number { background: var(--green); }
+#build .number { background: var(--red); }
+#practise .number { color: #14201b; background: #fff; }
 
-/* ---------- If it breaks: one switch, two pictures ---------- */
+/* ---------- Plan: one plan, three people. A block is as long as its task. ---------- */
 
-.intro .lead { max-width: 34rem; }
+.divided { margin-top: var(--s4); }
+.divided figcaption { margin-bottom: 0.75rem; font-weight: 600; }
+.divided figcaption span { color: var(--muted); font-weight: 400; }
+.divided > ul { border-top: 1px solid var(--line); }
+.divided > ul > li { --person: var(--blue); display: grid; grid-template-columns: 7rem minmax(0, 1fr); gap: var(--s2); align-items: center; padding-block: 0.75rem; border-bottom: 1px solid var(--line); }
+.divided > ul > li:nth-child(2) { --person: var(--red); }
+.divided > ul > li:nth-child(3) { --person: var(--green); }
+.divided b { font-weight: 600; }
+.divided p span { display: block; color: var(--muted); font-size: 0.9375rem; }
+.divided li ul { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); }
+.divided li li { min-height: 5.25rem; margin-right: 3px; padding: 0.625rem 0.75rem; color: #fff; background: var(--person); border: 2px solid var(--person); border-radius: 8px; font-size: 1rem; line-height: 1.35; }
+.divided small { display: block; margin-top: 0.125rem; font-size: 0.9375rem; }
+/* A task that waits is an outline until the work before it is done. */
+.divided .waits { color: var(--text); background: none; border-style: dashed; }
+.waits small { color: var(--muted); }
+/* The speaker colours are too dark for a thin line on a dark page. */
+@media (prefers-color-scheme: dark) { .divided .waits { border-color: var(--muted); } }
+.t1 { grid-column: 1 / 5; }
+.t2 { grid-column: 1 / 6; }
+.t3 { grid-column: 1 / 7; }
+.t4 { grid-column: 6 / 9; }
+.t5 { grid-column: 9 / 11; }
+
+/* ---------- Build: three moments, each with what is said ---------- */
+
+.moments { margin-top: var(--s4); border-top: 1px solid var(--line); }
+.moment { padding-block: var(--s3); border-bottom: 1px solid var(--line); }
+.moment:last-child { padding-bottom: 0; border-bottom: 0; }
+.moment h4 + p { margin-top: var(--s1); color: var(--muted); }
+.panel { padding: 1.25rem var(--s3); background: var(--page); border: 1px solid var(--line); border-radius: 16px; }
+.who { color: var(--muted); font-size: 0.9375rem; }
+.said { margin-top: 0.25rem; font-size: 1.125rem; font-weight: 500; }
+.panel dl { margin-top: var(--s2); }
+.panel dl div { display: grid; grid-template-columns: 6rem minmax(0, 1fr); gap: var(--s2); padding-block: 0.375rem; border-top: 1px solid var(--line); }
+.panel dl div:last-child { padding-bottom: 0; }
+dt { color: var(--muted); }
+code { font: 0.9375rem/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+
+/* ---------- Practise: one switch, two pictures ---------- */
+
 .switch { display: grid; grid-template-columns: auto auto 1fr; align-items: center; min-width: 0; margin: var(--s4) 0 0; padding: 0; border: 0; }
 .switch legend, .switch input { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); }
 .switch > label { display: grid; place-items: center; min-width: 7.5rem; min-height: 3rem; padding-inline: var(--s3); border: 1px solid #83958c; font-weight: 600; cursor: pointer; }
@@ -149,30 +185,26 @@ h2 + .step { margin-top: var(--s4); }
 
 /* ---------- Ready ---------- */
 
-#ready h3 { margin-top: var(--s3); font-size: 1.0625rem; }
-.checks { margin-block: var(--s1) var(--s3); }
+.ready { margin-top: var(--s4); }
+.ready p { max-width: 38rem; color: var(--muted); }
+.ready a { color: #fff; }
+.checks { display: grid; grid-template-columns: repeat(3, auto); justify-content: start; gap: 0 var(--s4); margin-block: var(--s2); }
 .checks li { display: flex; gap: 0.625rem; align-items: start; padding-block: 0.25rem; }
 .checks li::before { content: ""; flex: none; width: 1.375rem; height: 1.375rem; margin-top: 0.125rem; background: var(--green) var(--tick) center / 1rem no-repeat; border-radius: 50%; }
 
 /* ---------- Your own AI ---------- */
 
-.ways { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s4); margin-top: var(--s4); }
+.ways { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: var(--s4); margin-top: var(--s4); }
 .ways p { margin-top: 0.25rem; color: var(--muted); }
 .ways ol { display: grid; gap: 0.75rem; margin-top: var(--s2); counter-reset: way; }
 .ways li { position: relative; padding-left: 2.25rem; counter-increment: way; }
 .ways li::before { content: counter(way); position: absolute; left: 0; top: 0.0625rem; display: grid; place-items: center; width: 1.5rem; height: 1.5rem; border: 1px solid var(--muted); border-radius: 50%; font-size: 0.875rem; font-weight: 600; line-height: 1; }
-/* Links in a text are 44 px tall for a finger, without more space between the lines.
-   The list above has links on lines next to each other, so there the tap areas would overlap. */
-.lead a, details a { padding-block: 0.75rem; }
+.ways .label { display: block; margin-top: 0.75rem; color: var(--muted); font-size: 0.9375rem; }
+.command { display: block; margin-top: 0.25rem; padding: 0.625rem 0.875rem; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; font-size: 0.875rem; }
+.ways .after { margin-top: var(--s2); }
+.ways .after a { color: var(--text); }
 .promise { margin-top: var(--s4); font-size: 1.125rem; font-weight: 600; }
-.chat { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--s3) var(--s4); margin: var(--s3) 0 0; padding: var(--s3); background: var(--page); border: 1px solid var(--line); border-radius: 16px; }
-.chat figcaption { grid-column: 1 / -1; color: var(--muted); font-size: 0.9375rem; }
-.chat .who { margin-bottom: 0.25rem; font-weight: 600; }
-.chat ul { margin-block: var(--s2); }
-.chat li { display: grid; grid-template-columns: 6.25rem 2.5rem minmax(0, 1fr); gap: 0 var(--s1); padding-block: 0.375rem; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
-.chat li:last-child { border-bottom: 1px solid var(--line); }
-.chat b { font-weight: 600; }
-.chat .link { margin-top: var(--s2); color: var(--muted); font: 0.875rem/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tested { max-width: 44rem; margin-top: 0.75rem; color: var(--muted); }
 
 /* ---------- Questions, the end ---------- */
 
@@ -194,15 +226,18 @@ footer p:not(.wordmark) { color: var(--muted); }
 footer a { display: inline-flex; align-items: center; min-height: 2.75rem; }
 
 @media (max-width: 63.99rem) {
-  .step, .split, .intro { grid-template-columns: minmax(0, 1fr); }
-  .step > div, .split > div:first-child, .intro > div { max-width: 40rem; }
-}
-@media (min-width: 22rem) and (max-width: 63.99rem) {
-  /* The checks read down the first column, then the second. */
-  .checks { display: grid; grid-template-rows: repeat(3, auto); grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; column-gap: var(--s2); }
+  .split, .intro { grid-template-columns: minmax(0, 1fr); }
+  .split > div:first-child, .intro > div { max-width: 40rem; }
+  .moment { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 51.99rem) {
-  .ways, .chat { grid-template-columns: minmax(0, 1fr); }
+  .ways, .moment { grid-template-columns: minmax(0, 1fr); }
+  .checks { grid-template-columns: repeat(2, auto); }
+  /* Too narrow for a time line, so the tasks of a person are in a list. */
+  .divided > ul > li { grid-template-columns: minmax(0, 1fr); gap: var(--s1); }
+  .divided li > p { display: flex; justify-content: space-between; align-items: baseline; }
+  .divided li ul { grid-template-columns: minmax(0, 1fr); gap: var(--s1); }
+  .divided li li { grid-column: auto; min-height: 0; margin: 0; }
 }
 @media (max-width: 39.99rem) {
   body { font-size: 1rem; line-height: 1.5; }
@@ -221,23 +256,30 @@ footer a { display: inline-flex; align-items: center; min-height: 2.75rem; }
   .window p { padding-inline: 0.875rem; font-size: 0.875rem; }
   .name { font-size: 1.5rem; line-height: 2rem; }
   .number { width: 2rem; height: 2rem; }
-  .step, .intro { gap: 1.25rem; }
-  h2 + .step, .ways { margin-top: var(--s3); }
-  .step + .step { margin-top: var(--s4); }
-  .step p, .lead + .lead { margin-top: 0.75rem; }
+  .intro { gap: 1.25rem; }
+  .moment { gap: var(--s2); }
+  h2 + .intro, .ways, .divided, .moments, .ready { margin-top: var(--s3); }
+  .lead + .lead { margin-top: 0.75rem; }
+  .panel { padding: var(--s2); }
+  .said { font-size: 1.0625rem; }
+  .divided li li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0 0.5rem; align-items: baseline; padding: 0.5rem 0.75rem; }
+  .divided .waits small { grid-column: 2 / -1; }
+  .panel dl div { grid-template-columns: 5.5rem minmax(0, 1fr); }
+  .moment { padding-block: 1.25rem; }
+  /* The setup needs a computer, so a phone shows only the link to the guide. */
+  .setup { display: none; }
   .ways { gap: 2rem; }
   .ways ol { gap: var(--s1); }
   .switch, .promise { margin-top: var(--s3); }
   summary { min-height: 3.125rem; font-size: 1.0625rem; }
   .switch { grid-template-columns: 1fr 1fr; }
   .captions { grid-column: 1 / -1; padding: 0.75rem 0 0; font-size: 1.0625rem; }
-  /* This way needs a computer, so a phone does not show the long example. */
-  .chat { display: none; }
 }
 @media (max-width: 21.99rem) {
   .top { gap: var(--s1); }
   .top .wordmark { font-size: 1.375rem; }
   .top nav { gap: 0.75rem; }
+  .checks { grid-template-columns: auto; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }

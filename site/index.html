@@ -5,20 +5,20 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <!-- The page may only load its own files. -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
-  <title>Runthrough: plan and practise your hackathon demo</title>
-  <meta name="description" content="A free, open-source tool for hackathon teams. Give everyone a step and a time. Rehearse together. Practise what to do if the live demo fails.">
+  <title>Runthrough: build your hackathon project together, each with your own AI</title>
+  <meta name="description" content="A free, open-source tool for hackathon teams. Paste one plan. Runthrough divides the work, and each person’s own AI does its own tasks. Then practise the demo in the same app.">
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#14201b">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Runthrough">
-  <meta property="og:title" content="Plan and practise your hackathon demo. Know when you’re ready.">
-  <meta property="og:description" content="Give everyone a step and a time. Rehearse together. Practise what to do if the live demo fails. Free and open source. No account.">
+  <meta property="og:title" content="Build your hackathon project together. Each with your own AI.">
+  <meta property="og:description" content="One plan, divided between your team. Each person’s own AI does its own tasks. Then practise the demo in the same app. Free and open source.">
   <!-- These two need a full address. Change them if the site moves. -->
   <meta property="og:url" content="https://runthrough-app.vercel.app/">
   <meta property="og:image" content="https://runthrough-app.vercel.app/images/share.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Runthrough. Plan and practise your hackathon demo. Know when you’re ready. Below it is a demo plan with 4 of 6 checks done.">
+  <meta property="og:image:alt" content="Runthrough. Build your hackathon project together. Each with your own AI. Below it is a team’s board: Ana’s AI works on one task, and her next task waits for Ben.">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%2314201b'/%3E%3Crect y='14' width='32' height='18' fill='%232447d8'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="site.css">
@@ -38,21 +38,21 @@
       </nav>
     </header>
 
-    <!-- All pictures are the real app at 2x, with its own “Plant Pal” example.
+    <!-- All pictures are the real app at 2x, with its own “Plant Pal” examples.
          The number in a file name is the width of the app in the picture. -->
     <main id="main" class="wrap" tabindex="-1">
-      <h1><span>Plan and practise your hackathon demo.</span> <span>Know when you’re ready.</span></h1>
-      <p class="lead">Give everyone a step and a time. Rehearse together. Practise what to do if the live demo fails.</p>
+      <h1><span>Build your hackathon project together.</span> <span>Each with your own AI.</span></h1>
+      <p class="lead">Paste one plan. Runthrough divides the work, and each person’s AI does its own tasks on its own branch. Then practise the demo in the same app.</p>
       <p class="actions">
         <a class="button" href="app/">Open Runthrough</a>
-        <a class="button second" href="app/#example">Try the example</a>
+        <a class="button second" href="app/#build">Try the example</a>
       </p>
-      <p class="facts"><span>Free and open source.</span> <span>No account.</span> <span>Nothing to install.</span></p>
+      <p class="facts"><span>Free and open source.</span> <span>No account.</span> <span>Works with Claude Code and Codex.</span></p>
       <div class="window">
-        <p><span>The real app<span class="wide">, with an example plan</span></span> <a href="app/#example">Try this example</a></p>
+        <p><span>The real app<span class="wide">, with an example team</span></span> <a href="app/#build">Try this example</a></p>
         <picture>
-          <source media="(max-width: 39.99rem)" srcset="images/plan-390.webp" width="780" height="1040">
-          <img src="images/plan-1040.webp" width="2080" height="1248" alt="The app shows the plan of a team called Plant Pal. The panel says “4 of 6 done”. The next action is “Practise the backup”. A coloured timeline shows who speaks: Ana for 0:30, Ben for 1:00, Chloe for 0:45 and Ana for 0:25. That is 2:40 of 3:00. Below it are the first steps, each with an owner, a time and notes on what to say.">
+          <source media="(max-width: 39.99rem)" srcset="images/build-390.webp" width="780" height="1040">
+          <img src="images/build-1040.webp" width="2080" height="1248" alt="The Build page of the app shows a team called Plant Pal: Ana with Claude Code, Ben with Codex and Chloe with Claude Code. Ben’s task T1, “Read the soil sensor”, is done. Ana works on T2, “Send a message when the soil is dry”. Chloe works on T3, “Build the plant page”. T4, “Connect the sensor to the server”, waits for T2. T5, “Record the backup video”, waits for T4.">
         </picture>
       </div>
     </main>
@@ -61,40 +61,100 @@
   <section id="how" aria-labelledby="how-title">
     <div class="wrap">
       <h2 id="how-title">How it works</h2>
-      <div class="step">
+      <div class="intro">
+        <h3 class="name" id="plan"><span class="number" aria-hidden="true">1</span> Plan</h3>
         <div>
-          <h3 class="name"><span class="number" aria-hidden="true">1</span> Plan</h3>
-          <p>Write the one thing judges must see. Then give each step an owner, a time and notes on what to say.</p>
-          <p>The timeline shows at once if the plan fits the time limit.</p>
+          <p class="lead">One person gives the plan to their AI. The AI makes tasks from it. Each task has its files, its minutes and a check that shows when it is done.</p>
+          <p class="lead">Runthrough divides the tasks evenly by minutes. It refuses a plan in which two people change the same files at the same time.</p>
         </div>
-        <picture class="shot">
-          <source media="(max-width: 39.99rem)" srcset="images/goal-390.webp" width="780" height="1070">
-          <img src="images/goal-1040.webp" width="1508" height="852" loading="lazy" decoding="async" alt="The question “What is the one thing judges must see?” with the answer “A dry plant sends a message to its owner, and the owner waters it”. Below it is a timeline with four steps in 2:40 of 3:00.">
-        </picture>
       </div>
-      <div class="step">
+      <!-- The tasks, files and minutes are those of src/team-example.js. One column is 15 minutes. -->
+      <figure class="divided">
+        <figcaption>One plan, divided between three people. <span>Dashed tasks wait for other work.</span></figcaption>
+        <ul>
+          <li>
+            <p><b>Ana</b> <span>105 minutes</span></p>
+            <ul>
+              <li class="t2"><b>T2</b> <span>Send a message when the soil is dry</span> <small>server/</small></li>
+              <li class="t5 waits"><b>T5</b> <span>Record the backup video</span> <small>Waits for T4</small></li>
+            </ul>
+          </li>
+          <li>
+            <p><b>Ben</b> <span>105 minutes</span></p>
+            <ul>
+              <li class="t1"><b>T1</b> <span>Read the soil sensor</span> <small>sensor/</small></li>
+              <li class="t4 waits"><b>T4</b> <span>Connect the sensor to the server</span> <small>Waits for T1 and T2</small></li>
+            </ul>
+          </li>
+          <li>
+            <p><b>Chloe</b> <span>90 minutes</span></p>
+            <ul>
+              <li class="t3"><b>T3</b> <span>Build the plant page</span> <small>web/</small></li>
+            </ul>
+          </li>
+        </ul>
+      </figure>
+    </div>
+  </section>
+
+  <section class="soft" id="build" aria-labelledby="build-title">
+    <div class="wrap">
+      <div class="intro">
+        <h3 class="name" id="build-title"><span class="number" aria-hidden="true">2</span> Build</h3>
         <div>
-          <h3 class="name"><span class="number" aria-hidden="true">2</span> Practise</h3>
-          <p>Start a run. The screen shows who speaks, what to say and the time left. The colour drains as the time runs out.</p>
-          <p>After the run, compare the planned times with the real times.</p>
+          <p class="lead">Everyone works at the same time, each on their own laptop with their own AI. Your team’s GitHub repository keeps the code and the shared plan together.</p>
         </div>
-        <picture class="shot">
-          <source media="(max-width: 39.99rem)" srcset="images/run-390.webp" width="780" height="926">
-          <img src="images/run-720.webp" width="1440" height="960" loading="lazy" decoding="async" alt="A practice run in step 2 of 4. Ben has 0:37 left, and the whole demo has 2:09 left. His notes say: “Show the phone to the judges. Do not talk while the message arrives.”">
-        </picture>
+      </div>
+      <div class="moments">
+        <div class="moment">
+          <div>
+            <h4>Your AI does your task</h4>
+            <p>Say one sentence. Your AI gets one task that is yours, on its own branch, with the finished work under it. Two people never get the same task.</p>
+          </div>
+          <div class="panel">
+            <p class="who">Ben says</p>
+            <p class="said">“Do my next Runthrough task.”</p>
+            <dl>
+              <div><dt>Task</dt><dd>T1, Read the soil sensor</dd></div>
+              <div><dt>Files</dt><dd><code>sensor/</code></dd></div>
+              <div><dt>Done when</dt><dd>The script prints a new value every second.</dd></div>
+              <div><dt>Branch</dt><dd><code>t1-read-the-soil-sensor</code></dd></div>
+            </dl>
+          </div>
+        </div>
+        <div class="moment">
+          <div>
+            <h4>The AIs tell each other what matters</h4>
+            <p>They send short messages about their tasks. An AI sees a message the next time it uses Runthrough, not at once.</p>
+          </div>
+          <div class="panel">
+            <p class="who">Ben’s AI to Ana’s AI, about T2</p>
+            <p class="said">“The sensor sends soil and not moisture.”</p>
+          </div>
+        </div>
+        <div class="moment">
+          <div>
+            <h4>You see it before the work crosses</h4>
+            <p>When the task is done, your AI pushes the branch. Runthrough refuses it if it changed files of another person’s task. If all is well, the next task that waited is ready. Your team merges the branches on GitHub.</p>
+          </div>
+          <div class="panel">
+            <p class="who">Runthrough to Ben’s AI</p>
+            <p class="said">“This branch changes files of other people: server/send.js (T2, Ana). Undo those changes, or ask the owner.”</p>
+          </div>
+        </div>
       </div>
     </div>
   </section>
 
   <!-- The two pictures show the same second of the same run, before and after “It broke”.
        The switch is two radio buttons. It works without JavaScript. -->
-  <section class="dark" id="breaks" aria-labelledby="breaks-title">
+  <section class="dark" id="practise" aria-labelledby="practise-title">
     <div class="wrap">
       <div class="intro">
-        <h2 class="name" id="breaks-title"><span class="number" aria-hidden="true">3</span> If it breaks</h2>
+        <h3 class="name" id="practise-title"><span class="number" aria-hidden="true">3</span> Practise</h3>
         <div>
-          <p class="lead">Decide now when to switch to your backup, and what to show then.</p>
-          <p class="lead">In a practice run, press “It broke”. Your backup appears and the clock keeps going, so the team learns what to do before it happens in front of judges.</p>
+          <p class="lead">Plan the demo in the same app. Give each step an owner, a time and notes on what to say. Then practise it together with the timer.</p>
+          <p class="lead">If the live demo fails, press “It broke”. Your backup appears and the clock keeps going.</p>
         </div>
       </div>
       <fieldset class="switch">
@@ -119,79 +179,61 @@
           <label class="press" for="broke"></label>
         </div>
       </fieldset>
-    </div>
-  </section>
-
-  <section id="ready" aria-labelledby="ready-title">
-    <div class="wrap step">
-      <div>
-        <h2 class="name" id="ready-title"><span class="number" aria-hidden="true">4</span> Ready</h2>
-        <p>Finish two good runs inside your time limit, and practise the backup once. If you change the demo, practise again.</p>
-        <h3>The six checks</h3>
-        <ul class="checks">
-          <li>The goal</li>
-          <li>Steps and owners</li>
-          <li>Fits the time limit</li>
-          <li>A backup plan</li>
-          <li>Backup practised</li>
-          <li>Two good runs in a row</li>
-        </ul>
-        <a class="button" href="app/">Open Runthrough</a>
+      <div class="intro ready">
+        <h4>Know when you’re ready</h4>
+        <div>
+          <p>Six checks show what is left to do. You can also practise the questions that judges ask.</p>
+          <ul class="checks">
+            <li>The goal</li>
+            <li>Steps and owners</li>
+            <li>Fits the time limit</li>
+            <li>A backup plan</li>
+            <li>Backup practised</li>
+            <li>Two good runs in a row</li>
+          </ul>
+          <p><a href="app/#example">Try the example demo</a></p>
+        </div>
       </div>
-      <picture class="shot">
-        <source media="(max-width: 39.99rem)" srcset="images/ready-390.webp" width="780" height="314">
-        <img src="images/ready-768.webp" width="1536" height="1600" loading="lazy" decoding="async" alt="A green panel says “6 of 6 done” and “Ready to show”. The last two runs took 2:39 and 2:32.">
-      </picture>
     </div>
   </section>
 
-  <section class="soft" id="ai" aria-labelledby="ai-title">
+  <section id="ai" aria-labelledby="ai-title">
     <div class="wrap">
-      <h2 id="ai-title">Use your own Claude or ChatGPT subscription</h2>
-      <p class="lead">AI is optional. Runthrough works without it.</p>
+      <h2 id="ai-title">Use your own AI</h2>
+      <p class="lead">Runthrough has no AI of its own. Each person uses the Claude or ChatGPT subscription that they already have.</p>
       <div class="ways">
         <div>
-          <h3>Copy and paste</h3>
-          <p>Works with any assistant, also on a phone.</p>
+          <h3>Connect Claude Code or Codex to build</h3>
+          <p>Each person needs a computer with Node.js 22 or newer and Git, and must be able to push to the team’s GitHub repository.</p>
+          <div class="setup">
           <ol>
-            <li>In Runthrough, select “Use your AI” and describe your project.</li>
-            <li>Copy the prompt into your assistant.</li>
-            <li>Paste the answer back. Check the draft and change it.</li>
+            <li>Run the command for your AI once in a terminal.
+              <span class="label">Claude Code</span>
+              <code class="command">claude mcp add --scope user runthrough -- npx -y github:jamesyshd19-cmyk/runthrough</code>
+              <span class="label">Codex</span>
+              <code class="command">codex mcp add runthrough -- npx -y github:jamesyshd19-cmyk/runthrough</code>
+            </li>
+            <li>Start your AI in your copy of the team’s repository. Say “Join the Runthrough team as Ana”, with your own first name.</li>
+            <li>When everyone has joined, one person pastes the plan and says “Divide this plan with Runthrough”. Look at the division before you agree.</li>
+            <li>Each person says “Do my next Runthrough task”.</li>
           </ol>
+          <p class="after">To see your team’s board, run this in a terminal in the repository:</p>
+          <code class="command">npx -y github:jamesyshd19-cmyk/runthrough</code>
+          </div>
+          <p class="after"><a href="https://github.com/jamesyshd19-cmyk/runthrough/blob/main/docs/build-together.md">Read the full guide for teams</a></p>
         </div>
         <div>
-          <h3>Connect Claude or Codex</h3>
-          <p>Works on your computer. Your assistant makes the plan for you.</p>
-          <ol>
-            <li><a href="runthrough.mcpb" download>Get the Claude Desktop extension</a> and open the file. It is new, so <a href="https://github.com/jamesyshd19-cmyk/runthrough/issues">tell us if the install fails</a>. For Claude Code or Codex, <a href="https://github.com/jamesyshd19-cmyk/runthrough/blob/main/docs/connect-your-ai.md">use one command</a>.</li>
-            <li>Ask for a demo plan.</li>
-            <li>Open the link, check the draft and select “Open this plan”.</li>
-          </ol>
+          <h3>Copy and paste to plan the demo</h3>
+          <p>In Runthrough, select “Use your AI” and copy the prompt into any assistant. Paste the answer back, then check the draft. This also works on a phone.</p>
+          <p class="after">You can also plan and practise the demo without an AI.</p>
         </div>
       </div>
       <p class="promise">Runthrough never sees your login, and it adds no charge. Your normal assistant limits apply.</p>
-      <figure class="chat">
-        <figcaption>A real request in Claude Code, shortened</figcaption>
-        <div>
-          <p class="who">You</p>
-          <p>Plan our 3-minute hackathon demo with Runthrough. Mia shows the problem, Leo shows our app find a free study room, Mia says what comes next. If the Wi-Fi fails, Leo plays a video. Give me the full link.</p>
-        </div>
-        <div>
-          <p class="who">Claude Code</p>
-          <p>Your demo plan is ready. It runs 2:30, which leaves 30 seconds for delays.</p>
-          <ul>
-            <li><b>0:00–0:35</b> <b>Mia</b> <span>The problem: finding a free study room</span></li>
-            <li><b>0:35–1:55</b> <b>Leo</b> <span>The app finds a free study room</span></li>
-            <li><b>1:55–2:30</b> <b>Mia</b> <span>What comes next</span></li>
-          </ul>
-          <p>Backup: If the Wi-Fi drops or the app doesn’t load, Leo plays the video and talks over it.</p>
-          <p class="link">https://runthrough-app.vercel.app/app/#plan=eyJ2ZXJzaW9u…</p>
-        </div>
-      </figure>
+      <p class="tested">We tested it with one Claude Code and one Codex in two copies of a small test project on one computer. They built it from one pasted plan, and their branches joined without a conflict.</p>
     </div>
   </section>
 
-  <section id="questions" aria-labelledby="questions-title">
+  <section class="soft" id="questions" aria-labelledby="questions-title">
     <div class="wrap split">
       <div>
         <h2 id="questions-title">Questions</h2>
@@ -200,27 +242,31 @@
       <div class="answers">
         <details>
           <summary>Is it free?</summary>
-          <p>Yes. The code is open source under the <a href="https://github.com/jamesyshd19-cmyk/runthrough/blob/main/LICENSE">MIT license</a>, so you can read it, change it and run your own copy.</p>
+          <p>Yes. The code is open source under the <a href="https://github.com/jamesyshd19-cmyk/runthrough/blob/main/LICENSE">MIT license</a>. You pay only for your own AI, as you do now.</p>
         </details>
         <details>
           <summary>Does my team need accounts?</summary>
-          <p>No. There is no login.</p>
+          <p>Runthrough has no account and no server. To build together, each person needs access to the team’s GitHub repository and their own Claude Code or Codex. To plan and practise the demo, you need only a browser.</p>
         </details>
         <details>
-          <summary>How do we share a plan?</summary>
-          <p>Send a link or a file. The link holds a copy of the plan and its notes, and anyone who has the link can read it. Copies do not update by themselves. To join two copies of one plan, open the file from your teammate.</p>
+          <summary>Who can read our plan?</summary>
+          <p>The tasks and messages are in your team’s GitHub repository, apart from the code. Anyone who can read the repository can read them. If it is public, that is everyone. Do not put secrets in a task or a message.</p>
         </details>
         <details>
-          <summary>Where is my plan saved?</summary>
-          <p>In your browser, on your device. No server stores it. You can lose the plan if you clear your browser data. Safari can also delete it if you do not come back for a week. So save a file too.</p>
+          <summary>Can the work still cross?</summary>
+          <p>Yes, it can. An AI that does not use Runthrough can still edit any file on its own laptop. Runthrough checks the plan, and it checks a branch when its task is finished. So most crossings show up early, before you merge.</p>
         </details>
         <details>
-          <summary>Does it use AI?</summary>
-          <p>Not by itself. Runthrough sends nothing to an AI. If you paste a prompt into your own AI, that service gets the text you paste.</p>
+          <summary>What if the plan changes in the middle?</summary>
+          <p>Tell your AI what changed. It can add a task, remove one, or give one that nobody started to another person. Runthrough checks again that the work does not cross.</p>
+        </details>
+        <details>
+          <summary>Where is our demo plan saved?</summary>
+          <p>The demo plan is in your browser, on your device. To share it, send a link or a file. Anyone who has the link can read the plan and its notes. If you clear your browser data, you can lose the plan. Safari can also delete it if you do not come back for a week. So save a file too.</p>
         </details>
         <details>
           <summary>Does it work offline or on a phone?</summary>
-          <p>It works in the browser on a phone. To open it without internet, <a href="https://github.com/jamesyshd19-cmyk/runthrough#run-it-on-your-computer">run it on your computer</a>. That needs Node.js 22 or newer.</p>
+          <p>You can plan and practise the demo in the browser on a phone. To do that without internet, <a href="https://github.com/jamesyshd19-cmyk/runthrough#run-it-on-your-computer">run it on your computer</a>. To build together, you need a computer and the internet.</p>
         </details>
       </div>
     </div>
@@ -228,8 +274,8 @@
 
   <section class="dark" aria-labelledby="end-title">
     <div class="wrap">
-      <h2 id="end-title">Start with the one thing judges must see</h2>
-      <p class="lead"><a href="app/#example">Try the example</a>, or write your own plan. This is an early beta, and no hackathon team has tested it yet. <a href="https://github.com/jamesyshd19-cmyk/runthrough/issues">Tell us what got in your way</a>.</p>
+      <h2 id="end-title">Start with one plan for the whole team</h2>
+      <p class="lead">This is an early beta, and no hackathon team has used it yet. <a href="https://github.com/jamesyshd19-cmyk/runthrough/issues">Tell us what got in your way</a>.</p>
       <p class="actions">
         <a class="button" href="app/">Open Runthrough</a>
         <a class="button second" href="https://github.com/jamesyshd19-cmyk/runthrough">View source on GitHub</a>
