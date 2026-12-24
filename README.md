@@ -51,7 +51,7 @@ The app also has a submission list with a deadline, questions that judges can as
 You can use the Claude or ChatGPT subscription that you already have. Runthrough has no AI of its own, and it never sees your login.
 
 - **Copy and paste, with any assistant.** Select **Use your AI** in the app and copy the prompt. Paste the answer back, look at the draft, and open it as a new plan.
-- **Connect Claude Code or Codex.** Add Runthrough to the assistant on your computer, then ask it to plan your demo. It gives you a link that opens the draft.
+- **Connect Claude Desktop, Claude Code or Codex.** Add Runthrough to the assistant on your computer, then ask it to plan your demo. It gives you a link that opens the draft. Claude Desktop has a [file to install](https://runthrough-app.vercel.app/runthrough.mcpb). The other two have one command:
 
 ```sh
 claude mcp add --scope user runthrough -- npx -y github:jamesyshd19-cmyk/runthrough
