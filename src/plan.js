@@ -417,7 +417,8 @@ export function isFullRun(plan, run) {
   // A file made by hand can have a run without all the steps. An older version can really have had fewer.
   const isOld = Boolean(run.fingerprint) && run.fingerprint !== fingerprint(plan);
   const skipsNothing = run.steps.length >= (isOld ? 1 : plan.steps.length) && run.steps.every((step) => step.actual >= MIN_STEP_PRACTICE);
-  return skipsNothing && run.seconds >= totalSeconds(plan) / 2;
+  const planned = isOld ? run.steps.reduce((sum, step) => sum + step.planned, 0) : totalSeconds(plan);
+  return skipsNothing && run.seconds >= planned / 2;
 }
 
 /** The team gets faster, so old runs would teach it wrong times. */

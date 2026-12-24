@@ -217,6 +217,8 @@ test("adding a step after two good runs says that the demo changed", () => {
   const plan = practise(samplePlan(), ["worked", "worked"]);
   const longer = { ...plan, steps: [...plan.steps, { id: "s3", title: "Thank them", owner: "Ana", seconds: 5 }] };
   assert.deepEqual(getCheck(longer, "runs"), { id: "runs", ok: false, stale: true });
+  longer.steps[2].seconds = 300; // the old runs were full runs of the shorter demo
+  assert.deepEqual(getCheck(longer, "runs"), { id: "runs", ok: false, stale: true });
 });
 
 test("clicking through the steps does not make the demo ready", () => {
