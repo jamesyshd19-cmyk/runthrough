@@ -282,10 +282,10 @@ function drawChecked() {
   else $("team-checked").textContent = "";
 }
 
-/** On the first visit, an empty demo starts with the goal and the people of the team. Later a button does it, because then the empty demo is a choice, for example after “Delete”. */
+/** On the first visit, an empty demo starts with the goal and the people of the team. Later a button does it: then somebody may be typing, or the empty demo is a choice, for example after “Delete”. */
 function drawDemoLink() {
-  const isDemo = isLive && !["plan", "build"].includes(currentView()) && Boolean(view?.team?.tasks.length);
-  const isEmpty = isDemo && isNewDemo(app.plan);
+  const isDemo = isLive && !["plan", "build"].includes(currentView());
+  const isEmpty = isDemo && Boolean(view?.team?.tasks.length) && isNewDemo(app.plan);
   $("team-demo").hidden = !isEmpty || currentView() !== "demo";
   if (!isDemo || demoWasOpen) return;
   demoWasOpen = true;
@@ -594,7 +594,7 @@ async function joinTeam({ again = false } = {}) {
   const { ok, code } = await send($("join-form"), "join-problem", { do: "join", name, agent: $("join-agent").value.trim(), ...(again && { again }) });
   if (ok) {
     clearTaken();
-    $(currentView() === "plan" ? "start-connect" : "team-check").focus(); // The form goes away, so the keyboard needs another place.
+    $(currentView() === "plan" && !view.team.tasks.length ? "start-connect" : "team-check").focus(); // The form goes away, so the keyboard needs another place.
   } else if (again) {
     $("join-again").focus(); // Another problem, for example with the connection. The person can try again.
   } else if (code === NAME_TAKEN && $("join-name").value.trim() === name) { // The person may have written another name in the meantime.
