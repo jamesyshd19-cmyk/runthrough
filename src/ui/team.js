@@ -492,7 +492,7 @@ function drawTaskDialog() {
   if (!canChange) return;
   const others = view.team.people.filter(({ name }) => name !== task.owner).map(({ name }) => [name, name]);
   fillSelect($("task-to"), others);
-  $("task-hand").hidden = state === "done" || !others.length;
+  $("task-hand").hidden = $("task-give").hidden = state === "done" || !others.length;
   $("way-give").hidden = !others.length;
   const rest = restOf(task);
   // The tick is a yes for exactly the tasks that the person sees. If they change on the board, the person decides again.
