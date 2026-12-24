@@ -935,7 +935,28 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     const branches = openBranches(git);
     assert.deepEqual([...await branches.merged([done])], []);
     isDown = false;
-    assert.deepEqual([...await branches.merged([done])], [done.commit]);
+    assert.deepEqual([...await branches.merged([done], { maxAge: 20_000 })], [done.commit]);
+  });
+
+  test("one look uses one answer of GitHub, also when somebody pushes in the middle of it", async () => {
+    const { a, clone } = await repo();
+    const branch = await begin(a), c = await clone("Cleo");
+    await a.commit("a");
+    await a.git("push", "-q", "origin", branch);
+    const { task: done } = await a.finishTask({});
+    const real = openRepository(a.folder), first = await real(["ls-remote", "--symref", "origin", "HEAD", "refs/heads/*"]);
+    // The list of the branches is from before a repair on the branch and a merge of the finished work alone. The commits are from after it.
+    await a.commit("late", "a repair\n");
+    await a.git("push", "-q", "origin", branch);
+    await c.git("fetch", "-q");
+    await c.git("merge", "-q", "--no-ff", "--no-edit", done.commit);
+    await c.git("push", "-q", "origin", "main");
+    let isOld = true;
+    const git = Object.assign((args, options) => (isOld && args[0] === "ls-remote" ? Promise.resolve(first) : real(args, options)), { troubles: 0 });
+    const branches = openBranches(git), look = async () => [[...await branches.merged([done])], (await branches.newer([done])).length];
+    assert.deepEqual((await look())[0], []); // Never "merged, and nothing newer".
+    isOld = false;
+    assert.deepEqual(await look(), [[done.commit], 1]);
   });
 
   test("only the last branch is left to merge if it has the work of the others, also with a squash merge after a conflict", async () => {
@@ -1467,6 +1488,7 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     await a.git("push", "-q", "origin", T1);
     await a.commit("a", "Ana's code");
     await a.commit("b", "of Ben");
+    await refused(a.finishTask({ withoutCode: true }), /^The branch t1-build-a on this computer has work that the team would not get: a, b\. Run: git push -u origin t1-build-a\n/);
     await a.git("push", "-q", "origin", T1);
     await refused(a.finishTask({ withoutCode: true }), /^The branch t1-build-a on GitHub has work that is not in the main branch: a, b\. Finish T1 without withoutCode/);
     assert.equal((await a.read()).tasks[0].state, "doing");

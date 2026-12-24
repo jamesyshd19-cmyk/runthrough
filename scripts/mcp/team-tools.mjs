@@ -71,7 +71,7 @@ export const teamTools = [
   },
   {
     name: "send_message",
-    description: "Sends a message to a teammate, or to everyone. Their assistant sees it when it looks at the team or starts a task. Use it when a name or a shape that others use changes, when you are blocked, or when you need a file of another person.",
+    description: "Sends a message to a teammate, or to everyone. Their assistant sees it when it uses Runthrough, for example when it starts or finishes a task. Use it when a name or a shape that others use changes, when you are blocked, or when you need a file of another person.",
     inputSchema: record({ to: person("A name, or leave it out for everyone"), text: text("The message"), task: number }, ["text"]),
     annotations: answer,
   },
@@ -189,7 +189,7 @@ async function stillHere(session, task, me) {
   if (task.owner !== me) return "";
   const { files, commits, isOn } = await session.onlyHere(task).catch(() => ({ files: [], commits: 0 })); // The change is saved already.
   const what = [commits && `${commits} ${commits === 1 ? "commit" : "commits"}`, files.length && `files without a commit (${some(files)})`].filter(Boolean);
-  return what.length ? `This work is only on this computer: ${what.join(" and ")}. The next person on ${task.id} does not get it. Save what belongs to ${task.id} now, before other work: ${isOn ? "commit it, and push" : "commit it, and bring it to"} the branch ${task.branch}${isOn ? "" : " on GitHub"}. Or the user opens ${task.id} on the Build page, which shows the lines. If the user does not need this work, tell them that it stays here.` : "";
+  return what.length ? `This work is only on this computer: ${what.join(" and ")}. The next person on ${task.id} does not get it. Save what belongs to ${task.id} now, before other work: ${[files.length && "commit it", isOn ? "push" : "bring it to"].filter(Boolean).join(", and ")} the branch ${task.branch}${isOn ? "" : " on GitHub"}. Or the user opens ${task.id} on the Build page, which shows the lines. If the user does not need this work, tell them that it stays here.` : "";
 }
 
 const calls = {
@@ -284,7 +284,7 @@ const calls = {
   },
   async send_message(session, values) {
     const team = await session.act("say", values);
-    return [`Sent to ${team.messages.at(-1).to || "everyone"}. They see it when their assistant looks at the team or starts a task.`, await news(session, team, await session.me())];
+    return [`Sent to ${team.messages.at(-1).to || "everyone"}. They see it when their assistant uses Runthrough, for example when it starts or finishes a task.`, await news(session, team, await session.me())];
   },
   async change_task(session, { change, task, tasks = [], to, note, new_task: added }) {
     const action = { add: "add", give: "hand", put_back: "release", open_again: "reopen", remove: "remove", remove_person: "leave" }[change];
