@@ -65,7 +65,7 @@ export const teamTools = [
       task: number,
       note: text("What the next person must know: names, addresses, shapes, how to run it. One to three sentences."),
       withoutCode: { type: "boolean", description: "true only if the task has no files in the repository, for example slides" },
-    }, ["note"]),
+    }, ["task", "note"]),
     annotations: answer,
   },
   {
