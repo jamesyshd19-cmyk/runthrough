@@ -88,3 +88,26 @@ scenario("a file from a teammate joins the newest edits of both", async open => 
   assert.equal(await p.value("#moment"), "A dry plant sends a message to its owner, and the owner waters it");
   assert.equal(await p.value("#backup-action"), "Our newer backup");
 });
+
+scenario("a plan that goes to a teammate and back never brings an old text back", async open => {
+  // Two addresses have separate storage, like two laptops.
+  const a = controls(await open());
+  const b = controls(await open(undefined, a.url.replace("127.0.0.1", "localhost")));
+  await a.click(/example/i);
+  const first = await a.download();
+  await b.upload(first.path);
+  await until(async () => await b.value("#name") === first.plan.name, "B did not open the file");
+
+  await a.fill("#moment", "Second text");
+  const second = await a.download();
+  await a.fill("#moment", "Third text"); // B never sees this text.
+
+  await b.upload(second.path, { join: true });
+  assert.equal(await b.value("#moment"), "Second text");
+  await b.fill("#name", "Renamed in B");
+  const back = await b.download();
+
+  await a.upload(back.path, { join: true });
+  await until(async () => await a.value("#name") === "Renamed in B", "A did not get the new name");
+  assert.equal(await a.value("#moment"), "Third text");
+});

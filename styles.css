@@ -191,7 +191,7 @@ button:disabled:hover { background: var(--page); }
 .block { display: flex; flex: none; flex-direction: column; justify-content: flex-end; padding: 0.55rem 0.7rem; color: #fff; background: var(--owner); border-right: 2px solid var(--page); container-type: inline-size; overflow: hidden; }
 .block b { overflow: hidden; font: 700 1.5rem/1.1 var(--display); white-space: nowrap; }
 .block span { font-variant-numeric: tabular-nums; }
-@container (max-width: 2rem) { .block span { display: none; } }
+@container (max-width: 2rem) { .block b, .block span { display: none; } }
 .limit-line { position: absolute; top: 0; bottom: 0; width: 4px; margin-left: -2px; background: var(--text); outline: 2px solid var(--page); }
 .timeline-text { margin: 0.5rem 0 1.25rem; font-variant-numeric: tabular-nums; }
 .timeline-text.over { color: var(--alert); font-weight: 600; }

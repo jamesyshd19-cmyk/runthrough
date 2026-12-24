@@ -186,3 +186,26 @@ scenario("a number that is half typed stays when another tab saves", async open 
   await until(async () => await a.value("#moment") === "From tab B", "Tab A did not catch up");
   assert.equal(await a.value('[id^="seconds-"]'), "120");
 });
+
+scenario("typing in one field keeps what another tab wrote in the field next to it", async open => {
+  const a = controls(await open());
+  await a.click(/example/i);
+  const b = controls(await open());
+  const write = (selector, text) => b.evaluate(`{
+    const field = document.querySelector('${selector}');
+    field.value = "${text}";
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  }`);
+  for (const [ours, theirs] of [["#backup-action", "#backup-trigger"], ['[id^="title-"]', '[id^="owner-"]']]) {
+    await a.evaluate(`document.querySelector('${ours}').focus()`);
+    await type(a, "one ");
+    await write(theirs, "Theirs");
+    await type(a, "two ");
+    await type(a, "three");
+    assert.match(await a.value(ours), /one two three/);
+    await a.evaluate("document.activeElement.blur()");
+    for (const page of [a, b]) {
+      await until(async () => await page.value(theirs) === "Theirs" && /one two three/.test(await page.value(ours)), "An edit disappeared: " + theirs);
+    }
+  }
+});

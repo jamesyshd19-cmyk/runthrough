@@ -104,7 +104,7 @@ async function open(t, url, errors, init, address) {
     if (method === "Runtime.consoleAPICalled" && data.type === "error") errors.push(data.args.map(arg => arg.value));
     if (method === "Log.entryAdded" && data.entry.level === "error") errors.push(data.entry.text);
     if (method === "Network.requestWillBeSent" && !/^(data|blob):/.test(data.request.url)
-        && !data.request.url.startsWith(url)) errors.push("Outside request: " + data.request.url);
+        && !data.request.url.replace("//localhost:", "//127.0.0.1:").startsWith(url)) errors.push("Outside request: " + data.request.url);
     if (method === "Page.javascriptDialogOpening") {
       send("Page.handleJavaScriptDialog", { accept: true }).catch(error => errors.push(error.message));
     }

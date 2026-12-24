@@ -5,6 +5,7 @@ import {
   LIMITS,
   OUTCOMES,
   PlanError,
+  addEdits,
   addRun,
   changedParts,
   createItem,
@@ -706,6 +707,34 @@ test("mergePlans keeps edits to different parts from both copies, in both direct
   for (const merged of [mergePlans(one, two), mergePlans(two, one)]) {
     assert.deepEqual([merged.name, merged.moment], ["From one", "From two"]);
   }
+});
+
+test("addEdits puts our edit on top of another edit of the same part", () => {
+  const before = { ...samplePlan(), edited: { steps: 5, backup: 5 } };
+  const step = before.steps[0];
+  const ours = structuredClone(before);
+  ours.steps[0].title = "Ours";
+  ours.backup.action = "Ours";
+  const theirs = structuredClone(before);
+  theirs.steps[0].notes = "Theirs";
+  theirs.steps[1].title = "Theirs too";
+  theirs.steps.push(createStep({ id: "new", title: "Added there" }));
+  theirs.backup.trigger = "Theirs";
+  theirs.edited = { steps: 900, backup: 5 }; // only the steps are newer than what we saw
+  const joined = addEdits(ours, before, theirs, 100);
+  assert.deepEqual(joined.steps[0], { ...step, title: "Ours", notes: "Theirs" });
+  assert.deepEqual(joined.steps.slice(1).map(({ title }) => title), ["Theirs too", "Added there"]);
+  assert.deepEqual(joined.backup, ours.backup);
+  assert.deepEqual(joined.edited, { steps: 901, backup: 100 });
+  assert.equal(ours.steps[0].notes, step.notes); // the plan on the screen does not change
+});
+
+test("addEdits keeps deletions, but never drops an entry that the other side changed", () => {
+  const steps = ["a", "b", "c", "d"].map((id) => createStep({ id, title: id }));
+  const before = { ...samplePlan(), steps, edited: { steps: 5 } };
+  const ours = { ...before, steps: [steps[2], { ...steps[3], title: "d ours" }, createStep({ id: "e", title: "e" })] }; // a and b deleted
+  const theirs = { ...before, steps: [steps[0], { ...steps[1], title: "b theirs" }, steps[2]], edited: { steps: 6 } }; // d deleted
+  assert.deepEqual(addEdits(ours, before, theirs, 100).steps.map(({ title }) => title), ["b theirs", "c", "d ours", "e"]);
 });
 
 test("mergePlans keeps a space at the end, because the user may be typing the next word", () => {

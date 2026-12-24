@@ -1,6 +1,6 @@
 // The plan on the screen, and the only code that changes which plan that is.
 // It saves, keeps one Undo, and stays in step with other tabs.
-import { changedParts, createPlan, mergePlans, stampEdits, takeParts } from "../plan.js";
+import { addEdits, changedParts, createPlan, mergePlans, stampEdits, takeParts } from "../plan.js";
 import { openPlan, planKey, readSaved, removePlan, savePlan, startPlan } from "../storage.js";
 import { $, ask, keepFocus } from "./dom.js";
 
@@ -94,8 +94,10 @@ function adopt(plan) {
 
 /** Saves the edits on this screen. Call it after each edit. */
 export function save() {
-  adopt(stampEdits(app.plan, seen));
-  sync();
+  const now = Date.now(); // One time for both copies, or the clock could tick between them.
+  const joined = addEdits(app.plan, seen, readStored() ?? seen, now);
+  adopt(stampEdits(app.plan, seen, now));
+  sync(joined);
   rememberInTab();
 }
 
@@ -177,6 +179,17 @@ export function replaceWithUndo(next, text, before = app.plan) {
   const parts = changedParts(before, next);
   undo = parts.length > 0 ? { plan: before, parts } : null;
   app.plan = next;
+  redrawAll();
+  say(text);
+  save();
+}
+
+/** Shows this plan after it was joined with a copy from a file. The parts keep the times of their edits, so an old text never looks new. */
+export function joinWithUndo(other, text) {
+  const next = mergePlans(app.plan, other);
+  const parts = changedParts(app.plan, next);
+  undo = parts.length > 0 ? { plan: app.plan, parts } : null;
+  adopt(next);
   redrawAll();
   say(text);
   save();

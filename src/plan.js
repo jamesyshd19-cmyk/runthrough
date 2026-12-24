@@ -329,6 +329,44 @@ export function stampEdits(plan, before, now = Date.now()) {
   return { ...plan, edited };
 }
 
+const isEqual = (one, other) => JSON.stringify(one) === JSON.stringify(other);
+
+/** Puts the change from `before` to `ours` on top of `theirs`. If both changed the same text, ours wins. */
+function mergeValue(before, ours, theirs) {
+  if (isEqual(ours, before)) return theirs;
+  if (isEqual(theirs, before)) return ours;
+  if (Array.isArray(ours)) return mergeList(before, ours, theirs);
+  if (!isObject(ours)) return ours;
+  return Object.fromEntries(Object.keys(ours).map((key) => [key, mergeValue(before[key], ours[key], theirs[key])]));
+}
+
+/** Matches the entries by id. An entry that one side deleted and the other side changed stays, so no text is lost. */
+function mergeList(before, ours, theirs) {
+  const find = (list, id) => list.find((entry) => entry.id === id);
+  const merged = theirs
+    .filter(({ id }) => find(ours, id) || !isEqual(find(before, id), find(theirs, id)))
+    .map((entry) => {
+      const [old, our] = [find(before, entry.id), find(ours, entry.id)];
+      return old && our ? mergeValue(old, our, entry) : entry;
+    });
+  const onlyOurs = ours.filter((entry) => !find(theirs, entry.id) && !isEqual(find(before, entry.id), entry));
+  return [...merged, ...onlyOurs];
+}
+
+/**
+ * Like `stampEdits`, for a tab that has not shown the newest copy yet, because the user is typing.
+ * If `newest` has another edit of the same part, it joins the two field by field.
+ */
+export function addEdits(plan, before, newest, now = Date.now()) {
+  const stamped = stampEdits(plan, before, now);
+  const shared = changedParts(plan, before).filter((part) => (newest.edited[part] ?? 0) > (before.edited[part] ?? 0));
+  for (const part of shared) {
+    stamped[part] = mergeValue(before[part], plan[part], newest[part]);
+    stamped.edited[part] = Math.max(stamped.edited[part], newest.edited[part]) + 1;
+  }
+  return stamped;
+}
+
 /** Combines two copies of the same project. Returns the same `plan` object if `other` has nothing new. */
 export function mergePlans(plan, other) {
   // A part can have the same text and still differ by a space at the end. The user may be typing the
@@ -354,7 +392,8 @@ export const MIN_STEP_PRACTICE = 3;
 
 /** Someone who only clicks through the steps did not practise. A full run takes at least half of the planned time, and skips no step. */
 export function isFullRun(plan, run) {
-  return run.seconds >= totalSeconds(plan) / 2 && run.steps.every((step) => step.actual >= MIN_STEP_PRACTICE);
+  const skipsNothing = run.steps.length > 0 && run.steps.every((step) => step.actual >= MIN_STEP_PRACTICE);
+  return skipsNothing && run.seconds >= totalSeconds(plan) / 2;
 }
 
 /** Compares each planned time with the average time in the complete runs of this version that worked. */

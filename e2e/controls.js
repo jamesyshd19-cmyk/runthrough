@@ -39,15 +39,17 @@ export function controls(page) {
     }`);
   }
   async function upload(path, { join = false } = {}) {
+    await send("Page.bringToFront"); // A dialog in a hidden tab does not close.
     await click(/^Your plans$/i);
     await evaluate('document.querySelector("#message-text").textContent = ""');
     const { root } = await send("DOM.getDocument");
     const { nodeId } = await send("DOM.querySelector", { nodeId: root.nodeId, selector: 'input[type="file"]' });
     await send("DOM.setFileInputFiles", { nodeId, files: [path] });
     // The app asks what to do if it has another version of the same plan.
-    await until(async () => await visible(/^Use the file$/) || await evaluate('document.querySelector("#message-text").textContent !== ""'),
-      "The file did not open");
+    const isOpen = () => evaluate(`/^(Opened the file|The two copies are joined|That file is not)/.test(document.querySelector("#message-text").textContent)`);
+    await until(async () => await visible(/^Use the file$/) || await isOpen(), "The file did not open");
     if (await visible(/^Use the file$/)) await click(join ? /^Join them$/ : /^Use the file$/);
+    await until(isOpen, "The file did not open after the question");
   }
   async function download() {
     await page.saveDownloadsHere();
