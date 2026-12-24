@@ -186,14 +186,15 @@ const calls = {
   },
   async plan_work(session, { division, ...plan }) {
     if (!division) {
-      const { team: next, code, replaces, old, unmerged } = await session.previewPlan(plan);
+      const { team: next, code, replaces, old, unmerged, renamed } = await session.previewPlan(plan);
       const idle = next.people.map((item) => item.name).filter((name) => !minutesOf(next, name));
       return ["Not saved yet. This is the division:", board(next, await session.me()),
         isAlone(next) && ALONE,
         idle.length && `Tell the user: ${idle.join(" and ")} has no task in this plan.`,
         replaces && !old.length && `Tell the user: this replaces the plan of ${replaces} tasks that the team has now. Nobody has started it.`,
-        old.length && `Tell the user: THIS REPLACES THE WHOLE PLAN. All ${replaces} old tasks go from the board, also the finished ones. If the user wants to add or change only some tasks, use change_task. Pushed branches stay on GitHub, and code in the main branch stays there. Everyone gets a message with the old branches. Work that somebody did not push is only on the computer of that person.`,
-        unmerged.length && `${unmerged.map((task) => `${task.id} (${task.owner})`).join(", ")}: finished, but not in the main branch. If the new plan needs this work, merge it first.`,
+        old.length && `Tell the user: THIS REPLACES THE WHOLE PLAN. Every old task goes from the board (${replaces}), also the finished ones. If the user wants to add or change only some tasks, use change_task. Pushed branches stay on GitHub, and code in the main branch stays there. Everyone gets a message with the old branches. Work that somebody did not push is only on the computer of that person.`,
+        unmerged.length && `${unmerged.map((task) => `${task.id} (${task.owner})`).join(", ")}: has work that is not in the main branch. If the new plan needs this work, merge it first.`,
+        renamed.length && `The tasks have new numbers: ${renamed.map(([was, id]) => `${was} is now ${id}`).join(", ")}. The needs are right already. If a title, a check or details name a task by its number, write the new numbers in the plan, also as id and in needs, and call plan_work again without division.`,
         `Show it to the user. If they agree, call plan_work again with the same plan and division: "${code}".`];
     }
     const team = await session.savePlan(plan, division);
@@ -230,13 +231,13 @@ const calls = {
       task.note && `Note on this task:\n${quote(task.note)}`,
       ...earlier.map((need) => `From ${need.id} (${need.owner}):\n${quote(need.note)}`),
       `Run these first. If there is work that is not committed, ${again ? "it can be from the last session on this task. Do not remove it. Ask the user if you are not sure." : "ask the user what to do with it."}\n${commands.join("\n")}${commands.some((line) => line.startsWith("git merge")) ? "\nIf a merge conflicts, repair the files, commit, and then run the other commands." : ""}`,
-      `Then build it. After the first file and after each part that works, commit and push with: ${push}\nDo not wait until the task is finished. You can stop in the middle, for example when the user has no usage left. Then only the pushed work is safe. At the end, do the check, push the last commit, and call finish_task. If you need a file of another person, call send_message and do not change it. If the task has no code, do not push, and call finish_task with task ${task.id} and withoutCode.`,
+      `Then build it. After the first file and after each part that works, commit and push with: ${push}\nDo not wait until the task is finished. You can stop in the middle, for example when the user has no usage left. Then only the pushed work is safe. At the end, do the check, push the last commit, and call finish_task with task ${task.id}. If you need a file of another person, call send_message and do not change it. If the task has no code, do not push, and add withoutCode.`,
       await news(session, team, me),
     ];
   },
   async finish_task(session, values) {
-    // With code, the branch shows which task it is. Without code, an old session could finish a new task by mistake.
-    if (values.withoutCode && !values.task) throw new TeamError("Say which task is done without code, for example T2.");
+    // An old session of the same person could finish a new task by mistake.
+    if (!values.task) throw new TeamError("Say which task is done, for example T2.");
     const { team, task, link, unplanned } = await session.finishTask(values);
     const { me, merged, main } = await look(session, team);
     const free = team.tasks.filter((other) => other.state === "todo" && other.needs.includes(task.id) && !waitsFor(team, other).length);

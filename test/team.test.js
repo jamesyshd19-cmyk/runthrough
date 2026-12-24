@@ -798,6 +798,14 @@ test("a place that was read once stays the same when it is read again", () => {
   assert.equal(readPlace("./ src/api.js"), "src/api.js");
 });
 
+test("an own number such as A1 does not come back either", () => {
+  let team = release(start(plan([task({ id: "A1", owner: "Ana" })]), "Ana", "A1", NOW), "A1");
+  for (const id of ["T1", "T2"]) {
+    team = setPlan(team, { tasks: [task({ id: "A1", owner: "Ana" })] });
+    assert.deepEqual(team.tasks.map((item) => item.id), [id]);
+  }
+});
+
 test("a package file of another person: a warning before the start, and the way out at the end", () => {
   const team = plan([task({ owner: "Ana", files: ["server/", "package.json"] }), task({ owner: "Ben", files: ["web/"] })]);
   assert.deepEqual(packagesOfOthers(team, "T2"), [{ file: "package.json", id: "T1", owner: "Ana" }]);
@@ -805,6 +813,9 @@ test("a package file of another person: a warning before the start, and the way 
   const busy = start(team, "Ben", "T2", NOW);
   refused(() => finish(busy, "Ben", "T2", { changed: ["web/a.js", "package.json"] }, NOW), /package\.json \(T1, Ana\)\. Undo those changes, and commit\. But do not finish without a package that your work needs\. Ask Ana to add it and to finish T1\. .*Then merge the finished branch that has the package into yours, .*finish T2 again\./);
   refused(() => finish(busy, "Ben", "T2", { changed: ["server/a.js"] }, NOW), /server\/a\.js \(T1, Ana\)\. Undo those changes\. Then ask the owner to make them/);
+  // The owner of the package cannot go first if that task waits for this one.
+  const waiting = start(plan([task({ owner: "Ana", files: ["package.json"], needs: ["T2"] }), task({ owner: "Ben", files: ["web/"] })]), "Ben", "T2", NOW);
+  refused(() => finish(waiting, "Ben", "T2", { changed: ["web/a.js", "package.json"] }, NOW), /Undo those changes, commit, push, and finish T2 again\. If your work needs a package, name it in the note\. T1 waits for T2, so Ana reads the note/);
   // Work that is in the main branch belongs to everyone.
   const done = finish(start(team, "Ana", "T1", NOW), "Ana", "T1", { commit: "c1" }, NOW);
   assert.deepEqual([packagesOfOthers(done, "T2").length, packagesOfOthers(done, "T2", [], ["c1"])], [1, []]);

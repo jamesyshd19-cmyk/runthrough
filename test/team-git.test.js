@@ -704,6 +704,39 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     assert.deepEqual([fresh.task.id, fresh.task.branch], ["T3", "2-t3-build-x"]);
   });
 
+  test("a new plan says where the work of the old branches is, also after somebody deleted them", async () => {
+    const { a, clone } = await repo();
+    const b = await clone("Ben"), c = await clone("Cleo");
+    for (const [session, name] of [[b, "Ben"], [c, "Cleo"]]) await session.act("join", { name });
+    await begin(a, [task("Ana", "a"), task("Ben", "b"), task("Cleo", "c")]);
+    const names = [T1];
+    for (const [session, file] of [[b, "b"], [c, "c"]]) {
+      const { task: { branch }, commands } = await session.startTask();
+      await session.follow(commands);
+      await session.commit(file, "work");
+      names.push(branch);
+    }
+    await a.commit("a", "work");
+    for (const [index, session] of [a, b, c].entries()) await session.git("push", "-q", "origin", names[index]);
+    await a.finishTask({});
+    await b.finishTask({});
+    await c.act("release", { task: "T3" });
+    // T1 is merged, and somebody opens it again. T2 is finished, but not merged. T3 is put back. Then all branches are deleted.
+    await a.git("switch", "-q", "main");
+    await a.git("merge", "-q", T1);
+    await a.git("push", "-q", "origin", "main");
+    await a.act("reopen", { task: "T1" });
+    await b.git("push", "-q", "origin", "--delete", ...names);
+    const idea = { tasks: [task("Ana", "x"), task("Ben", "y", ["T1"])] };
+    const { code, unmerged, renamed } = await a.previewPlan(idea); // This computer still remembers its own branch.
+    assert.deepEqual([unmerged.map(({ id }) => id), renamed], [["T2"], [["T1", "T4"], ["T2", "T5"]]]);
+    assert.deepEqual((await a.savePlan(idea, code)).messages.slice(-3).map(({ text }) => text), [
+      "These old branches are gone, but their finished work is in the main branch: t1-build-a (T1, Ana).",
+      "These old branches are gone from GitHub, and their finished work is not in the main branch. Ask that person to push the branch again: t2-build-b (T2, Ben).",
+      "These old branches are not on GitHub. If there is work on them, it is only on the computer of that person: t3-build-c (T3, Cleo).",
+    ]);
+  });
+
   test("a plan that somebody saw before a new task came is refused", async () => {
     const { a } = await repo();
     await a.act("join", { name: "Ana" });
@@ -789,14 +822,14 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
   });
 
   test("work that somebody takes back on a branch, or in a conflict, never counts as merged", async () => {
-    for (const how of ["on another branch", "on the same branch", "in the conflict"]) {
+    for (const how of ["on another branch", "on the same branch", "in the conflict", "after the conflict", "in the next conflict"]) {
       const { a } = await repo();
       await begin(a);
       await a.commit("a", "of Ana\n");
       await a.git("push", "-q", "origin", T1);
       await a.finishTask({});
       if (how === "on another branch") await a.git("switch", "-q", "-c", "other");
-      if (how !== "in the conflict") await a.git("revert", "--no-edit", "HEAD");
+      if (how.startsWith("on ")) await a.git("revert", "--no-edit", "HEAD");
       await a.git("push", "-q", "origin", "HEAD");
       await a.git("switch", "-q", "main");
       await a.commit("a", "of Cleo\n");
@@ -805,6 +838,20 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
         await a.git("switch", "-q", T1);
         await assert.rejects(a.git("merge", "-q", "main"));
         await a.commit("a", "of Cleo\n"); // Nothing of Ana is left.
+        await a.git("push", "-q", "origin", T1);
+      }
+      if (["after the conflict", "in the next conflict"].includes(how)) {
+        await a.git("switch", "-q", T1);
+        await assert.rejects(a.git("merge", "-q", "main"));
+        await a.commit("a", "of Cleo\nof Ana\n");
+        if (how === "in the next conflict") {
+          await a.git("switch", "-q", "main");
+          await a.commit("a", "newer, of Cleo\n");
+          await a.git("push", "-q", "origin", "main");
+          await a.git("switch", "-q", T1);
+          await assert.rejects(a.git("merge", "-q", "main"));
+          await a.commit("a", "newer, of Cleo\n");
+        } else await a.commit("a", "of Cleo\n"); // As with "git checkout main -- a".
         await a.git("push", "-q", "origin", T1);
       }
       assert.deepEqual((await a.view()).merged, [], how);
