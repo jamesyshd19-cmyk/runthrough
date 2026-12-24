@@ -215,6 +215,10 @@ describe("runthrough join", { concurrency: 1 }, () => {
     const fresh = await run("fresh", ["join", "ana/new-git"], ["Mia", "1", "y", "n"], { GIT_CONFIG_GLOBAL: config });
     assert.equal(fresh.code, 0, fresh.text);
     assert.match(fresh.text, /You are in the team: Mia[^]*Git does not know your name[^]*git config --global user\.email "you@example\.com"[^]*settings\/emails/);
+    writeFileSync(config, `${readFileSync(config, "utf8")}[user]\n name = Test\n`);
+    const half = await run("half", ["join", "ana/new-git"], ["Kim", "1", "y", "n"], { GIT_CONFIG_GLOBAL: config });
+    assert.match(half.text, /user\.email/);
+    assert.doesNotMatch(half.text, /user\.name/);
     const known = await run("known", ["join", "ana/new-git"], ["Noa", "1", "y", "n"]);
     assert.doesNotMatch(known.text, /Git does not know your name/);
   });

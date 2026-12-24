@@ -396,14 +396,18 @@ export function release(team, id, note = "") {
   return change(team, task.id, { state: "todo", startedAt: 0, note: block(note) || task.note });
 }
 
+/** What a decision about a task depends on. The branch and the note show work that began and stopped in the meantime. */
+export const seenTask = (team, { id, owner, state, startedAt, branch, note }) => ({ id, owner, state, startedAt, branch, note, planned: team.planned });
+
 /**
- * A person decides with the board that they see. `seen` has the tasks as they were on it, and the number of the plan. If one has another
- * owner, state or start now, or comes from another plan, the decision is old: it could stop work that began after it. Without `seen`, for example from an AI, nothing is compared.
+ * A person decides with the board that they see. `seen` has the tasks as they were on it (`seenTask`). If one is different now,
+ * or comes from another plan, the decision is old: it could stop or remove work that began after it. Without `seen`, for example from an AI, nothing is compared.
  */
 export function checkSeen(team, seen = []) {
-  for (const { id, owner, state, startedAt, planned } of seen) {
-    const task = team.tasks.find((item) => item.id === id);
-    if (team.planned !== planned || task?.owner !== owner || task.state !== state || task.startedAt !== startedAt) refuse(`${id} changed in the meantime, so nothing is saved. Look at the board, and decide again.`);
+  for (const old of seen) {
+    const task = team.tasks.find((item) => item.id === old.id);
+    const now = task ? seenTask(team, task) : {};
+    if (Object.keys(seenTask(team, {})).some((key) => old[key] !== now[key])) refuse(`${old.id} changed in the meantime, so nothing is saved. Look at the board, and decide again.`);
   }
 }
 

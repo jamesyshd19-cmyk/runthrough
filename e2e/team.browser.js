@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
-import { checkName, checkSeen, emptyTeam, finish, hand, join, nextTask, reopen, release, removeTask, say, setPlan, start, waitsFor } from "../src/team.js";
+import { checkName, checkSeen, emptyTeam, finish, hand, join, nextTask, reopen, release, removeTask, say, seenTask, setPlan, start, waitsFor } from "../src/team.js";
 import { invitation, joinCommand, joinPage } from "../src/invite.js";
 import { exampleTeam } from "../src/team-example.js";
 import { scenario, until } from "./browser.js";
@@ -882,7 +882,7 @@ scenario("a person who leaves gives all open tasks in one step, and a person who
   await p.click(/^Go on$/);
   await until(async () => !await p.visible("#task-dialog"), "The dialog stayed open");
   assert.deepEqual(leaving.state.posts.at(-1).body, { do: "hand", task: ["T3", "T2"], to: "Ana", stopped: ["T2"], note: "Ben went home",
-    seen: ["T3", "T2"].map(id => { const { owner, state, startedAt } = again.tasks.find(item => item.id === id); return { id, owner, state, startedAt, planned: again.planned }; }) });
+    seen: ["T3", "T2"].map(id => seenTask(again, again.tasks.find(item => item.id === id))) });
   assert.deepEqual(leaving.state.team.tasks.map(({ owner }) => owner), ["Ana", "Ana", "Ana", "Chloe", "Ana"]);
 
   // A new board keeps the open part and the place of the keyboard.
