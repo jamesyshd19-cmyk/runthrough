@@ -1,6 +1,6 @@
 // The marbles: the face of each person and their AI, and the mascot. Each has a colour and a pattern, because a colour alone does not work for everybody.
 // styles.css makes the picture round. Every string here is our own, so no plan can put code into it.
-export const COLOURS = 6;
+export const COLOURS = 8;
 
 const SKINS = [
   ["#ff4b2b", "#ffb7a3", '<path d="M-2 40q34 16 68 0v30H-2z"/>'],
@@ -9,6 +9,8 @@ const SKINS = [
   ["#ff6fbf", "#ffd3ea", '<path d="M32 64Q12 46 10 14L0 20v44zM32 64q20-18 22-50l10 6v44z"/>'],
   ["#ff9f0a", "#ffe2a8", '<path d="M32 0h32v64H32z"/>'],
   ["#12b5cb", "#b5f1f8", '<path d="m0 56 8-14 8 14 8-14 8 14 8-14 8 14 8-14 8 14v8H0z"/>'],
+  ["#a96bff", "#e2cfff", '<path fill-rule="evenodd" d="M32 4a28 28 0 1 0 0 56 28 28 0 0 0 0-56zm0 7.5a20.5 20.5 0 1 1 0 41 20.5 20.5 0 0 1 0-41z"/>'],
+  ["#8a4a1f", "#eec398", '<path d="M0 17l47 47H37L0 27zM0 35l29 29H18L0 46zM27 0l37 37V26L38 0z"/>'],
 ];
 const NOBODY = ["#a39db0", "#cfcad8", ""];
 
