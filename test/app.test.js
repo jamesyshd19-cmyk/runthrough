@@ -9,8 +9,8 @@ import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { desktopEntry, findServer, icns, ico, infoPlist, lastingNode, lastingPath, launchScript, placesFor, serveWindows, shellWord, shortcut, windowCommand } from "../scripts/app.mjs";
-import { serve } from "../scripts/serve.mjs";
+import { ALERT, desktopEntry, findServer, icns, ico, infoPlist, lastingNode, lastingPath, launchScript, placesFor, serveWindows, shellWord, shortcut, windowCommand } from "../scripts/app.mjs";
+import { projectKey, serve } from "../scripts/serve.mjs";
 
 const cli = fileURLToPath(new URL("../scripts/cli.mjs", import.meta.url));
 const WINDOWS = process.platform === "win32";
@@ -161,6 +161,19 @@ describe("the server of the app window", () => {
     assert.equal(ended, 1);
   });
 
+  test("a window of another project gets no answer", async (t) => {
+    const folder = temporary(t), server = await serveWindows(folder, { first: await freePort(), end: () => {} });
+    t.after(() => { server.close(); server.closeAllConnections(); });
+    const url = `http://127.0.0.1:${server.address().port}/`;
+    const ask = (key, more) => fetch(`${url}api/team`, { ...more, headers: { "X-Runthrough-Project": key, "X-Runthrough": "1", "Content-Type": "application/json" } });
+    for (const more of [{}, { method: "POST", body: '{"do":"say","text":"Hello"}' }]) {
+      const answer = await ask("0".repeat(32), more);
+      assert.equal(answer.status, 409);
+      assert.match((await answer.json()).problem, /from another project/);
+      assert.equal((await ask(projectKey(folder), more)).status, 200);
+    }
+  });
+
   test("another website cannot stop it", async (t) => {
     let ended = 0;
     const server = await serveWindows(temporary(t), { first: await freePort(), end: () => ended++ });
@@ -172,6 +185,11 @@ describe("the server of the app window", () => {
     assert.equal((await status(url, "/api/window", { method: "DELETE", headers: { "X-Runthrough": "1" } })).status, 204);
     assert.equal(ended, 1);
   });
+});
+
+test("macOS can read the script of the window for a problem", { skip: process.platform !== "darwin" }, (t) => {
+  const lines = ALERT.flatMap((word, index) => (ALERT[index - 1] === "-e" ? ["-e", word] : []));
+  execFileSync("osacompile", ["-o", join(temporary(t), "alert.scpt"), ...lines]); // It throws when the script is wrong, and shows nothing.
 });
 
 describe("the real launcher of this system", { concurrency: 1 }, () => {
@@ -212,6 +230,20 @@ describe("the real launcher of this system", { concurrency: 1 }, () => {
     assert.equal((await run(cli, [])).status, 1);
     assert.deepEqual(readdirSync(project), []);
     rmSync(places.top);
+  });
+
+  test("it never takes away a file of a person", async () => {
+    assert.equal((await run(cli, [])).status, 0);
+    writeFileSync(join(places.data, "notes.txt"), "mine");
+    for (const words of [[], ["--remove"]]) {
+      const { status, stderr } = await run(cli, words);
+      assert.equal(status, 1);
+      assert.match(stderr, /did not make: notes\.txt\. Nothing has changed/);
+      assert.equal(readFileSync(join(places.data, "notes.txt"), "utf8"), "mine");
+      assert.ok(existsSync(installed()));
+    }
+    rmSync(join(places.data, "notes.txt"));
+    assert.equal((await run(cli, ["--remove"])).status, 0);
   });
 
   test("it is made, starts one server for the project, and goes away with it", async () => {

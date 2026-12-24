@@ -3,8 +3,9 @@ import { formatTime, parseTime } from "../plan.js";
 
 export const $ = (id) => document.getElementById(id);
 
-/** True on a person's own computer, where the page shows their team. False on the public website, which shows an example. */
-export const isLive = document.querySelector('meta[name="runthrough-team"]')?.content === "on";
+/** The server on a person's computer gives the page a key for its project. The public website has none, and shows an example. */
+export const project = document.querySelector('meta[name="runthrough-team"]')?.content ?? "";
+export const isLive = Boolean(project);
 
 /** Makes an element. Text is always set as text, never as HTML, so a shared plan cannot run code. */
 export function make(tag, { text, ...properties } = {}, children = []) {

@@ -64,7 +64,7 @@ export function nextThing(view, now) {
   if (task?.state === "doing") return { title: `${task.id}: ${task.title}`, hint: `Your AI has this task. Done when: ${task.done}`, act: "stopped", button: "My AI stopped" };
   if (task) return { title: `Next: ${task.id}, ${task.title}`, hint: "You can start it now. Copy the words, and paste them into your AI.", act: "next", button: "Copy “Do my next task”" };
   if (isAllMerged(team, view.merged)) return { title: "Everything is in the main branch", hint: `Get it with “git switch ${view.main || "main"}” and “git pull”. If you have work that is not committed, save it first. Try the whole project, then practise the demo.`, act: "demo", button: "Go to the demo" };
-  if (team.tasks.every((item) => item.state === "done")) return { title: "All tasks are done", hint: "Merge the branches in the order below. Then practise the demo.", act: "demo", button: "Go to the demo" };
+  if (team.tasks.every((item) => item.state === "done")) return { title: "All tasks are done", hint: "Merge the branches in the order that Build shows. Then practise the demo.", act: "demo", button: "Go to the demo" };
   const take = (item) => `Nobody works on ${item.id} now. ${item.owner} can open ${item.id} on the board and give it to ${me}.`;
   const [help] = helpTasks(team, me, view.merged);
   const more = help ? ` ${take(help)}` : "";

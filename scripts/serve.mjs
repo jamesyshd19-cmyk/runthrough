@@ -24,11 +24,11 @@ const types = {
 const ALONE = { "Content-Security-Policy": "frame-ancestors 'none'", "X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff" };
 
 /** The page may ask for the team only here. The public website has no such address and no such permission. */
-const forTeams = (html, head) => html
+const forTeams = (html, project, head) => html
   .replace("default-src 'none';", "default-src 'none'; connect-src 'self';")
-  .replace("</title>", '</title>\n  <meta name="runthrough-team" content="on">' + head);
+  .replace("</title>", '</title>\n  <meta name="runthrough-team" content="' + project + '">' + head);
 
-async function serveFile(path, response, head) {
+async function serveFile(path, response, project, head) {
   const file = path === "/" ? "/index.html" : path;
   if (!allowed.test(file)) {
     response.writeHead(404).end("Not found");
@@ -36,7 +36,7 @@ async function serveFile(path, response, head) {
   }
   try {
     let body = await readFile(fileURLToPath(new URL(`.${file}`, root)));
-    if (file === "/index.html") body = forTeams(String(body), head);
+    if (file === "/index.html") body = forTeams(String(body), project, head);
     response.writeHead(200, { "Content-Type": types[file.split(".").pop()], "Cache-Control": "no-store", ...ALONE }).end(body);
   } catch {
     response.writeHead(404).end("Not found");
@@ -55,13 +55,15 @@ async function readBody(request) {
 }
 
 /** The team's project for the page. The page may do what a person decides; tasks start and finish in the assistant. */
-function serveTeam(folder) {
+function serveTeam(folder, project) {
   let session;
   const pageActions = ["join", "say", "hand", "release", "reopen", "remove"];
   return async function answer(request, response) {
     const send = (status, value) => response.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }).end(JSON.stringify(value));
     const [path, words] = request.url.split("?");
     const isWork = path === "/api/work", query = new URLSearchParams(words);
+    // This address can belong to another project now, and an old window can still be open.
+    if ((request.headers["x-runthrough-project"] ?? project) !== project) return send(409, { ok: false, problem: "This window is from another project. Close it, and open Runthrough again." });
     try {
       session ??= openSession(folder);
       // Apart from the board, so that a slow look at the files of a person never holds it up.
@@ -86,7 +88,7 @@ export const projectKey = (folder) => createHash("sha256").update(realpathSync.n
 
 /** The server for one project. `more` has answers for other addresses, and `head` adds lines to the page. */
 export function createPage(folder, { more = {}, head = "" } = {}) {
-  const team = serveTeam(folder), project = projectKey(folder);
+  const project = projectKey(folder), team = serveTeam(folder, project);
   const answers = {
     "/api/team": team, "/api/work": team,
     "/api/app": (request, response) => response.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" }).end(JSON.stringify({ project })),
@@ -97,7 +99,7 @@ export function createPage(folder, { more = {}, head = "" } = {}) {
     const own = request.socket.localPort; // The server itself has no address any more while it stops.
     if (![`127.0.0.1:${own}`, `localhost:${own}`].includes(request.headers.host)) return response.writeHead(403).end("Forbidden");
     const path = request.url.split("?")[0];
-    return Object.hasOwn(answers, path) ? answers[path](request, response) : serveFile(path, response, head);
+    return Object.hasOwn(answers, path) ? answers[path](request, response) : serveFile(path, response, project, head);
   });
 }
 

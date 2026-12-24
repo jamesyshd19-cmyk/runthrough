@@ -492,6 +492,44 @@ scenario("a teammate's plan arrives while a person writes one, and a blocked cop
   assert.deepEqual(await p.evaluate('[document.activeElement.id, document.activeElement.selectionStart, document.activeElement.value]'), ["plan-text", 2, "My plan"]);
 }, alone.serve);
 
+const late = teamServer({ team: exampleTeam(Date.now()) });
+scenario("a friend who comes after the start joins on Build, and a text for a new plan never disappears", async open => {
+  const p = controls(await open());
+  await p.go(p.url);
+  await p.wait("#team-build");
+  await p.fill("#join-name", "Dev"); // The form is above the lanes.
+  await p.click(/^Join the team$/);
+  await until(async () => (await people(p)).includes("Dev You"), "Dev is not on the board");
+  assert.equal(await p.visible("#join-form"), false);
+
+  // Nobody has started. Dev writes a new plan, looks at another field, and then a teammate starts.
+  late.state.team = { ...late.state.team, tasks: late.state.team.tasks.map((task) => ({ ...task, state: "todo", startedAt: 0, finishedAt: 0 })) };
+  await p.click("#team-check");
+  await p.click('.views a[href="#plan"]');
+  await p.wait("#team-again");
+  await p.click("#team-again summary");
+  await p.fill("#plan-text", "A better plan");
+  await p.click("#team-again summary"); // Closed, and the keyboard is somewhere else.
+  late.state.team = start(late.state.team, "Ana", "T2", Date.now());
+  await p.click("#team-check");
+  await until(() => p.evaluate('document.querySelector("#copy-plan").disabled'), "The page did not see the start");
+  assert.equal(await p.visible("#team-again"), true);
+  await p.click("#team-again summary");
+  assert.equal(await p.value("#plan-text"), "A better plan");
+}, late.serve);
+
+const typing = teamServer({ team: join(emptyTeam("Garden"), { name: "Ana", agent: "Codex" }) });
+scenario("a plan that arrives while a person types their name takes nothing away", async open => {
+  const p = controls(await open());
+  await p.go(p.url);
+  await p.fill("#join-name", "Ma");
+  await p.evaluate('document.querySelector("#join-name").focus(); document.querySelector("#join-name").setSelectionRange(1, 1)');
+  typing.state.team = setPlan(typing.state.team, { goal: "Water the plant", tasks: [{ title: "Read the sensor", files: ["sensor/"], done: "A value prints." }] });
+  await p.evaluate('document.querySelector("#team-check").click()');
+  await p.wait("#team-build");
+  assert.deepEqual(await p.evaluate('[document.activeElement.id, document.activeElement.value, document.activeElement.selectionStart, document.activeElement.checkVisibility()]'), ["join-name", "Ma", 1, true]);
+}, typing.serve);
+
 const taken = teamServer({ team: join(emptyTeam("Garden"), { name: "Ana", agent: "Claude Code" }) });
 scenario("a name in use is refused, and only the extra button makes a person the same one", async open => {
   const p = controls(await open());

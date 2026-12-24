@@ -49,4 +49,4 @@ for (const [id, step] of [["fewer", -1], ["more", 1]]) {
 }
 split(people);
 
-import("./run.js").catch(() => {}); // Without WebGL the page is only calmer.
+import("./run.js").catch(() => { document.getElementById("still").removeAttribute("hidden"); }); // Without WebGL, one marble looks at the visitor.
