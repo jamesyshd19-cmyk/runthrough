@@ -365,6 +365,12 @@ ${plan}
   await p.fill("#limit", "5");
   await p.key("Tab");
   await until(async () => !await p.visible("#team-demo"), "A demo with its own time was called empty");
+
+  // The answer of the team comes later than the page: the person may be typing, so only the button shows.
+  await p.evaluate("localStorage.clear(); sessionStorage.clear()");
+  await p.go(`${p.url}?later#demo`);
+  await p.wait("#team-to-demo");
+  assert.equal(await p.value("#moment"), "");
 }, empty.serve);
 
 const busy = teamServer({ team: exampleTeam(Date.now()), me: "Chloe", merged: ["T1"] });
@@ -578,6 +584,10 @@ scenario("a plan that arrives while a person types their name takes nothing away
   await p.evaluate('document.querySelector("#team-check").click()');
   await p.wait("#team-build");
   assert.deepEqual(await p.evaluate('[document.activeElement.id, document.activeElement.value, document.activeElement.selectionStart, document.activeElement.checkVisibility()]'), ["join-name", "Ma", 1, true]);
+  await p.click('.views a[href="#plan"]'); // Joining works there too, and the keyboard gets a place that shows.
+  await p.fill("#join-name", "Maya");
+  await p.click(/^Join the team$/);
+  await until(() => p.evaluate('document.activeElement.id === "team-check"'), "The keyboard lost its place");
 }, typing.serve);
 
 const taken = teamServer({ team: join(emptyTeam("Garden"), { name: "Ana", agent: "Claude Code" }) });
