@@ -18,6 +18,13 @@ A new look:
 - A plan or a message that you are still writing stays after a reload.
 - If the demo in this browser can be from another project, Runthrough asks before it uses it for your team.
 - With 7 or 8 people, the first demo plan fits in the time.
+- A screen reader says when the board changed, when a message came, and when a check found nothing new. The keyboard keeps its place after each action.
+- With a contrast theme, each button has a line, and you see which page is open. With a very large zoom, the practice run scrolls.
+- An AI cannot finish a task "without code" any more while its branch on GitHub has work that is not in the main branch.
+- A deleted branch with a similar name, such as `fix` and `fix/login`, no longer stops the board or the start of a task.
+- A task never starts on the main branch or on the branch of another task.
+- A file name with line breaks cannot look like a line from Runthrough any more.
+- The guides say what the team tools read and send, that old messages and removed tasks stay in Git, and how to bring back a shared plan that nobody can read.
 - The page says if GitHub shows your repository to everyone, and so who can read the plan. The guide has a new part, [At a hackathon, on the same Wi-Fi](docs/build-together.md#at-a-hackathon-on-the-same-wi-fi).
 - When you come back to the page after a merge, it shows the merge at once.
 - The page and an AI that read the project in the same second no longer say that the project cannot be read.
