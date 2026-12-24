@@ -29,8 +29,8 @@ A new look:
 - When you come back to the page after a merge, it shows the merge at once.
 - The page and an AI that read the project in the same second no longer say that the project cannot be read.
 - A message that names a task, for example "T2 is ready", belongs to that task.
-- The website is new too.
-- The page behind an invitation shows one step at a time.
+- The website is new too. Its words stay free of the marble run on wide, low and turned screens.
+- The page behind an invitation shows one step at a time, and says "Done" only for a step that you confirmed.
 
 A new license:
 
