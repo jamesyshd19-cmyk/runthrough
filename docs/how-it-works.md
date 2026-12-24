@@ -19,7 +19,8 @@ There is no login, and Runthrough has no online server that stores anything. Dem
 - **No files yet.** The board says when the main branch on GitHub has no commit. It uses what this copy knows, and asks GitHub only when the copy does not know.
 - **One at a time.** A person starts only their own tasks, one at a time, and only when all needed tasks are done.
 - **Done** means: the branch is on GitHub, it has the finished work that it needs, and it changed no file of another person's task. The exact commit is recorded. "Merged" is shown separately. A file that was changed and put back does not count.
-- **Next work** starts from the main branch plus the recorded commits that it needs and that are not merged yet, and the person's own earlier work.
+- **Next work** starts from the main branch plus the recorded commits that it needs and that are not merged yet, and the person's own earlier work. If the task has a branch already, it also gets the newest main branch.
+- **Changes by another person.** When somebody puts a task back, opens it again or gives it to another person, the old and the new owner get a message. The reason stays on the task until it is done.
 - **Shared copy.** The project is one JSON file in commits on `refs/runthrough/state`. It is not a branch. A change is pushed only if nobody else changed the project in the meantime. Otherwise the rule runs again on the newest project. Each commit has its own number, so two equal changes in the same second are still two changes.
 - **Own files are safe.** Runthrough itself never changes a person's files, index or current branch. It gives the Git commands to the assistant, and the person's own permissions apply.
 - **Names in commands.** The assistant gets Git commands with names of branches and remotes in them. Only plain names pass.
