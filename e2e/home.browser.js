@@ -1,5 +1,6 @@
 // The first page of the website.
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { serve } from "../scripts/serve.mjs";
 import { exampleTeam } from "../src/team-example.js";
 import { scenario, until } from "./browser.js";
@@ -32,10 +33,15 @@ page("a visitor changes the size of the team and stops the marbles", async (open
   assert.deepEqual(await times(), Array(3).fill("60 min"));
   await p.click("#fewer");
   assert.deepEqual(await times(), Array(2).fill("90 min"));
-  assert.equal(await p.evaluate('document.getElementById("fewer").disabled'), true);
+  const isOff = (id) => p.evaluate(`document.getElementById("${id}").getAttribute("aria-disabled") === "true"`);
+  assert.equal(await isOff("fewer"), true);
+  await p.evaluate('document.getElementById("fewer").focus({ preventScroll: true })');
+  await p.key("Enter"); // One more press changes nothing, and the keyboard keeps its place.
+  assert.equal((await names()).length, 2);
+  assert.equal(await p.evaluate("document.activeElement.id"), "fewer");
   for (let i = 0; i < 4; i++) await p.click("#more");
   assert.equal((await names()).length, 6);
-  assert.equal(await p.evaluate('document.getElementById("more").disabled'), true);
+  assert.equal(await isOff("more"), true);
   await p.click("#stop");
   assert.equal(await p.evaluate('document.getElementById("stop").getAttribute("aria-pressed")'), "true");
   assert.ok(await drawn(p) <= 2, "The run still draws");
@@ -81,6 +87,11 @@ page("every link of the page goes to a place that is there", async (open) => {
     assert.ok(drawings.includes("m-red"), path);
     for (const name of drawings) assert.ok(html.includes(`id="${name}"`), `${path}: ${name}`);
   }
+  for (const link of links.filter((address) => address.includes("/blob/main/docs/") && address.includes("#"))) { // A title in the guide that changed breaks its link.
+    const [, file, place] = link.match(/(docs\/[^#]+)#(.+)/);
+    const titles = (await readFile(new URL(`../${file}`, import.meta.url), "utf8")).match(/^#+ .+/gm).map((title) => title.replace(/^#+ /, "").toLowerCase().replace(/[^\w\- ]/g, "").replaceAll(" ", "-"));
+    assert.ok(titles.includes(place), link);
+  }
   assert.ok(links.some((link) => link.endsWith("app/#start")) && links.some((link) => link.endsWith("app/#install")));
 });
 
@@ -98,6 +109,17 @@ page("without 3D the page has one still marble, and with less motion it has no b
   assert.equal(await calm.evaluate("window.pictures"), 1); // One still picture, and no more work.
 });
 
+page("with high contrast each button has a line, and on the dark part the focus is easy to see", async (open) => {
+  const p = await visit(open);
+  await isRunning(p);
+  await p.send("Page.bringToFront");
+  await p.evaluate('document.getElementById("broke").focus()');
+  await p.key("Enter"); // The browser shows the focus after a key.
+  assert.equal(await p.evaluate('getComputedStyle(document.getElementById("broke")).outlineColor'), "rgb(255, 200, 58)");
+  await p.send("Emulation.setEmulatedMedia", { features: [{ name: "forced-colors", value: "active" }] });
+  assert.deepEqual(await p.evaluate('[...document.querySelectorAll("button, .button")].filter((button) => button.checkVisibility() && getComputedStyle(button).borderTopStyle !== "solid").map((button) => button.id || button.textContent)'), []);
+});
+
 page("the page for a wrong address works at any depth, and goes to the start", async (open) => {
   const p = await visit(open);
   await p.go(`${p.url}404.html`);
@@ -112,6 +134,85 @@ page("the page for a wrong address works at any depth, and goes to the start", a
     await p.send("Emulation.setDeviceMetricsOverride", { width, height: 800, deviceScaleFactor: 1, mobile: false });
     assert.equal(await p.evaluate("document.documentElement.scrollWidth"), width);
   }
+  for (const height of [640, 720]) { // A low laptop window shows the whole picture, without a little scroll.
+    await p.send("Emulation.setDeviceMetricsOverride", { width: 1280, height, deviceScaleFactor: 1, mobile: false });
+    assert.equal(await p.evaluate("document.documentElement.scrollHeight"), height);
+  }
+});
+
+const resize = async (p, width, height) => {
+  await p.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+  // The run is ready when its picture has the form of the window again.
+  await until(() => p.evaluate(`(() => { const { width, height } = document.getElementById("run"); return innerWidth === ${width} && Math.abs(width / height - ${width / height}) < 0.01; })()`), `The run does not fit ${width}x${height}`);
+};
+
+/** The words, names and buttons that the marble run goes behind, on the whole page. It looks at the real picture. */
+const onTrack = async () => {
+  const run = document.getElementById("run"), copy = document.createElement("canvas"), pen = copy.getContext("2d", { willReadFrequently: true });
+  const words = [...document.querySelectorAll(".part .in :is(h1, h2, p, a, b, button, .crew span)")].filter((part) => part.checkVisibility());
+  const boxes = (part) => {
+    if (part.matches(".button, button, .chat p")) return [part.getBoundingClientRect()];
+    const text = document.createRange();
+    text.selectNodeContents(part);
+    return [...text.getClientRects()];
+  };
+  const found = new Set(), end = document.documentElement.scrollHeight - innerHeight;
+  [copy.width, copy.height] = [innerWidth, innerHeight];
+  for (let y = 1; y <= end; y = y < end ? Math.min(end, y + Math.round(innerHeight / 2)) : end + 1) {
+    // A picture with 3D can only be read in the moment after it is drawn. The run draws first, because it listened first.
+    await new Promise((done) => {
+      addEventListener("scroll", () => requestAnimationFrame(() => {
+        pen.clearRect(0, 0, copy.width, copy.height);
+        pen.drawImage(run, 0, 0, copy.width, copy.height);
+        done();
+      }), { once: true });
+      scrollTo({ top: y, behavior: "instant" });
+    });
+    const { data } = pen.getImageData(0, 0, copy.width, copy.height);
+    for (const part of words) {
+      let hits = 0;
+      for (const { left, right, top, bottom } of boxes(part)) {
+        for (let v = Math.max(0, Math.round(top)); v < Math.min(bottom, innerHeight); v += 2) for (let u = Math.max(0, Math.round(left)); u < Math.min(right, innerWidth); u += 2) {
+          if (data[(v * copy.width + u) * 4 + 3] > 128) hits++; // The shadow is lighter than this.
+        }
+      }
+      if (hits > 40) found.add(part.textContent.trim().slice(0, 40));
+    }
+  }
+  return [...found];
+};
+
+page("no words, names or buttons lie on the track, also in a low window", async (open) => {
+  const p = controls(await open(undefined, "about:blank"));
+  await p.send("Page.bringToFront");
+  await p.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+  await p.go(p.url);
+  await until(() => p.evaluate('document.getElementById("stop").hasAttribute("aria-pressed")'), "The marble run did not start");
+  for (const [width, height] of [[1280, 720], [1366, 640], [1440, 789], [844, 390], [390, 844]]) {
+    await resize(p, width, height);
+    assert.deepEqual(await p.evaluate(`(${onTrack})()`), [], `${width}x${height}`);
+  }
+});
+
+page("on a wide screen, the words keep their width", async (open) => {
+  const p = await visit(open);
+  const lines = () => p.evaluate(`[...document.querySelectorAll(".words")].map((words) => {
+    const title = words.querySelector("h2");
+    return [words.offsetWidth > 500, Math.round(title.offsetHeight / parseFloat(getComputedStyle(title).lineHeight)) <= 3].join();
+  })`);
+  for (const width of [1440, 1536, 1920, 2560, 3440]) {
+    await p.send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: false });
+    assert.deepEqual(await lines(), Array(4).fill("true,true"), width);
+  }
+});
+
+page("the run keeps its form when only the height of the window changes", async (open) => {
+  const p = await visit(open);
+  await isRunning(p);
+  await resize(p, 390, 740);
+  await p.evaluate('document.body.style.height = document.body.offsetHeight + "px"'); // On a phone, the page stays as long as it is.
+  await p.evaluate("new Promise((done) => setTimeout(done, 400))"); // This change can build the run once more. Wait for that one.
+  await resize(p, 390, 844);
 });
 
 page("the page fits each screen", async (open) => {
@@ -121,6 +222,7 @@ page("the page fits each screen", async (open) => {
     assert.equal(await p.evaluate("document.documentElement.scrollWidth"), width);
     const small = await p.evaluate('[...document.querySelectorAll("button, .button")].filter((button) => button.checkVisibility() && button.getBoundingClientRect().height < 43.5).map((button) => button.textContent || button.id)');
     assert.deepEqual(small, [], width);
+    assert.ok(await p.evaluate('[...document.querySelectorAll("footer a")].every((link) => link.getBoundingClientRect().height >= 24)'), `A footer link is too small at ${width}`);
     // On a phone, the button to stop has its own place in the first part, so it covers no words.
     if (await p.visible("#stop")) assert.equal(await p.evaluate('getComputedStyle(document.getElementById("stop")).position'), width < 800 ? "absolute" : "fixed", width);
   }
