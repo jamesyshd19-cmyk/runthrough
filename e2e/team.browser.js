@@ -1073,6 +1073,10 @@ scenario("a message that was on the screen is not new any more, and half written
   await p.evaluate('document.querySelector("#team-check").click()');
   await see(p, "#team-unread", new RegExp(`^${old} new messages$`));
   assert.ok(await marks() > 0);
+  // Also when the new team already has a message with the number of the mark.
+  await p.evaluate(`localStorage.setItem(${JSON.stringify(key)}, "1 1")`);
+  await reload();
+  await see(p, "#team-unread", new RegExp(`^${old} new messages$`));
 }, reader.serve);
 
 const finished = teamServer({ team: exampleTeam(Date.now()), me: "Ana", merged: ["T1"] });

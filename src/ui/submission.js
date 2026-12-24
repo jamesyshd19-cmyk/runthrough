@@ -63,8 +63,8 @@ function drawCountdown() {
   $("countdown").classList.toggle("late", Boolean(due?.late) && !finished);
   $("submission-count").textContent = total ? `${done} of ${total}` : "";
 
-  $("rail-deadline").hidden = !due;
-  $("rail-deadline").textContent = `Submission: ${finished ? "all items done" : left}`;
+  $("top-deadline").hidden = !due;
+  $("top-deadline").textContent = `Submission: ${finished ? "all items done" : left}`;
 }
 
 function drawItem(item, index) {

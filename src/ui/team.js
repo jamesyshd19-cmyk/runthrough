@@ -3,14 +3,14 @@
 // On the public website it asks nobody: there it shows an example.
 import { CONNECT_COMMANDS } from "../assist.js";
 import { accessPage, invitation, joinCommand, joinPage, readRepository, repositoryName } from "../invite.js";
-import { LIMITS, createPlan, createStep } from "../plan.js";
+import { LIMITS, createStep, isUntouched } from "../plan.js";
 import { exampleTeam } from "../team-example.js";
-import { NAME_TAKEN, isAllMerged, seenTask, waitsFor } from "../team.js";
+import { NAME_TAKEN, isAllMerged, list, seenTask, waitsFor } from "../team.js";
 import { $, ask, isLive, keepFocus, make, project } from "./dom.js";
 import { app, newPlan, onDraw, readText, readyToLeave, replaceWithUndo, storage, tabStorage, writeText } from "./state.js";
 import { marble } from "./marble.js";
 import { drawBoard, drawMerge, drawMessages, drawPeople, drawPlan, everyone, moodOf, taskFacts, tick } from "./team-board.js";
-import { aloneNote, checked, count, listNames, nextThing, planWords, progress, savedWords, stateOf, taskIn, theirWork, unread, whoReads } from "./team-words.js";
+import { aloneNote, checked, count, nextThing, planWords, progress, savedWords, stateOf, taskIn, theirWork, unread, whoReads } from "./team-words.js";
 import { currentView, nameProject, onView, openView, setTasks, stayOnPlan } from "./views.js";
 
 const CHECK_MS = 15_000;
@@ -36,6 +36,7 @@ let openTask = "";
 let work = null;      // Is the work on the open task on GitHub? The last answer about it.
 let looks = 0;        // Each question about the work gets a number, so that an old answer never replaces a newer one.
 let lastLook = 0;
+let looked = {};      // { facts, at }: what the page knew about the open task at the last look, and when.
 let demoWasOpen = false;
 let draftTo = "";      // The person that a message was for, before a reload.
 let emptyDemo = "";    // The empty demo that this page showed last. What a person writes into it is for this team.
@@ -65,6 +66,7 @@ async function check(now = false) {
   if (isChecking || sending || !isLive) return;
   isChecking = true;
   asksAgain = false;
+  if (now) looked = {}; // The person comes back from the terminal, or presses the button.
   const mine = ++turn;
   drawChecked();
   const answer = await request(undefined, now ? "/api/team?now" : undefined);
@@ -279,10 +281,10 @@ const readKey = () => `runthrough:read:${project}:${view.me}`;
 
 /** The last message that this person saw on this page. Their AI keeps its own count, so it still gets each message. */
 function lastRead() {
-  const [number, readAt = 0] = isLive ? (readText(storage, readKey()) ?? "0").split(" ").map(Number) : [0];
-  const last = newest();
-  if (number <= last.number) return number;
-  return last.at > readAt ? 0 : last.number; // Another team has this address now, or another tab knows more messages.
+  const [number, at] = isLive ? (readText(storage, readKey()) ?? "0 0").split(" ").map(Number) : [0];
+  const last = newest(), same = view.team?.messages.find((message) => message.number === number);
+  if (same ? same.at !== at : last.at > at) return 0; // Another team has this address now, and its numbers begin again.
+  return Math.min(number, last.number); // Another tab can know more messages.
 }
 
 const unseen = () => unread(view, lastRead()).filter(({ number, at }) => !onScreen.has(`${number} ${at}`));
@@ -291,8 +293,8 @@ const unseen = () => unread(view, lastRead()).filter(({ number, at }) => !onScre
 const watch = isLive && new IntersectionObserver((entries) => {
   for (const { target, isIntersecting } of entries) if (isIntersecting) onScreen.add(target.dataset.message);
   const [first] = unseen();
-  const last = first ? first.number - 1 : newest().number; // After a reload, only what comes after the last message without a gap is new.
-  if (last > lastRead()) writeText(storage, readKey(), `${last} ${Date.now()}`);
+  const last = first ? view.team.messages.findLast(({ number }) => number < first.number) : newest(); // After a reload, only what comes after the last message without a gap is new.
+  if (last?.number > lastRead()) writeText(storage, readKey(), `${last.number} ${last.at}`);
   drawNow();
 });
 
@@ -339,7 +341,7 @@ function drawNow() {
 
   const team = view?.team;
   const isIn = Boolean(team?.tasks.length) && isAllMerged(team, view.merged);
-  $("rail").classList.toggle("team-ready", isIn);
+  $("top").classList.toggle("team-ready", isIn);
   const face = [team && view.me ? everyone(view).colours.get(view.me) : 0, isIn ? "happy" : team?.tasks.length && view.me ? moodOf(view, view.me) : "awake"];
   if ($("team-face").dataset.now === String(face)) return; // It rolls in only when something changed.
   $("team-face").dataset.now = face;
@@ -367,7 +369,7 @@ function drawChecked() {
 function drawDemoLink() {
   const isDemo = isLive && !["plan", "build"].includes(currentView());
   const isAsking = isDemo && Boolean(view?.team?.tasks.length);
-  const isEmpty = isAsking && isNewDemo(app.plan);
+  const isEmpty = isAsking && isUntouched(app.plan);
   if (isEmpty) emptyDemo = app.plan.id;
   else if (isAsking && app.plan.id === emptyDemo) keepDemo();
   const isStrange = isAsking && !isEmpty && !ourDemos().includes(app.plan.id);
@@ -386,18 +388,13 @@ const keepDemo = () => ourDemos().includes(app.plan.id) || writeText(storage, de
 
 /** Never writes over a demo with words: that one stays in “Your plans”. */
 async function planTeamDemo() {
-  if (!isNewDemo(app.plan)) {
+  if (!isUntouched(app.plan)) {
     if (!await readyToLeave()) return;
     newPlan();
   }
   fillDemo();
   $(`title-${app.plan.steps[0].id}`).focus();
 }
-
-/** Nobody changed anything in this demo, also no time, no date and no answer. */
-const isNewDemo = (plan) => bare(plan) === bare(createPlan());
-const bare = ({ name, moment, limitSeconds, backup, steps, submission, questions, runs }) => JSON.stringify(
-  [name, moment, limitSeconds, backup.trigger, backup.action, steps.map(({ title, owner, notes, seconds }) => [title, owner, notes, seconds]), submission.dueAt, submission.items, questions, runs]);
 
 function fillDemo() {
   const { team } = view;
@@ -412,6 +409,7 @@ function fillDemo() {
 function openTaskDialog(id) {
   openTask = id;
   work = null;
+  looked = {};
   $("task-note").value = "";
   $("task-all").checked = false;
   $("task-problem").hidden = true;
@@ -501,14 +499,17 @@ function drawTaskDialog() {
   all.dataset.seen = seen;
   const isAll = all.checked && rest.length > 0;
   $("task-rest").hidden = !rest.length;
-  setText("task-others", `Also give the other open ${rest.length === 1 ? "task" : "tasks"} of ${task.owner}: ${listNames(rest.map((item) => item.id))}`);
+  setText("task-others", `Also give the other open ${rest.length === 1 ? "task" : "tasks"} of ${task.owner}: ${list(rest.map((item) => item.id))}`);
   setText("task-give", isAll ? "Give them" : "Give it");
   $("task-why").hidden = state === "todo" && !(isAll && rest.some((item) => item.state === "doing"));
   $("task-release").hidden = state !== "doing";
   $("task-reopen").hidden = state !== "done";
   $("task-remove").hidden = state !== "todo";
   drawWork();
-  if (state !== "done") checkWork();
+  // This also draws after a tick in the window and after each check of the board. The files need a new look only sometimes: it starts many Git commands.
+  if (state === "done" || (facts === looked.facts && Date.now() - looked.at < 30_000)) return;
+  looked = { facts, at: Date.now() };
+  checkWork();
 }
 
 async function changeTask(event) {

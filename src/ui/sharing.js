@@ -1,9 +1,8 @@
 // Copying, saving a file, and links that contain a whole plan.
-import { createPlan, fingerprint, formatTime, totalSeconds } from "../plan.js";
+import { createPlan, fingerprint, formatTime, isUntouched, totalSeconds } from "../plan.js";
 import { fromLink, toFile, toLink, toText } from "../share.js";
 import { $, download, make } from "./dom.js";
 import { examplePlan } from "../starters.js";
-import { hasContent } from "../assist.js";
 import { app, readyToLeave, say, switchTo } from "./state.js";
 import { openApp, openStart } from "./team.js";
 
@@ -97,7 +96,7 @@ async function openExampleLink() {
   const example = examplePlan();
   if (app.plan.name === example.name && fingerprint(app.plan) === fingerprint(example)) return; // It is open already.
   closeWindows();
-  if (hasContent(app.plan)) showExample();
+  if (!isUntouched(app.plan)) showExample();
   else if (await readyToLeave()) switchTo(example, EXAMPLE_MESSAGE, { saveNow: true });
 }
 

@@ -70,6 +70,14 @@ scenario("a share link opens a separate copy without runs or answers", async ope
   assert.deepEqual(copy.runs, []);
   assert.equal(copy.questions[0].text, "Who helped?");
   assert.equal(copy.questions[0].answer, "");
+
+  // Back closes the preview of a shared plan, and the address stays the page that is there.
+  await recipient.click('.parts a[href="#questions"]');
+  await recipient.evaluate(`location.hash = ${JSON.stringify(new URL(link).hash)}`);
+  await until(() => recipient.visible("#shared-open"), "There was no preview");
+  await recipient.evaluate("history.back()");
+  await until(async () => !await recipient.visible("#shared-open"), "Back did not close the preview");
+  assert.equal(await recipient.evaluate("location.hash"), "#questions");
 });
 
 scenario("a file from a teammate joins the newest edits of both", async open => {
@@ -127,6 +135,11 @@ scenario("the example link opens the example for a new visitor, and asks someone
   await p.click("#shared-close");
   await p.click("#plans");
   await p.click("#new-plan");
+  await p.fill("#backup-action", "Show the video"); // Also only a backup is work of a person.
+  await p.click("#example");
+  await until(() => p.visible("#shared-open"), "The example took the place of a backup");
+  await p.click("#shared-close");
+  assert.equal(await p.value("#backup-action"), "Show the video");
   await p.fill("#moment", "A lamp turns on");
   await follow();
   await until(() => p.visible("#shared-open"), "There was no preview");

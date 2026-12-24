@@ -17,7 +17,11 @@ A new look:
 - A message counts as new until you saw it on the page or your AI read it. Before, the page counted it until your AI read it.
 - A plan or a message that you are still writing stays after a reload.
 - If the demo in this browser can be from another project, Runthrough asks before it uses it for your team.
-- With 7 or 8 people, the first demo plan fits in the time.
+- With 7 or 8 people, the first demo plan fits in the time, and each person has their own marble.
+- The parts of the demo stay in one place at the top, and the time to the deadline never lies under a button.
+- A name never breaks in the middle on a tablet, or on a phone when something broke in a practice run.
+- “See an example” asks first when your plan has only a backup, a note or a question.
+- The first start downloads about half as much.
 - A screen reader says when your next step changed, when a message came, and how a check ended. The keyboard keeps its place after each action.
 - With a contrast theme, each button has a line, and you see which page is open. With a very large zoom, the practice run scrolls.
 - An AI cannot finish a task "without code" any more while its branch on GitHub has work that is not in the main branch.
