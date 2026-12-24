@@ -256,7 +256,10 @@ async function start() {
 /** Nothing, "ours" or "other". A link is never ours, because it leads to a different place. */
 function stateOf(path, markFile = path) {
   let what;
-  try { what = lstatSync(path); } catch { return ""; }
+  try { what = lstatSync(path); } catch ({ code, message }) {
+    if (["ENOENT", "ENOTDIR"].includes(code)) return "";
+    throw new TeamError(`Runthrough cannot look at ${path}: ${message}`); // A closed folder is not an empty place.
+  }
   if (what.isSymbolicLink()) return "other";
   try {
     if (markFile !== path) return JSON.parse(readFileSync(markFile, "utf8")).madeBy === MARK ? "ours" : "other";
@@ -369,26 +372,30 @@ async function make(places, folder) {
 async function makeEntry({ top, data, launch, entry }, node) {
   const { join, dirname } = WINDOWS ? win32 : posix;
   await mkdir(dirname(entry), { recursive: true });
-  if (!WINDOWS) { // With another name first, because half a file would not be ours at the next try.
-    const half = `${entry}.${randomUUID()}`;
-    try {
-      await writeFile(half, desktopEntry({ launch, icon: join(data, "app", "assets", "icon-512.png") }));
-      return await rename(half, entry);
-    } catch (error) {
-      await rm(half, { force: true }).catch(() => {});
-      throw error;
-    }
+  // With another name first, because half a file would not be ours at the next try.
+  const half = `${entry}.${randomUUID()}${WINDOWS ? ".lnk" : ""}`;
+  try {
+    if (WINDOWS) {
+      const { target, words, icon } = shortcut({ node, top });
+      await promisify(execFile)(POWERSHELL, ["-NoProfile", "-NonInteractive", "-Command", SHORTCUT], { windowsHide: true, timeout: 60_000, env: {
+        ...process.env, RUNTHROUGH_ENTRY: half, RUNTHROUGH_TARGET: target, RUNTHROUGH_WORDS: words, RUNTHROUGH_ICON: icon, RUNTHROUGH_MARK: MARK } });
+    } else await writeFile(half, desktopEntry({ launch, icon: join(data, "app", "assets", "icon-512.png") }));
+    await rename(half, entry);
+  } catch (error) {
+    await rm(half, { force: true }).catch(() => {});
+    throw error;
   }
-  const { target, words, icon } = shortcut({ node, top });
-  await promisify(execFile)(POWERSHELL, ["-NoProfile", "-NonInteractive", "-Command", SHORTCUT], { windowsHide: true, timeout: 60_000, env: {
-    ...process.env, RUNTHROUGH_ENTRY: entry, RUNTHROUGH_TARGET: target, RUNTHROUGH_WORDS: words, RUNTHROUGH_ICON: icon, RUNTHROUGH_MARK: MARK } });
 }
 
 /** A problem of the computer in one line. The message of a failed PowerShell has the whole script in it. */
-const reasonOf = ({ cmd, stderr = "", message }) => (cmd ? stderr.trim() || "Windows gave no reason." : message).split("\n")[0];
+const reasonOf = (error) => {
+  if (error instanceof TeamError) return error.message;
+  const { cmd, code, stderr = "", message } = error;
+  return (cmd ? stderr.trim() || `Windows gave no reason (${code ?? "it took too long"}).` : message).split("\n")[0];
+};
 
 /** A person sees a sentence, also when the disk is full or a folder is closed. */
-const clearly = (work) => work.catch((error) => { throw error instanceof TeamError ? error : new TeamError(`Runthrough could not do this: ${reasonOf(error)}`); });
+const clearly = (work) => work.catch((error) => { throw error instanceof TeamError ? error : new TeamError(`Runthrough could not do this: ${reasonOf(error)}\nWhen this problem is gone, use the same command again.`); });
 
 /** Only for a folder that has a name of its own and that `takeAway` looked into. Windows can still use a file in it. */
 const clear = (folder) => rm(folder, { recursive: true, force: true, maxRetries: 10 })
@@ -403,7 +410,9 @@ async function remove(places) {
   if (places.entry && stateOf(places.entry)) await rm(places.entry).catch((error) => { throw new TeamError(`Runthrough cannot leave your menu: ${reasonOf(error)}\nThe app is still on this computer.`); });
   // Then the folder gets another name. If a file cannot go away yet, the app is still gone, and a new one can come.
   const old = `${places.top}-old-${randomUUID()}`;
-  await takeAway(places, old).catch((error) => { throw new TeamError(`${reasonOf(error)}${places.entry ? "\nRunthrough is not in your menu any more. Use the same command again to finish this, or use it without --remove to get the app back." : ""}`); });
+  await takeAway(places, old).catch((error) => {
+    throw places.entry ? new TeamError(`${reasonOf(error)}\nRunthrough is not in your menu any more. Use the same command again to finish this, or use it without --remove to get the app back.`) : error;
+  });
   await clear(old);
   return true;
 }

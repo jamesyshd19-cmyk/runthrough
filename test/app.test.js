@@ -272,6 +272,10 @@ describe("the real launcher of this system", { concurrency: 1 }, () => {
       const refusal = await run(cli, ["--remove"]).finally(() => chmodSync(menu, 0o755));
       assert.equal(refusal.status, 1);
       assert.match(refusal.stderr, /cannot leave your menu.*still on this computer/s);
+      chmodSync(menu, 0); // Nobody can look into this one.
+      const closed = await run(cli, ["--remove"]).finally(() => chmodSync(menu, 0o755));
+      assert.equal(closed.status, 1);
+      assert.match(closed.stderr, /cannot look at/);
       assert.ok(existsSync(places.entry) && existsSync(installed()));
     }
     assert.equal((await run(cli, ["--remove"])).status, 0);
