@@ -135,6 +135,7 @@
                     <ul id="team-joined" class="team-joined" aria-label="In the team"></ul>
                     <div id="invite-actions" class="invite-actions">
                       <button type="button" id="copy-invite" class="primary">Copy the invitation</button>
+                      <button type="button" id="copy-invite-link">Copy only the link</button>
                       <a id="invite-access" class="outside" target="_blank" rel="noopener">Let friends push on GitHub (owner only)<span class="visually-hidden"> (opens a new tab)</span></a>
                     </div>
                     <p id="invite-status" class="plan-status" role="status"></p>
@@ -367,10 +368,12 @@
         <a id="setup-access" class="outside" target="_blank" rel="noopener" hidden>Open these settings on GitHub<span class="visually-hidden"> (opens a new tab)</span></a>
       </li>
       <li class="on-website">
-        <h3>Everyone runs this command</h3>
-        <div class="command"><code id="setup-join"></code><button type="button" id="copy-join" aria-label="Copy the command that joins the team">Copy</button></div>
-        <p class="hint">It copies the project, adds you to the team and connects your AI.</p>
+        <h3>Send this link to your team</h3>
+        <div class="command"><code id="setup-link"></code><button type="button" id="copy-page" aria-label="Copy the link for your team">Copy</button></div>
+        <p class="hint">Everyone opens it, also you. The page shows each step, up to the command that joins the team.</p>
         <div id="setup-invite"></div>
+        <p class="hint">Do you have all the programs already? Then run the command yourself:</p>
+        <div class="command"><code id="setup-join"></code><button type="button" id="copy-join" aria-label="Copy the command that joins the team">Copy</button></div>
       </li>
       <li class="on-team">
         <h3>In your team’s repository, run</h3>

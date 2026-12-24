@@ -5,7 +5,7 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, resolve } from "node:path";
 import { createInterface } from "node:readline";
-import { RUNTHROUGH, readRepository } from "../src/invite.js";
+import { RUNTHROUGH, joinPage, readRepository, repositoryName } from "../src/invite.js";
 import { NAME_TAKEN, TeamError, nextTask } from "../src/team.js";
 import { AI_NAMES, connectWords, findProgram, packageAddress, readProjectFiles, runProgram, writeProjectFiles } from "./team/connect.mjs";
 import { findRemote, openRepository } from "./team/git.mjs";
@@ -171,6 +171,8 @@ export async function joinCommand(repositoryText, { folder = process.cwd(), inpu
     const team = await session.read();
     talk.say(`✓ You are in the team: ${team.people.map((person) => person.name).join(", ")}`);
 
+    if (team.people.length === 1) talk.say(`\nYou are the first. Send your friends this page. It shows them each step:\n  ${joinPage(repository.full)}`);
+
     const isConnected = await connect(talk, chosen, copy.path);
     const task = nextTask(team, name);
     const words = task ? "Do my next Runthrough task." : "Show the Runthrough team status.";
@@ -193,9 +195,11 @@ export async function setupCommand({ folder = process.cwd(), input, output } = {
     const here = await addressOf(folder);
     if (!here) throw new TeamError("Run this in your copy of the team's repository. It must be on GitHub.");
     const now = readProjectFiles(here.top);
+    const repository = repositoryName(here.address);
+    const invite = repository ? `\n\nSend your friends this page. It shows them each step:\n  ${joinPage(repository)}` : "";
     if (now.claude === "connected" && now.codex === "connected") {
       const [first, second] = now.addresses;
-      return talk.say(`The repository connects Claude Code and Codex already. Nothing changed.${first === second ? "" : `\nBut they start different versions. Write the same one in both files:\n- Claude Code: ${first}\n- Codex: ${second}`}`);
+      return talk.say(`The repository connects Claude Code and Codex already. Nothing changed.${first === second ? "" : `\nBut they start different versions. Write the same one in both files:\n- Claude Code: ${first}\n- Codex: ${second}`}${invite}`);
     }
     const address = now.addresses[0] ?? packageAddress();
     talk.say(["Connect the AI of each teammate through the repository", "",
@@ -205,7 +209,7 @@ export async function setupCommand({ folder = process.cwd(), input, output } = {
       address.includes("#") ? "That is exactly this version. It stays the same until you change the files." : "This is not a fixed version. Each teammate gets the newest one.", ""].join("\n"));
     if (!await talk.agree("Write the files?")) return talk.say("Stopped. Nothing changed.");
     const changed = writeProjectFiles(here.top, address);
-    talk.say(`✓ Written: ${changed.join(" and ")}\n\nLook at the files. Then send them to your team's main branch:\n  git add ${changed.join(" ")}\n  git commit -m "Connect Runthrough"\n  git push`);
+    talk.say(`✓ Written: ${changed.join(" and ")}\n\nLook at the files. Then send them to your team's main branch:\n  git add ${changed.join(" ")}\n  git commit -m "Connect Runthrough"\n  git push${invite}`);
   } finally {
     talk.close();
   }

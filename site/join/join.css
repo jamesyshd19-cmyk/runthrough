@@ -1,0 +1,102 @@
+/* The page for a friend who joins. Colours, type, buttons and the numbers come from site.css. */
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.wordmark a { display: inline-flex; align-items: center; min-height: 2.75rem; text-decoration: none; }
+h1:focus, .steps h2:focus { outline: none; }
+
+/* ---------- The project, and the question if you know the sender ---------- */
+
+.welcome { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: var(--s4); align-items: start; padding-block: 2.5rem 3.5rem; }
+.welcome h1 { overflow-wrap: anywhere; }
+.welcome h2, .care label { font-size: 1.125rem; font-weight: 600; line-height: 1.35; letter-spacing: -0.01em; }
+.welcome .command { color: #fff; background: #24342c; border-color: #5a6b63; }
+.care { padding: var(--s3); border: 1px solid #5a6b63; border-radius: 16px; }
+.care p, .phone p { margin-top: var(--s1); color: var(--muted); }
+.project { display: inline-flex; align-items: center; min-height: 2.75rem; margin-block: var(--s1) -0.5rem; font-weight: 600; overflow-wrap: anywhere; }
+.care input { display: block; width: 100%; min-height: 3rem; margin-top: var(--s1); padding-inline: 0.875rem; color: #14201b; background: #fff; border: 1px solid #fff; border-radius: 10px; font: inherit; }
+.care input::placeholder { color: #5b6862; opacity: 1; }
+.care .button { margin-top: var(--s2); }
+.care .problem { color: #ffb4a6; font-weight: 500; }
+.phone { grid-column: 1 / -1; }
+.phone .button { width: 100%; max-width: 24rem; margin-top: var(--s2); }
+button.button { font-size: inherit; font-family: inherit; cursor: pointer; }
+.phone .status { color: #fff; }
+.phone .link { color: #fff; overflow-wrap: anywhere; }
+
+/* ---------- The steps ---------- */
+
+.steps { padding-block: var(--s4); }
+.steps > li { padding-block: var(--s4); border-bottom: 1px solid var(--line); }
+.steps > li:first-child { padding-top: 0; }
+.steps > li:last-child { border-bottom: 0; }
+.steps > li > div { max-width: 42rem; }
+.steps > li > div > * + * { margin-top: var(--s2); }
+.steps .hint { color: var(--muted); }
+.steps > li > div > h3 { margin-top: 2rem; font-size: 1.125rem; }
+.steps > li > div > h3 + p { margin-top: var(--s1); }
+kbd { font: inherit; font-weight: 600; white-space: nowrap; }
+.steps b { font-weight: 600; overflow-wrap: anywhere; }
+
+.programs { width: 100%; border-collapse: collapse; }
+.programs th { padding: 0 0 var(--s1); color: var(--muted); font-size: 0.9375rem; font-weight: 400; text-align: left; }
+.programs td { padding: 0.25rem var(--s2) 0.25rem 0; border-top: 1px solid var(--line); }
+.programs tr > :last-child { width: 9.5rem; padding-right: 0; }
+.programs tbody tr:last-child td { border-bottom: 1px solid var(--line); }
+.programs a { display: inline-flex; align-items: center; min-height: 2.75rem; margin-right: 0.375rem; font-weight: 600; }
+.programs span { color: var(--muted); }
+.programs code { white-space: nowrap; }
+
+/* One of three. The words for it are below. */
+.systems { display: flex; flex-wrap: wrap; min-width: 0; margin: 0; padding: 0; border: 0; }
+.systems legend { margin-bottom: var(--s1); padding: 0; color: var(--muted); font-size: 0.9375rem; }
+.systems input { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+.systems label { display: grid; place-items: center; min-height: 2.75rem; padding-inline: 1.25rem; border: 1px solid #83958c; font-weight: 600; cursor: pointer; }
+.systems label:first-of-type { border-radius: 10px 0 0 10px; }
+.systems label:last-of-type { border-radius: 0 10px 10px 0; }
+.systems label + input + label { border-left: 0; }
+.systems label:hover { background: var(--soft); }
+.systems input:checked + label { color: var(--page); background: var(--text); border-color: var(--text); }
+@media (forced-colors: active) { .systems input:checked + label { forced-color-adjust: none; color: HighlightText; background: Highlight; } }
+.systems input:focus-visible + label { z-index: 1; outline: 3px solid var(--focus); outline-offset: 3px; }
+.systems p { display: none; flex: 0 0 100%; margin-top: var(--s2); }
+#mac:checked ~ .for-mac, #windows:checked ~ .for-windows, #linux:checked ~ .for-linux { display: block; }
+
+.run { display: grid; gap: var(--s2); padding: var(--s3); background: var(--soft); border: 1px solid var(--line); border-radius: 16px; }
+.run code { font-size: 1rem; }
+.run .button { justify-self: start; min-width: 14rem; }
+.status { font-weight: 600; }
+/* Not "display: none": a screen reader must know the place before the words arrive. */
+.status:empty { height: 0; margin-block: 0; }
+.does { display: grid; gap: var(--s1); }
+.does li { position: relative; padding-left: 1.25rem; }
+.does li::before { content: ""; position: absolute; top: 0.625em; left: 0; width: 0.5rem; height: 0.5rem; background: var(--muted); border-radius: 2px; }
+.steps .answers { margin-top: var(--s3); }
+.steps summary { padding-block: 0.625rem; font-size: 1.0625rem; line-height: 1.4; }
+.say { padding: var(--s2) var(--s3); background: var(--soft); border: 1px solid var(--line); border-radius: 16px; font-size: 1.25rem; font-weight: 500; }
+
+.at-phone, .on-phone .at-computer { display: none; }
+.on-phone .at-phone { display: block; color: var(--muted); }
+.more { padding-bottom: var(--section); }
+.more .button:hover { background: var(--soft); }
+
+.join-page footer { padding-block: var(--s4); }
+.join-page footer .wrap { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: var(--s2) var(--s4); align-items: start; padding-bottom: 0; }
+.join-page footer .wrap::before { display: none; }
+.join-page footer div p { max-width: 42rem; }
+.join-page footer p + p { margin-top: var(--s1); }
+.join-page footer a { display: inline; }
+/* Without a project the page is short, so the dark part fills the screen. */
+.no-project { display: flex; flex-direction: column; min-height: 100vh; }
+.no-project main { flex: 1; background: var(--ink); }
+.no-project footer .wrap::before { content: ""; display: block; grid-column: 1 / -1; margin-bottom: var(--s2); }
+
+@media (max-width: 51.99rem) {
+  .welcome { grid-template-columns: minmax(0, 1fr); gap: var(--s3); padding-block: var(--s2) var(--s4); }
+  .join-page footer .wrap { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 39.99rem) {
+  .care, .run { padding: 1.25rem; }
+  .steps { padding-block: var(--s3); }
+  .steps > li { padding-block: var(--s3); }
+  .run .button, .act .button { width: 100%; }
+  .systems label { flex: 1; padding-inline: var(--s1); }
+}

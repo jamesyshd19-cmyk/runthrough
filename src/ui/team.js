@@ -2,7 +2,7 @@
 // On a person's own computer it asks the small server in their repository, and nothing else.
 // On the public website it asks nobody: there it shows an example.
 import { CONNECT_COMMANDS, hasContent } from "../assist.js";
-import { accessPage, invitation, joinCommand, readRepository, repositoryName } from "../invite.js";
+import { accessPage, invitation, joinCommand, joinPage, readRepository, repositoryName } from "../invite.js";
 import { LIMITS, createStep } from "../plan.js";
 import { exampleTeam } from "../team-example.js";
 import { NAME_TAKEN, waitsFor } from "../team.js";
@@ -172,6 +172,7 @@ function drawInvite(hasTasks, isMember) {
   const canInvite = !isLive || Boolean(repository);
   $("invite-actions").hidden = !isMember || !canInvite;
   $("invite-access").hidden = !isLive;
+  $("copy-invite-link").hidden = !isLive; // The setup of the website shows the link itself.
   if (repository) $("invite-access").href = accessPage(repository);
   $("invite-note").hidden = !isMember;
   $("invite-note").textContent = canInvite
@@ -355,6 +356,7 @@ async function copyPlan(event) {
 /** On the website, the visitor writes the repository. This page keeps it only in the field. */
 function drawRepository() {
   const repository = repositoryName($("setup-repository").value);
+  $("setup-link").textContent = joinPage(repository || "owner/name");
   $("setup-join").textContent = joinCommand(repository || "owner/name");
   $("setup-access").hidden = !repository;
   if (repository) $("setup-access").href = accessPage(repository);
@@ -385,11 +387,14 @@ function repositoryToCopy() {
   return repository;
 }
 
-async function copyInvitation() {
+const copyInvitation = () => copyWords((repository) => invitation({ repository, from: isLive ? view.me : "" })); // The visitor is not Ana of the example.
+
+/** The whole message, or only its link. */
+async function copyWords(make) {
   clearInvite();
   const repository = repositoryToCopy();
   if (!repository) return;
-  const words = invitation({ repository, from: isLive ? view.me : "" }); // The visitor is not Ana of the example.
+  const words = make(repository);
   try {
     await navigator.clipboard.writeText(words);
     $("invite-status").textContent = "Copied. Send it to your team chat.";
@@ -401,10 +406,10 @@ async function copyInvitation() {
   }
 }
 
-function copyJoin() {
+function copyShown(make, sourceId) {
   clearInvite();
   const repository = repositoryToCopy();
-  if (repository) copy(joinCommand(repository), $("invite-status"), $("setup-join"));
+  if (repository) copy(make(repository), $("invite-status"), $(sourceId));
 }
 
 function openInvite() {
@@ -416,7 +421,9 @@ function openInvite() {
 function connectInvite() {
   $("copy-invite").addEventListener("click", copyInvitation);
   $("team-invite").addEventListener("click", openInvite);
-  $("copy-join").addEventListener("click", copyJoin);
+  $("copy-invite-link").addEventListener("click", () => copyWords(joinPage));
+  $("copy-page").addEventListener("click", () => copyShown(joinPage, "setup-link"));
+  $("copy-join").addEventListener("click", () => copyShown(joinCommand, "setup-join"));
   $("setup-repository").addEventListener("input", () => {
     showRepositoryProblem("");
     clearInvite(); // The text on the clipboard is old now.
