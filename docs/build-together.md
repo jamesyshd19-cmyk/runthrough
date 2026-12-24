@@ -293,7 +293,7 @@ To remove the plan for the whole team, run `git push origin --delete refs/runthr
 | A task "has already been started" | Another chat of yours can be on it. If not, ask your AI to put the task back |
 | "The team's shared project … cannot be read", or each tool gives the same error about one task | First start your AI again, so that it can get a newer Runthrough. If that does not help, somebody changed the shared plan by hand. Ask your team. Then run `git fetch origin refs/runthrough/state`, and after it `git push origin +FETCH_HEAD~1:refs/runthrough/state`. This takes back the last change of the plan. If the error stays, run both lines again |
 | "The branch … has work that is not in the main branch" | Your AI wanted to finish a task without its code. Tell it to finish the task with the branch. If nobody needs that work, delete the branch on GitHub first |
-| A task was merged, "but its branch has newer commits" | Merge the branch again. If nobody needs the commits, delete the branch on GitHub. Then each computer that still shows this runs `git branch -dr origin/` with the name of the branch at the end |
+| A task was merged, "but its branch has newer commits" | Merge the branch again. If nobody needs the commits, delete the branch on GitHub. |
 | A merge conflict | Runthrough cannot repair it. Fix it with Git or on GitHub, and talk to the owner of the other task |
 
 ## The tools

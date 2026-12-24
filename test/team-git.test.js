@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { exec, execFile } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -907,12 +907,11 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
       await a.act("remove", { task: "T2" });
       await bring();
       assert.deepEqual(await look(), [["T1"], [], "main"], how);
-      // Nobody needs the next commit. The person deletes the branch, and this computer forgets it.
+      // Nobody needs the next commit. The person deletes the branch on GitHub, and that is enough.
       await a.commit("later", "a try\n");
       await a.git("push", "-q", "origin", T1);
       assert.deepEqual((await look())[1], ["T1"]);
       await c.git("push", "-q", "origin", "--delete", T1);
-      await a.git("branch", "-dr", `origin/${T1}`);
       assert.deepEqual(await look(), [["T1"], [], "main"], how);
     }
   });
@@ -1539,6 +1538,60 @@ test("a person who looks after a merge sees it at once", async (t) => {
   await a.git("push", "-q", "origin", `${branch}:main`);
   assert.deepEqual(await merged(), []); // The checks in the background get a short memory.
   assert.deepEqual(await merged("?now", { "Sec-Fetch-Site": "same-origin" }), ["T1"]); // Our own page.
+});
+
+// This test and the next one stand alone, because each Git process of this file goes into the count.
+test("a look without news on GitHub starts only a few Git processes, also with many finished tasks", async () => {
+  const { a, clone, bare } = await repo();
+  const names = ["a", "b", "c", "d"];
+  await a.act("join", { name: "Ana" });
+  await a.plan({ tasks: names.map((name) => task("Ana", name)) });
+  for (const name of names) {
+    const { commands, task: { id, branch } } = await a.startTask();
+    await a.follow(commands);
+    await a.commit(name);
+    await a.git("push", "-q", "origin", branch);
+    await a.finishTask({ task: id });
+  }
+  /** The merged tasks of a look, and the commands of the Git processes that Runthrough started for it. */
+  async function look() {
+    const folder = mkdtempSync(join(a.folder, "..", "trace "));
+    process.env.GIT_TRACE2_EVENT = folder;
+    const { merged } = await a.view().finally(() => { delete process.env.GIT_TRACE2_EVENT; });
+    const starts = readdirSync(folder).flatMap((file) => readFileSync(join(folder, file), "utf8").split("\n")).filter((row) => row.includes('"event":"start"')).map((row) => JSON.parse(row));
+    return { merged, runs: starts.filter(({ sid }) => !sid.includes("/")).map(({ argv }) => argv.join(" ")) }; // Git starts more of its own.
+  }
+  await look();
+  const { merged, runs } = await look();
+  assert.deepEqual(merged, []);
+  assert.ok(runs.length > 0 && runs.length <= 12, `${runs.length} processes:\n${runs.join("\n")}`);
+  assert.ok(runs.filter((run) => / (ls-remote|fetch|push) /.test(run)).length <= 3, runs.join("\n"));
+
+  // The remembered "no" goes away as soon as something changes: the main branch, or only the name of the main branch.
+  const { tasks } = await a.read();
+  const b = await clone("Ben");
+  await b.git("merge", "-q", "--squash", `origin/${tasks[0].branch}`);
+  await b.git("commit", "-qm", "Squash");
+  await b.git("push", "-q", "origin", "main");
+  assert.deepEqual((await look()).merged, ["T1"]);
+  await bare("symbolic-ref", "HEAD", `refs/heads/${tasks[2].branch}`);
+  assert.deepEqual((await look()).merged, ["T1", "T2", "T3"]); // The work of one person stands on their earlier work.
+});
+
+test("a change on top of an old look keeps the change of another person, and an old look never refuses", async () => {
+  const { a, clone } = await repo();
+  const b = await clone("Ben");
+  await a.act("join", { name: "Ana" });
+  await b.act("join", { name: "Ben" });
+  await a.plan({ tasks: [task("Ana", "a"), task("Ben", "b")] });
+  await b.act("add", { task: task("Ana", "c") });
+  await a.act("say", { to: "Ben", text: "Hello" }); // The last look of Ana does not know T3.
+  await b.act("say", { to: "Ana", text: "Hi" });
+  await b.act("add", { task: task("Ben", "d") });
+  await a.act("hand", { task: "T4", to: "Ana" }); // In the last look of Ana, there is no T4.
+  const team = await b.read();
+  assert.deepEqual(team.tasks.map(({ id, owner }) => id + owner), ["T1Ana", "T2Ben", "T3Ana", "T4Ana"]);
+  assert.deepEqual(["Hello", "Hi"].map((text) => team.messages.filter((message) => message.text === text).length), [1, 1]);
 });
 
 // Keep the fake clock out of the concurrent cases. Even if the payload and second

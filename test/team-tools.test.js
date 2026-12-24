@@ -288,7 +288,7 @@ test("the assistant hears where work is: not committed, in other tasks, on one c
   git("true ana", "push", "-q", "origin", "HEAD");
   const late = (await ben.call("team_status")).text;
   assert.doesNotMatch(late, /has all the code/);
-  assert.match(late, /in this order: t1-sensor \(T1, Ana\)\.[^]*T1 \(Ana\) was merged, but its branch t1-sensor has newer commits that are not in the main branch\. Tell the user: merge this branch again\.[^]*git branch -dr origin\/t1-sensor[^]*T1 Sensor: done and merged, but t1-sensor has newer work that is not in the main branch\./);
+  assert.match(late, /in this order: t1-sensor \(T1, Ana\)\.[^]*T1 \(Ana\) was merged, but its branch t1-sensor has newer commits that are not in the main branch\. Tell the user: merge this branch again\.[^]*deletes the branch on GitHub\.[^]*T1 Sensor: done and merged, but t1-sensor has newer work that is not in the main branch\./);
 });
 
 test("wrong arguments give a clear sentence", async (t) => {

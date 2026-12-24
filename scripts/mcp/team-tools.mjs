@@ -141,17 +141,20 @@ function noTask(team, me, merged) {
   ].filter(Boolean).join(" ");
 }
 
+/** The two pages have separate plans, because a browser keeps them for each address. */
+const DEMO = "plan the demo: in Demo on the page of the team, or with create_demo_plan. The link of create_demo_plan opens on the website, so practise it there.";
+
 /** Work that came to a branch after its merge, for example a repair. Nobody would miss it before the demo. */
-const newerWork = (team, { newer = [], remote } = {}) => newer.map((id) => findTask(team, id)).map((task) => `${task.id} (${task.owner}) was merged, but its branch ${task.branch} has newer commits that are not in the main branch. Tell the user: merge this branch again. If nobody needs these commits, or if the branch is gone, the user deletes it on GitHub, and then you run: git branch -dr ${remote}/${task.branch}`).join("\n");
+const newerWork = (team, { newer = [] } = {}) => newer.map((id) => findTask(team, id)).map((task) => `${task.id} (${task.owner}) was merged, but its branch ${task.branch} has newer commits that are not in the main branch. Tell the user: merge this branch again. If nobody needs these commits, the user deletes the branch on GitHub.`).join("\n");
 
 function headline(team, me, { merged = [], main = "", inside = [] } = {}) {
   if (!team.tasks.length) return askToPlan(team);
   const next = nextTask(team, me);
   const mine = team.tasks.filter((task) => task.owner === me);
   const done = team.tasks.filter((task) => task.state === "done").length;
-  if (main && isAllMerged(team, merged)) return `All ${done} tasks are done, and the main branch has all the code. Tell the user to get it with: git switch ${main} and then git pull. If there is work that is not committed, ask the user what to do with it first. Then try the whole project, plan the demo with create_demo_plan and practise it in the app.`;
+  if (main && isAllMerged(team, merged)) return `All ${done} tasks are done, and the main branch has all the code. Tell the user to get it with: git switch ${main} and then git pull. If there is work that is not committed, ask the user what to do with it first. Then try the whole project, ${DEMO}`;
   if (done === team.tasks.length && !merged) return `All ${done} tasks are done. GitHub did not say if the branches are merged. Call team_status in a minute to see it.`;
-  if (done === team.tasks.length) return `All ${done} tasks are done. The people merge these branches on GitHub in this order: ${openToMerge(team, merged, inside).map((task) => `${task.branch} (${task.id}, ${task.owner})`).join(", ")}. ${inside.length ? `The work of ${list(inside)} is in these branches already, so nobody merges ${inside.length === 1 ? "it" : "them"} alone. ` : ""}Then they try the whole project. Then plan the demo with create_demo_plan and practise it in the app.`;
+  if (done === team.tasks.length) return `All ${done} tasks are done. The people merge these branches on GitHub in this order: ${openToMerge(team, merged, inside).map((task) => `${task.branch} (${task.id}, ${task.owner})`).join(", ")}. ${inside.length ? `The work of ${list(inside)} is in these branches already, so nobody merges ${inside.length === 1 ? "it" : "them"} alone. ` : ""}Then they try the whole project. Then ${DEMO}`;
   const now = next ? `${next.state === "doing" ? "You work on" : "Next for you:"} ${next.id} ${next.title}.`
     : !mine.length ? noTask(team, me, merged)
     : mine.every((task) => task.state === "done") ? `All your tasks are done.${offer(team, me, merged)}`
