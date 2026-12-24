@@ -203,13 +203,14 @@ const calls = {
       const { merged, main } = await look(session, team);
       return [headline(team, me, merged, main), await news(session, team, me)];
     }
-    const handedOver = before && before !== me;
+    const [one, any] = ["and", "or"].map((word) => before.join(", ").replace(/, (?=[^,]*$)/, ` ${word} `));
+    const start = (words) => words[0].toUpperCase() + words.slice(1);
     const earlier = task.needs.map((need) => findTask(team, need)).filter((need) => need.note);
     return [
       `${again ? "You are already on" : "You have"} ${task.id} ${task.title}.${again ? " If another session works on it now, stop here. If the last session stopped in the middle, go on with its work." : ""}`,
       // A finished task that opened again can have no branch any more, because its work is in the main branch.
-      handedOver && isThere && `${before} worked on this task before you. The branch has the work so far. After the commands below, look at it before you change anything: git log --stat ${base}..HEAD\nTell the user what is there and what is missing. Keep what works, and go on from it. Do not begin again.`,
-      handedOver && !isThere && !task.commit && `Stop before you run the commands. ${before} worked on this task before you, but GitHub has no branch for it. The work can still be on the computer of ${before}. Tell the user to ask ${before} to commit it and to run: ${push}\nIf ${before} pushes it, call start_task again, and look at that work before you change anything. If there is nothing to get, begin with the commands below.`,
+      before.length && isThere && `${start(one)} worked on this task before you. The branch has the work that was pushed. Newer work can still be on the computer of ${any}. After the commands below, look at the branch before you change anything: git log --stat ${base}..HEAD\nTell the user what is there and what is missing. Keep what works, and go on from it. Do not begin again.`,
+      before.length && !isThere && !task.commit && `Stop before you run the commands. ${start(one)} worked on this task before you, but GitHub has no branch for it. The work can still be on the computer of ${any}. Tell the user to ask ${one} to commit it and to run: ${push}\nIf ${any} pushes it, call start_task again, and look at that work before you change anything. If there is nothing to get, begin with the commands below.${again ? " If the user has decided this already, go on with your work." : ""}`,
       `Change only: ${task.files.join(", ")}`,
       `It is done when:\n${quote(task.done)}`,
       task.details && `Details:\n${quote(task.details)}`,

@@ -132,21 +132,23 @@ export function openSession(folder = process.cwd()) {
     say: async ({ to, text, task }) => { const from = await me(); const at = Date.now(); return project.update((team) => say(theTeam(team), { from, to, text, task }, at), "Send a message"); },
   };
 
+  /** The people who worked on a task before its owner. Anyone can write the shared plan, so only names of the team count. */
+  const earlier = (team, task) => [...new Set(task.starters.filter((name) => name !== task.owner).map((name) => team.people.some((person) => person.name === name) ? name : "another person"))];
+
   /** Takes a task for this person. Gives the Git commands for the right starting point. */
   async function startTask(id) {
     const name = await me();
     const old = theTeam(await project.read());
     const next = nextTask(old, name);
     const wanted = id ? findTask(old, id).id : next?.id;
-    if (!wanted) return { team: old, task: null, commands: [], push: "", again: false, before: "" };
+    if (!wanted) return { team: old, task: null, commands: [], push: "", again: false, before: [] };
     const again = findTask(old, wanted).state === "doing" && findTask(old, wanted).owner === findPerson(old, name).name;
     // Check the repository first, so that a task is not taken when the work cannot start.
     await branches.check();
     const now = Date.now();
     const team = again ? old : await project.update((current) => start(theTeam(current), name, wanted, now), `Start ${wanted}`);
     const task = findTask(team, wanted);
-    // `before` is the person who worked on it last. In the new state it is this person.
-    return { team, task, again, before: again ? "" : findTask(old, wanted).startedBy, ...await branches.startCommands(task, under(team, wanted)) };
+    return { team, task, again, before: earlier(team, task), ...await branches.startCommands(task, under(team, wanted)) };
   }
 
   /** Marks a task as done, after a look at what its branch on GitHub really changed. */
@@ -172,18 +174,23 @@ export function openSession(folder = process.cwd()) {
 
   /**
    * Is the work on this task safe on GitHub? The page asks only when a person opens the task. `isMine` is true when
-   * this computer can have work for it. Then `commands` save what is not on GitHub yet.
+   * this folder can have work for it. Then `commands` save what the next person would not get.
    */
   async function work(id) {
     const name = await me();
-    const task = findTask(theTeam(await project.read()), id);
-    if (task.state === "done" || !task.branch) return { isMine: false, isThere: false, commands: [] };
-    const { here, ...found } = await branches.unsaved(task);
-    const isMine = here === task.branch || (task.state === "doing" && task.owner === name);
-    // The terminal of the person is mostly in another folder. A folder with a character that a terminal reads as a command stays out.
+    const team = theTeam(await project.read());
+    const task = findTask(team, id);
+    if (task.state === "done" || !task.branch) return { isMine: false, isThere: false, isSafe: true, commands: [] };
+    // After a hand-over, the open files of the first person still count, until that person works on another task.
+    const isBusy = team.tasks.some((other) => other !== task && other.state === "doing" && other.owner === name);
+    const isMine = (task.state === "doing" && task.owner === name) || (task.starters.includes(name) && !isBusy);
+    const found = await branches.unsaved(task, { isMine, finished: finished(team) });
+    if (!found.commands.length) return found;
+    // The terminal of the person is mostly in another folder. A folder with a character that a terminal reads as a command
+    // gets no line. Then the page shows its name, and the person goes there first.
     const isPlain = !(process.platform === "win32" ? /["%$`\n]/ : /["$`\\!\n]/).test(folder);
     const drive = process.platform === "win32" ? /^[a-z]:/i.exec(folder) ?? [] : []; // In the Command Prompt, "cd" stays on its drive.
-    return { ...found, isMine, here: here === task.branch ? "" : here, commands: isMine && found.commands.length ? [...(isPlain ? [...drive, `cd "${folder}"`] : []), ...found.commands] : [] };
+    return { ...found, folder: isPlain ? "" : folder, commands: [...(isPlain ? [...drive, `cd "${folder}"`] : []), ...found.commands] };
   }
 
   return {
