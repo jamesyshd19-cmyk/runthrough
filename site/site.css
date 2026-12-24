@@ -199,7 +199,9 @@ footer a { display: inline-flex; align-items: center; min-height: 2.75rem; }
   .hero main { padding-block: var(--s1) var(--s4); }
   h1 { font-size: clamp(1.75rem, 8.2vw, 2.125rem); }
   /* The full menu does not fit beside the name. */
-  .top nav a:not(:first-child) { display: none; }
+  .top nav { gap: var(--s2); }
+  .top nav a { font-size: 0.9375rem; white-space: nowrap; }
+  .top nav a:last-child { display: none; }
   .pitch .lead { font-size: 1.0625rem; line-height: 1.45; }
   .start { grid-template-columns: auto; gap: 0; }
   .start .button { justify-self: start; }

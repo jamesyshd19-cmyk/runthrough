@@ -13,6 +13,7 @@ Open the draft to practise and complete the six checks. Your usual assistant lim
 ## Claude Desktop on Mac or Windows
 
 Claude Desktop includes the software you need. You can skip the terminal, Node.js and Git.
+This way is new. We tested the program inside the file, but nobody has reported an install in Claude Desktop yet. [Tell us how it went](https://github.com/jamesyshd19-cmyk/runthrough/issues).
 
 1. [Download Runthrough for Claude Desktop](https://runthrough-app.vercel.app/runthrough.mcpb).
 2. Double-click `runthrough.mcpb` to open it in Claude Desktop. Review the tools and select **Install**.

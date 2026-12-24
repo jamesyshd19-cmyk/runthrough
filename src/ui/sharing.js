@@ -68,7 +68,7 @@ export function openSharedLink() {
   document.querySelectorAll("dialog[open]").forEach((dialog) => dialog.close());
   showPlan(plan, {
     title: "Open this plan?",
-    hint: "Someone shared it with a link. It becomes a new plan. Your own plans do not change.",
+    hint: "It came from a link. It becomes a new plan. Your own plans do not change.",
     open: "Open this plan",
     close: "No, thanks",
     message: "The shared plan is open.",
