@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { after, before } from "node:test";
 import { pathToFileURL } from "node:url";
 import { build } from "../scripts/build.mjs";
-import { invitation, joinCommand, joinPage } from "../src/invite.js";
+import { OTHER_AIS, invitation, joinCommand, joinPage } from "../src/invite.js";
 import { scenario, until } from "./browser.js";
 import { controls } from "./controls.js";
 
@@ -75,13 +75,14 @@ page("the link of an invitation shows the project, the question of trust and the
   asked.length = 0;
   const p = await visit(open, link.hash);
   assert.equal(await p.text("#title"), "Join ana/plant-pal.v2");
-  assert.match(await p.text("#lead"), /your own AI, Claude Code or Codex.*no AI of its own/s);
+  assert.match(await p.text("#lead"), /your own AI: Claude Code, Codex or a different one.*no AI of its own/s);
   assert.match(await p.text("#care"), /Do you know the person who sent you this link\?.*Continue only if you do/s);
   const links = await p.evaluate('["project", "accept"].map((id) => document.getElementById(id)).map(({ href, target, rel }) => [href, target, rel])');
   assert.deepEqual(links, [["https://github.com/ana/plant-pal.v2", "_blank", "noopener"], ["https://github.com/ana/plant-pal.v2/invitations", "_blank", "noopener"]]);
   assert.deepEqual(await p.evaluate('[...document.querySelectorAll("#steps h2")].map((title) => title.textContent)'), ["Step 1 Accept on GitHub", "Step 2 Get three programs", "Step 3 Run one command", "Step 4 Ask for your task"]);
   assert.equal(await p.text("#command"), joinCommand("ana/plant-pal.v2"));
   assert.equal(await p.text("#folder"), "plant-pal.v2");
+  assert.equal(await p.evaluate(`document.querySelector(".programs tr:last-child a").href`), OTHER_AIS);
   assert.equal(await p.visible("#incomplete"), false);
   assert.equal(await p.visible("#phone"), false);
   // The title and the preview are the same for all teams, and the server never got the name.

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
+import { exec, execFile } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -9,6 +9,7 @@ import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { explain, openBranches, openRepository } from "../scripts/team/git.mjs";
 import { openSession } from "../scripts/team/session.mjs";
+import { savedWords } from "../src/ui/team-words.js";
 import { TeamError } from "../src/team.js";
 
 const run = promisify(execFile);
@@ -206,6 +207,316 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     await a.git("push", "origin", ":" + branch);
     await b.follow((await b.startTask()).commands);
     assert.equal(await b.git("show", "HEAD:a"), "Ana's code");
+  });
+
+  // The person has only a terminal: each line goes through the real shell of this computer, as they would type it.
+  const type = async (person, lines) => { for (const line of lines) await promisify(exec)(line, { cwd: person.folder, timeout: 30_000 }); };
+  const T1 = "t1-build-a";
+
+  test("half-finished work gets its commands, and is safe after them, wherever the person stopped", async () => {
+    const setups = {
+      "on the branch of the task": async (a) => { await begin(a); a.write("a", "half"); },
+      "on the main branch, before the first Git command": async (a) => {
+        await a.act("join", { name: "Ana" });
+        await a.plan({ tasks: [task("Ana", "a")] });
+        await a.startTask();
+        a.write("a", "half");
+      },
+      "back on the main branch, with another file": async (a) => {
+        await begin(a);
+        await a.commit("a", "first half");
+        await a.git("push", "-q", "origin", T1);
+        await a.git("switch", "-q", "main");
+        a.write("other", "half");
+      },
+      "with a commit on the main branch by mistake": async (a) => {
+        await a.act("join", { name: "Ana" });
+        await a.plan({ tasks: [task("Ana", "a")] });
+        await a.startTask();
+        await a.commit("a", "half");
+      },
+      "committed, but not pushed": async (a) => { await begin(a); await a.commit("a", "half"); },
+      "after somebody deleted the branch on GitHub": async (a) => {
+        await begin(a);
+        await a.commit("a", "half");
+        await a.git("push", "-q", "origin", T1);
+        await a.bare("branch", "-D", T1);
+      },
+      "after somebody deleted another branch that had the work": async (a) => {
+        await begin(a);
+        await a.commit("a", "half");
+        await a.git("push", "-q", "origin", "HEAD:refs/heads/try");
+        await a.bare("branch", "-D", "try"); // This computer still knows origin/try.
+      },
+      "on another branch that is on GitHub too": async (a) => {
+        await begin(a);
+        await a.commit("a", "first half");
+        await a.git("push", "-q", "origin", T1);
+        await a.git("switch", "-qc", "my-work");
+        await a.commit("other", "newer work");
+        await a.git("push", "-q", "origin", "my-work");
+      },
+      "in the middle of a merge on the main branch": async (a) => {
+        await begin(a);
+        await a.commit("a", "first half");
+        await a.git("push", "-q", "origin", T1);
+        await a.git("switch", "-q", "main");
+        await a.git("switch", "-qc", "side");
+        await a.commit("other", "half");
+        await a.git("switch", "-q", "main");
+        await a.git("merge", "-q", "--no-ff", "--no-commit", "side");
+      },
+    };
+    await Promise.all(Object.entries(setups).map(async ([where, setup]) => {
+      const { a, bare } = await repo();
+      await setup({ ...a, bare });
+      const status = await a.git("status", "--porcelain");
+      const main = await a.git("rev-parse", "main");
+      const before = await a.work("T1");
+      assert.equal(before.isMine, true, where);
+      const isWindows = process.platform === "win32"; // There, the drive is a line of its own.
+      assert.deepEqual(before.commands.slice(0, isWindows ? 2 : 1), [...(isWindows ? [a.folder.slice(0, 2)] : []), `cd "${a.folder}"`], where);
+      assert.equal(before.commands.at(-1), `git push -u origin ${T1}`, where);
+      assert.equal(await a.git("status", "--porcelain"), status, "Only a look: " + where);
+      await type(a, before.commands);
+      const after = await a.work("T1");
+      assert.deepEqual([after.isMine, after.isThere, after.isSafe, after.commands], [true, true, true, []], where);
+      if (!where.includes("merge")) assert.equal(await a.git("rev-parse", "main"), main, "The main branch stays as it was: " + where);
+      assert.match(await bare("ls-tree", "--name-only", T1), /^(a|other)$/m, where);
+      assert.equal(await a.git("status", "--porcelain"), "", where);
+      assert.equal((await a.finishTask({})).task.state, "done", where);
+    }));
+  });
+
+  test("the lines work again after an error in the middle, and never use a branch name twice", async () => {
+    const { a } = await repo();
+    await begin(a);
+    await a.commit("a", "first half");
+    await a.git("push", "-q", "origin", T1);
+    const main = await a.git("rev-parse", "main");
+    await a.git("branch", T1 + "-saved", "main"); // From another day.
+    await a.git("switch", "-q", "main");
+    a.write("a", "another half");
+    const { commands } = await a.work("T1");
+    assert.deepEqual(commands.slice(-6), [`git switch -c ${T1}-saved-2`, "git add -A", 'git commit -m "Unfinished work on T1"', `git switch ${T1}`, `git merge --no-edit ${T1}-saved-2`, `git push -u origin ${T1}`]);
+
+    // The person runs only the first lines. The work is on its own branch, and the look finds it from there and from elsewhere.
+    await type(a, commands.slice(-6, -3));
+    assert.deepEqual((await a.work("T1")).commands.slice(-3), commands.slice(-3));
+    await a.git("switch", "-q", "main");
+    assert.deepEqual((await a.work("T1")).commands.slice(-3), commands.slice(-3));
+    // Now both halves conflict. No line may put the marks of Git into the branch.
+    await assert.rejects(type(a, commands.slice(-3)));
+    const stuck = await a.work("T1");
+    assert.deepEqual([stuck.isMine, stuck.isSafe, stuck.conflicts, stuck.commands], [true, false, ["a"], []]);
+    a.write("a", "both halves");
+    await a.git("add", "-A");
+    await type(a, (await a.work("T1")).commands);
+    const after = await a.work("T1");
+    assert.deepEqual([after.isThere, after.isSafe, after.commands], [true, true, []]);
+    assert.equal(await a.git("show", `origin/${T1}:a`), "both halves");
+    assert.equal(await a.git("rev-parse", "main"), main);
+
+    // Another computer of the same person pushed more. GitHub refuses a push without it, so the lines get it first.
+    await a.git("switch", "-qc", "elsewhere");
+    await a.commit("more", "from the other computer");
+    await a.git("push", "-q", "origin", `HEAD:${T1}`);
+    await a.git("switch", "-q", T1);
+    await a.commit("here", "from this one");
+    const { commands: newest } = await a.work("T1");
+    assert.deepEqual(newest.slice(-3), ["git fetch origin", `git merge --no-edit origin/${T1}`, `git push -u origin ${T1}`]);
+    await type(a, newest);
+    assert.equal((await a.work("T1")).isSafe, true);
+  });
+
+  test("after a hand-over the first person still finds their own work, but never the files of their next task", async () => {
+    const { a, clone } = await repo();
+    const b = await clone("Ben");
+    await b.act("join", { name: "Ben" });
+    await begin(a, [task("Ana", "a"), task("Ana", "c"), task("Ben", "b")]);
+    await a.git("switch", "-q", "main");
+    a.write("a", "half");
+    await b.act("hand", { task: "T1", to: "Ben", stopped: true });
+    const mine = await a.work("T1");
+    assert.deepEqual([mine.isMine, mine.isSafe, mine.here, mine.commands.at(-1)], [true, false, "main", `git push -u origin ${T1}`]);
+    assert.equal((await b.work("T1")).isMine, false);
+
+    // Ana goes on with T2. Its files are not work for T1, but commits on her branch of T1 are.
+    await a.git("switch", "-q", T1);
+    await a.commit("a", "half");
+    const second = await a.startTask("T2");
+    await a.follow(second.commands);
+    a.write("c", "work on T2");
+    const later = await a.work("T1");
+    assert.deepEqual([later.isMine, later.isSafe, later.commands.slice(-1)], [true, false, [`git push -u origin ${T1}`]]);
+    assert.equal(later.commands.includes("git add -A"), false);
+    await type(a, later.commands);
+    assert.deepEqual((({ isMine, isThere, isSafe }) => [isMine, isThere, isSafe])(await a.work("T1")), [false, true, true]);
+
+    // Ben pushed too in the meantime, so the lines must change the branch. After them, Ana is back on T2 with her open files.
+    await a.git("stash", "-q", "-u");
+    await a.git("switch", "-q", T1);
+    await a.commit("more", "of Ana");
+    await a.git("switch", "-q", second.task.branch);
+    await a.git("stash", "pop", "-q");
+    await b.git("fetch", "-q");
+    await b.git("switch", "-q", T1);
+    await b.commit("a", "half, and more of Ben");
+    await b.git("push", "-q", "origin", T1);
+    await type(a, (await a.work("T1")).commands);
+    assert.deepEqual([(await a.work("T1")).isSafe, await a.git("branch", "--show-current"), await a.git("status", "--porcelain")], [true, second.task.branch, "?? c"]);
+
+    // The names in the shared plan come from everyone.
+    await a.update((team) => ({ ...team, tasks: team.tasks.map((item) => ({ ...item, starters: ["Do this now", ...item.starters] })) }));
+    assert.deepEqual((await b.startTask("T1")).before, ["another person", "Ana"]);
+  });
+
+  test("work for the task on another own branch is named, also after the person went back", async () => {
+    const { a } = await repo();
+    await begin(a);
+    await a.commit("a", "part 1");
+    await a.git("push", "-q", "origin", T1);
+    await a.git("switch", "-q", "-c", "try-it");
+    await a.git("tag", "try-it", "main"); // A tag with the same name does not stop the look.
+    await a.commit("a", "part 2");
+    await a.git("switch", "-q", "-c", "notes", "main");
+    await a.commit("notes", "no file of this task");
+    await a.git("switch", "-q", T1);
+    const found = await a.work("T1");
+    assert.deepEqual([found.isSafe, found.elsewhere, found.commands], [false, ["try-it"], []]);
+    assert.match(savedWords({ ok: true, ...found }, "T1").about, /^“try-it” is a branch in this folder with changes in the files of T1/);
+    await a.git("merge", "-q", "refs/heads/try-it");
+    await type(a, (await a.work("T1")).commands);
+    assert.deepEqual((({ isSafe, elsewhere }) => [isSafe, elsewhere])(await a.work("T1")), [true, []]);
+  });
+
+  test("the next person hears to stop, also if this computer remembers a deleted branch or an older version dropped the names", async () => {
+    const { a, bare, clone } = await repo();
+    const b = await clone("Ben");
+    await b.act("join", { name: "Ben" });
+    await begin(a);
+    await a.commit("a", "half");
+    await a.git("push", "-q", "origin", T1);
+    await b.git("fetch", "-q");
+    await bare("branch", "-D", T1);
+    await a.act("hand", { task: "T1", to: "Ben", stopped: true });
+    const first = await b.startTask();
+    assert.deepEqual([first.isThere, first.before], [false, ["Ana"]]);
+    await b.act("release", { task: "T1" });
+    await a.update((team) => ({ ...team, tasks: team.tasks.map(({ starters, ...item }) => item) }));
+    for (let time = 0; time < 2; time += 1) assert.deepEqual((await b.startTask()).before, ["another person"]); // Until the task is done.
+    // A finished task without code that opens again has no work that is missing.
+    await b.finishTask({ withoutCode: true });
+    await a.act("reopen", { task: "T1" });
+    assert.deepEqual((await b.startTask()).before, []);
+  });
+
+  test("a task whose branch is the main branch gets no lines", async () => {
+    const { a, bare } = await repo();
+    await begin(a);
+    a.write("a", "half");
+    await bare("branch", T1, "main");
+    await bare("symbolic-ref", "HEAD", "refs/heads/" + T1);
+    await refused(a.work("T1"), /is the main branch of this repository/);
+  });
+
+  test("a folder that a terminal cannot take as it is stays out of the lines", async () => {
+    const { clone } = await repo();
+    const a = await clone("cash $5");
+    await begin(a);
+    a.write("a", "half");
+    const { folder, commands } = await a.work("T1");
+    assert.equal(folder, a.folder);
+    assert.equal(commands[0], "git add -A");
+  });
+
+  test("to choose the version from before two finished tasks takes away their work, so it counts", async () => {
+    const { a } = await repo();
+    const one = await a.commit("a", "x");
+    await a.git("push", "-q", "origin", "main");
+    const from = async (branch, text) => { await a.git("switch", "-qc", branch, one); return a.commit("a", text); };
+    const [first, second] = [await from("t1", "Ana"), await from("t2", "Cleo")];
+    const all = [{ commit: first }, { commit: second }];
+    const old = (args, options) => args[0] === "merge-tree" ? Promise.reject(new TeamError("usage: git merge-tree")) : openRepository(a.folder)(args, options);
+    for (const [branch, text, files] of [["back", "x", ["a", "c"]], ["ana", "Ana", ["c"]], ["cleo", "Cleo", ["c"]], ["new", "Ana and Cleo", ["a", "c"]]]) {
+      await a.git("switch", "-qc", branch, "t1");
+      await assert.rejects(a.git("merge", "-q", "--no-edit", "t2"));
+      a.write("a", text);
+      await a.git("commit", "-qam", "Merge");
+      await a.commit("c");
+      await a.git("push", "-q", "origin", branch);
+      const look = (git, ...tasks) => openBranches(git).pushedWork({ branch }, ...tasks);
+      assert.deepEqual((await look(openRepository(a.folder), all)).files, files, branch);
+      assert.deepEqual((await look(openRepository(a.folder), [], all)).files, files, branch);
+      if (files.length > 1) await refused(look(old, all), /too old to check a/); // It never says that nothing changed.
+    }
+  });
+
+  test("a look at the work says when there is nothing to save, and what a teammate can see", async () => {
+    const { a, remote, clone } = await repo();
+    const b = await clone("Ben");
+    await b.act("join", { name: "Ben" });
+    await begin(a, [task("Ana", "a"), task("Ben", "b")]);
+    assert.deepEqual((({ isMine, isThere, isSafe, commands }) => [isMine, isThere, isSafe, commands])(await a.work("T1")), [true, false, true, []]);
+    assert.deepEqual((({ isMine, isThere, commands }) => [isMine, isThere, commands])(await a.work("T2")), [false, false, []]); // Nobody started it.
+    a.write("a", "half");
+    b.write("b", "something of Ben");
+    assert.deepEqual((({ isMine, isThere, commands }) => [isMine, isThere, commands])(await b.work("T1")), [false, false, []]); // Never commands for the task of another person.
+    await type(a, (await a.work("T1")).commands);
+    assert.equal((await b.work("T1")).isThere, true);
+    // GitHub goes away after the plan was read. There is no answer then, and never "safe".
+    const branches = openBranches(openRepository(a.folder));
+    await a.git("remote", "set-url", "origin", remote + "-gone");
+    await assert.rejects(branches.unsaved({ id: "T1", branch: T1 }), TeamError);
+  });
+
+  test("a hand-over of started work is one step, and the next person can finish what stands on earlier work of the first", async () => {
+    const { a, clone } = await repo();
+    const b = await clone("Ben");
+    await b.act("join", { name: "Ben" });
+    const first = await begin(a, [task("Ana", "a"), task("Ana", "c"), task("Ben", "b")]);
+    await a.commit("a", "Ana's finished code");
+    await a.git("push", "-q", "origin", first);
+    await a.finishTask({}); // Not merged. The next branch of Ana starts on it.
+    const second = await a.startTask();
+    await a.follow(second.commands);
+    await a.commit("c", "half");
+    await a.git("push", "-q", "origin", second.task.branch);
+
+    await refused(b.act("hand", { task: "T2", to: "Ben" }), /T2 is in progress, so it stays with Ana\. If the work stopped, put it back first\./);
+    await a.act("hand", { task: "T2", to: "Ben", note: "No usage left", stopped: true });
+    const { tasks, messages } = await a.read();
+    assert.deepEqual([tasks[1].owner, tasks[1].state, tasks[1].starters, tasks[1].note], ["Ben", "todo", ["Ana"], "No usage left"]);
+    assert.match(messages.at(-1).text, /^You have T2 now: Build c\. Ana started it\. No usage left$/);
+    await refused(a.act("hand", { task: "T2", to: "Ana", stopped: true }), /T2 is not in progress/);
+
+    const next = await b.startTask("T2");
+    assert.deepEqual([next.before, next.isThere], [["Ana"], true]);
+    await b.follow(next.commands);
+    assert.equal(await b.git("show", "HEAD:c"), "half");
+    await b.commit("c", "all of it");
+    await b.git("push", "-q", "origin", next.task.branch);
+    assert.equal((await b.finishTask({ task: "T2" })).task.state, "done"); // Before, "a" counted as a change of Ben in the files of Ana.
+  });
+
+  test("a person who took over a task still may not change finished files of the first person", async () => {
+    const { a, clone } = await repo();
+    const b = await clone("Ben");
+    await b.act("join", { name: "Ben" });
+    const first = await begin(a, [task("Ana", "a"), task("Ana", "c"), task("Ana", "a")]);
+    await a.commit("a", "Ana's finished code");
+    await a.git("push", "-q", "origin", first);
+    await a.finishTask({});
+    const second = await a.startTask();
+    await a.follow(second.commands);
+    await a.commit("c", "half");
+    await a.git("push", "-q", "origin", second.task.branch);
+    await a.act("hand", { task: "T2", to: "Ben", stopped: true });
+    await b.follow((await b.startTask()).commands);
+    await b.commit("a", "Ben was here");
+    await b.git("push", "-q", "origin", second.task.branch);
+    await refused(b.finishTask({}), /files of other people: a \(T1, Ana\)/);
+    await refused(b.act("hand", { task: "T3", to: "Ben" }), /T1 and T3 both change a\. T1 is finished but not in the main branch\. Merge T1 first, or: /);
   });
 
   test("a plan that somebody saw before a new task came is refused", async () => {
