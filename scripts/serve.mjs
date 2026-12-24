@@ -76,7 +76,7 @@ export async function serve(port = 0, folder = process.cwd()) {
   const answerTeam = serveTeam(folder);
   const server = createServer((request, response) => {
     // Only this address. A foreign name that points to this computer must not read the team's plan.
-    const { port: own } = server.address();
+    const own = request.socket.localPort; // The server itself has no address any more while it stops.
     if (![`127.0.0.1:${own}`, `localhost:${own}`].includes(request.headers.host)) return response.writeHead(403).end("Forbidden");
     return request.url.split("?")[0] === "/api/team" ? answerTeam(request, response) : serveFile(request, response);
   });
