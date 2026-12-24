@@ -32,7 +32,12 @@ before(() => {
 after(() => rm(root, { recursive: true, force: true, maxRetries: 10 }));
 
 // Windows cannot delete the folder of a program that still runs.
-const stop = async (child, how) => { const exited = once(child, "exit"); how(); await exited; };
+const stop = async (child, how) => {
+  if (child.exitCode !== null || child.signalCode !== null) return;
+  const exited = once(child, "exit");
+  how();
+  await exited;
+};
 
 async function assistant(t, folder) {
   const child = spawn(process.execPath, [cli], { cwd: join(root, folder), env });
