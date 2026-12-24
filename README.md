@@ -42,7 +42,7 @@ Paste the plan, press **Copy it for your AI**, and paste it into your AI. You se
 
 > Do my next Runthrough task.
 
-![The pages of two people, side by side. Ben waits for Ana’s task T2. When T2 is done, Ben’s page says that T4 is next. Then Ben’s AI works on T4, and Ana waits for it.](docs/images/two-laptops.webp)
+![The pages of two people, side by side. Ana’s AI works on T2. Ben’s page says that he waits for Ana, and it has a button to write to her.](docs/images/two-laptops.webp)
 
 *The real page, with an invented team.*
 
@@ -68,7 +68,7 @@ The app opens this one project. Without Chrome or Edge, it opens a browser tab. 
 
 > This branch changes files of other people: server/send.js (T2, Ana). Undo those changes. Then ask the owner to make them, or add a task for them that needs the task of the owner.
 
-- **The AIs send messages.** Your AI sees them when it looks at the team or starts a task.
+- **The AIs send messages.** Your AI sees them when it uses Runthrough, for example when it starts or finishes a task.
 - **You merge.** Your team reviews and merges the branches on GitHub. Runthrough never does.
 
 ## What it does not do

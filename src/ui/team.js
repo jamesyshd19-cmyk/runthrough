@@ -3,6 +3,7 @@
 // On the public website it asks nobody: there it shows an example.
 import { CONNECT_COMMANDS } from "../assist.js";
 import { accessPage, invitation, joinCommand, joinPage, readRepository, repositoryName } from "../invite.js";
+import { hasNoKeys, sendLink } from "../phone.js";
 import { LIMITS, createStep, isUntouched } from "../plan.js";
 import { exampleTeam } from "../team-example.js";
 import { NAME_TAKEN, isAllMerged, list, nobodyStarted, seenTask, waitsFor } from "../team.js";
@@ -597,7 +598,10 @@ function drawRepository() {
   $("setup-join").textContent = joinCommand(repository || "owner/name");
   $("setup-new").hidden = Boolean(repository);
   $("setup-access").hidden = !repository;
-  if (repository) $("setup-access").href = accessPage(repository);
+  $("setup-steps").hidden = !repository; // Without a name, that page says that the link is not complete.
+  if (!repository) return;
+  $("setup-access").href = accessPage(repository);
+  $("setup-steps").href = joinPage(repository);
 }
 
 function showRepositoryProblem(text) {
@@ -669,8 +673,21 @@ function openSetup() {
   $("setup-status").textContent = "";
   document.querySelectorAll("#setup-dialog .on-website").forEach((step) => { step.hidden = isLive; }); // The page of a team has its own field for the plan.
   document.querySelectorAll("#setup-dialog .on-team").forEach((step) => { step.hidden = !isLive; });
+  $("setup-phone").hidden = isLive || !hasNoKeys;
+  $("send-setup-status").textContent = "";
   drawRepository(); // A browser can put back the text of the field after a reload.
   $("setup-dialog").showModal();
+}
+
+/** A phone has no terminal, so the person opens this window on a computer. */
+function connectSend() {
+  const link = $("send-setup-link");
+  link.textContent = `${location.origin}${location.pathname}#start`;
+  if (!navigator.share) $("send-setup").textContent = "Copy the link";
+  $("send-setup").addEventListener("click", () => sendLink("Start a team · Runthrough", link.textContent, () => {
+    link.hidden = false; // If the browser blocks the copy, the person takes it from here.
+    return copy(link.textContent, $("send-setup-status"), link);
+  }));
 }
 
 /** The address "#start". On the website it opens the setup at once. A team that has its page already sees only its board. */
@@ -685,6 +702,7 @@ export function openStart() {
 /** The address "#install", and the button at the end of the page. */
 export function openApp() {
   $("app-status").textContent = "";
+  $("app-first").hidden = isLive; // The page of a team has its team.
   if (!$("app-dialog").open) $("app-dialog").showModal();
 }
 
@@ -780,6 +798,7 @@ function connectForms() {
 export function connectTeam() {
   connectForms();
   connectInvite();
+  connectSend();
   connectCopy("copy-run", "setup-run", RUN, "setup-status");
   connectCopy("copy-app", "app-command", `${RUN} app`, "app-status");
   connectCopy("copy-claude", "setup-claude", CONNECT_COMMANDS.claude, "setup-status");

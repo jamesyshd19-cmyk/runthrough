@@ -460,6 +460,8 @@ dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after {
 
 /* Help from the user's own AI: choose a job, copy the prompt, paste the answer. */
 .ai { width: min(42rem, calc(100vw - 1.5rem)); }
+.setup-phone { margin-bottom: 1.25rem; padding: 1.25rem; background: #fff; border-radius: 24px; overflow-wrap: anywhere; }
+.setup-phone button { width: 100%; margin-top: 1rem; }
 .ai .actions { position: static; margin: .75rem 0 0; padding: 0; background: none; }
 .ai-jobs { gap: .4rem; margin: 1.25rem 0 1.75rem; }
 .ai-jobs legend { margin-bottom: .5rem; }

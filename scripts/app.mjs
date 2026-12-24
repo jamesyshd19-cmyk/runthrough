@@ -10,9 +10,10 @@ import { posix, win32 } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { RUNTHROUGH } from "../src/invite.js";
+import { RUNTHROUGH, joinCommand } from "../src/invite.js";
 import { TeamError } from "../src/team.js";
 import { createPage, firstPort, listen, projectKey, wantsNoWindow } from "./serve.mjs";
+import { openRepository } from "./team/git.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const MARK = "Made by: runthrough app"; // It is in each thing that we make. Without it, we change and remove nothing.
@@ -324,6 +325,14 @@ async function stopOld(data) {
   } catch { /* There is no old app, or its project is gone. */ }
 }
 
+/** Without Git there is no team, and the app could show nothing. A project without an address on GitHub is fine: the page says what to do. */
+async function checkProject(folder) {
+  await openRepository(folder)(["rev-parse", "--git-dir"]).catch((error) => {
+    if (!/not a git repository/i.test(error.git)) throw error;
+    throw new TeamError(`This folder is not a Git project, so nothing has changed. First start or join a team:\n  ${joinCommand("owner/name")}\nThen use this command again in the folder of the project:\n  ${COMMAND}`);
+  });
+}
+
 async function make(places, folder) {
   const { join, dirname, relative } = WINDOWS ? win32 : posix;
   check(places);
@@ -430,6 +439,7 @@ export async function appCommand([word, ...more] = []) {
   }
   if (word) throw new TeamError(`Use it like this:\n  ${COMMAND}\n  ${COMMAND} --remove`);
   const folder = realpathSync.native(process.cwd());
+  await checkProject(folder);
   await clearly(make(places, folder));
   const where = MAC ? `in ${posix.dirname(places.top)}` : WINDOWS ? "in your Start menu" : "in your list of apps";
   console.log(`Runthrough is now ${where}. It opens this project:\n  ${folder}\n\nWhen you close its window, it stops 2 minutes later. Your AI does not need the window.\nFor a different project or a new version, type this in the project: ${COMMAND}\nTo take it away: ${COMMAND} --remove`);

@@ -2,6 +2,7 @@
 // "/join/#ana/plant-pal". A browser does not send that part. Anyone can write anything there, so the name must pass
 // the rule of the app before the page shows it, and it goes into the page only as text.
 import { joinCommand, joinPage, readRepository, repositoryName } from "../app/src/invite.js";
+import { hasNoKeys, sendLink } from "../app/src/phone.js";
 
 const $ = (id) => document.getElementById(id);
 const LEAD = $("lead").textContent;
@@ -77,9 +78,6 @@ function highlight(button) {
   for (const other of button.parentElement.querySelectorAll(".button")) other.classList.toggle("plain", other !== button);
 }
 
-// An iPad says that it is a Mac, but a Mac has no touch screen.
-const isApple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
-const hasNoKeys = isApple || /Android|Mobile/.test(navigator.userAgent);
 let isPhone = hasNoKeys; // Until the person asks for all the steps.
 
 /** On a phone, only the first step is open, and the main thing is to send the link to a computer. */
@@ -113,16 +111,8 @@ async function copy(source, status, done) {
   }
 }
 
-async function send() {
-  if (navigator.share) {
-    try {
-      return await navigator.share({ title: "Join your team · Runthrough", url: $("send-link").textContent });
-    } catch (error) {
-      if (error.name === "AbortError") return; // The person closed it.
-    }
-  }
-  await copy($("send-link"), $("send-status"), "Copied. Send it to yourself, for example in an email.");
-}
+const send = () => sendLink("Join your team · Runthrough", $("send-link").textContent, () =>
+  copy($("send-link"), $("send-status"), "Copied. Send it to yourself, for example in an email."));
 
 steps.forEach((step, i) => {
   heading(step).addEventListener("click", () => goToStep(i));

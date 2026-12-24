@@ -365,6 +365,13 @@
       <h2 id="setup-title">Use it with your team</h2>
       <button type="button" class="close icon icon-close" aria-label="Close"></button>
     </div>
+    <div id="setup-phone" class="setup-phone" hidden>
+      <h3>You need a computer to start</h3>
+      <p>Open this page on a Mac, Windows or Linux computer.</p>
+      <button type="button" id="send-setup" class="primary">Send me the link</button>
+      <p id="send-setup-status" class="plan-status" role="status"></p>
+      <p id="send-setup-link" hidden></p>
+    </div>
     <p class="hint on-website">Each person needs a computer and their own AI that can work in its files, for example Claude Code or Codex. The invitation shows how to get everything else. The team behind this window is only an example.</p>
     <ol class="ai-steps team-steps">
       <!-- The website shows the short path. The page of a team shows the commands to connect an AI by hand. -->
@@ -379,7 +386,7 @@
       </li>
       <li class="on-website">
         <h3>Join your own team</h3>
-        <p class="hint">Run this in a terminal (on Windows, Command Prompt). You need Node.js 22 or newer, Git and your AI. The command copies the project. It connects your AI, or shows you how.</p>
+        <p class="hint">Run this in a terminal (on Windows, Command Prompt). You need <a href="https://nodejs.org/en/download" target="_blank" rel="noopener">Node.js<span class="visually-hidden"> (opens a new tab)</span></a> 22 or newer, <a href="https://git-scm.com" target="_blank" rel="noopener">Git<span class="visually-hidden"> (opens a new tab)</span></a> and your AI. The command copies the project. It connects your AI, or shows you how. <a id="setup-steps" target="_blank" rel="noopener" hidden>Show me each step<span class="visually-hidden"> (opens a new tab)</span></a></p>
         <div class="command"><code id="setup-join"></code><button type="button" id="copy-join" aria-label="Copy the command that joins the team">Copy</button></div>
         <p id="join-status" class="plan-status" role="status"></p>
       </li>
@@ -435,7 +442,7 @@
       <h2 id="app-title">Get the app</h2>
       <button type="button" class="close icon icon-close" aria-label="Close"></button>
     </div>
-    <p>Runthrough gets its own icon and its own window on your Mac, Windows or Linux computer. Open a terminal in your project and run this:</p>
+    <p>Runthrough gets its own icon and its own window on your Mac, Windows or Linux computer. <span id="app-first">First, <a href="#start">start or join a team</a>.</span> Open a terminal in the folder of your project and run this:</p>
     <div class="command"><code id="app-command"></code><button type="button" id="copy-app" aria-label="Copy the command that makes the app">Copy</button></div>
     <p id="app-status" class="plan-status" role="status"></p>
     <p class="hint">You need Node.js 22 or newer, and Git. The app opens this one project. For a new version or a different project, run the command again there. With <code class="whole">--remove</code> at the end, it takes the app away.</p>

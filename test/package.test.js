@@ -31,6 +31,7 @@ describe("the files that npx gets", { concurrency: 1 }, () => {
   });
 
   test("the app gets each part that it copies", async () => {
+    execFileSync("git", ["init", "-q"], { cwd: folder }); // The app is only for a project with Git.
     const env = { ...process.env, HOME: folder, USERPROFILE: folder, LOCALAPPDATA: join(folder, "Local"), APPDATA: join(folder, "Roaming"), XDG_DATA_HOME: join(folder, "data"), NO_OPEN: "1", PORT: "47310" };
     for (const words of [[], ["--remove"]]) {
       const { status, stderr } = spawnSync(process.execPath, [script, "app", ...words], { cwd: folder, env, encoding: "utf8", timeout: 60_000 });

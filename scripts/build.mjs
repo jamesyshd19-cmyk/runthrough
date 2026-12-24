@@ -21,7 +21,7 @@ export async function build(dist = new URL("dist/", root)) {
   const list = new URL("THIRD-PARTY.md", dist); // The files of the app are one folder deeper here.
   await writeFile(list, (await readFile(list, "utf8")).replaceAll("assets/", "app/assets/").replaceAll("site/vendor/", "vendor/"));
   await addMarbles(dist);
-  await preload(new URL("app/", dist));
+  await prepareApp(new URL("app/", dist));
   await buildBundle(new URL("runthrough.mcpb", dist));
 }
 
@@ -35,11 +35,24 @@ async function addMarbles(dist) {
   await rm(file);
 }
 
+/** What a chat shows next to a link to the app. Only the website needs it. These two need a full address. Change them if the site moves. */
+const share = `  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Runthrough">
+  <meta property="og:title" content="An example team in Runthrough">
+  <meta property="og:description" content="Plan, build and practise a hackathon project with your team.">
+  <meta property="og:url" content="https://runthrough-app.vercel.app/app/">
+  <meta property="og:image" content="https://runthrough-app.vercel.app/images/share.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Hack together. Don’t collide. Marbles with faces roll down a track, each in its own lane.">
+  <meta name="twitter:card" content="summary_large_image">
+`;
+
 /** One script asks for the next one, and each step is a trip over the internet. With this list, the browser gets them all at once. */
-async function preload(folder) {
+async function prepareApp(folder) {
   const page = new URL("index.html", folder), html = await readFile(page, "utf8");
   const scripts = (await readdir(new URL("src/", folder), { recursive: true })).filter((name) => name.endsWith(".js")).map((name) => name.replaceAll("\\", "/")).sort();
-  await writeFile(page, html.replace("</head>", `${scripts.map((name) => `  <link rel="modulepreload" href="src/${name}">\n`).join("")}</head>`));
+  await writeFile(page, html.replace("</head>", `${share}${scripts.map((name) => `  <link rel="modulepreload" href="src/${name}">\n`).join("")}</head>`));
 }
 
 if (realpathSync(process.argv[1] ?? "") === fileURLToPath(import.meta.url)) {
