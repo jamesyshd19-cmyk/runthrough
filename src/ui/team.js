@@ -85,7 +85,7 @@ function use(answer) {
   problem = answer.ok ? "" : answer.problem;
   if (isAsked && !asksAgain) {
     isAsked = false;
-    if (answer.ok) $("team-news").textContent = "Checked. Nothing new."; // The next line writes over it when there is something new.
+    $("team-news").textContent = answer.ok ? "Checked. The board is up to date." : "The check did not work."; // Real news writes over it.
   }
   draw();
 }
@@ -274,13 +274,15 @@ function drawTeam(team, hasTasks) {
   draftTo = "";
 }
 
-const newest = () => view.team?.messages.at(-1)?.number ?? 0;
+const newest = () => view.team?.messages.at(-1) ?? { number: 0, at: 0 };
 const readKey = () => `runthrough:read:${project}:${view.me}`;
 
 /** The last message that this person saw on this page. Their AI keeps its own count, so it still gets each message. */
 function lastRead() {
-  const number = isLive ? Number(readText(storage, readKey())) : 0;
-  return number <= newest() ? number : 0; // Another team can have this address now, and its numbers begin again.
+  const [number, readAt = 0] = isLive ? (readText(storage, readKey()) ?? "0").split(" ").map(Number) : [0];
+  const last = newest();
+  if (number <= last.number) return number;
+  return last.at > readAt ? 0 : last.number; // Another team has this address now, or another tab knows more messages.
 }
 
 const unseen = () => unread(view, lastRead()).filter(({ number }) => !onScreen.has(number));
@@ -289,8 +291,8 @@ const unseen = () => unread(view, lastRead()).filter(({ number }) => !onScreen.h
 const watch = isLive && new IntersectionObserver((entries) => {
   for (const { target, isIntersecting } of entries) if (isIntersecting) onScreen.add(Number(target.dataset.number));
   const [first] = unseen();
-  const last = first ? first.number - 1 : newest(); // After a reload, only what comes after the last message without a gap is new.
-  if (last > lastRead()) writeText(storage, readKey(), String(last));
+  const last = first ? first.number - 1 : newest().number; // After a reload, only what comes after the last message without a gap is new.
+  if (last > lastRead()) writeText(storage, readKey(), `${last} ${Date.now()}`);
   drawNow();
 });
 
