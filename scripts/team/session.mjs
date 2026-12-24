@@ -148,11 +148,7 @@ export function openSession(folder = process.cwd()) {
     const now = Date.now();
     const team = again ? old : await project.update((current) => start(theTeam(current), name, wanted, now), `Start ${wanted}`);
     const task = findTask(team, wanted);
-    const before = earlier(team, task);
-    // An older Runthrough in the team drops the names. A branch without a start time still says that somebody put the task back.
-    const { branch, starters, startedAt } = findTask(old, wanted);
-    if (!before.length && branch && !starters.length && !startedAt) before.push("another person");
-    return { team, task, again, before, ...await branches.startCommands(task, under(team, wanted)) };
+    return { team, task, again, before: earlier(team, task), ...await branches.startCommands(task, under(team, wanted)) };
   }
 
   /** Marks a task as done, after a look at what its branch on GitHub really changed. */

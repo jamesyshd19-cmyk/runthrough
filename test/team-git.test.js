@@ -403,7 +403,7 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     assert.deepEqual([first.isThere, first.before], [false, ["Ana"]]);
     await b.act("release", { task: "T1" });
     await a.update((team) => ({ ...team, tasks: team.tasks.map(({ starters, ...item }) => item) }));
-    assert.deepEqual((await b.startTask()).before, ["another person"]);
+    for (let time = 0; time < 2; time += 1) assert.deepEqual((await b.startTask()).before, ["another person"]); // Until the task is done.
     // A finished task without code that opens again has no work that is missing.
     await b.finishTask({ withoutCode: true });
     await a.act("reopen", { task: "T1" });
