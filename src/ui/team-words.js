@@ -125,7 +125,7 @@ export const theirWork = ({ isThere }, { id, owner }) => (isThere
   : `GitHub has no branch for this task yet. Ask ${owner} first to open their Build page and open ${id}. It shows how to save the work without an AI. If that is not possible, the next person can decide to begin again.`);
 
 /** “T2 is ready” belongs to T2. The first name of a task in a message counts. A name without a number, for example UI, can also be a normal word, so it needs its capitals. */
-export const taskIn = (text, tasks) => (text.match(/[\w-]+/g) ?? [])
+export const taskIn = (text, tasks) => (text.match(/[a-z0-9]+/gi) ?? [])
   .map((word) => tasks.find(({ id }) => id === (/\d/.test(word) ? word.toUpperCase() : word))?.id).find(Boolean);
 
 export const unread = ({ team, me }) => (team && me ? inbox(team, me) : []);
