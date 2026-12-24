@@ -723,8 +723,12 @@ scenario("the first step invites friends, and after the plan a button opens the 
   await p.wait("#join-form");
   assert.equal(await p.visible("#copy-invite"), false); // First you join, so that the invitation has your name.
   assert.equal(await p.visible("#team-invite"), false);
+  await p.evaluate('location.hash = "#build"'); // The form is on Build too, and the keyboard keeps a place there.
+  await p.wait("#team-join #join-form");
   await p.fill("#join-name", "Maya");
   await p.click(/^Join the team$/);
+  await until(() => p.evaluate('document.activeElement.id === "team-check"'), "The keyboard lost its place");
+  await p.evaluate("history.back()");
   await p.wait("#invite-actions");
   assert.match(await p.text("#invite-note"), /gives no access by itself.*GitHub/);
   assert.deepEqual(await p.evaluate('(({ href, target, rel }) => [href, target, rel])(document.querySelector("#invite-access"))'), ["https://github.com/team/garden/settings/access", "_blank", "noopener"]);
