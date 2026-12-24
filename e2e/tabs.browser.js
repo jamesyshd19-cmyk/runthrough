@@ -161,3 +161,26 @@ scenario("clearing storage during a run leaves the demo available to save", asyn
   assert.equal(await a.value("#name"), plan.name);
   assert.equal((await stored(a, plan.id)).runs[0].note, "Recovered");
 });
+
+// Both tabs type at the same time, in different parts of the plan. A simple list of what must survive is enough.
+scenario("random edits in two tabs all survive, on the screens and after a reload", async open => {
+  const { a, b } = await pair(open);
+  const parts = ["#name", "#moment", "#backup-action", '[id^="title-"]', "#limit"];
+  const expected = {};
+  let seed = 4242;
+  const random = count => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return Math.floor(seed / 2 ** 32 * count);
+  };
+  const values = page => page.evaluate(`${JSON.stringify(parts)}.map(part => document.querySelector(part).value)`);
+  const isShown = shown => parts.every((part, i) => !(part in expected) || shown[i] === expected[part]);
+  for (let round = 0; round < 40; round++) {
+    const one = random(parts.length);
+    const two = (one + 1 + random(parts.length - 1)) % parts.length;
+    for (const i of [one, two]) expected[parts[i]] = parts[i] === "#limit" ? String(1 + random(9)) : `Text ${round}.${i}`;
+    await Promise.all([a.fill(parts[one], expected[parts[one]]), b.fill(parts[two], expected[parts[two]])]);
+    await until(async () => isShown(await values(a)) && isShown(await values(b)), "An edit disappeared in round " + round);
+  }
+  await b.go();
+  assert.ok(isShown(await values(b)), "An edit was not saved");
+});
