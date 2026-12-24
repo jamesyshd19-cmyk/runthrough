@@ -26,7 +26,7 @@ A new look:
 - A plan that only version 0.1.0 saved does not move to the new format any more.
 - A screen reader says when your next step changed, when a message came, and how a check ended. The keyboard keeps its place after each action.
 - With a contrast theme, each button has a line, and you see which page is open. With a very large zoom, the practice run scrolls.
-- An AI cannot finish a task "without code" any more while its branch on GitHub has work that is not in the main branch.
+- An AI cannot finish a task "without code" any more while its branch has work that is not in the main branch, on GitHub or only on your computer.
 - A deleted branch with a similar name, such as `fix` and `fix/login`, no longer stops the board or the start of a task.
 - A task never starts on the main branch or on the branch of another task.
 - A file name with line breaks cannot look like a line from Runthrough any more.
