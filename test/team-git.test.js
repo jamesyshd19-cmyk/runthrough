@@ -391,18 +391,34 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
 
     a.write("c", "work on T2");
     a.write("new file", "of T2");
+    a.write(".gitignore", "*.log");
+    a.write("own.log", "of T2"); // Git ignores this name, but the person wants the file.
+    await a.git("add", "-f", "own.log");
     a.write("a", "half, and ready for a commit");
     await a.git("add", "a"); // A file that waits for the commit stays out too, with the content that waits.
     a.write("a", "half, and newer");
     const { commands } = await a.work("T2");
     assert.ok(commands.includes('git add -A -- ":(top)" ":(top,literal,exclude)a"'), commands.join("\n"));
     await type(a, commands);
-    assert.equal(await a.git("show", "--name-only", "--format=", `origin/${second.task.branch}`), "c\nnew file");
+    assert.equal(await a.git("show", "--name-only", "--format=", `origin/${second.task.branch}`), ".gitignore\nc\nnew file\nown.log");
     assert.deepEqual([await a.git("status", "--porcelain"), await a.git("show", ":a")], ["AM a", "half, and ready for a commit"]);
     assert.deepEqual((({ isSafe, commands: lines }) => [isSafe, lines])(await a.work("T2")), [true, []]);
 
-    // The merge brings files of other tasks, and they belong in its commit. An open file does not.
+    // Ben pushed to this branch too, and the prepared file of T1 stops the merge. The page says what to do.
+    await b.git("fetch", "-q");
+    await b.git("switch", "-q", second.task.branch);
+    await b.commit("more of Ben", "x");
+    await b.git("push", "-q", "origin", second.task.branch);
+    a.write("c", "newer work on T2");
+    const behind = await a.work("T2");
+    assert.ok(behind.commands.some((line) => line.startsWith("git merge")));
+    assert.match(savedWords({ ok: true, ...behind }, "T2").about, /If Git refuses a line because of these files, move them out of this folder first/);
     await a.git("rm", "-q", "--cached", "-f", "a");
+    await type(a, behind.commands);
+    assert.equal((await a.work("T2")).isSafe, true);
+    await b.git("switch", "-q", "main");
+
+    // The merge brings files of other tasks, and they belong in its commit. An open file does not.
     await b.commit("b", "finished work of Ben");
     await b.git("push", "-q", "origin", "HEAD:refs/heads/of-ben");
     await a.git("fetch", "-q");

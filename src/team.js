@@ -285,10 +285,10 @@ export function nextTask(team, name) {
 /** Every task is done, and the main branch has all the code. `merged` has the numbers of the merged tasks. */
 export const isAllMerged = (team, merged = []) => team.tasks.length > 0 && team.tasks.every((task) => task.state === "done" && (!task.commit || merged.includes(task.id)));
 
-/** One task at a time, only your own, and only when the work before it is done. */
 /** Who started a task until now. An older Runthrough in the team drops the names. A branch without a start time still says that somebody put the task back. */
 export const startersOf = (task) => (task.branch && !task.starters.length && !task.startedAt ? ["another person"] : task.starters);
 
+/** One task at a time, only your own, and only when the work before it is done. */
 export function start(team, name, id, now) {
   const person = findPerson(team, name);
   const task = findTask(team, id);
