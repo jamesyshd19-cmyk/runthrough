@@ -874,9 +874,11 @@ test("a division says what is weak: uneven time, many tasks, and people who cann
   assert.deepEqual(weakPoints(plan([row("Ana", "a/", 180), row("Ben", "b/", 10), row("Cleo", "c/", 60)])), ["The time is not even: Ana has 180 minutes, and Ben has 10."]);
   assert.deepEqual(weakPoints(plan([row("Ana", "a/", 40), row("Ben", "b/", 40, ["T1"]), row("Cleo", "c/", 40, ["T2"])])), ["Ben and Cleo cannot start at once, because each of their tasks waits for another one."]);
   assert.deepEqual(weakPoints(plan([row("Ana", "a/", 20), row("Ana", "b/", 20), row("Ana", "c/", 20), row("Ben", "d/", 45), row("Cleo", "e/", 60)])), ["Ana has 3 tasks. One or two for each person are easier to follow."]);
+  assert.deepEqual(weakPoints(plan([row("Ana", "a/", 60), row("Ana", "b/", 60), row("Ana", "c/", 60)])), ["Ana has 3 tasks. One or two for each person are easier to follow."]);
   // A normal plan, and one for a person alone, say nothing.
   assert.deepEqual(weakPoints(plan([row("Ana", "a/", 60), row("Ben", "b/", 45), row("Cleo", "c/", 50), row("Cleo", "d/", 20, ["T1"])])), []);
-  assert.deepEqual(weakPoints(plan([row("Ana", "a/", 60), row("Ana", "b/", 60), row("Ana", "c/", 60)])), []);
+  const alone = join(emptyTeam("Garden"), { name: "Ana", agent: "Codex" });
+  assert.deepEqual(weakPoints(setPlan(alone, { goal: "g", tasks: [row("Ana", "a/", 60), row("Ana", "b/", 60), row("Ana", "c/", 60)] })), []);
 });
 
 test("open branches have the order in which they ended, without the merged ones and tasks without code", () => {
