@@ -148,6 +148,24 @@ scenario("phone, tablet and desktop layouts fit the screen", async open => {
   }
 });
 
+scenario("with a very large zoom, each step still starts with its words, and the buttons are below", async open => {
+  const p = controls(await open());
+  await p.click(/example/i);
+  for (const [width, height] of [[320, 256], [427, 220]]) { // A laptop at 300 to 400 %.
+    await p.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+    await p.start();
+    const isOnScreen = id => p.evaluate(`(({ top, bottom }) => top >= 0 && bottom <= innerHeight)(document.querySelector("${id}").getBoundingClientRect())`);
+    for (const press of [/^Next$/, /^It broke$/]) {
+      assert.equal(await isOnScreen("#stage-owner"), true, `${width} ${press}`);
+      await p.evaluate('document.querySelector("#next").scrollIntoView({ block: "end" })');
+      assert.equal(await isOnScreen("#next"), true, `${width} ${press}`);
+      await p.click(press);
+    }
+    assert.equal(await isOnScreen("#stage-owner"), true, `${width} backup`);
+    await p.save("Zoom");
+  }
+});
+
 scenario("a reload during practice offers to continue on the same step", async open => {
   const p = controls(await open());
   await p.click(/example/i);

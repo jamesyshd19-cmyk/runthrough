@@ -113,11 +113,13 @@ export function drawMerge(view) {
   $("team-merge").hidden = !isTime;
   if (!isTime) return;
   const place = repositoryName(repository);
-  $("merge-list").replaceChildren(...openToMerge(team, merged).map((task) => make("li", {}, [
+  keepFocus(() => $("merge-list").replaceChildren(...openToMerge(team, merged).map((task) => make("li", {}, [
     marble(colours.get(task.owner)),
     make("div", {}, [make("b", { text: task.title }), make("code", { text: task.branch })]),
-    ...(place && task.branch ? [make("a", { className: "button", target: "_blank", rel: "noopener", href: `https://github.com/${place}/compare/${task.branch.split("/").map(encodeURIComponent).join("/")}?expand=1`, text: "Open on GitHub" })] : []),
-  ])));
+    ...(place && task.branch ? [make("a", { id: `merge-${task.id}`, className: "button", target: "_blank", rel: "noopener", href: `https://github.com/${place}/compare/${task.branch.split("/").map(encodeURIComponent).join("/")}?expand=1` }, [
+      "Open on GitHub", make("span", { className: "visually-hidden", text: `: ${task.id}, ${task.title} (opens a new tab)` }),
+    ])] : []),
+  ]))));
 }
 
 // ---------- The plan to read ----------
@@ -139,18 +141,18 @@ export function taskFacts(team, task) {
 export function drawPlan(view, onOpen) {
   const { people, colours } = everyone(view), { team } = view;
   $("plan-goal").textContent = team.goal || "What we build";
-  $("plan-people").replaceChildren(...people.filter(({ name }) => tasksOf(team, name).length).map((person) => {
+  keepFocus(() => $("plan-people").replaceChildren(...people.filter(({ name }) => tasksOf(team, name).length).map((person) => {
     const tasks = tasksOf(team, person.name);
     return paint(make("li", {}, [
       drawName(view, person, colours.get(person.name), "awake"),
       make("p", { className: "plan-time", text: `${count(tasks.length, "task")}, ${duration(tasks.reduce((sum, task) => sum + task.minutes, 0))}` }),
       make("ul", {}, tasks.map((task) => {
-        const more = make("button", { type: "button", className: "link", text: task.title });
+        const more = make("button", { type: "button", id: `plan-${task.id}`, className: "link", text: task.title });
         more.addEventListener("click", () => onOpen(task.id));
         return make("li", {}, [make("h4", {}, [more]), make("span", { text: duration(task.minutes) }), make("p", { text: task.done })]);
       })),
     ]), person.name, colours.get(person.name));
-  }));
+  })));
 }
 
 // ---------- Messages ----------

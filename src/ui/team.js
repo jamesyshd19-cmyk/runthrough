@@ -40,6 +40,8 @@ let demoWasOpen = false;
 let draftTo = "";      // The person that a message was for, before a reload.
 let emptyDemo = "";    // The empty demo that this page showed last. What a person writes into it is for this team.
 let isReading = false; // The messages are on the screen.
+let heard = null;      // What a screen reader knows of the top: { title, news }. Nothing before the first board.
+let isAsked = false;   // The person pressed “Check now” and waits for an answer.
 let newFrom = null;    // Messages after this number have the mark "New". It stays the same during one visit of Build.
 
 // ---------- Asking the server ----------
@@ -81,12 +83,30 @@ function plan() {
 function use(answer) {
   if (answer.ok) view = { ...answer, checkedAt: Date.now() }; // This clock, because "12 s ago" uses it too.
   problem = answer.ok ? "" : answer.problem;
+  if (isAsked && !asksAgain) {
+    isAsked = false;
+    if (answer.ok) $("team-news").textContent = "Checked. Nothing new."; // The next line writes over it when there is something new.
+  }
   draw();
+}
+
+/** The person asked, so a screen reader gets an answer, also when nothing changed. */
+function checkNow() {
+  isAsked = true;
+  $("team-news").textContent = "";
+  check(true);
+}
+
+/** One sentence for a screen reader when the top of the page changed by itself. */
+function tellNews(title, news) {
+  const isNew = heard && (heard.title !== title || heard.news < news);
+  heard = { title, news };
+  if (isNew) $("team-news").textContent = `${news ? `${count(news, "new message", "new messages")}. ` : ""}${title}.`;
 }
 
 /** Sends one action for a form, and shows a problem next to it. `ok` is true when it worked. */
 async function send(form, problemId, body) {
-  const buttons = form.querySelectorAll("button");
+  const buttons = form.querySelectorAll("button"), place = document.activeElement;
   buttons.forEach((button) => { button.disabled = true; });
   $(problemId).hidden = true;
   turn++;
@@ -97,6 +117,7 @@ async function send(form, problemId, body) {
   sending--;
   drawChecked();
   buttons.forEach((button) => { button.disabled = false; });
+  if (document.activeElement === document.body && form.contains(place)) place.focus({ preventScroll: true }); // A button that is off loses the keyboard.
   if (!answer.ok) {
     $(problemId).textContent = answer.problem;
     $(problemId).hidden = false;
@@ -297,6 +318,10 @@ function drawNow() {
   const news = isLive && view ? unread(view, lastRead()).length : 0;
   $("team-unread").hidden = !news;
   $("team-unread").textContent = count(news, "new message", "new messages");
+  // “My AI stopped” is the rare thing, so the messages come first there, also for the keyboard.
+  const [first, second] = act === "stopped" ? ["team-unread", "team-act"] : ["team-act", "team-unread"];
+  if ($(first).compareDocumentPosition($(second)) & Node.DOCUMENT_POSITION_PRECEDING) keepFocus(() => $(second).before($(first)));
+  if (isLive && view) tellNews(title, news);
 
   const team = view?.team;
   const isIn = Boolean(team?.tasks.length) && isAllMerged(team, view.merged);
@@ -663,7 +688,7 @@ function act() {
       $("say-to").value = nextThing(view, Date.now()).to;
       $("say-text").focus();
       break;
-    case "check": check(true); break;
+    case "check": checkNow(); break;
     case "stopped": openTaskDialog(view.next); break;
   }
 }
@@ -748,7 +773,7 @@ export function connectTeam() {
   for (const id of ["setup-dialog", "app-dialog"]) $(id).addEventListener("close", () => { if (!$(id).open) leaveStart(); });
   $("get-app").addEventListener("click", openApp);
   $("team-act").addEventListener("click", act);
-  $("team-check").addEventListener("click", () => check(true));
+  $("team-check").addEventListener("click", checkNow);
   $("team-to-demo").addEventListener("click", planTeamDemo);
   $("team-demo-keep").addEventListener("click", () => {
     keepDemo();
@@ -759,7 +784,14 @@ export function connectTeam() {
     openView("build");
     $("messages-heading").focus();
   });
-  $("messages-older").addEventListener("click", () => { showAll = true; draw(); });
+  $("messages-older").addEventListener("click", () => {
+    const shown = $("messages").children.length;
+    showAll = true;
+    draw();
+    const next = $("messages").children[shown]; // The button goes away, so the keyboard goes to what it opened.
+    if (next) next.tabIndex = -1;
+    next?.focus({ preventScroll: true });
+  });
 
   if (!isLive) {
     $("wordmark").replaceChildren(make("a", { href: "../" }, [...$("wordmark").childNodes])); // The app is one folder below the website.

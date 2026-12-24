@@ -1046,6 +1046,33 @@ scenario("a demo from another project never looks like the demo of this team", a
   assert.equal(await p.visible("#view-build"), true);
 }, finished.serve);
 
+const quiet = teamServer({ team: exampleTeam(Date.now()), me: "Ana", merged: ["T1"] });
+scenario("a screen reader hears news and an answer, and the keyboard keeps its place", async open => {
+  const p = controls(await open());
+  await p.go(p.url);
+  await p.wait("#team-build");
+  const at = () => p.evaluate("document.activeElement.id || document.activeElement.textContent");
+  assert.equal(await text(p, "#team-news"), ""); // Nothing at the start.
+  await p.evaluate('document.querySelector("#team-check").focus()');
+  await p.click("#team-check");
+  await see(p, "#team-news", /^Checked\. Nothing new\.$/);
+  assert.equal(await at(), "team-check");
+
+  await p.click('.views a[href="#plan"]');
+  await p.evaluate('document.querySelector("#plan-T3").focus()');
+  quiet.state.team = say(finish(quiet.state.team, "Ana", "T2", { commit: "a".repeat(40) }, Date.now()), { from: "Ben", text: "The sensor works" }, Date.now());
+  await p.click("#team-check");
+  await see(p, "#team-news", /^3 new messages\. .+\.$/);
+  assert.equal(await at(), "plan-T3");
+
+  await p.click('.views a[href="#build"]');
+  await p.fill("#say-text", "Thank you");
+  await p.evaluate('document.querySelector("#say-form button").focus()');
+  await p.click(/^Send$/);
+  await see(p, "#say-status", /^Sent/);
+  assert.equal(await at(), "Send");
+}, quiet.serve);
+
 const forgetful = teamServer({ team: talk(exampleTeam(Date.now()), 1), me: "Ana", merged: ["T1"] });
 scenario("with blocked storage, the page still knows during the visit what the person read and answered", async open => {
   const p = controls(await open(() => {
