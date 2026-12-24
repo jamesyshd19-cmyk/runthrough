@@ -195,16 +195,19 @@ test("the assistant that takes over half-finished work looks at it first, or ask
   await ana.call("change_task", { change: "give", task: "T2", to: "Ana" });
   const none = (await ana.call("start_task", { task: "T2" })).text;
   assert.match(none, /Stop before you run the commands\. Ben worked on this task before you, but GitHub has no branch for it\.[^]*ask Ben to commit it and to run: git push -u origin t2-meal-page\nIf Ben pushes it, call start_task again/);
+  // A second start still says it, until GitHub has the branch.
+  assert.match((await ana.call("start_task")).text, /^You are already on T2[^]*Stop before you run the commands\. Ben worked on this task before you[^]*If the user has decided this already, go on with your work\./);
 
   // Ben saves it, and Ana puts the task back and starts again.
   git("stop ben", "switch", "-q", "-c", "t2-meal-page");
   git("stop ben", "add", "-A");
   git("stop ben", "commit", "-qm", "Half");
   git("stop ben", "push", "-q", "origin", "t2-meal-page");
+  assert.match((await ana.call("start_task")).text, /Ben worked on this task before you\. The branch has the work that was pushed\. Newer work can still be on the computer of Ben\./);
   await ben.call("change_task", { change: "put_back", task: "T2" });
   await ben.call("change_task", { change: "give", task: "T2", to: "Ben" });
   const there = (await ben.call("start_task")).text;
-  assert.match(there, /Ana worked on this task before you\. The branch has the work so far\.[^]*look at it before you change anything: git log --stat origin\/main\.\.HEAD\n[^]*Do not begin again\./);
+  assert.match(there, /Ana worked on this task before you\. The branch has the work that was pushed\.[^]*look at the branch before you change anything: git log --stat origin\/main\.\.HEAD\n[^]*Do not begin again\./);
   assert.doesNotMatch(there, /Stop before you run/);
 });
 

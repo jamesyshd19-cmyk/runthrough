@@ -213,28 +213,55 @@ export function openBranches(git) {
   }
 
   /**
-   * What this computer has for a task and GitHub does not, with the commands that save it. It only looks.
-   * `here` is the present branch. `isThere` is null when GitHub does not answer.
+   * What this folder has for a task and its branch on GitHub does not, with the commands that save it. It changes no file,
+   * index or own branch. `isMine` says that the open files here can be work for this task. `finished` has all finished tasks.
    */
-  async function unsaved({ id, branch }) {
+  async function unsaved({ id, branch }, { isMine = true, finished = [] } = {}) {
     const remote = await findRemote(git);
-    const there = await findRef(git, remote, `refs/heads/${branch}`).catch(() => null);
-    if (there && !await has(there)) await getBranches(remote);
-    // No lock: the assistant can use Git in this folder at the same moment. The other two options keep a personal setting out.
-    const isDirty = Boolean(await git(["--no-optional-locks", "status", "--porcelain", "--untracked-files=normal", "--ignore-submodules=dirty"]));
+    const ref = `refs/heads/${branch}`;
+    // One question to GitHub, because this computer can still remember a branch that somebody deleted.
+    const rows = (await git(["ls-remote", "--symref", remote, "HEAD", ref])).split("\n").map((row) => row.split(/\s+/));
+    const tip = (name) => rows.find((row) => row[1] === name && row[0] !== "ref:")?.[0] ?? "";
+    const there = tip(ref), isThere = Boolean(there);
+    if (rows.some((row) => row[0] === "ref:" && row[1] === ref)) throw new TeamError(`${branch} is the main branch of this repository, so ${id} cannot use it. Ask your team to add a new task.`);
+    // The next person gets the branch of the task, the main branch and finished work. Work anywhere else is not safe.
+    let safe = [there, tip("HEAD"), ...finished.map((task) => task.commit)].filter(Boolean);
+    if ((await Promise.all(safe.map(has))).includes(false)) await getBranches(remote);
+    safe = (await Promise.all(safe.map(async (commit) => await has(commit) && `^${commit}`))).filter(Boolean);
+    const isSent = async (name) => await git(["rev-list", "--max-count=1", "--stdin"], { input: [name, ...safe].join("\n") + "\n" }) === "";
+
     const here = await git(["branch", "--show-current"]);
-    const isLocal = await has(`refs/heads/${branch}`);
-    // This computer can still remember the branch after somebody deleted it on GitHub, so only the answer of GitHub counts for it.
-    const isSent = async (ref) => await git(["rev-list", "--max-count=1", ref, "--not", `--exclude=${remote}/${branch}`, `--remotes=${remote}`, ...(there ? [there] : [])]) === "";
-    const isHereSent = !isDirty && await isSent("HEAD");
-    const answer = (commands) => ({ here, isThere: there === null ? null : Boolean(there), commands });
-    if (isHereSent && (!isLocal || await isSent(`refs/heads/${branch}`))) return answer([]);
+    const isLocal = await has(ref);
+    // Branches that these commands made before. An error in the middle can leave work on one of them.
+    const saves = (await git(["for-each-ref", "--format=%(refname:short)", `${ref}-saved*`])).split("\n").filter((name) => /^-saved(-\d+)?$/.test(name.slice(branch.length)));
+    const waiting = [];
+    for (const name of saves) if (name !== here && !await isSent(`refs/heads/${name}`)) waiting.push(name);
+    const isLocalSent = !isLocal || await isSent(ref);
+    const isHere = here === branch, isOn = isHere || saves.includes(here), counts = isMine || isOn;
+    const answer = (commands, conflicts = []) => ({ isMine: counts || !isLocalSent || waiting.length > 0, isThere, here: isOn ? "" : here, isSafe: !commands.length && !conflicts.length, conflicts, commands });
+
+    const conflicts = counts ? (await git(["diff", "--name-only", "--diff-filter=U", "-z"])).split("\0").filter(Boolean) : [];
+    if (conflicts.length) return answer([], [...new Set(conflicts)]);
+    const isMerging = await has("MERGE_HEAD");
+    // No lock: the assistant can use Git in this folder at the same moment. The other two options keep a personal setting out.
+    const isDirty = counts && (isMerging || Boolean(await git(["--no-optional-locks", "status", "--porcelain", "--untracked-files=normal", "--ignore-submodules=dirty"])));
+    const isHereSent = !counts || (!isDirty && await isSent("HEAD"));
+    if (isHereSent && isLocalSent && !waiting.length) return answer([]);
+
     const commit = isDirty ? ["git add -A", `git commit -m "Unfinished work on ${id}"`] : [];
-    const push = `git push -u ${remote} ${branch}`;
-    if (here === branch || isHereSent) return answer([...commit, push]); // A push by name works from each branch.
-    if (!isLocal && !there) return answer([`git switch -c ${branch}`, ...commit, push]);
-    // The commit comes first. Git refuses to leave a branch with open changes when the other one has the same files.
-    return answer([...commit, isLocal ? `git switch ${branch}` : `git switch -c ${branch} --track ${remote}/${branch}`, "git merge --no-edit -", push]);
+    // GitHub refuses a push that does not have the newest work of the branch.
+    const isBehind = isThere && isLocal && !await isIn(there, ref);
+    const end = [...(isBehind ? [`git fetch ${remote}`, `git merge --no-edit ${remote}/${branch}`] : []), ...waiting.map((name) => `git merge --no-edit ${name}`), `git push -u ${remote} ${branch}`];
+    if (isHere) return answer([...commit, ...end]);
+    // Git does not leave a branch in the middle of a merge. So a commit ends the merge first.
+    const make = (name) => isMerging ? [...commit, `git switch -c ${name}`] : [`git switch -c ${name}`, ...commit];
+    if (!isLocal && !isThere) return answer([...make(branch), ...end]);
+    const change = isLocal ? [`git switch ${branch}`] : [`git fetch ${remote}`, `git switch -c ${branch} --track ${remote}/${branch}`];
+    if (isHereSent) return answer(end.length > 1 ? [...change, ...end] : end); // A push by name works from each branch.
+    // The work gets its own branch first. The main branch stays clean, and Git can change to the branch of the task without a crossing.
+    let name = isOn ? here : `${branch}-saved`;
+    for (let number = 2; !isOn && saves.includes(name); number += 1) name = `${branch}-saved-${number}`;
+    return answer([...(isOn ? commit : make(name)), ...change, `git merge --no-edit ${name}`, ...end]);
   }
 
   /** The earlier tasks whose work is not in this version of the code yet. */
@@ -264,7 +291,7 @@ export function openBranches(git) {
       // In this order: work that puts everything back looks as if it is in the main branch, but it comes after other work.
       if (!isOld.includes(true) && !await isMerged(commit, started)) tops.push(commit);
     }
-    const conflicts = new Set();
+    const conflicts = new Map(); // For each file, the versions that a person could choose from.
     let version = started;
     for (const commit of tops) {
       if (await isIn(version, commit)) { version = commit; continue; }
@@ -272,12 +299,14 @@ export function openBranches(git) {
         .catch((error) => /^[0-9a-f]{40,64}\0/.test(error.output) ? error.output : ""); // When they conflict, Git still gives the files.
       if (!answer) return ownWorkByFile(started, ref, tops);
       const [tree, ...files] = answer.split("\0").filter(Boolean);
-      for (const file of files) conflicts.add(file);
+      for (const file of files) conflicts.set(file, [...(conflicts.get(file) ?? [version]), commit]);
       version = await git(["commit-tree", tree, "-p", version, "-p", commit, "-m", "Runthrough"], { env: AUTHOR });
     }
-    // A person merged a conflict by hand. That is own work only if the file differs from each version that came in.
-    const others = await Promise.all((conflicts.size ? [started, ...tops] : []).map((one) => between(one, ref)));
-    return [...await between(version, ref)].filter((file) => !conflicts.has(file) || others.every((other) => other.has(file)));
+    // A person merged a conflict by hand. That is own work only if the file differs from each side of the conflict.
+    // The version from before both sides is no side: to choose it takes away the work of both.
+    const others = new Map();
+    for (const one of new Set([...conflicts.values()].flat())) others.set(one, await between(one, ref));
+    return [...await between(version, ref)].filter((file) => (conflicts.get(file) ?? []).every((one) => others.get(one).has(file)));
   }
 
   /** The same for Git before 2.38, which cannot make that version. If only one side changed a file, the answer is still sure. */
