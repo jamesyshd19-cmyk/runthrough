@@ -147,7 +147,7 @@ h2 + .intro { margin-top: var(--s4); }
 .t4 { grid-column: 6 / 9; }
 .t5 { grid-column: 9 / 11; }
 
-/* ---------- Build: three moments, each with what is said ---------- */
+/* ---------- Build: moments, each with what is said ---------- */
 
 .moments { margin-top: var(--s4); border-top: 1px solid var(--line); }
 .moment { padding-block: var(--s3); border-bottom: 1px solid var(--line); }
@@ -205,6 +205,8 @@ code { font: 0.9375rem/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace; 
 .ways .label { display: block; margin-top: 0.75rem; color: var(--muted); font-size: 0.9375rem; }
 .command { display: block; margin-top: 0.25rem; padding: 0.625rem 0.875rem; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; font-size: 0.875rem; }
 .ways .after { margin-top: var(--s2); }
+.ways p + h3 { margin-top: var(--s3); }
+.ways div > p > a { color: var(--text); }
 .ways .after a { color: var(--text); }
 .promise { margin-top: var(--s4); font-size: 1.125rem; font-weight: 600; }
 .tested { max-width: 44rem; margin-top: 0.75rem; color: var(--muted); }
