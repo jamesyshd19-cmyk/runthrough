@@ -451,26 +451,26 @@
       <button type="button" class="close icon icon-close" aria-label="Close"></button>
     </div>
     <p id="task-about" class="hint"></p>
-    <dl id="task-facts" class="facts"></dl>
-    <!-- Only for work that can be on this computer: the lines that put it on GitHub -->
+    <!-- Is the work on GitHub? The answer comes late, so this line has its place from the start, and what it opens takes the place of the rest. -->
     <section id="task-save" class="task-save" aria-labelledby="save-title" hidden>
-      <div id="save-words" role="status">
-        <h3 id="save-title"></h3>
-        <p id="save-about" class="hint"></p>
-      </div>
+      <div id="save-words" role="status"><h3 id="save-title"></h3></div>
+      <button type="button" id="save-show">Show how</button>
+    </section>
+    <div id="save-more" hidden>
+      <p id="save-about" class="hint" role="status" tabindex="-1"></p>
       <p id="save-place"></p>
       <div id="save-box" class="command" hidden><code id="save-lines"></code><button type="button" id="copy-save" class="primary" aria-label="Copy the lines that save your work">Copy</button></div>
       <p id="save-status" class="plan-status" role="status"></p>
-    </section>
-    <section id="task-ways" class="task-save" aria-labelledby="ways-title" hidden>
+    </div>
+    <dl id="task-facts" class="facts"></dl>
+    <section id="task-ways" class="task-ways" aria-labelledby="ways-title" hidden>
       <h3 id="ways-title">How to go on</h3>
       <ul class="ways">
         <li><b>Wait.</b> Later, say “Do my next Runthrough task.” Your AI goes on with this one.</li>
         <li><b>Use another AI</b> on this computer. Connect it, start it in the same folder, and say the same words.</li>
-        <li><b>Give it to a teammate</b> here. Their AI goes on from the work on GitHub.</li>
+        <li id="way-give"><b>Give it to a teammate</b> here. Their AI goes on from the work on GitHub.</li>
       </ul>
     </section>
-    <p id="task-there" class="hint" role="status"></p>
     <form id="task-form">
       <div id="task-hand" class="task-hand">
         <div><label for="task-to">Give it to</label><select id="task-to"></select></div>
