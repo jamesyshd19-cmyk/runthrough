@@ -262,7 +262,9 @@ export function openBranches(git) {
     const make = (name) => isMerging ? [...commit, `git switch -c ${name}`] : [`git switch -c ${name}`, ...commit];
     if (!isLocal && !isThere) return answer([...make(branch), ...end]);
     const change = isLocal ? [`git switch ${branch}`] : [`git fetch ${remote}`, `git switch -c ${branch} --track ${remote}/${branch}`];
-    if (isHereSent) return answer(end.length > 1 ? [...change, ...end] : end); // A push by name works from each branch.
+    // A person who works on another task goes back to it. Without that, the open files of that task would come to this branch.
+    const back = !counts && here && plain(here, "present branch") ? [`git switch ${here}`] : [];
+    if (isHereSent) return answer(end.length > 1 ? [...change, ...end, ...back] : end); // A push by name works from each branch.
     // The work gets its own branch first. The main branch stays clean, and Git can change to the branch of the task without a crossing.
     let name = isOn ? here : `${branch}-saved`;
     for (let number = 2; !isOn && saves.includes(name); number += 1) name = `${branch}-saved-${number}`;
