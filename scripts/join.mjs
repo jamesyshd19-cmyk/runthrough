@@ -8,6 +8,7 @@ import { createInterface } from "node:readline";
 import { OTHER_AIS, RUNTHROUGH, joinPage, readRepository, repositoryName } from "../src/invite.js";
 import { NAME_TAKEN, TEAM_LIMITS, TeamError, nextTask } from "../src/team.js";
 import { AI_NAMES, connectWords, findProgram, packageAddress, readProjectFiles, runProgram, writeProjectFiles } from "./team/connect.mjs";
+import { open } from "./serve.mjs";
 import { findRemote, openRepository } from "./team/git.mjs";
 import { openSession } from "./team/session.mjs";
 import { checkAccess } from "./team/sign-in.mjs";
@@ -204,6 +205,14 @@ export async function joinCommand(repositoryText, { folder = process.cwd(), inpu
     talk.say(`\nThe board of your team opens in the browser with these two commands:\n  cd "${copy.path}"\n  npx -y ${RUNTHROUGH}`);
     const byHand = chosen.ai ? `\nStart your AI in the same folder at any time:\n  ${chosen.ai} "${words}"`
       : `\nWhen it is connected, open this folder in ${chosen.name}:\n  ${copy.path}\nThen say to it:\n  ${words}`;
+    if (!team.tasks.length && talk.isTerminal) { // The page shows the next step: friends, and then the plan. An AI has nothing to do yet.
+      talk.say(byHand);
+      if (!await talk.agree("\nOpen the board of your team in the browser now?").catch(() => false)) return; // The person has joined already, so no answer is no problem.
+      talk.close();
+      process.chdir(copy.path);
+      await open({ show: true });
+      return talk.say("It stays open until you press Ctrl+C here.");
+    }
     if (!isConnected || !await talk.agree(`Start ${AI_NAMES[chosen.ai]} here now, and ask it: "${words}"`)) return talk.say(byHand);
     talk.close();
     const { ok } = await runProgram(chosen.program, [words], { cwd: copy.path, show: true });

@@ -394,6 +394,9 @@ describe("signing in to GitHub", { concurrency: 1 }, () => {
     assert.match(result.text, /no GitHub sign-in that works[\s\S]*\n {2}gh auth login --hostname github\.com --git-protocol https --web\n[\s\S]*Run it now\? \[y\/n\] Run it now\? \[y\/n\][\s\S]*one-time code: TEST-0000[\s\S]*lets you push to ana\/private, as ben\n✓ Project copied[\s\S]*You are in the team: Ben/);
     assert.deepEqual(used(result), [LOGIN]);
     assert.doesNotMatch(result.text, /pretended/);
+    // Without a plan, an AI has nothing to do yet. The page has the next step.
+    assert.match(result.text, /Open the board of your team in the browser now\?/);
+    assert.doesNotMatch(result.text, /here now, and ask it/);
     // The next time, nothing asks again.
     const again = await ben.join("private", ["n"], { isTerminal: false });
     assert.equal(again.code, 0, again.text);
