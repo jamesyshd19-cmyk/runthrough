@@ -405,9 +405,11 @@ scenario("a check during a slow save does not hide the answer of the save", asyn
   const gets = slow.state.gets;
   await p.evaluate('document.dispatchEvent(new Event("visibilitychange"))');
   await p.evaluate("new Promise(done => setTimeout(done, 200))");
+  assert.equal(await p.evaluate('document.querySelector("#team-check").disabled'), true);
   release();
   await see(p, "#team-joined", /Maya \(you\), with Codex/);
   assert.equal(slow.state.gets, gets);
+  assert.equal(await p.evaluate('document.querySelector("#team-check").disabled'), false);
   assert.equal(await p.evaluate("Boolean(window.failed)"), false);
 }, slow.serve);
 
