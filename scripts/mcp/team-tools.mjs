@@ -225,7 +225,7 @@ const calls = {
     const earlier = task.needs.map((need) => findTask(team, need)).filter((need) => need.note);
     if (stopped) return [
       `${task.id} is not started. ${start(one)} worked on it before, but GitHub has no branch for it. The work can still be on the computer of ${any}.`,
-      `Do not write code for ${task.id} now. Tell the user to ask ${one} to open the Build page and to press “Change” at ${task.id}. It shows how to save the work, also without an AI. When the work is on GitHub, call start_task again.`,
+      `Do not write code for ${task.id} now. Tell the user to ask ${one} to open the Build page and then ${task.id} on it. It shows how to save the work, also without an AI. When the work is on GitHub, call start_task again.`,
       `If the user says to begin again without that work, call start_task with task ${task.id} and begin_again.`,
       ready.length && `${ready.length === 1 ? "This task" : "These tasks"} of the user can start in the meantime: ${ready.join(", ")}. Ask the user, and then call start_task with the number.`,
       await news(session, team, me),

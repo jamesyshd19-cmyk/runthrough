@@ -64,8 +64,8 @@ export function drawPeople(view) {
   const { people, colours } = everyone(view);
   $("team-joined").replaceChildren(...people.map(({ name, agent }) => make("li", {}, [
     marble(colours.get(name)),
-    make("b", { text: name }), ...(name === view.me ? [make("span", { className: "visually-hidden", text: " (you)" })] : []),
-    ...(agent ? [make("span", { text: agent })] : []),
+    make("b", { text: name }, name === view.me ? [make("span", { className: "visually-hidden", text: " (you)" })] : []),
+    ...(agent ? [make("span", {}, [make("span", { className: "visually-hidden", text: ", with " }), agent])] : []),
   ])));
 }
 
@@ -108,7 +108,7 @@ export function drawMerge(view) {
   $("merge-list").replaceChildren(...openToMerge(team, merged).map((task) => make("li", {}, [
     marble(colours.get(task.owner)),
     make("div", {}, [make("b", { text: task.title }), make("code", { text: task.branch })]),
-    ...(place ? [make("a", { className: "button", target: "_blank", rel: "noopener", href: `https://github.com/${place}/compare/${task.branch.split("/").map(encodeURIComponent).join("/")}?expand=1`, text: "Open on GitHub" })] : []),
+    ...(place && task.branch ? [make("a", { className: "button", target: "_blank", rel: "noopener", href: `https://github.com/${place}/compare/${task.branch.split("/").map(encodeURIComponent).join("/")}?expand=1`, text: "Open on GitHub" })] : []),
   ])));
 }
 

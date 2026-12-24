@@ -72,7 +72,7 @@ scenario("an empty part says what it is for and has one strong button", async op
   const p = controls(await open());
   const strong = view => p.evaluate(`[...document.querySelectorAll("#view-${view} .primary")].filter(button => button.checkVisibility()).map(button => button.innerText)`);
   const firstOf = view => p.evaluate(`document.querySelector("#view-${view} .actions button").innerText`);
-  const go = view => p.click(`.views a[href="#${view}"]`);
+  const go = view => p.click(`.parts a[href="#${view}"]`);
   await go("practice");
   assert.match(await p.text("#view-practice"), /out loud[^]*who speaks[^]*needs a title/);
   assert.equal(await p.visible("#all-runs"), false);
@@ -133,7 +133,7 @@ scenario("phone, tablet and desktop layouts fit the screen", async open => {
     await p.send("Emulation.setDeviceMetricsOverride", { width, height: 800, deviceScaleFactor: 1, mobile: false });
     const check = async () => assert.equal(await p.evaluate("document.documentElement.scrollWidth"), width);
     for (const view of ["practice", "questions", "submission", "demo"]) {
-      await p.click(`.views a[href="#${view}"]`);
+      await p.click(`.parts a[href="#${view}"]`);
       await p.wait("#view-" + view);
       await check();
     }

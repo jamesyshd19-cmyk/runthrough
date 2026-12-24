@@ -196,7 +196,7 @@ test("the assistant that takes over half-finished work looks at it first, or ask
   await ana.call("change_task", { change: "put_back", task: "T2" });
   await ana.call("change_task", { change: "give", task: "T2", to: "Ana" });
   const none = (await ana.call("start_task", { task: "T2" })).text;
-  assert.match(none, /^T2 is not started\. Ben worked on it before, but GitHub has no branch for it\.[^]*ask Ben to open the Build page and to press “Change” at T2\.[^]*When the work is on GitHub, call start_task again\.[^]*call start_task with task T2 and begin_again\.[^]*can start in the meantime: T1\./);
+  assert.match(none, /^T2 is not started\. Ben worked on it before, but GitHub has no branch for it\.[^]*ask Ben to open the Build page and then T2 on it\.[^]*When the work is on GitHub, call start_task again\.[^]*call start_task with task T2 and begin_again\.[^]*can start in the meantime: T1\./);
   assert.doesNotMatch(none, /git |Change only/);
   const states = async () => (await (await fetch(`${url}api/team`)).json()).team.tasks.map((task) => task.state);
   assert.deepEqual(await states(), ["todo", "todo"]);
