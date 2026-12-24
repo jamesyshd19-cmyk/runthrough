@@ -277,11 +277,12 @@ const filesIn = async (folder) => (await readdir(folder, { recursive: true, with
   .filter((file) => !file.isDirectory() && ![".DS_Store", "desktop.ini"].includes(file.name))
   .map((file) => (WINDOWS ? win32 : posix).relative(folder, (WINDOWS ? win32 : posix).join(file.parentPath, file.name)));
 
-/** We take the whole folder away, so each file in it must be on our own list. */
-async function checkInside({ top, data }) {
-  if (!existsSync(top)) return;
-  const { files = [] } = JSON.parse(await readFile(`${data}/launcher.json`, "utf8")), ours = new Set(files);
-  const other = (await filesIn(top)).find((file) => !ours.has(file));
+/** We take the whole folder away, so each file in it must be on our own list. `now` is where the folder is at this moment. */
+async function checkInside({ top, data }, now = top) {
+  if (!existsSync(now)) return;
+  const { join, relative } = WINDOWS ? win32 : posix;
+  const { files = [] } = JSON.parse(await readFile(join(now, relative(top, data), "launcher.json"), "utf8").catch(() => "{}")), ours = new Set(files);
+  const other = (await filesIn(now)).find((file) => !ours.has(file));
   if (other) throw new TeamError(`${top} has a file that Runthrough did not make: ${other}. Nothing has changed. Move that file to another place first.`);
 }
 
@@ -293,6 +294,21 @@ async function move(from, to) {
       await delay(100);
     }
   }
+}
+
+/** Gives the folder another name and looks into it once more, because somebody can save a file in it while we wait for the old server. */
+export async function takeAway(places, to) {
+  if (!existsSync(places.top)) return;
+  await move(places.top, to);
+  try { await checkInside(places, to); } catch (error) {
+    await putBack(to, places.top, error);
+    throw error;
+  }
+}
+
+/** The folder gets its name back. If that fails, it stays where it is, and the person hears where. */
+export async function putBack(from, top, { message }) {
+  try { await move(from, top); } catch { throw new TeamError(`${message}\nThe app from before is still there, with another name: ${from}`); }
 }
 
 /** Stops the server of the present app, so that no old program shows new files. */
@@ -311,6 +327,7 @@ async function make(places, folder) {
   await mkdir(dirname(places.top), { recursive: true });
   // First all of it in a new folder. If something fails, the present app still works.
   const work = await mkdtemp(join(dirname(places.top), ".runthrough-")), before = `${work}-before`;
+  let isIn = false;
   try {
     const inWork = (path) => join(work, relative(places.top, path));
     const data = inWork(places.data), { files, version } = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
@@ -333,8 +350,10 @@ async function make(places, folder) {
     await writeFile(about, `${JSON.stringify({ madeBy: MARK, folder, files: await filesIn(work) }, null, 2)}\n`);
 
     await stopOld(places.data);
-    if (existsSync(places.top)) await move(places.top, before);
+    check(places);
+    await takeAway(places, before);
     await move(work, places.top);
+    isIn = true;
     if (places.entry) await mkdir(dirname(places.entry), { recursive: true });
     if (WINDOWS) {
       const { target, words, icon } = shortcut({ node, top: places.top });
@@ -342,31 +361,26 @@ async function make(places, folder) {
         ...process.env, RUNTHROUGH_ENTRY: places.entry, RUNTHROUGH_TARGET: target, RUNTHROUGH_WORDS: words, RUNTHROUGH_ICON: icon, RUNTHROUGH_MARK: MARK } });
     } else if (places.entry) await writeFile(places.entry, desktopEntry({ launch: places.launch, icon: join(places.data, "app", "assets", "icon-512.png") }));
   } catch (error) {
-    await rm(work, { recursive: true, force: true, maxRetries: 5 });
-    if (existsSync(before)) await putBack(before, places.top, error);
+    await rm(work, { recursive: true, force: true, maxRetries: 5 }).catch(() => {}); // A copy that stays must not stop the way back.
+    if (existsSync(before)) {
+      if (isIn) await rm(places.top, { recursive: true, force: true, maxRetries: 5 }).catch(() => {});
+      await putBack(before, places.top, error);
+    }
     throw error;
   }
   await rm(before, { recursive: true, force: true, maxRetries: 5 });
-}
-
-/** The app from before comes back. If even that fails, it stays where it is, and the person hears where. */
-export async function putBack(before, top, { message }) {
-  try {
-    await rm(top, { recursive: true, force: true, maxRetries: 5 });
-    await move(before, top);
-  } catch { throw new TeamError(`${message}\nThe app from before is still there, with another name: ${before}`); }
 }
 
 async function remove(places) {
   if (!check(places)) return false;
   await checkInside(places);
   await stopOld(places.data);
-  if (places.entry) await rm(places.entry, { force: true });
+  check(places);
   // First another name. If a file cannot go away yet, the app is still gone, and a new one can come.
-  if (!existsSync(places.top)) return true; // Only the entry in the menu was left.
-  const { join, dirname } = WINDOWS ? win32 : posix, work = await mkdtemp(join(dirname(places.top), ".runthrough-"));
-  await move(places.top, join(work, "old"));
-  await rm(work, { recursive: true, force: true, maxRetries: 10 });
+  const old = `${places.top}-old-${process.pid}`;
+  await takeAway(places, old);
+  if (places.entry) await rm(places.entry, { force: true });
+  await rm(old, { recursive: true, force: true, maxRetries: 10 });
   return true;
 }
 

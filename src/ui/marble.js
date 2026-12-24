@@ -29,16 +29,15 @@ export function marble(index, mood = "awake") {
   return picture;
 }
 
-/** The large marble at the top looks at the mouse. */
+/** The large marble at the top looks at the mouse. styles.css holds the eyes still for people who want less motion. */
 export function followMouse() {
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   addEventListener("pointermove", ({ pointerType, clientX, clientY }) => {
     if (pointerType !== "mouse") return;
     for (const pupils of document.querySelectorAll(".face .pupils")) {
       const { left, top, width, height } = pupils.ownerSVGElement.getBoundingClientRect();
       if (!width) continue;
       const x = clientX - left - width / 2, y = clientY - top - height * 0.42, far = Math.max(Math.hypot(x, y), width);
-      pupils.style.transform = `translate(${(x / far) * 3.2}px, ${(y / far) * 3.8}px)`;
+      pupils.style.transform = `translate(${(x / far) * 2.2}px, ${(y / far) * 3.4}px)`;
     }
   }, { passive: true });
 }

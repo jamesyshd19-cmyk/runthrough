@@ -342,6 +342,14 @@ scenario("the board has your row first, and only a person can hand over or put b
   await p.wait("#team-build");
   assert.deepEqual(await people(p), ["Chloe You", "Ana", "Ben"]);
   assert.equal(await p.visible("#team-again"), false); // Work has started, so there is no new plan.
+  // The large marble looks at the mouse, but not for people who want less motion.
+  const eyes = () => p.evaluate('getComputedStyle(document.querySelector("#team-face .pupils")).transform');
+  await p.evaluate('dispatchEvent(new PointerEvent("pointermove", { pointerType: "mouse", clientX: 0, clientY: 0 }))');
+  await until(async () => await eyes() !== "none", "The marble does not look");
+  await p.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+  assert.equal(await eyes(), "none");
+  const rolling = () => p.evaluate('document.querySelectorAll("#team-tube .rolls-in").length');
+  assert.equal(await rolling(), 0); // This work was in the main branch before.
   await p.click("#open-T4");
   await p.fill("#task-to", "Chloe");
   await p.click(/^Give it$/);
@@ -376,6 +384,7 @@ scenario("the board has your row first, and only a person can hand over or put b
   busy.state.merged = ["T1", "T2", "T3", "T4"];
   await p.click("#team-check");
   await see(p, "#team-verdict", /Everything is in the main branch/);
+  assert.equal(await rolling(), 1); // Only the new one.
   assert.match(await p.text("#team-hint"), /git switch main.*git pull/);
   // The demo was never planned, so it starts with the goal and one step for each person.
   await p.click(/^Go to the demo$/);

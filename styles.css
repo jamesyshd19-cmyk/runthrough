@@ -622,7 +622,10 @@ legend { font-weight: 800; }
   .keys { display: none; }
 }
 
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  .pupils { transform: none !important; }
+}
 
 /* ---------- Paper ---------- */
 
