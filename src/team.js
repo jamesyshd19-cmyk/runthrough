@@ -111,7 +111,7 @@ function readTask(value, index, ids) {
   if (!title) refuse(`Task ${index + 1} has no title.`);
   const files = Array.isArray(value.files) ? value.files.map(readPlace) : [];
   if (files.length > TEAM_LIMITS.files) refuse(`"${title}" names ${files.length} places. Use folders, at most ${TEAM_LIMITS.files}.`);
-  if (!files.length) refuse(`"${title}" does not say which files or folders it changes. Without them, nobody can see if two tasks cross.`);
+  if (!files.length) refuse(`"${title}" does not say which files or folders it changes. Without them, nobody can see if two tasks cross. For work without code, name its own file, such as slides.md, and finish the task with withoutCode.`);
   const done = block(value.done);
   if (!done) refuse(`"${title}" does not say when it is done. Write a check that anyone can do.`);
   const minutes = ["number", "string"].includes(typeof value.minutes) ? Math.round(Number(value.minutes)) : NaN;
@@ -278,6 +278,9 @@ export function nextTask(team, name) {
   return mine.find((task) => task.state === "doing") ?? mine.find((task) => task.state === "todo" && !waitsFor(team, task).length) ?? null;
 }
 
+/** Every task is done, and the main branch has all the code. `merged` has the numbers of the merged tasks. */
+export const isAllMerged = (team, merged = []) => team.tasks.length > 0 && team.tasks.every((task) => task.state === "done" && (!task.commit || merged.includes(task.id)));
+
 /** One task at a time, only your own, and only when the work before it is done. */
 export function start(team, name, id, now) {
   const person = findPerson(team, name);
@@ -289,7 +292,7 @@ export function start(team, name, id, now) {
   if (open) refuse(`Finish ${open.id} first. Each person does one task at a time.`);
   const waits = waitsFor(team, task);
   if (waits.length) refuse(`${task.id} waits for ${list(waits.map((need) => `${need} (${findTask(team, need).owner})`))}.`);
-  return change(team, task.id, { state: "doing", startedAt: now, branch: task.branch || branchOf(task, team.planned), note: "" });
+  return change(team, task.id, { state: "doing", startedAt: now, branch: task.branch || branchOf(task, team.planned) }); // The note stays: it can say why the task is open again.
 }
 
 /**
@@ -341,19 +344,20 @@ export function reopen(team, id, note = "", merged = []) {
   return next;
 }
 
-/** Puts a started task back, for example when a laptop is gone. */
+/** Puts a started task back, for example when a laptop is gone. Without a new note, the old one stays. */
 export function release(team, id, note = "") {
   const task = findTask(team, id);
   if (task.state !== "doing") refuse(`${task.id} is not in progress.`);
-  return change(team, task.id, { state: "todo", startedAt: 0, note: block(note) });
+  return change(team, task.id, { state: "todo", startedAt: 0, note: block(note) || task.note });
 }
 
-/** Another person takes a task that nobody has started. The new split may not cross. */
-export function hand(team, id, name, merged = []) {
+/** Another person takes a task that nobody has started. The new split may not cross. Without a new note, the old one stays. */
+export function hand(team, id, name, merged = [], note = "") {
   const task = findTask(team, id);
   const person = findPerson(team, name);
   if (task.state !== "todo") refuse(`${task.id} is ${task.state === "done" ? "done" : "in progress"}, so it stays with ${task.owner}.`);
-  const next = change(team, task.id, { owner: person.name });
+  if (same(task.owner, person.name)) refuse(`${task.id} is ${person.name}'s task already.`);
+  const next = change(team, task.id, { owner: person.name, note: block(note) || task.note });
   refuseCrossing(next.tasks, task.id, merged);
   return next;
 }

@@ -94,6 +94,11 @@ Runthrough looks at the files on that branch. If all is well, the next task that
 Your AI also gets a link to open a pull request.
 
 **Your team merges the branches on GitHub.** Runthrough does not do that. Look at each branch and test it before you merge it.
+Use **Create a merge commit**. After **Squash and merge**, Git does not know that the work went in, and a branch that builds on it can conflict.
+
+When a merge conflicts, repair the files, commit, and go on. Often two people added the same new file, for example `.gitignore`. Give such a file to one task.
+
+**When everything is in the main branch,** each person gets the finished project with `git switch main` and `git pull`. Try the whole project before the demo.
 
 ### Messages
 
@@ -138,12 +143,12 @@ After the first task starts, you cannot replace the whole plan. You change singl
 | --- | --- |
 | Add a task | At any time, if the work does not cross. If finished work in the same files is not merged yet, the new task must need it |
 | Give a task to another person | If nobody started it and the work does not cross |
-| Put a task back | If it is in progress, for example when a laptop is gone. The code on its branch stays |
-| Open a task again | If it is done and no started task needs it |
+| Put a task back | If it is in progress, for example when a laptop is gone. The code on its branch stays, and the next person continues on it |
+| Open a task again | If it is done and no started task needs it, also after the merge |
 | Remove a task | If nobody started it and no other task needs it |
 | Take out a person | If the person has no tasks, for example after a typing mistake in the name |
 
-You can also change tasks on the page, except to add one.
+You can also change tasks on the page, except to add one. The AI of the person who had the task, or who gets it, receives a message about it with your reason.
 
 **A friend who joins after the plan** has no task yet. Runthrough does not take one from somebody else. There are three ways:
 
