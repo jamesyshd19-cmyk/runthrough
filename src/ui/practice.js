@@ -22,7 +22,7 @@ export function whyTooShort(plan, run) {
     : `Too short to count: backup practice takes at least ${MIN_BACKUP_SECONDS} seconds.`;
 }
 
-// ---------- Planned against actual ----------
+// ---------- Planned and actual times ----------
 
 function drawCompare() {
   const times = stepTimes(app.plan);
@@ -30,9 +30,8 @@ function drawCompare() {
   $("compare").hidden = runs === 0;
   if (runs === 0) return;
 
-  $("compare-text").textContent = runs === 1
-    ? "From your one live run of this version."
-    : `The average of your ${runs} live runs of this version.`;
+  const source = runs === 1 ? "From the one run that worked" : `The average of the ${runs} runs that worked`;
+  $("compare-text").textContent = `${source} since the last change. The outline is the plan. The solid bar is the actual time.`;
 
   const longest = Math.max(...times.map(({ planned, actual }) => Math.max(planned, actual ?? 0)));
   $("compare-rows").replaceChildren(...app.plan.steps.map((step, index) => {
@@ -79,7 +78,7 @@ function drawRun(run, old, open) {
   const over = run.seconds - app.plan.limitSeconds;
   const details = make("div", { className: "run-text" }, [
     make("p", { className: "run-outcome", text: `${OUTCOME_TEXT[run.outcome]}${over > 0 ? `, ${formatTime(over)} over the limit` : ""}` }),
-    make("p", { className: "hint", text: `${run.presenter || "No presenter named"}, ${when}${old ? ". Before the last change" : ""}` }),
+    make("p", { className: "hint", text: `${run.presenter ? `${run.presenter}, ` : ""}${when}${old ? ". Before the last change" : ""}` }),
   ]);
   const tooShort = whyTooShort(app.plan, run);
   if (tooShort) details.append(make("p", { className: "too-short", text: tooShort }));

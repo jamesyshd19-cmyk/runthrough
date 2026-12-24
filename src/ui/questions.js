@@ -21,6 +21,7 @@ function drawResults() {
   $("no-questions").hidden = questions.length > 0;
   $("questions-count").textContent = written().length || "";
   $("quiz-start").hidden = written().length === 0;
+  $("add-common-questions").classList.toggle("primary", questions.length === 0);
   $("add-common-questions").hidden = addCommon().length === questions.length;
 }
 

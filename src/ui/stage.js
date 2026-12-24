@@ -85,7 +85,7 @@ export async function offerLastRun() {
     text: `The page closed during a practice run of “${last.plan.name || "Untitled plan"}”, at step ${last.session.index + 1}, after ${formatTime(total / 1000)}.`,
     yes: "Continue the run",
     no: "Throw it away",
-    focusYes: true,
+    safeYes: true,
   });
   if (goOn === false) clearRunInProgress(tabStorage);
   if (!goOn) return; // After Escape, the page asks again next time.
@@ -117,6 +117,7 @@ function tick() {
   const before = secondsLeft;
   secondsLeft = secondsLeftNow();
   if (soundOn) playCue(cueFor(before, secondsLeft));
+  if (before > 0 && secondsLeft <= 0) $("stage-announce").textContent = "Over time";
   drawClock();
   ticks += 1;
   if (ticks % TICKS_BETWEEN_SAVES === 0) rememberRun();
@@ -133,7 +134,14 @@ function drawClock() {
   $("fill").style.transform = `scaleY(${Math.max(0, 1 - times.step / 1000 / step.seconds)})`;
   $("stage-time").textContent = formatTime(left);
   $("stage-total").textContent = totalLeft < 0 ? `${formatTime(-totalLeft)} over the limit` : `${formatTime(totalLeft)} left in total`;
-  $("stage-state").textContent = isPaused() ? "Paused" : left < 0 ? "Over time. Move on." : "";
+  $("stage-total").classList.toggle("over", totalLeft < 0);
+  // Over time, the whole screen turns white. A paused run stays dark, so nobody mixes them up.
+  const isOver = left <= 0 && !isPaused();
+  const isLast = session.index === steps.length - 1;
+  $("stage").classList.toggle("is-over", isOver);
+  $("stage-state").textContent = isPaused() ? "Paused" : !isOver ? "" : isLast ? "Over time. Finish." : "Over time. Move on.";
+  const main = $("stage-main");
+  $("stage-more").hidden = main.scrollTop + main.clientHeight > main.scrollHeight - 8;
 }
 
 function drawStage() {
@@ -146,6 +154,7 @@ function drawStage() {
   $("stage-title").textContent = step.title;
   $("stage-notes-text").textContent = step.notes;
   $("stage-notes").hidden = !step.notes.trim();
+  $("stage").classList.toggle("is-broken", session.broke);
   $("stage-backup").hidden = !session.broke;
   $("stage-backup-text").textContent = app.plan.backup.action.trim() || "You have no backup plan yet. Decide now, then write it down after this run.";
   $("stage-main").classList.toggle("has-side", session.broke || Boolean(step.notes.trim()));

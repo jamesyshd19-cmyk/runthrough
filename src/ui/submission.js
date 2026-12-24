@@ -43,6 +43,7 @@ function drawResults() {
     row.classList.toggle("is-done", items[index].done);
   });
   $("no-items").hidden = items.length > 0;
+  $("add-common-items").classList.toggle("primary", items.length === 0);
   $("add-common-items").hidden = addCommon().length === items.length;
   drawCountdown();
 }
@@ -58,15 +59,15 @@ function drawCountdown() {
   $("submission-count").textContent = total ? `${done} of ${total}` : "";
 
   const progress = finished ? "All items done" : total ? `${done} of ${total} items done` : "Nothing on the list yet";
-  $("rail-deadline").hidden = !due && total === 0;
-  $("rail-deadline").replaceChildren(
-    make("b", { text: left ? `Submission: ${left}` : "Submission" }), make("span", { text: progress }),
-  );
+  $("rail-deadline").hidden = !due;
+  $("rail-deadline").replaceChildren(make("b", { text: `Submission: ${left}` }), make("span", { text: progress }));
 }
 
 function drawItem(item, index) {
   const number = index + 1;
-  const done = make("input", { id: `done-${item.id}`, type: "checkbox", checked: item.done, "aria-label": `Item ${number} is done` });
+  const done = make("input", {
+    id: `done-${item.id}`, type: "checkbox", className: "item-done", checked: item.done, "aria-label": `Item ${number} is done`,
+  });
   const text = lineBox({ id: `item-${item.id}`, value: item.text, maxLength: LIMITS.longText });
   const owner = make("input", {
     id: `item-owner-${item.id}`, value: item.owner, maxLength: LIMITS.shortText, autocomplete: "off", list: "people",
@@ -76,7 +77,7 @@ function drawItem(item, index) {
   owner.addEventListener("input", () => { item.owner = owner.value; changed(); });
   return make("li", {}, [
     make("div", { className: "row item", role: "group", "aria-label": `Item ${number}` }, [
-      make("label", { className: "item-done" }, [done]),
+      done,
       field("item-text", "What", text),
       field("item-owner", "Who", owner),
       make("div", { className: "row-buttons" }, [

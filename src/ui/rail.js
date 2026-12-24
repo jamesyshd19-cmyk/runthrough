@@ -36,10 +36,10 @@ function nextThing(check) {
   const { steps, limitSeconds } = app.plan;
   switch (check?.id) {
     case "moment":
-      return { title: "Decide the one thing judges must see", button: "Write it" };
+      return { title: "Decide the one thing judges must see", button: "Write the goal" };
     case "steps":
       return steps.every((step) => step.title.trim())
-        ? { title: "Give every step an owner", button: "Name them" }
+        ? { title: "Give every step an owner", button: "Add owners" }
         : { title: "Write down each step of the demo", button: "Write the steps" };
     case "time":
       return { title: `Cut ${formatTime(totalSeconds(app.plan) - limitSeconds)} to fit the time limit`, button: "Change the times" };
@@ -79,8 +79,9 @@ function drawRail() {
   const next = checks.find((check) => !check.ok);
   const { title, hint = "", button } = nextThing(next);
 
-  $("rail-fill").style.transform = `scaleY(${done / checks.length})`;
-  $("next-count").textContent = ready ? "All six checks done" : `Not ready yet: ${done} of ${checks.length} done. Next:`;
+  $("rail").classList.toggle("ready", ready);
+  $("meter").replaceChildren(...checks.map(({ ok }) => make("span", { className: ok ? "done" : "", text: ok ? "✓" : "" })));
+  $("next-count").textContent = ready ? "All six checks done" : `Not ready yet: ${done} of ${checks.length} done`;
   $("verdict").textContent = title;
   $("bar-state").textContent = ready ? "Ready to show" : `${done} of ${checks.length} done`;
 

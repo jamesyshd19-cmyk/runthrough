@@ -62,16 +62,21 @@ export function keepFocus(draw) {
   if (typeof selectionStart === "number") again?.setSelectionRange?.(selectionStart, selectionEnd);
 }
 
-/** Asks a yes or no question. The answer is null if the user presses Escape. */
-export function ask({ title, text, yes, no, focusYes = false }) {
+/**
+ * Asks a yes or no question. The answer is null if the user presses Escape.
+ * The answer that loses nothing is the strong button, and it has the focus. That is "no", unless `safeYes` is true.
+ */
+export function ask({ title, text, yes, no, safeYes = false }) {
   const dialog = $("ask-dialog");
   $("ask-title").textContent = title;
   $("ask-text").textContent = text;
-  $("ask-yes").textContent = yes;
-  $("ask-no").textContent = no;
+  const answers = [{ value: "no", textContent: no }, { value: "yes", textContent: yes }];
+  const [safe, other] = safeYes ? answers.toReversed() : answers;
+  Object.assign($("ask-safe"), safe);
+  Object.assign($("ask-other"), other);
   dialog.returnValue = "";
   dialog.showModal();
-  $(focusYes ? "ask-yes" : "ask-no").focus();
+  $("ask-safe").focus();
   return new Promise((resolve) => {
     dialog.addEventListener("close", function answer() {
       if (dialog.open) return; // A late event from the question before this one.

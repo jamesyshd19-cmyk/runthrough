@@ -16,13 +16,13 @@
 <body>
   <div id="planner" class="planner">
 
-    <!-- Left side: what to do next. Its colour rises as the checks are done. -->
-    <aside class="rail" aria-labelledby="verdict">
-      <div id="rail-fill" class="rail-fill"></div>
+    <!-- Left side: what to do next. All of it turns green when the six checks are done. -->
+    <aside id="rail" class="rail" aria-labelledby="verdict">
       <div class="rail-body">
         <h1 class="wordmark">Runthrough</h1>
         <div class="next-up">
           <p id="next-count" class="next-count"></p>
+          <div id="meter" class="meter" aria-hidden="true"></div>
           <h2 id="verdict"></h2>
           <p id="start-hint"></p>
           <div class="rail-buttons">
@@ -105,7 +105,7 @@
         <!-- Practice -->
         <div id="view-practice" class="view" hidden>
           <section id="compare" aria-labelledby="compare-heading">
-            <h2 id="compare-heading">Planned against actual</h2>
+            <h2 id="compare-heading">Planned and actual times</h2>
             <p id="compare-text" class="hint"></p>
             <table class="compare">
               <thead><tr>
@@ -120,7 +120,7 @@
           </section>
           <section aria-labelledby="runs-heading">
             <h2 id="runs-heading" tabindex="-1">Practice runs</h2>
-            <p id="no-runs" class="empty">No runs yet. Your first run will probably go wrong. That is why you do it now.</p>
+            <p id="no-runs" class="empty">No runs yet. Press “Start a run” to do the first one. It will probably go wrong, and that is why you do it now.</p>
             <ol id="runs" class="rows runs"></ol>
           </section>
         </div>
@@ -132,11 +132,11 @@
               <h2 id="questions-heading">Questions judges may ask</h2>
               <button type="button" id="quiz-start" class="primary">Practise the questions</button>
             </div>
-            <p id="no-questions" class="empty">Decide who answers what before you are in front of the judges.</p>
+            <p id="no-questions" class="empty">No questions yet. Add the common ones, then decide who answers each.</p>
             <ol id="questions" class="rows questions"></ol>
             <div class="actions">
-              <button type="button" id="add-question">Add a question</button>
               <button type="button" id="add-common-questions">Add common questions</button>
+              <button type="button" id="add-question">Add a question</button>
             </div>
           </section>
         </div>
@@ -155,8 +155,8 @@
             <p id="no-items" class="empty">Nothing on the list yet. Check the event’s rules, and add everything they ask for.</p>
             <ul id="items" class="rows items"></ul>
             <div class="actions">
-              <button type="button" id="add-item">Add an item</button>
               <button type="button" id="add-common-items">Add the usual items</button>
+              <button type="button" id="add-item">Add an item</button>
             </div>
           </section>
         </div>
@@ -223,8 +223,8 @@
       <h2 id="ask-title"></h2>
       <p id="ask-text"></p>
       <div class="actions">
-        <button type="submit" value="yes" id="ask-yes" class="primary"></button>
-        <button type="submit" value="no" id="ask-no"></button>
+        <button type="submit" id="ask-safe" class="primary"></button>
+        <button type="submit" id="ask-other"></button>
       </div>
     </form>
   </dialog>
@@ -304,6 +304,7 @@
         </div>
       </div>
       <div class="stage-bottom">
+        <p id="stage-more" class="stage-more" aria-hidden="true" hidden>More below ↓</p>
         <p id="stage-next" class="stage-next"></p>
         <div class="stage-actions">
           <button type="button" id="next" class="stage-primary">Next</button>

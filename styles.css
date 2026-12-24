@@ -18,6 +18,7 @@
   --action-hover: #2b3d35;
   --on-action: #ffffff;
   --alert: #b32d17;
+  --late: #b32d17;         /* The clock over time, on white. The same in both themes. */
   --focus: #2447d8;
   --owner-0: #2447d8;
   --owner-1: #c2361e;
@@ -62,6 +63,7 @@ body {
 h1, h2, h3, p, ol, ul { margin: 0; padding: 0; }
 ol, ul { list-style: none; }
 h2 { font: 600 1.75rem/1.15 var(--display); text-wrap: balance; }
+h2 label { font: inherit; }
 h3 { font: 600 1.125rem/1.2 var(--display); }
 p { text-wrap: pretty; }
 
@@ -114,16 +116,20 @@ button:disabled:hover { background: var(--page); }
 
 .planner { display: grid; grid-template-columns: 21rem minmax(0, 1fr); align-items: start; }
 
-.rail { position: sticky; top: 0; height: 100dvh; overflow: hidden; color: #fff; background: var(--rail); }
-/* The green rises by one sixth for each check that is done. */
-.rail-fill { position: absolute; inset: 0; background: var(--good); transform: scaleY(0); transform-origin: bottom; transition: transform 500ms cubic-bezier(0.2, 0.8, 0.2, 1); }
-.rail-body { position: relative; display: flex; flex-direction: column; gap: 1.75rem; height: 100%; padding: 1.75rem; overflow-y: auto; }
+.rail { position: sticky; top: 0; height: 100dvh; color: #fff; background: var(--rail); transition: background-color 500ms; }
+.rail.ready { background: var(--good); }
+.rail-body { display: flex; flex-direction: column; gap: 1.75rem; height: 100%; padding: 1.75rem; overflow-y: auto; }
 .rail :focus-visible { outline-color: #fff; }
 .wordmark { font: 700 1.5rem/1 var(--display); }
 
 .next-up { display: grid; gap: 0.6rem; }
 .next-count { font-weight: 500; }
+/* One part for each check. */
+.meter { display: grid; grid-template-columns: repeat(6, 1fr); gap: 0.25rem; margin-bottom: 0.5rem; }
+.meter span { height: 1.5rem; border: 2px solid #fff; font-weight: 700; line-height: 1.25rem; text-align: center; }
+.meter .done { color: var(--ink); background: #fff; }
 .next-up h2 { font: 700 2.5rem/1.02 var(--display); overflow-wrap: anywhere; }
+.ready .next-up h2 { font-size: 4.5rem; line-height: 0.95; }
 .rail-buttons { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; }
 .bar-state { display: none; }
 
@@ -205,11 +211,11 @@ button:disabled:hover { background: var(--page); }
 .questions { margin-top: 1rem; }
 
 .item { grid-template-columns: 2.75rem minmax(0, 1fr) 10rem 2.75rem; }
-.item-done { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; cursor: pointer; }
-.item-done input { width: 1.75rem; height: 1.75rem; }
+.item .item-done { width: 2.75rem; height: 2.75rem; cursor: pointer; }
 .items { margin-top: 1rem; }
 .is-done textarea { color: var(--muted); text-decoration: line-through; }
 .deadline { display: flex; flex-wrap: wrap; gap: 1rem 2.5rem; align-items: end; justify-content: space-between; margin: 1rem 0 1.5rem; }
+.deadline div { flex: 0 1 17rem; }
 .countdown { font: 700 clamp(2.75rem, 7vw, 5rem)/1 var(--display); font-variant-numeric: tabular-nums; }
 .countdown.late { color: var(--alert); }
 .countdown.none { color: var(--muted); font-size: 1.75rem; line-height: 2.75rem; }
@@ -246,7 +252,7 @@ button:disabled:hover { background: var(--page); }
 footer { margin-top: 4rem; padding-top: 1.25rem; color: var(--muted); border-top: 1px solid var(--line); }
 .notice { padding: 0.75rem 1rem; background: var(--panel); }
 
-/* Fixed, so Undo is easy to reach. It is over the rail, so it never covers a field. */
+/* Fixed, so Undo is easy to reach. It is over the rail, so it never covers a field. The rail makes room for it. */
 .message-bar { position: fixed; bottom: 0.75rem; left: 0.75rem; z-index: 5; width: 19.5rem; pointer-events: none; }
 .message { display: flex; flex-wrap: wrap; gap: 0.25rem 0.5rem; align-items: center; padding: 0.6rem 0.6rem 0.6rem 1rem; color: var(--ink); background: #fff; border: 1px solid var(--ink); border-radius: 4px; pointer-events: auto; }
 .message span { flex: 1 1 11rem; }
@@ -254,12 +260,15 @@ footer { margin-top: 4rem; padding-top: 1.25rem; color: var(--muted); border-top
 .message button:hover { background: #dde6e1; }
 .message #close-message { flex: none; width: 2.75rem; padding: 0; border-color: transparent; }
 .message :focus-visible { outline-color: currentcolor; }
+:root:has(#message:not([hidden])) .rail-body { padding-bottom: 7.5rem; }
 
 /* ---------- Dialogs ---------- */
 
-dialog { width: min(36rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); padding: 1.75rem; color: var(--text); background: var(--page); border: 0; border-radius: 6px; overflow: auto; }
+dialog { width: min(36rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); padding: var(--pad); color: var(--text); background: var(--page); border: 1px solid var(--edge); border-radius: 6px; overflow: auto; --pad: 1.75rem; scroll-padding-bottom: 9rem; }
 dialog::backdrop { background: rgb(12 19 16 / 0.72); }
 dialog form { display: grid; gap: 0.75rem; }
+/* The buttons stay in view when the dialog is longer than the screen. */
+dialog .actions { position: sticky; bottom: calc(-1 * var(--pad)); margin: 0.5rem calc(-1 * var(--pad)) calc(-1 * var(--pad)); padding: 0.9rem var(--pad); background: var(--page); border-top: 1px solid var(--line); }
 .dialog-top { display: flex; gap: 1rem; align-items: center; justify-content: space-between; margin-bottom: 1rem; }
 .close { width: 2.75rem; padding: 0; font-size: 1.5rem; line-height: 1; border-color: transparent; }
 fieldset { display: grid; margin: 0.5rem 0; padding: 0; border: 0; }
@@ -287,33 +296,40 @@ th:not(:first-child), td:not(:first-child) { width: 5.5rem; text-align: right; }
 /* The colour drains from the top as the step's time runs out. */
 
 .is-running, .is-running body { overflow: hidden; }
-.stage { position: fixed; inset: 0; z-index: 10; color: #fff; background: var(--ink); }
+.stage, .quiz { --front: #fff; --back: var(--ink); color: var(--front); }
+.stage { position: fixed; inset: 0; z-index: 10; background: var(--back); }
+/* Over time: a white screen and a red clock. No other state is white. */
+.stage.is-over { --front: var(--ink); --back: #fff; }
+.is-over :is(.stage-time, .stage-state) { color: var(--late); }
 .fill { position: absolute; inset: 0; background: var(--owner); transform-origin: bottom; transition: transform 200ms linear; }
-.stage-content { position: relative; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 1rem; height: 100%; padding: clamp(1rem, 3vw, 2.5rem); }
+.stage-content { position: relative; display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); gap: 1rem; height: 100%; padding: clamp(1rem, 3vw, 2.5rem); }
 .stage-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; font-size: 1.25rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.stage-top .over { padding: 0 0.6rem; color: var(--back); background: var(--front); }
 .stage-main { display: grid; gap: 1.5rem clamp(2rem, 5vw, 5rem); align-content: safe center; align-items: center; min-width: 0; overflow: auto; overflow-wrap: anywhere; }
 .stage-main.has-side { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
 .stage-owner { font: 700 clamp(2rem, min(6vw, 9vh), 4.5rem)/1.05 var(--display); }
 .stage-title { max-width: 32ch; font-size: clamp(1.25rem, min(2.6vw, 4.5vh), 2.25rem); line-height: 1.25; }
-.stage-time { font: 700 clamp(4.5rem, min(23vw, 36vh), 17rem)/0.95 var(--display); font-variant-numeric: tabular-nums; }
-.stage-state { min-height: 1.5em; font-size: 1.25rem; font-weight: 600; }
+.stage-time { font: 700 clamp(4.5rem, min(23vw, 33vh), 17rem)/0.95 var(--display); font-variant-numeric: tabular-nums; }
+.stage-state { min-height: 1.1em; margin-top: 0.75rem; font: 700 clamp(2rem, min(5vw, 8vh), 4.5rem)/1.1 var(--display); }
 .stage-side { display: grid; gap: 1.5rem; }
 .stage-side h2 { margin-bottom: 0.35rem; font-size: 1.25rem; }
 .stage-side p { white-space: pre-line; }
-.stage-notes { padding-top: 0.75rem; border-top: 3px solid #fff; font-size: clamp(1.25rem, 2.2vw, 2rem); line-height: 1.35; }
-.stage-backup { padding: 1.25rem; color: var(--ink); background: #fff; border-radius: 6px; font-size: clamp(1.25rem, 2vw, 1.75rem); line-height: 1.35; }
+.stage-notes { padding-top: 0.75rem; border-top: 3px solid; font-size: clamp(1.25rem, 2.2vw, 2rem); line-height: 1.35; }
+.stage-backup { padding: 1.25rem; color: var(--back); background: var(--front); border-radius: 6px; font-size: clamp(1.25rem, 2vw, 1.75rem); line-height: 1.35; }
+.stage-bottom { position: relative; }
+/* In the gap below the text, with a line where the text is cut. */
+.stage-more { position: absolute; right: 0; bottom: 100%; left: 0; font-size: 0.9375rem; font-weight: 700; line-height: 1rem; text-align: right; border-top: 2px solid; }
 .stage-next { margin-bottom: 0.75rem; font-size: 1.125rem; overflow-wrap: anywhere; }
 .stage-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; }
-.stage-actions button { min-height: 3.25rem; color: #fff; background: var(--ink); border-color: #fff; }
-.stage-actions button:hover { background: #2b3d35; }
-.stage-actions button:disabled { color: #c4cfc9; border-color: #8a9a92; }
-.stage-actions button:disabled:hover { background: var(--ink); }
-.stage-actions .stage-primary { min-width: 9rem; color: var(--ink); background: #fff; }
-.stage-actions .stage-primary:hover { background: #dde6e1; }
-.stage :focus-visible, .quiz :focus-visible { outline-color: #fff; outline-offset: 3px; }
+.stage-actions button { min-height: 3.25rem; color: var(--front); background: var(--back); border-color: var(--front); }
+.stage-actions button:hover { background: color-mix(in srgb, var(--back) 88%, var(--front)); }
+.stage-actions button:disabled { color: color-mix(in srgb, var(--front) 70%, var(--back)); border-color: currentcolor; background: var(--back); }
+.stage-actions .stage-primary { min-width: 9rem; color: var(--back); background: var(--front); }
+.stage-actions .stage-primary:hover { background: color-mix(in srgb, var(--front) 85%, var(--back)); }
+.stage :focus-visible, .quiz :focus-visible { outline-color: var(--front); outline-offset: 3px; }
 .keys { margin-top: 0.6rem; font-size: 0.9375rem; }
 
-.quiz { width: 100vw; max-width: none; height: 100dvh; max-height: none; padding: clamp(1rem, 3vw, 2.5rem); color: #fff; background: var(--owner); border-radius: 0; }
+.quiz { width: 100vw; max-width: none; height: 100dvh; max-height: none; padding: clamp(1rem, 3vw, 2.5rem); background: var(--owner); border: 0; border-radius: 0; }
 .quiz[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 1.5rem; }
 .quiz-main { display: grid; gap: 2rem; align-content: safe center; overflow: auto; overflow-wrap: anywhere; }
 .quiz-question { max-width: 22ch; font: 700 clamp(2.25rem, 6.5vw, 5.5rem)/1.05 var(--display); text-wrap: balance; }
@@ -327,6 +343,7 @@ th:not(:first-child), td:not(:first-child) { width: 5.5rem; text-align: right; }
   .rail-body { padding: 1.5rem 1.25rem; }
   .next-up h2 { font-size: 2.125rem; }
   .message-bar { width: 16.5rem; }
+  .ready .next-up h2 { font-size: 4rem; }
 }
 
 @media (max-width: 60rem) {
@@ -336,19 +353,24 @@ th:not(:first-child), td:not(:first-child) { width: 5.5rem; text-align: right; }
   .rail { position: relative; height: auto; }
   .rail-body { gap: 1rem; height: auto; padding: 1rem clamp(1rem, 4vw, 4rem) 0.5rem; }
   .next-up h2 { max-width: 20ch; }
+  .ready .next-up h2 { font-size: 3.5rem; }
+  .meter { max-width: 24rem; }
   .check-list summary { display: list-item; min-height: 2.75rem; padding: 0.6rem 0; font-weight: 600; cursor: pointer; }
   .rail-deadline { display: flex; flex-wrap: wrap; gap: 0 1rem; justify-content: space-between; margin: 0; padding: 0.6rem 0; border-top-width: 1px; }
-  .rail-deadline:last-child { margin-top: -0.75rem; }
 
   /* The state and the way to start stay on the screen. */
   .rail-buttons { position: fixed; right: 0; bottom: 0; left: 0; z-index: 4; flex-wrap: nowrap; align-items: center; margin: 0; padding: 0.6rem clamp(1rem, 4vw, 4rem) calc(0.6rem + env(safe-area-inset-bottom)); background: var(--ink); border-top: 1px solid rgb(255 255 255 / 0.35); }
+  .ready .rail-buttons { background: var(--good); }
   .bar-state { display: block; flex: 1; font-weight: 600; line-height: 1.2; }
-  .message-bar { right: 0.75rem; width: auto; bottom: calc(4.75rem + env(safe-area-inset-bottom)); left: 0.75rem; }
-  .message { flex-wrap: nowrap; }
+  /* A thin strip on top of the bar, so it covers as little of the plan as possible. */
+  .message-bar { right: 0; bottom: calc(3.95rem + env(safe-area-inset-bottom)); left: 0; z-index: 3; width: auto; }
+  .message { flex-wrap: nowrap; padding: 0 clamp(0.25rem, 3vw, 3.25rem) 0 clamp(1rem, 4vw, 4rem); font-size: 0.9375rem; line-height: 1.3; border-width: 1px 0 0; border-radius: 0; }
   .message span { flex-basis: 0; }
-  .desk { padding-bottom: 12rem; }
+  .message #undo { padding: 0 0.5rem; border-color: transparent; text-decoration: underline; }
+  :root:has(#message:not([hidden])) .rail-body { padding-bottom: 0.5rem; }
+  .desk { padding-bottom: 8rem; }
   /* While a message shows, keep the field in use above it. */
-  :root:has(#message:not([hidden])) { scroll-padding-bottom: 13rem; }
+  :root:has(#message:not([hidden])) { scroll-padding-bottom: 9rem; }
 }
 
 @media (max-width: 44rem) {
@@ -368,7 +390,8 @@ th:not(:first-child), td:not(:first-child) { width: 5.5rem; text-align: right; }
   .step-title { grid-column: 2 / -1; }
   .step-owner { grid-column: 2; }
   .step-notes { grid-column: 2 / -1; }
-  .step .row-buttons { grid-column: 2 / -1; grid-row: 4; }
+  /* Below the number, so they do not make the step longer. */
+  .step .row-buttons { flex-direction: column; grid-row: 2 / 5; grid-column: 1; }
   .pair { grid-template-columns: 1fr; }
 
   .question { grid-template-columns: 2.75rem minmax(0, 1fr) 2.75rem; }
@@ -378,6 +401,7 @@ th:not(:first-child), td:not(:first-child) { width: 5.5rem; text-align: right; }
   .question .row-buttons { grid-column: 3; }
 
   .item { grid-template-columns: 2.75rem minmax(0, 1fr) 2.75rem; }
+  .deadline div { flex-grow: 1; }
   .item-done, .item .row-buttons { margin-top: 1.45rem; }
   .item-text { grid-column: 2 / -1; }
   .item-owner { grid-column: 2; }
@@ -391,19 +415,35 @@ th:not(:first-child), td:not(:first-child) { width: 5.5rem; text-align: right; }
 
   .run { grid-template-columns: 3.75rem minmax(0, 1fr) 2.75rem; gap: 0.75rem; }
   .run-time { font-size: 1.625rem; }
-  dialog { padding: 1.25rem; }
+  dialog { --pad: 1.25rem; }
+  dialog .actions button { padding-inline: 0.7rem; }
   .choices li { grid-template-columns: 1fr; }
 
   .keys { display: none; }
   .stage-top { font-size: 1.0625rem; }
-  .stage-time { font-size: clamp(4.5rem, min(38vw, 26vh), 11rem); }
-  .stage-actions { display: grid; grid-template-columns: repeat(3, 1fr); }
-  .stage-actions button { padding: 0.5rem 0.25rem; }
-  .stage-actions .stage-primary { grid-column: 1 / -1; min-height: 4rem; font-size: 1.25rem; }
-  .quiz .stage-actions { grid-template-columns: 1fr; }
+  .stage-next { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* Next and Back, then the other four. Two rows leave the most space for the notes. */
+  .stage-actions button { flex: 1 1 20%; padding: 0.25rem; line-height: 1.2; }
+  .stage-actions .stage-primary { flex-basis: 70%; min-height: 4rem; font-size: 1.25rem; }
+}
+@media (max-width: 22.5rem) {
+  .bar-state { display: none; }
+  .rail-buttons button { flex: 1; padding: 0.5rem; }
+}
+/* A small laptop: all six checks fit without scrolling. */
+@media (max-height: 48rem) and (min-width: 60.01rem) {
+  .rail-body { gap: 0.9rem; padding-block: 1.25rem; }
+  .ready .next-up h2 { font-size: 3.25rem; }
+  .check { min-height: 2rem; }
 }
 @media (max-width: 60rem) and (orientation: portrait) {
   .stage-main.has-side { grid-template-columns: minmax(0, 1fr); }
+  .stage-time { font-size: clamp(4.5rem, min(38vw, 26vh), 20rem); }
+  /* The backup and the notes need the space, so the clock goes next to the name. */
+  .is-broken .stage-main { gap: 1rem; }
+  .is-broken .stage-now { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto 1fr; column-gap: 1rem; }
+  .is-broken .stage-time { grid-area: 1 / 2 / 3; font-size: min(22vw, 14vh); }
+  .is-broken .stage-state { grid-column: 1 / -1; min-height: 0; }
 }
 
 /* A phone on its side: the clock needs all the height there is. */
@@ -413,7 +453,7 @@ th:not(:first-child), td:not(:first-child) { width: 5.5rem; text-align: right; }
   .stage-owner { font-size: 1.75rem; }
   .stage-title { font-size: 1.125rem; }
   .stage-time { font-size: min(34vh, 18vw); }
-  .stage-state { min-height: 0; font-size: 1rem; }
+  .stage-state { min-height: 0; margin-top: 0.25rem; font-size: 1.75rem; }
   .stage-notes, .stage-backup { font-size: 1.125rem; }
   .stage-backup { padding: 0.75rem 1rem; }
   .stage-next { margin-bottom: 0.4rem; font-size: 1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -423,7 +463,7 @@ th:not(:first-child), td:not(:first-child) { width: 5.5rem; text-align: right; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .fill, .rail-fill { transition: none; }
+  .fill, .rail { transition: none; }
   button:active { transform: none; }
 }
 
