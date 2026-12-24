@@ -52,7 +52,7 @@ Describe the change and your checks in the pull request. Use fictional demo data
 | `src/assist.js` | Prompts and AI answers |
 | `scripts/cli.mjs`, `scripts/mcp/` | The command, and the tools for Claude Code and Codex |
 | `scripts/mcp.mjs` | The demo tools for Claude Desktop |
-| `site/` | Project website |
+| `site/`, `site/join/` | Project website, and the page behind the link of an invitation. It uses `src/invite.js`, so look at it after `npm run build` |
 | `scripts/` | Local server and build |
 
 ## Tests and build
