@@ -184,7 +184,7 @@ export function openBranches(git) {
       for (const [moment, then] of moments) if (await addsNothing(work, moment, then)) return true;
       // The work conflicts with the main branch, for example in package.json. A person can repair that on the branch, on GitHub
       // too, and squash it then. So the newer version of the branch shows that the work went in.
-      if (await git(["merge-tree", "--write-tree", base, work], { ok: true })) return false;
+      if (await git(["merge-tree", "--write-tree", base, work]).then(() => true, () => false)) return false;
       const newer = (await git(["for-each-ref", "--format=%(objectname)", "--contains", work, "refs/remotes"])).split("\n");
       for (const tip of new Set(newer)) if (tip && tip !== work && await isMerged(tip, base)) return true;
       return false;
