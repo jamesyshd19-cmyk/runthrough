@@ -81,9 +81,14 @@ export function openProject(git) {
     remote ??= await findRemote(git);
     const found = await findRef(git, remote, REF);
     if (!found) return { commit: "", team: null };
-    if (!await git(["cat-file", "-e", found], { ok: true })) await git(["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", remote, REF]);
-    let value;
-    try { value = JSON.parse(await git(["cat-file", "blob", `${found}:${FILE}`])); } catch { value = null; }
+    // The page and the assistant use the same folder. While one of them gets a new project, its commit can be there before its file.
+    const read = () => git(["cat-file", "blob", `${found}:${FILE}`]).catch(() => "");
+    let text = await read(), value = null;
+    if (!text) {
+      await git(["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", remote, REF]);
+      text = await read();
+    }
+    try { value = JSON.parse(text); } catch { /* The next line says that nobody can read it. */ }
     return { commit: found, team: readTeam(value) };
   }
 

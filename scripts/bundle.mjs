@@ -65,7 +65,7 @@ export async function buildBundle(output = new URL("dist/runthrough.mcpb", root)
     manifest_version: "0.4", name, version, display_name: "Runthrough",
     description: "Plan a hackathon demo, check the timing and open a draft to practise.",
     long_description: "The tools work on this computer. Your assistant sees tool results. Anyone with a full plan link can read the speaker notes. Leave out secrets.",
-    author: { name: "Runthrough contributors" },
+    author: { name: "James Yoshida" },
     repository: { type: "git", url: repository }, license, icon: "icon.png",
     homepage: "https://runthrough-app.vercel.app/", documentation: guide,
     privacy_policies: [guide + "#what-stays-private"],

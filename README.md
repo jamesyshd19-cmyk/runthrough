@@ -12,7 +12,7 @@ Your AI divides the plan. Runthrough checks the division, and each AI builds onl
 
 > **Early alpha.** No real team has used it at an event yet. [What we tested](docs/tested.md) · [Tell us what broke](https://github.com/jamesyshd19-cmyk/runthrough/issues)
 
-Runthrough is free and open source. It gives no AI usage: you use the AI that you already have. There is no Runthrough account and no online server.
+Runthrough is free, and its code is public. It gives no AI usage: you use the AI that you already have. There is no Runthrough account and no online server.
 
 ## Quick start
 
@@ -71,7 +71,7 @@ The app opens this one project. Without Chrome or Edge, it opens a browser tab. 
 
 ## What it does not do
 
-- It does not hide the plan. **Everyone who can read the repository can read the plan and the messages.** For a public repository, that is everyone.
+- It does not hide the plan. **Everyone who can read the repository can read the plan and the messages.** For a public repository, that is everyone. The page tells you when GitHub shows yours to everyone.
 - It does not read your code or run your tests. It looks at which files changed.
 - It does not stop an AI that works without Runthrough.
 
@@ -119,8 +119,14 @@ npm start
 
 ## License
 
-Runthrough is free and open source under the [MIT license](LICENSE). You can use, change and sell it. Keep the copyright line and the license text in your copy. [Some parts](THIRD-PARTY.md) come from other projects and have their own licenses.
+Runthrough is free, and everyone can read the code. Its license is [PolyForm Shield 1.0.0](LICENSE). In short:
 
-If you publish a changed version, please give it a different name and icon, so that people do not mix them up.
+- **You can** use it for free, alone or with a team, also for paid work. You can change it for yourself.
+- **You can** make a fork to send us a change.
+- **You cannot** use it to offer something that competes with Runthrough, for example your own copy of it or a service that is built on it. This is also true if it is free, changed or has a different name.
+- **If you give somebody a copy,** give them the license and its first line with the copyright too.
+- **Your own project stays yours,** as long as it does not compete with Runthrough.
 
-[Changes](CHANGELOG.md) · Made by James Yoshida
+The license text decides, not this short version. If you want to do something else with the code, [ask](https://github.com/jamesyshd19-cmyk/runthrough/issues). Each version that came with the MIT license keeps it. [Some parts](THIRD-PARTY.md) come from other projects and have their own licenses.
+
+[Changes](CHANGELOG.md) · Started and maintained by James Yoshida

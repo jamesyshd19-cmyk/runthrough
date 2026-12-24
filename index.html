@@ -148,7 +148,8 @@
                   <div id="plan-place">
                     <form id="plan-form" class="give-plan">
                       <label for="plan-text">Paste your plan</label>
-                      <textarea id="plan-text" class="grow" rows="4" autocomplete="off" placeholder="Our app tells you when your plant is dry. A sensor reads the soil. A server sends a message to your phone. A page shows the last value." aria-describedby="plan-note plan-problem" required></textarea>
+                      <p id="plan-public" class="hint" hidden></p>
+                      <textarea id="plan-text" class="grow" rows="4" autocomplete="off" placeholder="Our app tells you when your plant is dry. A sensor reads the soil. A server sends a message to your phone. A page shows the last value." aria-describedby="plan-public plan-note plan-problem" required></textarea>
                       <p id="plan-note" class="hint" role="status"></p>
                       <p id="plan-problem" class="form-problem" role="alert"></p>
                       <button type="submit" id="copy-plan">Copy it for your AI</button>
