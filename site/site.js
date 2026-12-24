@@ -149,6 +149,9 @@ function drawReady() {
   $("ready").classList.toggle("is-ready", done === checks.length);
   setText("verdict-count", done === checks.length ? "All six checks done" : `Not ready yet: ${done} of 6 done`);
   setText("verdict", same ? "Ready to show" : moment ? "Practise the backup" : "Decide the one thing judges must see");
+  $("proof").hidden = !same;
+  $("next-step").hidden = same;
+  setText("next-step", moment ? "The demo changed since the last time. Start a run, then press “It broke”." : "Write something a judge can check with their own eyes.");
   $("restore").disabled = same;
 }
 
