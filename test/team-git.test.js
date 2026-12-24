@@ -414,7 +414,7 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     assert.ok(behind.commands.some((line) => line.startsWith("git merge")));
     await assert.rejects(type(a, behind.commands));
     const again = await a.work("T2");
-    const [, aside, back] = /run (git stash push .+) in the folder of your project\. Git then keeps them apart, and (git stash pop --index) brings them back/.exec(savedWords({ ok: true, ...again }, "T2").about);
+    const [, aside, back] = /run (git stash push .+) in the folder of your project\. Git then keeps them apart\. Open this window again and save your work\. At the end, (git stash pop --index) brings the files back/.exec(savedWords({ ok: true, ...again }, "T2").about);
     await type(a, [aside]);
     await type(a, (await a.work("T2")).commands);
     assert.equal((await a.work("T2")).isSafe, true);
