@@ -182,8 +182,12 @@ page("a phone sends the link to a computer, and shows short steps", async (open)
   assert.equal(await text(closed, "#send-status"), ""); // The person closed the menu. That is not a problem.
   const nothing = await visit(open, "#ana/plant-pal", { agent: IPHONE, init: () => { delete Navigator.prototype.share; Object.defineProperty(navigator, "clipboard", { value: undefined }); } });
   await nothing.click("#send");
-  await see(nothing, "#send-status", /blocked the copy\. Hold your finger on the link and choose Copy/); // A phone has no Ctrl key.
+  await see(nothing, "#send-status", /blocked the copy\. Hold your finger on the text and choose Copy/); // A phone has no Ctrl key.
   assert.equal(await nothing.evaluate("getSelection().toString()"), joinPage("ana/plant-pal"));
+  // With all the steps open, it is still a phone.
+  await nothing.click("#show-all");
+  await nothing.click("#copy");
+  await see(nothing, "#copy-status", /Hold your finger on the text/);
 });
 
 page("no width scrolls to the side, and each control is easy to press", async (open) => {
