@@ -226,7 +226,8 @@ scenario("two tabs with a full list of steps lose no text and no move", async op
   await b.click(/^Add a step$/i);
   await type(a, "again ");
   await a.evaluate("document.activeElement.blur()");
-  const titles = page => page.evaluate(`[...document.querySelectorAll('[id^="title-"]')].map(field => field.value)`);
+  // Tab A still shows the space after "again". The saved text, and so tab B, has none.
+  const titles = page => page.evaluate(`[...document.querySelectorAll('[id^="title-"]')].map(field => field.value.trim())`);
   for (const page of [a, b]) {
     await until(async () => await count(page) === 13 && (await titles(page)).some(title => /Mine again/.test(title)), "A step disappeared");
   }

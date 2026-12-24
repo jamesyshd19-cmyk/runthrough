@@ -4,7 +4,7 @@ import { cueFor, goTo, markBroken, pause, readTimes, resume, startSession } from
 import { checkReadiness, isFullRun } from "../readiness.js";
 import { clearRunInProgress, loadRunInProgress, loadSettings, saveRunInProgress, saveSettings } from "../storage.js";
 import { $, ask, make } from "./dom.js";
-import { app, catchUp, newestPlan, redrawAll, replacePlan, say, storage, switchTo, tabStorage } from "./state.js";
+import { app, catchUp, newestPlan, planWithMarks, redrawAll, replacePlan, say, storage, switchTo, tabStorage } from "./state.js";
 import { paint } from "./people.js";
 import { overPlan, whatItMeans } from "./practice.js";
 import { playCue, wakeSound } from "./sound.js";
@@ -79,7 +79,7 @@ function runClock() {
 function rememberRun() {
   if (!session) return;
   saveRunInProgress(tabStorage, {
-    planId: app.plan.id, plan: app.plan, runId, presenter, session: pause(session, performance.now()), savedAt: new Date().toISOString(),
+    planId: app.plan.id, plan: planWithMarks(), runId, presenter, session: pause(session, performance.now()), savedAt: new Date().toISOString(),
     outcome: outcomeChosen ? chosenOutcome() : null, note: $("note").value,
   });
 }

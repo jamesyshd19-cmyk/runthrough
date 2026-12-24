@@ -1,7 +1,7 @@
 // Saving plans in the browser. The caller passes the storage in, so a test can use a fake one.
 // Any call to the storage can throw: the browser can block it, or it can be full.
-import { LIMITS, OUTCOMES, createPlan, mergePlans, mergeRuns, normalizePlan } from "./plan.js";
-import { fromFile } from "./share.js";
+import { LIMITS, OUTCOMES, cleanMarks, createPlan, mergePlans, mergeRuns, normalizePlan } from "./plan.js";
+import { fromText } from "./share.js";
 
 const PLAN_START = "runthrough:plan:";
 const BETA_KEY = "runthrough:plan"; // the first beta saved its only plan here
@@ -37,7 +37,7 @@ function writePlan(storage, plan, now) {
  */
 export function savePlan(storage, plan, now = Date.now()) {
   return worked(() => {
-    const saved = openPlan(storage, plan.id);
+    const saved = openCopy(storage, plan.id);
     if (saved.problem !== null && saved.problem !== "missing") throw new Error(`The saved copy is ${saved.problem}`);
     writePlan(storage, saved.plan ? mergePlans(plan, saved.plan) : plan, now);
     storage.setItem(LAST_KEY, plan.id);
@@ -46,10 +46,27 @@ export function savePlan(storage, plan, now = Date.now()) {
 
 /** Reads saved text. Throws a PlanError if the text is not a plan. */
 export function readSaved(text) {
-  return fromFile(text);
+  return fromText(text);
 }
 
+/**
+ * Like `readSaved`, with the marks that say when each field was edited. Only tabs need them, to join their copies.
+ * An older version of the app saves no marks. Then the copy has none.
+ */
+export function readCopy(text) {
+  return addMarks(readSaved(text), JSON.parse(text).marks);
+}
+
+const addMarks = (plan, marks) => (marks ? { ...plan, marks: cleanMarks(marks, plan) } : plan);
+
+/** The marks stay out of the plan on the screen, so a file or a link never carries them. */
 export function openPlan(storage, id) {
+  const { plan, problem } = openCopy(storage, id);
+  if (plan) delete plan.marks;
+  return { plan, problem };
+}
+
+export function openCopy(storage, id) {
   let text;
   try {
     text = storage.getItem(planKey(id));
@@ -59,7 +76,7 @@ export function openPlan(storage, id) {
   if (text === null) return { plan: null, problem: "missing" };
   try {
     // Use the id from the key. If the text holds another id, a save would overwrite another project.
-    return { plan: { ...readSaved(text), id }, problem: null };
+    return { plan: { ...readCopy(text), id }, problem: null };
   } catch {
     return { plan: null, problem: "unreadable" };
   }
@@ -194,7 +211,8 @@ function cleanSession(session, stepCount) {
 export function loadRunInProgress(tabStorage, now) {
   try {
     const value = JSON.parse(tabStorage.getItem(RUN_KEY));
-    const plan = normalizePlan(value.plan);
+    // With the marks, the page still knows after a reload which edits it has seen.
+    const plan = addMarks(normalizePlan(value.plan), value.plan.marks);
     const session = cleanSession(value.session, plan.steps.length);
     const savedAt = new Date(value.savedAt);
     const isRecent = now - savedAt.getTime() <= MAX_RUN_AGE; // false for a date we cannot read

@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { scenario, until } from "./browser.js";
 import { controls } from "./controls.js";
@@ -62,6 +64,27 @@ scenario("opening an old file and undoing a step deletion keep practice history"
   await a.click(/^Undo$/i);
   await until(async () => await b.value('[id^="title-"]') === plan.steps[0].title, "Undo did not reach tab B");
   await checkRuns(tabs, ["First run", "Second run", "Shorter run"]);
+});
+
+scenario("a reload during a run keeps what another tab saved, also after a file from a clock that is ahead", async open => {
+  const tabs = await pair(open);
+  const { a, b, plan } = tabs;
+  const path = join(a.directory, "ahead.json");
+  const steps = [{ ...plan.steps[0], owner: "Dee" }, ...plan.steps.slice(1)];
+  await writeFile(path, JSON.stringify({ ...plan, steps, edited: { steps: Date.now() + 120_000 } }));
+  await a.upload(path, { join: true });
+  await until(async () => await b.value('[id^="owner-"]') === "Dee", "The file did not reach tab B");
+  await a.start();
+  await b.fill('[id^="title-"]', "Written during the run");
+  await until(async () => (await stored(a, plan.id)).steps[0].title === "Written during the run", "The edit did not reach tab A");
+  await a.go();
+  await a.click(/^Continue the run$/i);
+  await a.wait('[role="timer"]');
+  await a.save("After the reload");
+  await checkRuns(tabs, ["After the reload"]);
+  for (const page of [a, b]) {
+    assert.deepEqual([await page.value('[id^="title-"]'), await page.value('[id^="owner-"]')], ["Written during the run", "Dee"]);
+  }
 });
 
 scenario("a run stays with its plan when another tab changes projects", async open => {
@@ -162,10 +185,10 @@ scenario("clearing storage during a run leaves the demo available to save", asyn
   assert.equal((await stored(a, plan.id)).runs[0].note, "Recovered");
 });
 
-// Both tabs type at the same time, in different parts of the plan. A simple list of what must survive is enough.
+// Both tabs type at the same time, in different fields. Some are in the same part of the plan, such as one step. A simple list of what must survive is enough.
 scenario("random edits in two tabs all survive, on the screens and after a reload", async open => {
   const { a, b } = await pair(open);
-  const parts = ["#name", "#moment", "#backup-action", '[id^="title-"]', "#limit"];
+  const parts = ["#name", "#moment", "#backup-trigger", "#backup-action", '[id^="title-"]', '[id^="owner-"]', "#limit"];
   const expected = {};
   let seed = 4242;
   const random = count => {

@@ -1,0 +1,603 @@
+// Several tabs with the same plan, where each write arrives late at the other tabs.
+// This runs the real src/ui/state.js. Only the page, the storage and the clock are fake.
+import { mock, test } from "node:test";
+import assert from "node:assert/strict";
+import { addRun, changedParts, createItem, createPlan, createQuestion, createStep, deleteRun } from "../src/plan.js";
+import { fromFile, toFile } from "../src/share.js";
+import { loadRunInProgress, openPlan, planKey, saveRunInProgress } from "../src/storage.js";
+
+mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.parse("2026-01-10T12:00:00.000Z") });
+
+// ---------- A small page ----------
+
+let current = null; // The tab whose code runs now.
+const part = () => ({ addEventListener() {}, contains: () => true, hidden: false, textContent: "" });
+const field = { matches: () => true, scrollIntoView() {} };
+const body = { matches: () => false };
+globalThis.document = {
+  querySelector: () => null,
+  getElementById: (id) => (current ? current.page[id] ??= part() : part()),
+  hasFocus: () => true,
+  get activeElement() { return current?.isTyping ? field : body; },
+};
+globalThis.window = { addEventListener() {} };
+
+// ---------- A browser with one process for each tab ----------
+
+/**
+ * Chrome gives each process its own copy of the storage. A write changes that copy at once, and goes to the
+ * main process. That one puts all writes in one order and tells every tab. While a tab waits for its own
+ * write to come back, it does not put writes of others in its copy, but it does get their events.
+ */
+function createBrowser(delay) {
+  const saved = new Map();
+  const tabs = [];
+  let writes = 0;
+  // Messages of one tab stay in order, also when a later one is faster.
+  const send = (line, action) => {
+    line.last = Math.max(Date.now() + (line.delay ?? delay()), line.last);
+    setTimeout(action, line.last - Date.now());
+  };
+
+  function write(source, key, value) {
+    source.copy.set(key, value);
+    source.waiting.set(key, (source.waiting.get(key) ?? 0) + 1);
+    send(source.up, () => {
+      const old = saved.get(key) ?? null;
+      saved.set(key, value);
+      writes += 1;
+      for (const tab of tabs) send(tab.down, () => receive(tab, source, key, value, old));
+    });
+  }
+
+  function receive(tab, source, key, value, old) {
+    if (tab === source) {
+      tab.waiting.set(key, tab.waiting.get(key) - 1);
+      return;
+    }
+    if (!tab.waiting.get(key)) tab.copy.set(key, value);
+    if (value !== old && !tab.isClosed) run(tab, () => tab.listeners.storage?.({ storageArea: tab.storage, key, newValue: value }));
+  }
+
+  async function open() {
+    const tab = { page: {}, listeners: {}, copy: new Map(saved), waiting: new Map(), up: { last: 0 }, down: { last: 0 } };
+    tab.storage = {
+      get length() { return tab.copy.size; },
+      key: (index) => [...tab.copy.keys()][index] ?? null,
+      getItem: (key) => tab.copy.get(key) ?? null,
+      setItem: (key, value) => write(tab, key, value),
+    };
+    window.localStorage = tab.storage;
+    window.sessionStorage = { getItem: () => null, setItem() {} };
+    window.addEventListener = (type, action) => { tab.listeners[type] = action; };
+    current = tab;
+    tab.state = await import(`../src/ui/state.js?tab=${count += 1}`);
+    tab.state.listenForOtherTabs();
+    current = null;
+    tabs.push(tab);
+    return tab;
+  }
+  return { open, saved, tabs, countWrites: () => writes };
+}
+let count = 0;
+
+function run(tab, action) {
+  current = tab;
+  try {
+    return action(tab.state);
+  } finally {
+    current = null;
+  }
+}
+
+/** An edit in a field: the page changes the plan, and then saves it. */
+const edit = (tab, change) => run(tab, ({ app, changed }) => { change(app.plan); changed(); });
+/** An edit that draws the page again, such as a move. */
+const replace = (tab, change) => run(tab, ({ app, replacePlan }) => replacePlan(change(app.plan)));
+/** One millisecond at a time. In a longer tick, an answer to a message would come too late. */
+function wait(ms) {
+  for (let tick = 0; tick < ms; tick += 1) mock.timers.tick(1);
+}
+
+const step = (id) => createStep({ id, title: id });
+function startingPlan() {
+  return {
+    ...createPlan(),
+    name: "Plant Pal",
+    steps: ["a", "b", "c"].map(step),
+    submission: { dueAt: "", items: ["i", "j"].map((id) => createItem({ id, text: id })) },
+    questions: ["p", "q"].map((id) => createQuestion({ id, text: id })),
+  };
+}
+
+/** Opens tabs that all show the same saved plan. */
+async function openTabs(number, delay = () => 10) {
+  const browser = createBrowser(delay);
+  const plan = startingPlan();
+  browser.saved.set(planKey(plan.id), JSON.stringify(plan));
+  const tabs = [];
+  for (let index = 0; index < number; index += 1) tabs.push(await browser.open());
+  return { browser, tabs, id: plan.id };
+}
+
+/** Waits until nothing moves. Then all tabs and the storage must have the same plan. Returns it. */
+function settle({ browser, tabs, id }, message = "") {
+  wait(1000);
+  const before = browser.countWrites();
+  wait(500);
+  assert.equal(browser.countWrites(), before, `The tabs do not stop saving. ${message}`);
+  const last = { getItem: (key) => browser.saved.get(key) ?? null };
+  const { plan } = openPlan(last, id);
+  for (const { state } of tabs) {
+    assert.deepEqual(changedParts(state.app.plan, plan), [], `A tab shows another plan. ${message}`);
+    assert.deepEqual(state.app.plan.runs.map((run) => run.id), plan.runs.map((run) => run.id), message);
+  }
+  return plan;
+}
+
+const ids = (list) => list.map((entry) => entry.id);
+const practice = (id) => ({ id, at: new Date().toISOString(), presenter: "", outcome: "worked", seconds: 60, steps: [], note: id });
+
+// ---------- Edits at the same moment ----------
+
+const move = (plan) => ({ ...plan, steps: [plan.steps[1], plan.steps[0], ...plan.steps.slice(2)] });
+const withStep = (id) => (plan) => ({ ...plan, steps: [...plan.steps, step(id)] });
+const withoutStep = (id) => (plan) => ({ ...plan, steps: plan.steps.filter((entry) => entry.id !== id) });
+const write = (change) => (tab) => edit(tab, change);
+const draw = (change) => (tab) => replace(tab, change);
+
+const SAME_MOMENT = {
+  "an owner and a move": [
+    write((plan) => { plan.steps[0].owner = "Dee"; }), draw(move),
+    (plan) => [ids(plan.steps).join(""), plan.steps[1].owner], ["bac", "Dee"],
+  ],
+  "both backup fields": [
+    write((plan) => { plan.backup.trigger = "Theirs"; }), write((plan) => { plan.backup.action = "Ours"; }),
+    (plan) => plan.backup, { trigger: "Theirs", action: "Ours" },
+  ],
+  "two fields of one step": [
+    write((plan) => { plan.steps[0].title = "New"; }), write((plan) => { plan.steps[0].notes = "Say it"; }),
+    (plan) => [plan.steps[0].title, plan.steps[0].notes], ["New", "Say it"],
+  ],
+  "two new steps": [draw(withStep("x")), draw(withStep("y")), (plan) => ids(plan.steps).sort(), ["a", "b", "c", "x", "y"]],
+  "a deleted step and a new step": [draw(withoutStep("a")), draw(withStep("x")), (plan) => ids(plan.steps), ["b", "c", "x"]],
+  "a deleted step and a move": [draw(withoutStep("c")), draw(move), (plan) => ids(plan.steps), ["b", "a"]],
+  "a deleted step and new text in it": [
+    draw(withoutStep("a")), write((plan) => { plan.steps[0].notes = "Keep me"; }),
+    (plan) => plan.steps.find((entry) => entry.id === "a")?.notes, "Keep me",
+  ],
+  "two deleted steps": [draw(withoutStep("a")), draw(withoutStep("b")), (plan) => ids(plan.steps), ["c"]],
+  "a done item and the deadline": [
+    write((plan) => { plan.submission.items[0].done = true; }), write((plan) => { plan.submission.dueAt = "2026-01-11T12:00:00.000Z"; }),
+    (plan) => [plan.submission.items[0].done, plan.submission.dueAt], [true, "2026-01-11T12:00:00.000Z"],
+  ],
+  "an answer and the owner of another question": [
+    write((plan) => { plan.questions[0].answer = "Yes"; }), write((plan) => { plan.questions[1].owner = "Ben"; }),
+    (plan) => [plan.questions[0].answer, plan.questions[1].owner], ["Yes", "Ben"],
+  ],
+  "two practice runs": [
+    draw((plan) => addRun(plan, practice("one"))), draw((plan) => addRun(plan, practice("two"))),
+    (plan) => ids(plan.runs).sort(), ["one", "two"],
+  ],
+  "a practice run and new text": [
+    draw((plan) => addRun(plan, practice("one"))), write((plan) => { plan.steps[0].title = "New"; }),
+    (plan) => [ids(plan.runs), plan.steps[0].title], [["one"], "New"],
+  ],
+};
+
+for (const [name, [one, two, look, expected]] of Object.entries(SAME_MOMENT)) {
+  test(`edits in two tabs at the same moment both stay: ${name}`, async () => {
+    // Each tab goes first once. The second edit comes before the first one arrives.
+    for (const gap of [0, 1, 5, 12, 19]) {
+      for (const isTyping of [false, true]) {
+        for (const swap of [false, true]) {
+          const all = await openTabs(2);
+          const [a, b] = all.tabs;
+          a.isTyping = isTyping;
+          const actions = swap ? [() => two(b), () => one(a)] : [() => one(a), () => two(b)];
+          actions[0]();
+          wait(gap);
+          actions[1]();
+          wait(100);
+          a.isTyping = false;
+          a.listeners.blur?.();
+          assert.deepEqual(look(settle(all)), expected, JSON.stringify({ gap, isTyping, swap }));
+        }
+      }
+    }
+  });
+}
+
+test("when two tabs write the same field, the last edit wins in both", async () => {
+  for (const gap of [0, 1, 5, 12, 19, 40]) {
+    const all = await openTabs(2);
+    const [a, b] = all.tabs;
+    edit(a, (plan) => { plan.steps[0].title = "First"; });
+    wait(gap);
+    edit(b, (plan) => { plan.steps[0].title = "Second"; });
+    // At the same millisecond there is no last one, but both tabs choose the same.
+    if (gap > 0) assert.equal(settle(all).steps[0].title, "Second");
+    else assert.match(settle(all).steps[0].title, /^(First|Second)$/);
+  }
+});
+
+test("an edit is not lost when its tab closes at once, or when the other tab practises", async () => {
+  for (const isRunning of [false, true]) {
+    const all = await openTabs(2);
+    const [a, b] = all.tabs;
+    edit(a, (plan) => { plan.steps[0].owner = "Dee"; });
+    edit(b, (plan) => { plan.steps[0].title = "New"; });
+    a.isClosed = true;
+    b.state.app.running = isRunning;
+    all.tabs = [b];
+    wait(100);
+    const { plan } = openPlan({ getItem: (key) => all.browser.saved.get(key) ?? null }, all.id);
+    assert.deepEqual([plan.steps[0].title, plan.steps[0].owner], ["New", "Dee"]);
+    if (isRunning) assert.equal(b.state.app.plan.steps[0].owner, ""); // the demo does not change during the run
+    b.state.app.running = false;
+    run(b, ({ catchUp }) => catchUp());
+    assert.equal(settle(all).steps[0].owner, "Dee");
+  }
+});
+
+test("Undo puts a step back in its place, also while another tab saves", async () => {
+  for (const gap of [0, 5, 15]) {
+    const all = await openTabs(2);
+    const [a, b] = all.tabs;
+    run(a, ({ app, replaceWithUndo }) => replaceWithUndo(withoutStep("a")(app.plan), "Deleted."));
+    wait(100);
+    run(a, ({ undoLast }) => undoLast());
+    wait(gap);
+    edit(b, (plan) => { plan.steps[0].notes = "From B"; });
+    const plan = settle(all);
+    assert.deepEqual([ids(plan.steps).join(""), plan.steps[1].notes], ["abc", "From B"]);
+  }
+});
+
+test("the plan of the page never has the marks, and the saved copy has them", async () => {
+  const all = await openTabs(2);
+  edit(all.tabs[0], (plan) => { plan.steps[0].title = "New"; });
+  settle(all);
+  for (const { state } of all.tabs) assert.equal("marks" in state.app.plan, false);
+  const { marks } = JSON.parse(all.browser.saved.get(planKey(all.id)));
+  assert.deepEqual(Object.keys(marks.times), ["steps/a/title"]);
+  const later = await all.browser.open();
+  assert.equal(later.state.app.plan.steps[0].title, "New");
+  assert.equal("marks" in later.state.app.plan, false);
+});
+
+/** The rule of version 0.3.0, which has no marks: the newest edit wins for a whole part, and at the same time the larger text. */
+function joinAsOldVersion(plan, other) {
+  const isNewer = (part) => {
+    const [ours, theirs] = [plan.edited[part] ?? 0, other.edited[part] ?? 0];
+    return theirs > ours || (theirs === ours && ours > 0 && JSON.stringify(other[part]) > JSON.stringify(plan[part]));
+  };
+  const joined = { ...plan, edited: { ...plan.edited } };
+  for (const part of ["name", "moment", "limitSeconds", "backup", "steps", "submission", "questions"].filter(isNewer)) {
+    joined[part] = other[part];
+    joined.edited[part] = other.edited[part];
+  }
+  return joined;
+}
+
+/** Makes `tab` a tab that still has version 0.3.0. Returns a function for an edit in it. */
+function makeOld(tab, id) {
+  const read = (text) => {
+    const { marks, savedAt, ...plan } = JSON.parse(text);
+    return plan;
+  };
+  let plan = read(tab.storage.getItem(planKey(id)));
+  const sync = (other) => {
+    const stored = read(tab.storage.getItem(planKey(id)));
+    plan = [stored, other].reduce(joinAsOldVersion, plan);
+    if (JSON.stringify(joinAsOldVersion(stored, plan)) !== JSON.stringify(stored)) tab.storage.setItem(planKey(id), JSON.stringify(plan));
+  };
+  tab.listeners.storage = ({ key, newValue }) => { if (key === planKey(id)) sync(read(newValue)); };
+  return (change) => {
+    plan = structuredClone(plan);
+    change(plan);
+    plan.edited.steps = Date.now();
+    sync(plan);
+  };
+}
+
+test("two new tabs and one with an older version stop saving, and say so if an edit may be lost", async () => {
+  // How long a message of each tab takes, to and from the main process. With the last ones, the tabs never stopped by themselves.
+  for (const delays of [[[1, 1], [1, 1], [1, 1]], [[10, 10], [10, 10], [10, 10]], [[4, 8], [2, 3], [6, 3]]]) {
+    const all = await openTabs(3);
+    const { browser, tabs, tabs: [old, a, b], id } = all;
+    tabs.forEach((tab, index) => { [tab.up.delay, tab.down.delay] = delays[index]; });
+    makeOld(old, id)((plan) => { plan.steps[0].title = "From the old tab"; });
+    wait(1);
+    edit(a, (plan) => { plan.steps[1].owner = "From A"; });
+    wait(4);
+    edit(b, (plan) => { plan.steps[2].notes = "From B"; });
+    wait(4000);
+    const writes = browser.countWrites();
+    assert.ok(writes < 500, `${writes} writes`);
+    wait(2000);
+    assert.equal(browser.countWrites(), writes);
+
+    // A tab with an edit that is not in the storage must say so.
+    const saved = openPlan({ getItem: (key) => browser.saved.get(key) ?? null }, id).plan;
+    for (const tab of [a, b]) {
+      if (changedParts(tab.state.app.plan, saved).length > 0) assert.match(tab.page["message-text"].textContent, /older version/);
+    }
+    // The next edit is saved again.
+    old.isClosed = true;
+    all.tabs = [a, b];
+    edit(a, (plan) => { plan.steps[0].owner = "Dee"; });
+    assert.equal(settle(all).steps[0].owner, "Dee");
+  }
+});
+
+// ---------- A reload during a practice run ----------
+
+/** What src/ui/stage.js does: it remembers the run, the page loads again, and the user goes on and saves the run. */
+async function reloadDuringRun(all, tab, between) {
+  const saved = new Map();
+  const session = { getItem: (key) => saved.get(key) ?? null, setItem: (key, value) => saved.set(key, value) };
+  tab.state.app.running = true;
+  const plan = run(tab, ({ planWithMarks }) => planWithMarks());
+  const time = { index: 0, spent: plan.steps.map(() => 0), since: null, broke: false };
+  assert.ok(saveRunInProgress(session, { planId: all.id, plan, runId: "one", session: time, savedAt: new Date().toISOString() }));
+  between();
+  tab.isClosed = true;
+  const next = await all.browser.open();
+  all.tabs[all.tabs.indexOf(tab)] = next;
+  const last = loadRunInProgress(session, Date.now());
+  run(next, ({ switchTo }) => switchTo({ ...last.plan, id: last.planId }, ""));
+  assert.equal("marks" in next.state.app.plan, false);
+  next.state.app.running = true;
+  wait(100);
+  next.state.app.running = false;
+  run(next, ({ newestPlan, replacePlan }) => replacePlan(addRun(newestPlan(), practice("one"))));
+}
+
+test("a reload during a run keeps the edits of another tab, also with times from a clock that is ahead", async () => {
+  const all = await openTabs(2);
+  const [a, b] = all.tabs;
+  const file = structuredClone(a.state.app.plan);
+  file.steps[0].owner = "Dee";
+  file.edited.steps = Date.now() + 120_000;
+  run(a, ({ joinWithUndo }) => joinWithUndo(file, "Joined."));
+  wait(100);
+  await reloadDuringRun(all, a, () => {
+    edit(b, (plan) => { plan.steps[1].notes = "From B"; });
+    wait(100);
+  });
+  const plan = settle(all);
+  assert.deepEqual([plan.steps[0].owner, plan.steps[1].notes, ids(plan.runs)], ["Dee", "From B", ["one"]]);
+});
+
+test("a reload during a run keeps an edit that the screen did not show before the run", async () => {
+  const all = await openTabs(2);
+  const [a, b] = all.tabs;
+  a.isTyping = true;
+  edit(b, (plan) => { plan.steps[1].notes = "From B"; });
+  wait(100);
+  edit(a, (plan) => { plan.steps[0].title = "From A"; });
+  assert.equal(a.state.app.plan.steps[1].notes, "");
+  a.isTyping = false;
+  await reloadDuringRun(all, a, () => wait(100));
+  const plan = settle(all);
+  assert.deepEqual([plan.steps[0].title, plan.steps[1].notes], ["From A", "From B"]);
+});
+
+test("an edit after a time that is far in the future is still saved", async () => {
+  for (const time of [Number.MAX_SAFE_INTEGER, 8.64e15, Date.now() + 40 * 86_400_000]) {
+    const all = await openTabs(2);
+    const [a, b] = all.tabs;
+    const file = fromFile(toFile({ ...a.state.app.plan, name: "File", edited: { name: time } }));
+    run(a, ({ joinWithUndo }) => joinWithUndo(file, "Joined."));
+    wait(100);
+    for (const [tab, name] of [[a, "From A"], [b, "From B"]]) {
+      edit(tab, (plan) => { plan.name = name; });
+      assert.equal(settle(all, String(time)).name, name);
+    }
+  }
+  // The same in the storage. Only somebody who changes it by hand can write such a time there.
+  for (const time of [Number.MAX_SAFE_INTEGER, 8.64e15, 8.64e15 - 1, 8.64e15 - 2]) {
+    for (const marks of [undefined, { base: {}, times: { name: time, "steps/a/title": time }, gone: {} }]) {
+      const all = await openTabs(0);
+      all.browser.saved.set(planKey(all.id), JSON.stringify({ ...startingPlan(), id: all.id, edited: { name: time, steps: time }, marks }));
+      all.tabs.push(await all.browser.open(), await all.browser.open());
+      const [a, b] = all.tabs;
+      edit(a, (plan) => { plan.name = "From A"; });
+      edit(b, (plan) => { plan.steps[0].title = "From B"; });
+      const plan = settle(all, `${time} ${Boolean(marks)}`);
+      assert.deepEqual([plan.name, plan.steps[0].title], ["From A", "From B"]);
+    }
+  }
+});
+
+test("when two tabs delete the last steps, a deleted step comes back only if there is no other step", async () => {
+  const start = async (number) => {
+    const all = await openTabs(number);
+    replace(all.tabs[0], withoutStep("c"));
+    wait(100);
+    return all;
+  };
+  const three = await start(3);
+  replace(three.tabs[0], withoutStep("a"));
+  wait(1);
+  replace(three.tabs[1], withoutStep("b"));
+  wait(1);
+  replace(three.tabs[2], withStep("z"));
+  assert.deepEqual(ids(settle(three).steps), ["z"]);
+
+  // Without the third tab, one step stays. It does not go away when a user who sees it adds a step or writes in it.
+  for (const next of [draw(withStep("z")), write((plan) => { plan.steps[0].notes = "Keep me"; })]) {
+    const two = await start(2);
+    replace(two.tabs[0], withoutStep("a"));
+    replace(two.tabs[1], withoutStep("b"));
+    const [left, ...others] = settle(two).steps;
+    assert.equal(others.length, 0);
+    next(two.tabs[1]);
+    assert.equal(settle(two).steps[0].id, left.id);
+    replace(two.tabs[0], withStep("y"));
+    assert.equal(settle(two).steps[0].id, left.id);
+  }
+
+  // One tab writes in that step, and the other one adds a step before it can see the text. Both stay.
+  const late = await start(2);
+  replace(late.tabs[0], withoutStep("a"));
+  replace(late.tabs[1], withoutStep("b"));
+  const [{ id }] = settle(late).steps;
+  wait(1000);
+  write((plan) => { plan.steps[0].title = "Written"; })(late.tabs[1]);
+  wait(3);
+  draw(withStep("z"))(late.tabs[0]);
+  const { steps } = settle(late);
+  assert.deepEqual([ids(steps).sort(), steps.find((step) => step.id === id).title], [[id, "z"], "Written"]);
+});
+
+// ---------- Random edits ----------
+
+const TEXTS = {
+  steps: ["title", "owner", "notes"],
+  items: ["text", "owner"],
+  questions: ["text", "answer", "owner"],
+};
+const listIn = (plan, name) => (name === "items" ? plan.submission.items : plan[name]);
+const withList = (plan, name, list) =>
+  (name === "items" ? { ...plan, submission: { ...plan.submission, items: list } } : { ...plan, [name]: list });
+const create = { steps: createStep, items: createItem, questions: createQuestion };
+
+/** Writes down what each person did and saw. This decides what must be left at the end, without the rules of the app. */
+function createLog() {
+  const writes = new Map(); // field → [{ time, value }]
+  const deletions = new Map(); // entry → [{ field: value on that screen }]
+  const newest = (key) => {
+    const all = writes.get(key) ?? [];
+    const time = Math.max(0, ...all.map((entry) => entry.time));
+    return { time, values: all.filter((entry) => entry.time === time).map((entry) => entry.value) };
+  };
+  const timeOf = (key, value) => (writes.get(key) ?? []).find((entry) => entry.value === value)?.time ?? 0;
+  return {
+    write: (key, value) => writes.set(key, [...(writes.get(key) ?? []), { time: Date.now(), value }]),
+    remove: (key, entry) => deletions.set(key, [...(deletions.get(key) ?? []), entry]),
+    newest,
+    /** True if somebody deleted this entry and saw the last text of this field then. If that is so for each field, the entry is gone. */
+    isDeleted: (key, field) => (deletions.get(key) ?? []).some((seen) =>
+      timeOf(`${key}/${field}`, seen[field]) >= newest(`${key}/${field}`).time),
+  };
+}
+
+async function playRound(seed) {
+  let state = seed;
+  const random = (count) => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return Math.floor(state / 2 ** 32 * count);
+  };
+  const pick = (list) => list[random(list.length)];
+  const slowest = pick([5, 40, 200]);
+  const all = await openTabs(2 + random(2), () => 1 + random(slowest));
+  const { browser, tabs, id } = all;
+  const log = createLog();
+  const entries = new Map(Object.keys(TEXTS).flatMap((name) =>
+    listIn(tabs[0].state.app.plan, name).map((entry) => [`${name}/${entry.id}`, name])));
+  const runs = { added: [], deleted: [] };
+  let number = 0;
+  let lastClose = Date.now();
+
+  const actions = {
+    text(tab) {
+      const key = pick(["name", "moment", "trigger", "action"]);
+      const value = `${key} ${number += 1}`;
+      log.write(key, value);
+      edit(tab, (plan) => { (key in plan ? plan : plan.backup)[key] = value; });
+    },
+    entry(tab) {
+      const name = pick(Object.keys(TEXTS));
+      const list = listIn(tab.state.app.plan, name);
+      if (list.length === 0) return;
+      const index = random(list.length);
+      const field = pick(TEXTS[name]);
+      const value = `${field} ${number += 1}`;
+      log.write(`${name}/${list[index].id}/${field}`, value);
+      edit(tab, (plan) => { listIn(plan, name)[index][field] = value; });
+    },
+    add(tab) {
+      const name = pick(Object.keys(TEXTS));
+      if (listIn(tab.state.app.plan, name).length >= 8) return;
+      const entry = create[name]({ id: `new${number += 1}` });
+      entries.set(`${name}/${entry.id}`, name);
+      for (const field of TEXTS[name]) log.write(`${name}/${entry.id}/${field}`, entry[field]);
+      replace(tab, (plan) => withList(plan, name, [...listIn(plan, name), entry]));
+    },
+    remove(tab) {
+      const name = pick(Object.keys(TEXTS));
+      // The first step always stays. Another test deletes all steps.
+      const entry = pick(listIn(tab.state.app.plan, name).filter((other) => other.id !== "a"));
+      if (!entry) return;
+      log.remove(`${name}/${entry.id}`, structuredClone(entry));
+      replace(tab, (plan) => withList(plan, name, listIn(plan, name).filter((other) => other.id !== entry.id)));
+    },
+    move(tab) {
+      if (tab.state.app.plan.steps.length > 1) replace(tab, move);
+    },
+    practise(tab) {
+      runs.added.push(`run${number += 1}`);
+      replace(tab, (plan) => addRun(plan, practice(runs.added.at(-1))));
+    },
+    forget(tab) {
+      const old = pick(tab.state.app.plan.runs);
+      if (!old) return;
+      runs.deleted.push(old.id);
+      replace(tab, (plan) => deleteRun(plan, old.id));
+    },
+    type(tab) { tab.isTyping = true; },
+    leave(tab) {
+      tab.isTyping = false;
+      tab.listeners.blur();
+    },
+  };
+
+  for (let index = 0; index < 60; index += 1) {
+    const position = random(tabs.length);
+    const tab = tabs[position];
+    // Two tabs that close within one message have nobody left who knows both edits. So close one at a time.
+    if (random(25) === 0 && Date.now() - lastClose > 6 * slowest) {
+      tab.isClosed = true;
+      tabs[position] = await browser.open();
+      lastClose = Date.now();
+    } else if (tab.state.app.running) {
+      tab.state.app.running = false;
+      run(tab, ({ catchUp }) => catchUp());
+    } else if (random(20) === 0) tab.state.app.running = true;
+    else pick([actions.text, actions.entry, actions.entry, ...Object.values(actions)])(tab);
+    wait(pick([1, 1, 2, 5, slowest, 3 * slowest]));
+  }
+  for (const tab of tabs) {
+    actions.leave(tab);
+    tab.state.app.running = false;
+    run(tab, ({ catchUp }) => catchUp());
+  }
+
+  const message = `Seed ${seed}`;
+  const plan = settle(all, message);
+  const check = (key, value) => {
+    const { values } = log.newest(key);
+    if (values.length > 0) assert.ok(values.includes(value), `${message}: ${key} is "${value}", not "${values}"`);
+  };
+  for (const key of ["name", "moment"]) check(key, plan[key]);
+  for (const key of ["trigger", "action"]) check(key, plan.backup[key]);
+  for (const [key, name] of entries) {
+    const entry = listIn(plan, name).find((other) => `${name}/${other.id}` === key);
+    assert.equal(!entry, TEXTS[name].every((field) => log.isDeleted(key, field)), `${message}: ${key} is ${entry ? "back" : "lost"}`);
+    // An entry can stay for a new text in one field, after somebody deleted it with the last text of another field.
+    if (entry) for (const field of TEXTS[name].filter((other) => !log.isDeleted(key, other))) check(`${key}/${field}`, entry[field]);
+  }
+  assert.deepEqual(ids(plan.runs).sort(), runs.added.filter((run) => !runs.deleted.includes(run)).sort(), message);
+  return { writes: browser.countWrites(), size: browser.saved.get(planKey(id)).length };
+}
+
+// A fixed seed makes a failure come back. For a longer test: TAB_ROUNDS=500 node --test test/tabs.test.js
+test("random edits in two or three slow tabs all survive, and the tabs stop saving", async (t) => {
+  const rounds = Number(process.env.TAB_ROUNDS ?? 4);
+  const first = Number(process.env.TAB_SEED ?? 1);
+  let most = 0;
+  for (let seed = first; seed < first + rounds; seed += 1) most = Math.max(most, (await playRound(seed)).writes);
+  t.diagnostic(`Seeds ${first} to ${first + rounds - 1}. At most ${most} writes for 60 actions.`);
+});
