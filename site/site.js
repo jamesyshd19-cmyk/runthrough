@@ -13,7 +13,7 @@ button.addEventListener("click", async () => {
 
 // ---------- One plan for a team of any size ----------
 
-const TASKS = ["Read the sensor", "Send the message", "Build the page", "Save the values", "Draw the chart", "Record the backup"];
+const TASKS = ["Read the sensor", "Send the message", "Build the page", "Save the values", "Draw the chart", "Film a backup"];
 const TEAM = [["Ana", "red"], ["Ben", "blue"], ["Chloe", "green"], ["Dev", "pink"], ["Eli", "amber"], ["Fay", "teal"]];
 const MINUTES = 30;
 const svg = (name) => {
