@@ -3,6 +3,10 @@
 Clone the repository or extract the ZIP. Use Node.js 22 or newer.
 Run `npm start` in the project folder. No install step is needed.
 
+## Who decides
+
+James Yoshida started Runthrough and maintains it. Everyone can suggest a change with a pull request, and James decides what goes in. No one else can change the main branch. Your name stays on your commits, and GitHub shows you in the list of contributors.
+
 ## Follow a change through the code
 
 Start with [the rules](docs/how-it-works.md). For example, `src/readiness.js` takes a plan and returns check results.
