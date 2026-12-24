@@ -3,7 +3,7 @@
 // so it starts no builds, shows no pull request and never touches anyone's files.
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { TeamError, emptyTeam, readTeam } from "../../src/team.js";
+import { TeamError, emptyTeam, fileName, readTeam } from "../../src/team.js";
 
 const REF = "refs/runthrough/state";
 const FILE = "team.json";
@@ -144,9 +144,22 @@ export function openBranches(git) {
       } catch (error) {
         // Each version of Git has other words for it. Only a problem with the access or the connection is no reason to try again.
         if (left <= 1 || !error.message.startsWith(UNKNOWN)) throw error;
+        if (/remote prune|cannot create/.test(error.git)) await dropOldNames(remote);
       }
       await new Promise((resolve) => setTimeout(resolve, 50 + Math.random() * 200));
     }
+  }
+
+  /**
+   * This computer remembers a branch that somebody deleted. An old "fix" leaves no place for a new "fix/login", so no try would
+   * help. Only such names go, and not all old ones: a remembered branch can still show that a finished task is merged.
+   */
+  async function dropOldNames(remote) {
+    const place = `refs/remotes/${remote}/`;
+    const there = (await git(["ls-remote", remote, "refs/heads/*"])).split("\n").map((row) => row.split("\trefs/heads/")[1]).filter(Boolean);
+    const known = (await git(["for-each-ref", "--format=%(refname)", place])).split("\n").map((ref) => ref.slice(place.length));
+    const isInTheWay = (name) => !there.includes(name) && there.some((other) => other.startsWith(`${name}/`) || name.startsWith(`${other}/`));
+    for (const name of known.filter(isInTheWay)) await git(["update-ref", "--no-deref", "-d", place + name], { ok: true });
   }
 
   /** Gets all branches from GitHub. Never changes a file, the index or a branch of the person. */
@@ -223,10 +236,13 @@ export function openBranches(git) {
     });
   }
 
-  /** Refuses early if nobody can start yet, because there is nothing to start from. */
-  async function check() {
+  const isMainWords = ({ id, branch }) => `${branch} is the main branch of this repository, so ${id} cannot use it. Ask your team to add a new task.`;
+
+  /** Refuses early if this task cannot start: there is nothing to start from, or its work would go straight into the main branch. */
+  async function check(task) {
     const { remote, main: base } = await refresh();
     if (!await has(base)) throw new TeamError(`The repository on GitHub is empty. One person pushes a first commit to ${base.slice(remote.length + 1)}, then everyone starts from it.`);
+    if (task && `${remote}/${task.branch}` === base) throw new TeamError(isMainWords(task));
     return { remote, base };
   }
 
@@ -274,7 +290,7 @@ export function openBranches(git) {
     const rows = (await git(["ls-remote", "--symref", remote, "HEAD", ref])).split("\n").map((row) => row.split(/\s+/));
     const tip = (name) => rows.find((row) => row[1] === name && row[0] !== "ref:")?.[0] ?? "";
     const there = tip(ref), isThere = Boolean(there);
-    if (rows.some((row) => row[0] === "ref:" && row[1] === ref)) throw new TeamError(`${branch} is the main branch of this repository, so ${id} cannot use it. Ask your team to add a new task.`);
+    if (rows.some((row) => row[0] === "ref:" && row[1] === ref)) throw new TeamError(isMainWords({ id, branch }));
     // The next person gets the branch of the task, the main branch and finished work. Work anywhere else is not safe.
     let safe = [there, tip("HEAD"), ...finished.map((task) => task.commit)].filter(Boolean);
     if ((await Promise.all(safe.map(has))).includes(false)) await getBranches(remote);
@@ -407,9 +423,32 @@ export function openBranches(git) {
     return [...new Set(sides.flatMap((side) => [...side.other]))].filter((file) => {
       const from = sides.filter((side) => side.moved.has(file));
       if (!(from.length ? from : [main]).every((side) => side.other.has(file))) return false;
-      if (from.length > 1) throw new TeamError(`The Git on this computer is too old to check ${file}, because two finished branches changed it. Install Git 2.38 or newer, then finish the task again.`);
+      if (from.length > 1) throw new TeamError(`The Git on this computer is too old to check ${fileName(file)}, because two finished branches changed it. Install Git 2.38 or newer, then finish the task again.`);
       return true;
     });
+  }
+
+  /** The files that this commit changed itself and that are not in the main branch yet. */
+  async function newFiles(ref, base, earlier, finished) {
+    const started = await git(["merge-base", base, ref]).catch(() => base);
+    const commits = earlier.map((item) => item.commit).filter(Boolean);
+    for (const { commit } of finished) if (await isIn(commit, ref)) commits.push(commit);
+    const [own, inMain, notInMain] = await Promise.all([ownWork(started, ref, commits), between(started, base), between(base, ref)]);
+    return own.filter((file) => !inMain.has(file) || notInMain.has(file));
+  }
+
+  /**
+   * The answer for a task that ends without code. If its branch still has work, nobody would merge it, and the board would
+   * say that the main branch has everything. A branch that is merged, empty or gone is fine.
+   */
+  async function noWork(task, earlier, finished) {
+    if (await isOnGitHub(task)) {
+      const { remote, base } = await check();
+      const ref = await git(["rev-parse", "--verify", `refs/remotes/${remote}/${task.branch}^{commit}`]);
+      const files = await isMerged(ref, base) ? [] : await newFiles(ref, base, earlier, finished);
+      if (files.length) throw new TeamError(`The branch ${task.branch} on GitHub has work that is not in the main branch: ${files.slice(0, 5).map(fileName).join(", ")}. Finish ${task.id} without withoutCode, so that the team can merge it. If the main branch has this work in another form, or if nobody needs it, tell the user. Only the user decides that: they delete the branch on GitHub, and then you finish ${task.id} again.`);
+    }
+    return { files: [], commit: "", link: "" };
   }
 
   /**
@@ -428,11 +467,7 @@ export function openBranches(git) {
     }
     const [lost] = await missing(await missing(earlier, base), ref);
     if (lost) throw new TeamError(`Your branch does not have the finished work of ${lost.id} (${lost.owner}). Run: git merge --no-edit ${lost.commit}`);
-    const started = await git(["merge-base", base, ref]).catch(() => base);
-    const commits = earlier.map((item) => item.commit).filter(Boolean);
-    for (const { commit } of finished) if (await isIn(commit, ref)) commits.push(commit);
-    const [own, inMain, notInMain] = await Promise.all([ownWork(started, ref, commits), between(started, base), between(base, ref)]);
-    const files = own.filter((file) => !inMain.has(file) || notInMain.has(file)); // Without the work that is in the main branch already.
+    const files = await newFiles(ref, base, earlier, finished);
     if (!files.length) throw new TeamError(`The branch ${task.branch} on GitHub has no new work. Commit and push it first. If this task has no files, or its work is in the main branch already, finish it with withoutCode.`);
     return { files, commit: ref, link: pullRequestLink(await git(["remote", "get-url", remote]), base.slice(remote.length + 1), task.branch) };
   }
@@ -472,7 +507,7 @@ export function openBranches(git) {
   /** The name of the main branch on GitHub. */
   const mainName = async () => main ?? (await refresh(), main ?? "main");
 
-  return { check, startCommands, isOnGitHub, unsaved, pushedWork, merged, pushed, filesNamed, mainName };
+  return { check, startCommands, isOnGitHub, unsaved, pushedWork, noWork, merged, pushed, filesNamed, mainName };
 }
 
 /** The page on GitHub that opens a pull request. Never contains a login from the address. */
