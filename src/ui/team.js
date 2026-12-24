@@ -10,7 +10,7 @@ import { $, ask, isLive, keepFocus, make, project } from "./dom.js";
 import { app, onDraw, replaceWithUndo } from "./state.js";
 import { marble } from "./marble.js";
 import { drawBoard, drawMerge, drawMessages, drawPeople, drawPlan, everyone, moodOf, taskFacts, tick } from "./team-board.js";
-import { aloneNote, checked, count, listNames, nextThing, planWords, progress, savedWords, stateOf, theirWork, unread } from "./team-words.js";
+import { aloneNote, checked, count, listNames, nextThing, planWords, progress, savedWords, stateOf, taskIn, theirWork, unread } from "./team-words.js";
 import { currentView, nameProject, onView, openView, setTasks, stayOnPlan } from "./views.js";
 
 const CHECK_MS = 15_000;
@@ -607,7 +607,7 @@ function connectForms() {
     event.preventDefault();
     const text = $("say-text").value;
     $("say-status").textContent = "";
-    const about = text.match(/\bT\d+\b/gi)?.map((id) => id.toUpperCase()).find((id) => view.team.tasks.some((task) => task.id === id)); // “T2 is ready” belongs to T2.
+    const about = taskIn(text, view.team.tasks);
     if (!(await send($("say-form"), "say-problem", { do: "say", to: $("say-to").value, text, task: about })).ok) return;
     if ($("say-text").value === text) $("say-text").value = ""; // The user may have written more in the meantime.
     $("say-status").textContent = about ? `Sent, about ${about}.` : "Sent.";
