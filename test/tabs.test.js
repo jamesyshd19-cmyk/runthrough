@@ -3,7 +3,8 @@
 import { mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { addRun, changedParts, createItem, createPlan, createQuestion, createStep, deleteRun } from "../src/plan.js";
-import { openPlan, planKey } from "../src/storage.js";
+import { fromFile, toFile } from "../src/share.js";
+import { loadRunInProgress, openPlan, planKey, saveRunInProgress } from "../src/storage.js";
 
 mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.parse("2026-01-10T12:00:00.000Z") });
 
@@ -34,7 +35,7 @@ function createBrowser(delay) {
   let writes = 0;
   // Messages of one tab stay in order, also when a later one is faster.
   const send = (line, action) => {
-    line.last = Math.max(Date.now() + delay(), line.last);
+    line.last = Math.max(Date.now() + (line.delay ?? delay()), line.last);
     setTimeout(action, line.last - Date.now());
   };
 
@@ -265,27 +266,142 @@ test("the plan of the page never has the marks, and the saved copy has them", as
   assert.equal("marks" in later.state.app.plan, false);
 });
 
-test("a tab with an older version of the app cannot make the tabs save forever", async () => {
-  const all = await openTabs(3);
-  const { browser, tabs: [a, b, old], id } = all;
-  // This version has no marks. It writes two old copies in turn, each with the newest time that it got.
-  let turn = 0;
-  old.listeners.storage = ({ key, newValue }) => {
-    if (key !== planKey(id)) return;
-    const { marks, ...plan } = JSON.parse(newValue);
-    old.storage.setItem(planKey(id), JSON.stringify({ ...plan, steps: ["a", "b"].slice(0, 1 + (turn += 1) % 2).map(step) }));
+/** The rule of version 0.3.0, which has no marks: the newest edit wins for a whole part, and at the same time the larger text. */
+function joinAsOldVersion(plan, other) {
+  const isNewer = (part) => {
+    const [ours, theirs] = [plan.edited[part] ?? 0, other.edited[part] ?? 0];
+    return theirs > ours || (theirs === ours && ours > 0 && JSON.stringify(other[part]) > JSON.stringify(plan[part]));
   };
-  edit(a, (plan) => { plan.steps[1].title = "From A"; });
-  edit(b, (plan) => { plan.steps[2].title = "From B"; });
-  wait(6000);
-  const before = browser.countWrites();
-  wait(2000);
-  assert.equal(browser.countWrites(), before);
-  // The next edit is saved again.
-  old.isClosed = true;
-  all.tabs = [a, b];
-  edit(a, (plan) => { plan.steps[0].owner = "Dee"; });
-  assert.equal(settle(all).steps[0].owner, "Dee");
+  const joined = { ...plan, edited: { ...plan.edited } };
+  for (const part of ["name", "moment", "limitSeconds", "backup", "steps", "submission", "questions"].filter(isNewer)) {
+    joined[part] = other[part];
+    joined.edited[part] = other.edited[part];
+  }
+  return joined;
+}
+
+/** Makes `tab` a tab that still has version 0.3.0. Returns a function for an edit in it. */
+function makeOld(tab, id) {
+  const read = (text) => {
+    const { marks, savedAt, ...plan } = JSON.parse(text);
+    return plan;
+  };
+  let plan = read(tab.storage.getItem(planKey(id)));
+  const sync = (other) => {
+    const stored = read(tab.storage.getItem(planKey(id)));
+    plan = [stored, other].reduce(joinAsOldVersion, plan);
+    if (JSON.stringify(joinAsOldVersion(stored, plan)) !== JSON.stringify(stored)) tab.storage.setItem(planKey(id), JSON.stringify(plan));
+  };
+  tab.listeners.storage = ({ key, newValue }) => { if (key === planKey(id)) sync(read(newValue)); };
+  return (change) => {
+    plan = structuredClone(plan);
+    change(plan);
+    plan.edited.steps = Date.now();
+    sync(plan);
+  };
+}
+
+test("two new tabs and one with an older version stop saving, and say so if an edit may be lost", async () => {
+  // How long a message of each tab takes, to and from the main process. With the last ones, the tabs never stopped by themselves.
+  for (const delays of [[[1, 1], [1, 1], [1, 1]], [[10, 10], [10, 10], [10, 10]], [[4, 8], [2, 3], [6, 3]]]) {
+    const all = await openTabs(3);
+    const { browser, tabs, tabs: [old, a, b], id } = all;
+    tabs.forEach((tab, index) => { [tab.up.delay, tab.down.delay] = delays[index]; });
+    makeOld(old, id)((plan) => { plan.steps[0].title = "From the old tab"; });
+    wait(1);
+    edit(a, (plan) => { plan.steps[1].owner = "From A"; });
+    wait(4);
+    edit(b, (plan) => { plan.steps[2].notes = "From B"; });
+    wait(4000);
+    const writes = browser.countWrites();
+    assert.ok(writes < 500, `${writes} writes`);
+    wait(2000);
+    assert.equal(browser.countWrites(), writes);
+
+    // A tab with an edit that is not in the storage must say so.
+    const saved = openPlan({ getItem: (key) => browser.saved.get(key) ?? null }, id).plan;
+    for (const tab of [a, b]) {
+      if (changedParts(tab.state.app.plan, saved).length > 0) assert.match(tab.page["message-text"].textContent, /older version/);
+    }
+    // The next edit is saved again.
+    old.isClosed = true;
+    all.tabs = [a, b];
+    edit(a, (plan) => { plan.steps[0].owner = "Dee"; });
+    assert.equal(settle(all).steps[0].owner, "Dee");
+  }
+});
+
+// ---------- A reload during a practice run ----------
+
+/** What src/ui/stage.js does: it remembers the run, the page loads again, and the user goes on and saves the run. */
+async function reloadDuringRun(all, tab, between) {
+  const saved = new Map();
+  const session = { getItem: (key) => saved.get(key) ?? null, setItem: (key, value) => saved.set(key, value) };
+  tab.state.app.running = true;
+  const plan = run(tab, ({ planWithMarks }) => planWithMarks());
+  const time = { index: 0, spent: plan.steps.map(() => 0), since: null, broke: false };
+  assert.ok(saveRunInProgress(session, { planId: all.id, plan, runId: "one", session: time, savedAt: new Date().toISOString() }));
+  between();
+  tab.isClosed = true;
+  const next = await all.browser.open();
+  all.tabs[all.tabs.indexOf(tab)] = next;
+  const last = loadRunInProgress(session, Date.now());
+  run(next, ({ switchTo }) => switchTo({ ...last.plan, id: last.planId }, ""));
+  assert.equal("marks" in next.state.app.plan, false);
+  next.state.app.running = true;
+  wait(100);
+  next.state.app.running = false;
+  run(next, ({ newestPlan, replacePlan }) => replacePlan(addRun(newestPlan(), practice("one"))));
+}
+
+test("a reload during a run keeps the edits of another tab, also with times from a clock that is ahead", async () => {
+  const all = await openTabs(2);
+  const [a, b] = all.tabs;
+  const file = structuredClone(a.state.app.plan);
+  file.steps[0].owner = "Dee";
+  file.edited.steps = Date.now() + 120_000;
+  run(a, ({ joinWithUndo }) => joinWithUndo(file, "Joined."));
+  wait(100);
+  await reloadDuringRun(all, a, () => {
+    edit(b, (plan) => { plan.steps[1].notes = "From B"; });
+    wait(100);
+  });
+  const plan = settle(all);
+  assert.deepEqual([plan.steps[0].owner, plan.steps[1].notes, ids(plan.runs)], ["Dee", "From B", ["one"]]);
+});
+
+test("a reload during a run keeps an edit that the screen did not show before the run", async () => {
+  const all = await openTabs(2);
+  const [a, b] = all.tabs;
+  a.isTyping = true;
+  edit(b, (plan) => { plan.steps[1].notes = "From B"; });
+  wait(100);
+  edit(a, (plan) => { plan.steps[0].title = "From A"; });
+  assert.equal(a.state.app.plan.steps[1].notes, "");
+  a.isTyping = false;
+  await reloadDuringRun(all, a, () => wait(100));
+  const plan = settle(all);
+  assert.deepEqual([plan.steps[0].title, plan.steps[1].notes], ["From A", "From B"]);
+});
+
+test("an edit after a time that is far in the future is still saved", async () => {
+  for (const time of [Number.MAX_SAFE_INTEGER, 8.64e15, Date.now() + 40 * 86_400_000]) {
+    const all = await openTabs(2);
+    const [a, b] = all.tabs;
+    const file = fromFile(toFile({ ...a.state.app.plan, name: "File", edited: { name: time } }));
+    run(a, ({ joinWithUndo }) => joinWithUndo(file, "Joined."));
+    wait(100);
+    for (const [tab, name] of [[a, "From A"], [b, "From B"]]) {
+      edit(tab, (plan) => { plan.name = name; });
+      assert.equal(settle(all, String(time)).name, name);
+    }
+  }
+  // The same in the storage: a copy with a broken time does not stop the next save.
+  const all = await openTabs(0);
+  all.browser.saved.set(planKey(all.id), JSON.stringify({ ...startingPlan(), id: all.id, edited: { name: Number.MAX_SAFE_INTEGER } }));
+  all.tabs.push(await all.browser.open());
+  edit(all.tabs[0], (plan) => { plan.name = "Edited"; });
+  assert.equal(settle(all).name, "Edited");
 });
 
 // ---------- Random edits ----------

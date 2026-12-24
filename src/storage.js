@@ -1,7 +1,7 @@
 // Saving plans in the browser. The caller passes the storage in, so a test can use a fake one.
 // Any call to the storage can throw: the browser can block it, or it can be full.
 import { LIMITS, OUTCOMES, cleanMarks, createPlan, mergePlans, mergeRuns, normalizePlan } from "./plan.js";
-import { fromFile } from "./share.js";
+import { fromText } from "./share.js";
 
 const PLAN_START = "runthrough:plan:";
 const BETA_KEY = "runthrough:plan"; // the first beta saved its only plan here
@@ -46,7 +46,7 @@ export function savePlan(storage, plan, now = Date.now()) {
 
 /** Reads saved text. Throws a PlanError if the text is not a plan. */
 export function readSaved(text) {
-  return fromFile(text);
+  return fromText(text);
 }
 
 /**
@@ -54,10 +54,10 @@ export function readSaved(text) {
  * An older version of the app saves no marks. Then the copy has none.
  */
 export function readCopy(text) {
-  const plan = readSaved(text);
-  const { marks } = JSON.parse(text);
-  return marks ? { ...plan, marks: cleanMarks(marks, plan) } : plan;
+  return addMarks(readSaved(text), JSON.parse(text).marks);
 }
+
+const addMarks = (plan, marks) => (marks ? { ...plan, marks: cleanMarks(marks, plan) } : plan);
 
 /** The marks stay out of the plan on the screen, so a file or a link never carries them. */
 export function openPlan(storage, id) {
@@ -211,7 +211,8 @@ function cleanSession(session, stepCount) {
 export function loadRunInProgress(tabStorage, now) {
   try {
     const value = JSON.parse(tabStorage.getItem(RUN_KEY));
-    const plan = normalizePlan(value.plan);
+    // With the marks, the page still knows after a reload which edits it has seen.
+    const plan = addMarks(normalizePlan(value.plan), value.plan.marks);
     const session = cleanSession(value.session, plan.steps.length);
     const savedAt = new Date(value.savedAt);
     const isRecent = now - savedAt.getTime() <= MAX_RUN_AGE; // false for a date we cannot read

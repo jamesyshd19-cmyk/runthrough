@@ -157,7 +157,9 @@ function withoutCopies(runs) {
   });
 }
 
-const isEditTime = (time) => Number.isSafeInteger(time) && time > 0;
+/** No date can be later than this. Near the largest safe number, an edit could not get a later time. */
+const LAST_TIME = 8.64e15;
+const isEditTime = (time) => Number.isSafeInteger(time) && time > 0 && time < LAST_TIME;
 
 function cleanEdited(value) {
   const times = isObject(value) ? value : {};
@@ -314,7 +316,8 @@ export function mergeRuns(plan, other) {
 // ---------- Two copies of one plan ----------
 // Two tabs can edit the same project, and a save can reach the other tab late. So a tab can write over an
 // edit that it never saw. To join any two copies, `marks` says when each field was edited last, and the
-// newest edit of a field wins. Every tab that joins the same copies gets the same plan, in any order.
+// newest edit of a field wins. After the tabs exchanged their copies, all of them have the same plan. Until
+// then, the order of new steps can differ between tabs that joined three or more copies in another order.
 // `marks` is only in the browser storage and in the memory of a tab. A plan in a file has only `edited`.
 
 /** Names the parts that differ. Spaces at the ends of text do not count. */
