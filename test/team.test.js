@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import {
   NAME_TAKEN, TEAM_LIMITS, TeamError, addTask, before, branchOf, checkName, crossings, divide, emptyTeam, findPerson, findTask, finish, hand, inbox,
   join, leave, markSeen, minutesOf, nextTask, placesMeet, readPlace, readTeam, release, removeTask, reopen, say, setPlan,
-  spareTasks, start, strayFiles, under, waitsFor,
+  isAllMerged, spareTasks, start, strayFiles, under, waitsFor,
 } from "../src/team.js";
 
 const NOW = 1_000_000;
@@ -63,6 +63,26 @@ test("a name in use is refused, unless this copy had it or the person says that 
     const other = /for example (.+)\.$/.exec(error.message)[1];
     return join(long, { name: other }).people.length === 2;
   });
+});
+
+test("a task goes only to another person, and keeps its reason until there is a new one", () => {
+  let team = setPlan(teamOf("Ana", "Ben"), { tasks: [{ title: "One", owner: "Ana", files: ["a/"], done: "It runs." }] });
+  refused(() => hand(team, "T1", "ana"), /T1 is Ana's task already/);
+  team = hand(team, "T1", "Ben", [], "Ana is ill");
+  team = release(start(team, "Ben", "T1", 1), "T1");
+  assert.equal(findTask(team, "T1").note, "Ana is ill");
+  assert.equal(findTask(release(start(team, "Ben", "T1", 2), "T1", "Lunch"), "T1").note, "Lunch");
+});
+
+test("the end: every task is done, and the main branch has all the code", () => {
+  const task = (id) => ({ id, title: id, owner: "Ana", files: [id + "/"], done: "It runs." });
+  let team = setPlan(teamOf("Ana"), { tasks: [task("T1"), task("T2")] });
+  for (const id of ["T1", "T2"]) {
+    assert.equal(isAllMerged(team, ["T1", "T2"]), false);
+    team = finish(start(team, "Ana", id, 1), "Ana", id, { commit: id === "T1" ? "abc1234" : "" }, 2); // T2 has no code.
+  }
+  assert.deepEqual([[], ["T1"]].map((merged) => isAllMerged(team, merged)), [false, true]);
+  assert.equal(isAllMerged(teamOf("Ana"), []), false);
 });
 
 test("tasks for a person who joins late: not started, without a crossing, and the ready ones first", () => {

@@ -65,7 +65,6 @@ function drawTask(view, task, onChange) {
   const body = task.state === "done"
     ? [...(note.length ? [make("dl", { className: "facts" }, note)] : []), make("details", { id: `more-${task.id}` }, [make("summary", { text: "More" }), make("dl", { className: "facts" }, facts)])]
     : [make("dl", { className: "facts" }, [...facts, ...note])];
-  const canChange = onChange && !(view.merged ?? []).includes(task.id);
   return make("li", { className: `task is-${kind}` }, [
     make("p", { className: "task-top" }, [
       make("b", { className: "task-number", text: task.id }),
@@ -73,7 +72,7 @@ function drawTask(view, task, onChange) {
     ]),
     make("h4", { text: task.title }),
     ...body,
-    ...(canChange ? [makeButton("Change", () => onChange(task.id), { id: `change-${task.id}`, className: "link task-change", "aria-label": `Change ${task.id}` })] : []),
+    ...(onChange ? [makeButton("Change", () => onChange(task.id), { id: `change-${task.id}`, className: "link task-change", "aria-label": `Change ${task.id}` })] : []),
   ]);
 }
 

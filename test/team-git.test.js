@@ -292,6 +292,65 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     assert.equal((await a.finishTask({})).task.state, "done");
   });
 
+  test("a task that changes hands or opens again takes its reason and its code along", async () => {
+    const { a, clone } = await repo();
+    const b = await clone("Ben");
+    await b.act("join", { name: "Ben" });
+    const branch = await begin(a, [task("Ana", "a")]);
+    await a.commit("a", "half of it");
+    await a.git("push", "origin", branch);
+    const news = async (name) => (await a.read()).messages.filter((m) => m.to === name).map((m) => [m.from, m.task, m.text]);
+
+    // The laptop of Ana is gone.
+    await b.act("release", { task: "T1", note: "Half is on the branch." });
+    await b.act("hand", { task: "T1", to: "Ben" });
+    assert.deepEqual(await news("Ana"), [["Ben", "T1", "T1 is not in progress any more. Half is on the branch."], ["Ben", "T1", "Ben has T1 now. Do not work on it any more."]]);
+    assert.deepEqual(await news("Ben"), []); // Ben did it himself.
+    const started = await b.startTask();
+    assert.equal(started.task.note, "Half is on the branch.");
+    await b.follow(started.commands);
+    assert.equal(await b.git("show", "HEAD:a"), "half of it");
+    await b.commit("a", "all of it");
+    await b.git("push", "origin", branch);
+    await b.finishTask({ note: "Done" });
+    assert.equal((await a.view()).main, "");
+
+    // Somebody squashes it, and other work follows in the same file.
+    await a.git("fetch", "-q");
+    await a.git("switch", "-q", "main");
+    await a.git("merge", "--squash", "origin/" + branch);
+    await a.git("commit", "-qm", "Squash");
+    await a.git("push", "origin", "main");
+    const { merged, main } = await a.view();
+    assert.deepEqual([merged, main], [["T1"], "main"]);
+    await a.act("reopen", { task: "T1", note: "It has a typing mistake." });
+    assert.deepEqual((await news("Ben")).at(-1), ["Ana", "T1", "T1 is open again. It has a typing mistake."]);
+    const again = await b.startTask();
+    assert.equal(again.task.note, "It has a typing mistake.");
+    assert.deepEqual(again.commands, ["git fetch origin", `git switch ${branch}`, "git merge --no-edit origin/main"]);
+    await b.follow(again.commands);
+    await b.commit("a", "all of it, repaired");
+    await b.git("push", "origin", branch);
+    await b.finishTask({ note: "Repaired" });
+    await a.git("fetch", "-q");
+    await a.git("merge", "--no-edit", "origin/" + branch); // No conflict with its own first work.
+    assert.equal(await a.git("show", "HEAD:a"), "all of it, repaired");
+    await a.git("push", "origin", "main");
+
+    // Ana still has her old copy of the branch. She gets the work of Ben too. A third person gives her the task.
+    const c = await clone("Cleo");
+    await c.act("join", { name: "Cleo" });
+    await c.act("reopen", { task: "T1", note: "" });
+    await c.act("hand", { task: "T1", to: "Ana", note: "Ben is ill." });
+    assert.deepEqual([(await news("Ana")).at(-1), (await news("Ben")).at(-1)],
+      [["Cleo", "T1", "You have T1 now: Build a. Ben is ill."], ["Cleo", "T1", "Ana has T1 now. Do not work on it any more. Ben is ill."]]);
+    const back = await a.startTask();
+    assert.equal(back.task.note, "Ben is ill.");
+    assert.deepEqual(back.commands.slice(0, 3), ["git fetch origin", `git switch ${branch}`, `git merge --no-edit origin/${branch}`]);
+    await a.follow(back.commands);
+    assert.equal(await a.git("show", "HEAD:a"), "all of it, repaired");
+  });
+
   test("four writers retain every join, message and handoff", async () => {
     const { a, clone } = await repo();
     const names = ["Ana", "Ben", "Cleo", "Dan"];
@@ -304,8 +363,9 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     await Promise.all(people.map((p, i) => p.act("hand", { task: "T" + (i + 1), to: owners[i] })));
     const team = await people[3].read();
     assert.deepEqual(team.tasks.map((t) => t.owner), owners);
-    assert.deepEqual(team.messages.map((m) => m.number), [1, 2, 3, 4]);
-    assert.deepEqual(team.messages.map((m) => [m.from, m.text]).sort(), names.map((n) => [n, "Hi " + n]));
+    // Four greetings, and one message for each other person who loses or gets a task.
+    assert.deepEqual(team.messages.map((m) => m.number), Array.from({ length: 10 }, (_, i) => i + 1));
+    assert.deepEqual(team.messages.filter((m) => m.text.startsWith("Hi ")).map((m) => [m.from, m.text]).sort(), names.map((n) => [n, "Hi " + n]));
   });
 
   test("a successful push with a lost reply records one message", async () => {
