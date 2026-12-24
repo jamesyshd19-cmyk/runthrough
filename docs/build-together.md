@@ -2,7 +2,7 @@
 
 Your team works on one plan in one GitHub repository. Each person uses their own Claude Code or Codex on their own laptop.
 Runthrough divides the work, gives each AI its own tasks and checks each branch when its task is done.
-Runthrough has no AI of its own, no account and no server.
+Runthrough has no AI of its own, no account and no online server.
 
 This is an early beta, and no hackathon team has used it yet. [Tell us what got in your way](https://github.com/jamesyshd19-cmyk/runthrough/issues).
 

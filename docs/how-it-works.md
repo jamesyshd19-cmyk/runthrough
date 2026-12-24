@@ -2,7 +2,7 @@
 
 This file describes what each part of the code must do. The tests check these rules. If you change a rule, change this file and its test in the same commit.
 
-There is no login, and Runthrough has no server that stores anything. Demo plans stay in the browser until someone exports or shares them. The team's shared project is in the team's own Git repository.
+There is no login, and Runthrough has no online server that stores anything. Demo plans stay in the browser until someone exports or shares them. The team's shared project is in the team's own Git repository.
 
 "Written" means there is something other than spaces. "Text is clean" means trimmed at both ends and cut to its limit. A cut never leaves half of an emoji.
 

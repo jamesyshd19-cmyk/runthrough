@@ -4,7 +4,7 @@
 
 Runthrough is a free, open-source tool for hackathon teams. One person pastes the plan. Runthrough divides the work evenly, and each person's own AI does its own tasks, each on its own branch in your GitHub repository. The AIs send each other messages. Then you plan and practise the demo in the same app.
 
-You bring your own Claude Code or Codex. Runthrough has no AI, no account and no server.
+You bring your own Claude Code or Codex. Runthrough has no AI, no account and no online server.
 
 **[Open Runthrough](https://runthrough-app.vercel.app/app/)**, [try the example team](https://runthrough-app.vercel.app/app/#build) or see the [website](https://runthrough-app.vercel.app/).
 
