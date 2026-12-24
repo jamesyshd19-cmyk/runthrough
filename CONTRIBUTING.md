@@ -82,6 +82,8 @@ Describe the change and your checks in the pull request. Use fictional demo data
 - Add a button to copy only the unfinished submission tasks.
 - Add a test that opens a plan with right-to-left text and checks the saved file.
 
+These need a person with the right computer or team: [a first real team](https://github.com/jamesyshd19-cmyk/runthrough/issues/7), [a Windows laptop](https://github.com/jamesyshd19-cmyk/runthrough/issues/8), [a screen reader](https://github.com/jamesyshd19-cmyk/runthrough/issues/9), [Firefox and Safari](https://github.com/jamesyshd19-cmyk/runthrough/issues/10) and [more AIs](https://github.com/jamesyshd19-cmyk/runthrough/issues/11).
+
 Check open issues first. For a new feature, open an idea before you start coding.
 
 ## License of your contribution
