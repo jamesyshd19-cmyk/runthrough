@@ -240,7 +240,7 @@ scenario("the dialog says when the prompt holds the plan, and a question from th
   await p.click("#ai-use");
   assert.match(await p.text("#ai-problem"), /answer it there first/);
   assert.equal(await p.visible("#ai-copy-fix"), false);
-  await p.send("Page.reload");
+  await p.click("#ai-dialog .close");
   await p.type("#moment", "A lamp turns on");
   await p.click("#ask-ai");
   assert.equal(await p.visible("#ai-sends"), true);
