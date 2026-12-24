@@ -29,7 +29,6 @@ function drawResults() {
   $("people").replaceChildren(...people().map((name) => make("option", { value: name })));
   nameProject("demo", app.plan.name);
   const empty = isEmpty();
-  $("planner").classList.toggle("is-empty", empty);
   $("draft-ai").hidden = !empty;
   $("example").classList.toggle("link", !empty); // A real button for a new visitor, and a quiet link later.
   drawExampleBar();

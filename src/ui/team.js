@@ -5,12 +5,13 @@ import { CONNECT_COMMANDS, hasContent } from "../assist.js";
 import { accessPage, invitation, joinCommand, joinPage, readRepository, repositoryName } from "../invite.js";
 import { LIMITS, createStep } from "../plan.js";
 import { exampleTeam } from "../team-example.js";
-import { NAME_TAKEN, seenTask, waitsFor } from "../team.js";
+import { NAME_TAKEN, isAllMerged, seenTask, waitsFor } from "../team.js";
 import { $, ask, isLive, keepFocus, make } from "./dom.js";
 import { app, onDraw, replaceWithUndo } from "./state.js";
-import { drawBoard, drawMessages, drawPeople, tick } from "./team-board.js";
+import { marble } from "./marble.js";
+import { drawBoard, drawMerge, drawMessages, drawPeople, drawPlan, everyone, moodOf, taskFacts, tick } from "./team-board.js";
 import { aloneNote, checked, count, listNames, nextThing, planWords, progress, savedWords, stateOf, theirWork, unread } from "./team-words.js";
-import { currentView, nameProject, onView, openView } from "./views.js";
+import { currentView, nameProject, onView, openView, setTasks } from "./views.js";
 
 const CHECK_MS = 15_000;
 const WAIT_MS = 60_000; // The server asks GitHub, and the internet at a hackathon can be slow.
@@ -101,18 +102,16 @@ function draw() {
   const hasTasks = Boolean(team?.tasks.length);
   const isMember = Boolean(view?.me);
 
-  $("team-example").hidden = isLive;
-  $("team-tools").hidden = !isLive;
-  $("team-loading").hidden = Boolean(view || problem);
+  setTasks(hasTasks || !view); // Until the first answer, the address decides.
+  $("team-tools").hidden = !isLive || !hasTasks; // The first steps have the same buttons.
   $("team-problem").hidden = !problem;
   $("team-problem").textContent = problem && view ? `The last check failed, so this board can be old. ${problem}` : problem;
   $("team-empty").hidden = !view?.empty;
-  $("team-place").textContent = view?.repository ? `Project in ${view.repository}` : "Project";
   const name = team?.name || view?.repository?.split("/").at(-1) || "";
   $("team-name").textContent = name || "Your team";
-  nameProject("build", name);
+  nameProject("team", name);
   $("team-footer").textContent = isLive
-    ? "The board is kept in your team’s Git repository. Everyone who can read the repository can read it."
+    ? `The board is kept in ${view?.repository || "your team’s Git repository"}. Everyone who can read the repository can read it.`
     : "This is an example. The page sends nothing.";
 
   // The form keeps its text, because it only moves between the first step and its own place.
@@ -122,20 +121,19 @@ function draw() {
   $("team-join").hidden = !view || isMember || !hasTasks;
   $("team-start").hidden = !view || hasTasks;
   $("team-joined").hidden = !isLive || !team?.people.length;
-  $("rail-team").hidden = !hasTasks;
-  $("team-build").hidden = !hasTasks;
+  $("team-build").hidden = $("team-plan").hidden = !hasTasks;
   $("team-alone").textContent = isLive && hasTasks ? aloneNote(view) : "";
-  $("team-connect").hidden = !hasTasks; // The first step has the same button.
-  $("team-invite").hidden = !hasTasks || !isMember;
-  $("team-messages").hidden = !hasTasks && !team?.messages.length;
+  $("team-invite").hidden = !isMember;
+  $("team-messages").hidden = !team?.messages.length && currentView() !== "build";
+  $("team-line").hidden = !isLive || !view;
   $("say-form").hidden = !isLive || !isMember;
   drawDemoLink();
   drawSteps(team);
   drawPlanForm(team, isMember);
   drawInvite(hasTasks, isMember);
 
-  if (team) drawTeam(team, hasTasks, isMember);
-  drawRail();
+  if (team) drawTeam(team, hasTasks);
+  drawNow();
   drawChecked();
   drawTaskDialog();
 }
@@ -214,17 +212,16 @@ function clearPlanStatus() {
   $("plan-copy").hidden = true;
 }
 
-function drawTeam(team, hasTasks, isMember) {
+function drawTeam(team, hasTasks) {
   // Not on every check: a new board would close a menu or lose a selection of text.
   const { checkedAt, ...rest } = view;
   const now = JSON.stringify([rest, showAll, app.plan.steps.map((step) => step.owner)]);
   if (now === drawn) return;
   drawn = now;
-  const { text, rest: others, done, total } = progress(view);
-  $("team-goal").textContent = team.goal || "What we build";
-  $("team-progress").replaceChildren(make("b", { text }), ...(others ? [` ${others}.`] : []));
-  $("build-count").textContent = hasTasks ? `${done} of ${total}` : "";
-  drawBoard(view, isLive && isMember ? openTaskDialog : null);
+  $("team-progress").textContent = hasTasks ? progress(team) : "";
+  drawBoard(view, openTaskDialog);
+  drawMerge(view);
+  drawPlan(view);
   drawPeople(view);
   drawMessages(view, showAll);
   fillSelect($("say-to"), [["", "Everyone"], ...team.people.filter(({ name }) => name !== view.me).map(({ name }) => [name, name])]);
@@ -238,35 +235,33 @@ function fillSelect(select, options) {
   select.value = options.some(([key]) => key === value) ? value : options[0]?.[0] ?? "";
 }
 
-function drawRail() {
-  const hasTasks = Boolean(view?.team?.tasks.length);
-  const { done, total } = hasTasks ? progress(view) : { done: 0, total: 0 };
-  $("team-count").textContent = hasTasks ? `${done} of ${total} done` : "";
-  // One part for each task. A long plan has one part for the finished work and one for the rest.
-  const parts = total <= 12 ? Array.from({ length: total }, (_, index) => index < done) : [true, false].filter((isDone) => (isDone ? done : total - done));
-  $("team-meter").hidden = !hasTasks;
-  $("team-meter").replaceChildren(...parts.map((isDone) => make("span", { className: isDone ? "done" : "" })));
-  $("team-meter").style.gridTemplateColumns = total <= 12 ? `repeat(${Math.max(total, 1)}, 1fr)` : parts.map((isDone) => `${isDone ? done : total - done}fr`).join(" ");
-
+/** One sentence, one button, and the marble of this person. */
+function drawNow() {
   const { title, hint = "", act = "", button = "" } = whatNext();
   if ($("team-act").dataset.act !== act) $("team-copied").textContent = "";
-  $("team-act").classList.toggle("strong", act !== "stopped"); // Work that goes well needs no button.
   $("team-verdict").textContent = title;
   $("team-hint").textContent = hint;
   $("team-act").textContent = button;
   $("team-act").dataset.act = act;
-  $("team-buttons").hidden = !act;
-  const news = view ? unread(view).length : 0;
+  $("team-act").hidden = !act;
+  $("team-act").classList.toggle("primary", act !== "stopped"); // Work that goes well needs no button.
+  $("team-use").hidden = isLive;
+  const news = isLive && view ? unread(view).length : 0;
   $("team-unread").hidden = !news;
   $("team-unread").textContent = count(news, "new message", "new messages");
+
+  const team = view?.team;
+  const isIn = Boolean(team?.tasks.length) && isAllMerged(team, view.merged);
+  $("rail").classList.toggle("team-ready", isIn);
+  const face = [team && view.me ? everyone(view).colours.get(view.me) : 0, isIn ? "happy" : team?.tasks.length && view.me ? moodOf(view, view.me) : "awake"];
+  if ($("team-face").dataset.now === String(face)) return; // It rolls in only when something changed.
+  $("team-face").dataset.now = face;
+  $("team-face").replaceChildren(marble(...face));
 }
 
 function whatNext() {
-  if (view) {
-    const next = nextThing(view, Date.now());
-    // In the example, a button that copies words for an AI would lead nowhere.
-    return isLive ? next : { ...next, act: "", button: "" };
-  }
+  if (!isLive) return { title: `This is ${view.me}’s page`, hint: "An example: three friends build a plant alarm. Each lane is one person, and their AI does only the tasks in that lane." };
+  if (view) return nextThing(view, Date.now());
   if (problem) return { title: "The board did not load", hint: "The reason is on the page.", act: "check", button: "Check again" };
   return { title: "Build together", hint: "Reading the team’s board…" };
 }
@@ -280,7 +275,7 @@ function drawChecked() {
 
 /** A team with people and a demo plan with nothing in it: one button joins the two. */
 function drawDemoLink() {
-  $("team-demo").hidden = !isLive || !view?.team?.tasks.length || !isNewDemo(app.plan);
+  $("team-demo").hidden = !isLive || currentView() !== "demo" || !view?.team?.tasks.length || !isNewDemo(app.plan);
 }
 
 /** Nobody changed anything in this demo, also no time and no number of steps. */
@@ -347,13 +342,18 @@ function drawTaskDialog() {
     return;
   }
   const { state } = task;
+  const canChange = isLive && Boolean(view.me);
   $("task-title").textContent = `${task.id}: ${task.title}`;
+  $("task-face").replaceChildren(marble(everyone(view).colours.get(task.owner)));
+  $("task-facts").replaceChildren(...taskFacts(view.team, task));
   const why = {
     todo: "Nobody works on it now, so another person can take it.",
     doing: task.owner === view.me ? "" : "If the work stopped, for example because an AI has no usage left, give it to another person or put it back. The branch does not change.",
     done: "Open it again when its check failed.",
   }[state];
-  $("task-about").textContent = `${task.owner}. ${stateOf(view, task, Date.now()).text}. ${why}`.trim();
+  $("task-about").textContent = `${task.owner}. ${stateOf(view, task, Date.now()).text}. ${canChange ? why : ""}`.trim();
+  $("task-form").hidden = !canChange;
+  if (!canChange) return;
   const others = view.team.people.filter(({ name }) => name !== task.owner).map(({ name }) => [name, name]);
   fillSelect($("task-to"), others);
   $("task-hand").hidden = state === "done" || !others.length;
@@ -544,8 +544,8 @@ function leaveStart() {
 
 function act() {
   switch ($("team-act").dataset.act) {
-    case "plan": $("plan-text").focus(); break;
-    case "invite": $("copy-invite").focus(); copyInvitation(); break;
+    case "plan": openView("plan", "plan-text"); break;
+    case "invite": openView("plan", "copy-invite"); copyInvitation(); break;
     case "next": copy(NEXT, $("team-copied")); break;
     case "demo": isLive && isNewDemo(app.plan) ? planDemo() : openView("demo"); break;
     case "check": check(); break;
@@ -626,7 +626,7 @@ export function connectTeam() {
 
   if (!isLive) {
     $("planner").classList.add("is-example");
-    $("wordmark").replaceChildren(make("a", { href: "../", text: "Runthrough" })); // The app is one folder below the website.
+    $("wordmark").replaceChildren(make("a", { href: "../" }, [...$("wordmark").childNodes])); // The app is one folder below the website.
     const now = Date.now();
     const team = exampleTeam(now);
     const waits = Object.fromEntries(team.tasks.map((task) => [task.id, waitsFor(team, task)]));
@@ -634,9 +634,9 @@ export function connectTeam() {
   }
   draw();
   onDraw({ results: drawDemoLink });
-  onView(() => { if (currentView() === "build") draw(); }); // The colours follow the names in the demo plan.
+  onView(draw); // The colours follow the names in the demo plan.
   setInterval(() => {
-    if (document.visibilityState !== "visible" || currentView() !== "build" || !view) return;
+    if (document.visibilityState !== "visible" || !["plan", "build"].includes(currentView()) || !view) return;
     tick(Date.now());
     if (!isChecking) drawChecked();
   }, 1000);
