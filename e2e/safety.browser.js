@@ -220,6 +220,8 @@ scenario("two tabs with a full list of steps lose no text and no move", async op
   // A types in the first step while B deletes it and adds another one.
   await a.evaluate(`document.querySelector('[id^="title-"]').focus()`);
   await type(a, "Mine ");
+  // Without this text, B cannot delete the step: the app keeps an edit that B did not see, so the list stays full.
+  await until(() => b.evaluate(`/Mine/.test(document.querySelector('[id^="title-"]').value)`), "Tab B does not show the text from tab A");
   await b.click(/^Delete step 1$/);
   await b.click(/^Add a step$/i);
   await type(a, "again ");
