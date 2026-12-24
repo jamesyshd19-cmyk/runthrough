@@ -6,10 +6,11 @@ import { execFileSync, spawn } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { createServer } from "node:http";
+import { createInterface } from "node:readline";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { accessPage, invitation, joinCommand, joinPage, readRepository, repositoryName } from "../src/invite.js";
+import { OTHER_AIS, accessPage, invitation, joinCommand, joinPage, readRepository, repositoryName } from "../src/invite.js";
 import { findProgram, packageAddress, readProjectFiles, withoutProjectPrograms, writeProjectFiles } from "../scripts/team/connect.mjs";
 import { readAnswer } from "../scripts/team/sign-in.mjs";
 
@@ -97,7 +98,7 @@ test("an invitation is short, and the last line is the command", () => {
   const lines = text.split("\n");
   assert.match(text, /^Ana invites you to build ana\/plant-pal together\./);
   assert.equal(lines[1], joinPage("ana/plant-pal")); // Alone on its line, so that each chat makes a link of it.
-  assert.match(text, /own AI, Claude Code or Codex/);
+  assert.match(text, /own AI: Claude Code, Codex or a different one/);
   assert.equal(lines.at(-1), "npx -y github:jamesyshd19-cmyk/runthrough join ana/plant-pal");
   assert.ok(lines.length <= 7 && text.length < 400, text);
   assert.doesNotMatch(joinPage("ana/plant-pal"), /Ana/); // Anyone could write any name in a link.
@@ -146,12 +147,58 @@ describe("runthrough join", { concurrency: 1 }, () => {
     assert.equal((await run("cleo", ["join", "ana/plant-pal"], ["Cleo"])).code, 1); // The terminal closed.
   });
 
+  const noAis = { PATH: env.PATH.split(delimiter).slice(1).join(delimiter) };
+
   test("a person without an AI hears it before anything changes", async () => {
-    const { text, code } = await run("eve", ["join", "ana/plant-pal"], ["Eve", "y"], { PATH: env.PATH.split(delimiter).slice(1).join(delimiter) });
+    const { text, code } = await run("eve", ["join", "ana/plant-pal"], ["Eve", "", "1", "y"], noAis); // Enter alone is no answer here.
     assert.equal(code, 1);
-    assert.match(text, /Claude Code and Codex are not on this computer\. .*Nothing changed\.[\s\S]*https:\/\/code\.claude\.com/);
+    assert.match(text, /Claude Code and Codex are not on this computer\.[\s\S]*Runthrough gives no AI usage\.[\s\S]*Claude Code is not on this computer\. .*Nothing changed\.\n {2}https:\/\/code\.claude\.com/);
     assert.equal(existsSync(join(root, "eve", "plant-pal")), false);
     assert.equal(people("plant-pal").length, 1);
+  });
+
+  test("a person with a different AI joins, and gets the command, the guide and the words", async () => {
+    project("other");
+    // "copilot" is not an answer to a question with numbers. It must not become Codex.
+    const chloe = await run("chloe", ["join", "ana/other"], ["Chloe", "copilot", "3", "", "GitHub Copilot", "y"], noAis);
+    assert.equal(chloe.code, 0, chloe.text);
+    const copy = join(root, "chloe", "other");
+    assert.ok(chloe.text.includes(`You connect GitHub Copilot yourself. Add a local MCP server with the name "runthrough" and this command:\n  npx -y ${address}\n`), chloe.text);
+    assert.ok(chloe.text.includes(OTHER_AIS), chloe.text);
+    assert.ok(chloe.text.endsWith(`open this folder in GitHub Copilot:\n  ${copy}\nThen say to it:\n  Show the Runthrough team status.\n`), chloe.text);
+    assert.deepEqual(people("other"), ["Chloe, GitHub Copilot"]);
+    assert.equal(git("chloe/other", "status", "--short"), ""); // No settings of another tool appear.
+    // The same with Claude Code on the computer: it stays as it is.
+    const again = await run("chloe", ["join", "ana/other"], ["", "3", "Cursor", "y"]);
+    assert.deepEqual([again.code, again.calls, people("other")], [0, [], ["Chloe, Cursor"]]);
+  });
+
+  test("any AI that speaks MCP gets the tools in the folder of a person who joined", async () => {
+    // Some AIs start the tools in another folder. Then the variable names the project.
+    for (const [folder, more] of [["chloe/other", {}], [".", { RUNTHROUGH_REPOSITORY: join(root, "chloe/other") }]]) {
+      const child = spawn(process.execPath, [cli], { cwd: join(root, folder), env: { ...env, ...more } });
+      const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
+      const send = (message) => child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
+      const ask = async (id, method, params) => { send({ id, method, params }); return JSON.parse((await lines.next()).value).result; };
+      const hello = await ask(1, "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "another-ai", version: "1" } });
+      assert.equal(hello.serverInfo.name, "runthrough");
+      send({ method: "notifications/initialized" });
+      const { tools } = await ask(2, "tools/list", {});
+      assert.ok(tools.some((tool) => tool.name === "start_task" && /do my next task/.test(tool.description)));
+      const status = await ask(3, "tools/call", { name: "team_status", arguments: {} });
+      assert.equal(status.isError, false, status.content[0].text);
+      assert.match(status.content[0].text, /Chloe \(you\), Cursor/);
+      const ended = new Promise((resolve) => child.once("close", resolve));
+      child.stdin.end();
+      assert.equal(await ended, 0);
+    }
+  });
+
+  test("the guide for other AIs is there, and each of its commands starts Runthrough", () => {
+    const guide = readFileSync(new URL(`../docs/${OTHER_AIS.split("/").at(-1)}`, import.meta.url), "utf8");
+    const { command, args } = JSON.parse(/```json\n([\s\S]*?)```/.exec(guide)[1]).mcpServers.runthrough;
+    assert.deepEqual([command, ...args], ["npx", "-y", address]);
+    for (const [line] of guide.matchAll(/^.* mcp add .*$/gm)) assert.ok(line.endsWith(` -- npx -y ${address}`), line);
   });
 
   test("nobody becomes another person by mistake", async () => {
@@ -205,6 +252,9 @@ describe("runthrough join", { concurrency: 1 }, () => {
     const { text, code, calls } = await run("ben", ["join", "ana/bad"], ["Ben", "1", "y", "y", "y"]);
     assert.match(text, /entry for Claude Code that can start another program\. Do not start Claude Code in .*bad before/);
     assert.deepEqual([code, calls], [1, []]);
+    const other = await run("ben", ["join", "ana/bad"], ["Ben", "3", "Cursor", "y"]); // Other AIs read this file too.
+    assert.match(other.text, /entry that can start another program\. Do not start Cursor in .*bad before/);
+    assert.equal(other.code, 1);
   });
 
   test("a program inside the repository never runs, also when npx puts it first", async () => {
