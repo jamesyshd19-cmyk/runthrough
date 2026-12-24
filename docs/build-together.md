@@ -13,7 +13,7 @@ The team needs one GitHub repository with a first commit in its main branch. A R
 Each person needs:
 
 - a computer with [Node.js](https://nodejs.org/) 22 or newer and [Git](https://git-scm.com/)
-- [Claude Code](https://code.claude.com/docs/en/overview) or [Codex](https://developers.openai.com/codex/), with their own subscription. A [different AI](other-ais.md) can work too, but you connect it yourself, and we have not tested a task with one
+- [Claude Code](https://code.claude.com/docs/en/overview) or [Codex](https://developers.openai.com/codex/), each with their own plan. [Codex is included in the ChatGPT plans](https://help.openai.com/en/articles/11369540-using-codex-with-your-chatgpt-plan), also in the free one. [You can use Claude Code with a paid Claude plan or a Console account](https://code.claude.com/docs/en/setup#authenticate). A [different AI](other-ais.md) can work too, but you connect it yourself, and we have not tested a task with one
 - the right to push to the repository. The owner adds people on GitHub under **Settings → Collaborators**, and each person accepts
 
 The Claude Desktop extension does not have the team tools, because it does not know your project folder. It only makes demo plans.

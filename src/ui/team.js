@@ -401,7 +401,7 @@ function drawRepository() {
   const repository = repositoryName($("setup-repository").value);
   $("setup-join").textContent = joinCommand(repository || "owner/name");
   $("setup-new").hidden = Boolean(repository);
-  $("setup-friends").hidden = !repository;
+  $("setup-access").hidden = !repository;
   if (repository) $("setup-access").href = accessPage(repository);
 }
 

@@ -64,7 +64,7 @@ async function visit(open, hash, { init = goodClipboard, agent = MAC } = {}) {
 }
 const isIncomplete = async (p, why) => {
   assert.equal(await p.text("#title"), "This link is not complete", why);
-  for (const id of ["#steps", "#command", "#copy", "#accept", "#care", "#phone", "#show-all"]) assert.equal(await p.visible(id), false, `${why}: ${id}`);
+  for (const id of ["#invited", "#steps", "#command", "#copy", "#accept", "#care", "#phone", "#show-all"]) assert.equal(await p.visible(id), false, `${why}: ${id}`);
   assert.equal(await text(p, "#command"), "", why);
   assert.equal(await p.visible("#repository"), true, why);
 };
@@ -76,6 +76,7 @@ page("the link of an invitation shows the project, the question of trust and the
   const p = await visit(open, link.hash);
   assert.equal(await p.text("#title"), "Join ana/plant-pal.v2");
   assert.match(await p.text("#lead"), /your own AI: Claude Code, Codex or a different one.*no AI of its own/s);
+  assert.equal(await p.text("#invited"), "This link invites you to build plant-pal.v2. The owner on GitHub is ana.");
   assert.match(await p.text("#care"), /Do you know the person who sent you this link\?.*Continue only if you do/s);
   const links = await p.evaluate('["project", "accept"].map((id) => document.getElementById(id)).map(({ href, target, rel }) => [href, target, rel])');
   assert.deepEqual(links, [["https://github.com/ana/plant-pal.v2", "_blank", "noopener"], ["https://github.com/ana/plant-pal.v2/invitations", "_blank", "noopener"]]);
@@ -120,6 +121,7 @@ page("a person can write the name, and the page follows the address", async (ope
 
   await p.evaluate('location.hash = "#ben%2Fgarden"'); // Some chats write "/" like this.
   await until(async () => await p.text("#title") === "Join ben/garden", "The page did not follow the address");
+  assert.match(await p.text("#invited"), /build garden\. The owner on GitHub is ben\.$/);
   assert.equal(await p.text("#command"), joinCommand("ben/garden"));
   assert.equal(await p.evaluate('document.querySelector("#accept").href'), "https://github.com/ben/garden/invitations");
   assert.equal(await text(p, "#copy-status"), ""); // The text on the clipboard is old now.
@@ -141,11 +143,13 @@ page("one button copies the command, and a blocked copy selects it", async (open
   assert.equal(await other.evaluate("getSelection().toString()"), joinCommand("ana/plant-pal"));
 });
 
-page("the words for the terminal fit the computer of the visitor, who can choose another one", async (open) => {
-  const only = async (p, system) => assert.deepEqual(await p.evaluate('[...document.querySelectorAll(".systems p")].filter((words) => words.checkVisibility()).map((words) => words.className)'), [`for-${system}`]);
+page("the words for the terminal and the programs fit the computer of the visitor, who can choose another one", async (open) => {
+  const only = async (p, system) => assert.deepEqual(await p.evaluate('[...document.querySelectorAll("#steps [class^=for-]")].filter((words) => words.checkVisibility()).map((words) => `${words.closest("#steps > li").querySelector(".number").textContent}: ${words.className}`)'),
+    [`Step 2: for-${system}`, `Step 2: for-${system}`, `Step 3: for-${system}`]); // How to open a terminal, how to get the programs, how to paste.
   for (const [agent, system] of [[MAC, "mac"], [WINDOWS, "windows"], [LINUX, "linux"]]) await only(await visit(open, "#ana/plant-pal", { agent }), system);
   const p = await visit(open, "#ana/plant-pal", { agent: WINDOWS });
   assert.match(await p.text(".for-windows"), /cmd.*Do not use PowerShell/s);
+  assert.equal(await p.evaluate('Boolean(document.querySelector(".systems").compareDocumentPosition(document.querySelector(".programs")) & Node.DOCUMENT_POSITION_FOLLOWING)'), true); // First the terminal, then what to type in it.
   await p.click("#mac");
   await only(p, "mac");
   await p.evaluate('document.querySelector("#mac").focus()'); // The arrow keys work, as in every group of choices.
