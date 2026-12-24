@@ -71,7 +71,7 @@ The app opens this one project. Without Chrome or Edge, it opens a browser tab. 
 
 ## What it does not do
 
-- It does not hide the plan. **Everyone who can read the repository can read the plan and the messages.** For a public repository, that is everyone.
+- It does not hide the plan. **Everyone who can read the repository can read the plan and the messages.** For a public repository, that is everyone. The page tells you which one you have.
 - It does not read your code or run your tests. It looks at which files changed.
 - It does not stop an AI that works without Runthrough.
 

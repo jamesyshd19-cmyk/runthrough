@@ -10,7 +10,7 @@ import { $, ask, isLive, keepFocus, make, project } from "./dom.js";
 import { app, onDraw, replaceWithUndo } from "./state.js";
 import { marble } from "./marble.js";
 import { drawBoard, drawMerge, drawMessages, drawPeople, drawPlan, everyone, moodOf, taskFacts, tick } from "./team-board.js";
-import { aloneNote, checked, count, listNames, nextThing, planWords, progress, savedWords, stateOf, taskIn, theirWork, unread } from "./team-words.js";
+import { aloneNote, checked, count, listNames, nextThing, planWords, progress, savedWords, stateOf, taskIn, theirWork, unread, whoReads } from "./team-words.js";
 import { currentView, nameProject, onView, openView, setTasks, stayOnPlan } from "./views.js";
 
 const CHECK_MS = 15_000;
@@ -25,6 +25,7 @@ const TEST = "Show the Runthrough team status.";
 let view = null;      // The last answer of the server, or the example.
 let problem = "";     // Why the last check failed. The board stays as it was.
 let isChecking = false;
+let asksAgain = false; // A person asked while a check was on its way. Its answer can be too old for them.
 let sending = 0;      // Actions that wait for an answer. A check then could show the team without them.
 let turn = 0;         // An answer to an old question must not replace a newer one.
 let timer = null;
@@ -53,14 +54,17 @@ async function request(body, path = "/api/team") {
 /** `now`: a person asks, so the answer may not be an old one. */
 async function check(now = false) {
   clearTimeout(timer);
+  if (isChecking) asksAgain ||= now;
   if (isChecking || sending || !isLive) return;
   isChecking = true;
+  asksAgain = false;
   const mine = ++turn;
   drawChecked();
   const answer = await request(undefined, now ? "/api/team?now" : undefined);
   isChecking = false;
   if (mine === turn) use(answer);
-  plan();
+  if (asksAgain) check(true);
+  else plan();
 }
 
 /** The next check. A hidden page does not ask. */
@@ -114,9 +118,8 @@ function draw() {
   const name = team?.name || view?.repository?.split("/").at(-1) || "";
   $("team-name").textContent = name || "Your team";
   nameProject("team", name);
-  $("team-footer").textContent = isLive
-    ? `The board is kept in ${view?.repository || "your team’s Git repository"}. Everyone who can read the repository can read it.`
-    : "This is an example. The page sends nothing.";
+  $("team-footer").textContent = isLive ? whoReads(view ?? {}) : "This is an example. The page sends nothing.";
+  $("plan-public").hidden = !view?.isPublic;
 
   // The form keeps its text, because it only moves between the first step and its own place.
   const hasLanes = hasTasks || currentView() === "build";
