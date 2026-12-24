@@ -43,7 +43,7 @@ scenario("plan, rehearse the backup by keyboard, get ready and change the demo",
     await p.finish();
     assert.match(await p.text("#finish-result"), /^This is a good run, with 2:\d\d to spare/);
     await p.save(note);
-    if (note === "First") assert.match(await p.evaluate('document.getElementById("checks-practice").textContent'), /1 of 2 good runs/);
+    if (note === "First") assert.match(await p.evaluate('document.getElementById("checks").textContent'), /1 of 2 good runs/);
   }
   assert.match(await p.text("#verdict"), /^ready/i);
   // A ready demo without questions has one thing left: the judges' questions.
