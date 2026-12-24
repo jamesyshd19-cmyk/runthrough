@@ -86,16 +86,6 @@ button:disabled { opacity: .5; cursor: not-allowed; transform: none; }
 .icon-up { --icon: var(--up); }
 .icon-down { --icon: var(--down); }
 :is(.icon-delete, .icon-close) { --icon: var(--cross); }
-/* With a contrast theme, the browser takes the colours away. So a button gets a line, and the choice gets the colours of the theme. */
-@media (forced-colors: active) {
-  .icon::before, .mark::before { forced-color-adjust: none; background: CanvasText; }
-  :is(button, .button):not(.link, .icon, [data-act="stopped"]) { border: 1px solid ButtonText; }
-  :is(.views, .parts) a[aria-current], .ai-ways label:has(:checked) { forced-color-adjust: none; color: HighlightText; background: Highlight; }
-  .task button::before { forced-color-adjust: none; border-color: ButtonText; }
-  .task.is-done button::before { background: ButtonText; }
-  .task.is-done button::after { forced-color-adjust: none; background: ButtonFace; }
-  .is-doing button::before { background: linear-gradient(90deg, ButtonText 50%, transparent 50%); }
-}
 
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* A little smaller than its box, because the box cuts the edge when its size is not a whole number of pixels. */
@@ -706,6 +696,17 @@ dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after {
 @media (prefers-reduced-motion: reduce) {
   :not(.not-started), ::before, ::after { animation: none !important; transition: none !important; }
   .pupils { transform: none !important; }
+}
+
+/* The last rules for the screen, because they must win: with a contrast theme, the browser takes the colours away. So a button gets a line, and the choice gets the colours of the theme. */
+@media (forced-colors: active) {
+  .icon::before, .mark::before { forced-color-adjust: none; background: CanvasText; }
+  :is(button, .button):not(.link, .icon, [data-act="stopped"]) { border: 1px solid ButtonText; }
+  :is(.views, .parts) a[aria-current], .ai-ways label:has(:checked) { forced-color-adjust: none; color: HighlightText; background: Highlight; }
+  .task button::before { forced-color-adjust: none; border-color: ButtonText; }
+  .task.is-done button::before { background: ButtonText; }
+  .task.is-done button::after { forced-color-adjust: none; background: ButtonFace; }
+  .is-doing button::before { background: linear-gradient(90deg, ButtonText 50%, transparent 50%); }
 }
 
 /* ---------- Paper ---------- */
