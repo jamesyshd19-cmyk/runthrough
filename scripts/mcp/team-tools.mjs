@@ -200,7 +200,7 @@ const calls = {
       return ["Not saved yet. This is the division:", board(next, await session.me()),
         isAlone(next) && ALONE,
         idle.length && `Tell the user: ${idle.join(" and ")} ${idle.length === 1 ? "has" : "have"} no task in this plan.`,
-        weak.length && `Tell the user what is weak in this division:\n${weak.map((row) => `- ${row}`).join("\n")}\nOffer to make it better: divide a large task, or change the owners or the needs. If the user likes it as it is, that is fine.`,
+        weak.length && `Tell the user what is weak in this division:\n${weak.map((row) => `- ${row}`).join("\n")}\nOffer to make it better: divide a large task, join small tasks of one person, or change the owners. A short first task that the others need is fine, so remove a need only if the task does not use that work. If the user likes it as it is, that is fine.`,
         replaces && !old.length && `Tell the user: this replaces the plan of ${replaces} tasks that the team has now. Nobody has started it.`,
         old.length && `Tell the user: THIS REPLACES THE WHOLE PLAN. Every old task goes from the board (${replaces}), also the finished ones. If the user wants to add or change only some tasks, use change_task. Pushed branches stay on GitHub, and code in the main branch stays there. Everyone gets a message with the old branches. Work that somebody did not push is only on the computer of that person.`,
         unmerged.length && `${unmerged.map((task) => `${task.id} (${task.owner})`).join(", ")}: has work that is not in the main branch. If the new plan needs this work, merge it first.`,
