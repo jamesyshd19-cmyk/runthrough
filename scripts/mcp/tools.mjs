@@ -11,7 +11,7 @@ const step = record({
   title: text("An action the judges can see. Show the key result early."),
   owner,
   seconds: { type: "integer", minimum: LIMITS.minStepSeconds, maximum: LIMITS.maxStepSeconds },
-  notes: text("Only the words that the owner says, at most two words for each second of the step. No stage directions. If the team must prepare the backup, start the notes of step 1 with \"Before the demo:\" and what to prepare. Anyone with the link can read this. Leave out secrets."),
+  notes: text("Only the words that the owner says, at most two words for each second of the step. No stage directions. One exception: if the team must prepare the backup, the notes of step 1 start with one short \"Before the demo:\" line. It does not count as spoken words. Anyone with the link can read this. Leave out secrets."),
 });
 const draft = record({
   runthrough: { type: "integer", enum: [1] },

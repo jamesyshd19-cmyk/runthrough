@@ -17,7 +17,7 @@
   --display: "Avenir Next Condensed", "Bahnschrift", "Roboto Condensed", "sans-serif-condensed", "Arial Narrow", sans-serif;
   --body: "Avenir Next", "Segoe UI", system-ui, sans-serif;
   /* One spacing scale: 8, 16, 24, 40, 64 and the space between sections. */
-  --s1: 0.5rem; --s2: 1rem; --s3: 1.5rem; --s4: 2.5rem; --s5: 4rem;
+  --s1: 0.5rem; --s2: 1rem; --s3: 1.5rem; --s4: 2.5rem;
   --section: clamp(2.5rem, 7vw, 6rem);
 }
 @media (prefers-color-scheme: dark) {
@@ -161,8 +161,9 @@ h2 + .step { margin-top: var(--s4); }
 .ways ol { display: grid; gap: 0.75rem; margin-top: var(--s2); counter-reset: way; }
 .ways li { position: relative; padding-left: 2.25rem; counter-increment: way; }
 .ways li::before { content: counter(way); position: absolute; left: 0; top: 0.0625rem; display: grid; place-items: center; width: 1.5rem; height: 1.5rem; border: 1px solid var(--muted); border-radius: 50%; font-size: 0.875rem; font-weight: 600; line-height: 1; }
-/* Links in a text are 44 px tall for a finger, without more space between the lines. */
-.ways li a, .lead a, details a { padding-block: 0.75rem; }
+/* Links in a text are 44 px tall for a finger, without more space between the lines.
+   The list above has links on lines next to each other, so there the tap areas would overlap. */
+.lead a, details a { padding-block: 0.75rem; }
 .promise { margin-top: var(--s4); font-size: 1.125rem; font-weight: 600; }
 .chat { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--s3) var(--s4); margin: var(--s3) 0 0; padding: var(--s3); background: var(--page); border: 1px solid var(--line); border-radius: 16px; }
 .chat figcaption { grid-column: 1 / -1; color: var(--muted); font-size: 0.9375rem; }
