@@ -14,7 +14,6 @@ When the plan changes in the middle:
 - The person who had a task, or who gets one, receives a message with the reason. The reason stays on the task when somebody starts it again.
 - A task that opens again after a squash merge starts with the newest main branch, so it does not conflict with its own first work.
 - When everything is merged, the page and the AI say how to get the finished project. If GitHub does not answer, they do not guess.
-
 - A task can put back what an earlier task changed. Before, Runthrough said that it had no new work.
 - On the page, a check of the team during a slow save no longer hides the result of the save.
 
