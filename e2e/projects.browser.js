@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
+import { PUBLIC_APP, fromLink } from "../src/share.js";
 import { scenario, until } from "./browser.js";
 import { controls } from "./controls.js";
 
@@ -59,8 +60,13 @@ scenario("a share link opens a separate copy without runs or answers", async ope
   const { plan } = await p.download();
   await p.click(/^Share or save$/i);
   await p.click(/^Copy a link$/i);
-  const link = await until(() => p.evaluate("window.copied"), "No link copied");
-  assert.ok(link.startsWith(p.url + "#plan="));
+  const small = await until(() => p.evaluate("window.copied"), "No link copied");
+  assert.ok(small.startsWith(`${PUBLIC_APP}#plan=`)); // A page on this computer opens only here.
+  assert.deepEqual(fromLink(new URL(small).hash).questions, []);
+  await p.click(/^Share or save$/i);
+  await p.click("#link-all");
+  await p.click(/^Copy a link$/i);
+  const link = (await until(() => p.evaluate(`window.copied !== ${JSON.stringify(small)} && window.copied`), "No link copied")).replace(PUBLIC_APP, p.url);
   const recipient = controls(await open(null, link));
   await recipient.click(/Open as|Open shared|Open this plan/i);
   await until(() => recipient.evaluate('location.hash === "#demo"'), "Share link was not cleared");
