@@ -186,6 +186,35 @@ export function openBranches(git) {
     });
   }
 
+  /** The files in which these two versions conflict. An old Git cannot say it, and then there are none. */
+  const conflictsOf = (one, two) => git(["merge-tree", "--write-tree", "--no-messages", "--name-only", "-z", one, two])
+    .then(() => [], (error) => (/^[0-9a-f]{40,64}\0/.test(error.output) ? error.output.split("\0").filter(Boolean).slice(1) : []));
+
+  /**
+   * The same for a finished task. Its work can conflict with the main branch, for example in package.json. A person repairs that
+   * on the branch, also with "Resolve conflicts" on GitHub, and then uses "squash and merge". Only the newer version of the
+   * branch shows this. It counts only with a clear sign: a merge with the main branch on it, in which each file with a conflict
+   * still has something of the work.
+   */
+  async function isTaskMerged({ commit: work, branch }, ref) {
+    if (await isMerged(work, ref)) return true;
+    const [tip, base] = await Promise.all([`refs/remotes/${await findRemote(git)}/${branch}`, ref].map((name) => git(["rev-parse", "--verify", "--quiet", `${name}^{commit}`]).catch(() => "")));
+    if (!branch || !tip || tip === work || !await isIn(work, tip)) return false;
+    return remember(`repaired ${work} ${tip} ${base}`, async () => {
+      if (!(await conflictsOf(base, work)).length || !await isMerged(tip, base)) return false;
+      // The files that still have something of their own at the end of the branch, next to the newest main branch in it.
+      const own = await between(await git(["merge-base", base, tip]), tip);
+      for (const row of (await git(["rev-list", "--merges", "--parents", `${work}..${tip}`])).split("\n").filter(Boolean)) {
+        const [, before, other] = row.split(" ");
+        if (!await isIn(other, base) || !await isIn(work, before)) continue;
+        const files = await conflictsOf(before, other);
+        const kept = files.length ? await between(other, tip) : new Set();
+        if (files.length && files.every((file) => own.has(file) && kept.has(file))) return true;
+      }
+      return false;
+    });
+  }
+
   /** Refuses early if nobody can start yet, because there is nothing to start from. */
   async function check() {
     const { remote, main: base } = await refresh();
@@ -319,7 +348,7 @@ export function openBranches(git) {
     const found = [];
     for (const task of earlier.filter((item) => item.commit)) {
       if (!await has(task.commit)) throw new TeamError(`The finished work of ${task.id} is not on GitHub any more. Ask ${task.owner} to push ${task.branch} again.`);
-      if (!await isMerged(task.commit, ref)) found.push(task);
+      if (!await isTaskMerged(task, ref)) found.push(task);
     }
     return found;
   }
@@ -402,29 +431,40 @@ export function openBranches(git) {
 
   /** Which of these commits are in the main branch on GitHub. A board that asks all the time gets a short memory. */
   let lastLook = { at: 0, key: "", answer: null };
-  async function merged(commits, { maxAge = 0 } = {}) {
-    const key = commits.join();
+  async function merged(tasks, { maxAge = 0 } = {}) {
+    const key = tasks.map(({ commit }) => commit).join();
     if (lastLook.answer && lastLook.key === key && Date.now() - lastLook.at < maxAge) return lastLook.answer;
     const { main: base } = await refresh();
     const answer = new Set();
     // One commit for all tasks, because the name can move in the meantime.
     const tip = await git(["rev-parse", "--verify", "--quiet", `${base}^{commit}`]).catch(() => "");
-    const waiting = tip ? [...commits] : [];
+    const waiting = tip ? [...tasks] : [];
     // Four at a time, so that a long plan does not start hundreds of Git processes.
     await Promise.all(Array.from({ length: 4 }, async () => {
-      for (let commit = waiting.shift(); commit; commit = waiting.shift()) {
+      for (let task = waiting.shift(); task; task = waiting.shift()) {
         // Nothing new in the main branch: the answer of the last look is still true, and Git has nothing to do.
-        if (answers.get(`merged ${commit} ${tip}`) ?? (await has(commit) && await isMerged(commit, tip))) answer.add(commit);
+        if (answers.get(`merged ${task.commit} ${tip}`) || (await has(task.commit) && await isTaskMerged(task, tip))) answer.add(task.commit);
       }
     }));
     lastLook = { at: Date.now(), key, answer };
     return lastLook.answer;
   }
 
+  /** Which of these branches are on GitHub. */
+  const pushed = async (names) => {
+    if (!names.length) return [];
+    // This computer can still remember a branch that somebody deleted.
+    const there = (await git(["ls-remote", await findRemote(git), "refs/heads/*"])).split("\n").map((row) => row.split("\t")[1]);
+    return names.filter((name) => there.includes(`refs/heads/${name}`));
+  };
+
+  /** The files of the project that have one of these names, in the main branch at the last look. */
+  const filesNamed = async (isWanted) => (await git(["ls-tree", "-r", "--full-tree", "--name-only", "-z", `${await findRemote(git)}/${await mainName()}`])).split("\0").filter((file) => file && isWanted(file));
+
   /** The name of the main branch on GitHub. */
   const mainName = async () => main ?? (await refresh(), main);
 
-  return { check, startCommands, isOnGitHub, unsaved, pushedWork, merged, mainName };
+  return { check, startCommands, isOnGitHub, unsaved, pushedWork, merged, pushed, filesNamed, mainName };
 }
 
 /** The page on GitHub that opens a pull request. Never contains a login from the address. */
