@@ -127,7 +127,7 @@ export async function checkAccess(talk, repository, copy, address) {
   const start = (words) => () => runProgram(gh, words, { cwd: homedir(), show: true });
 
   for (;;) {
-    const state = await look(copy, address);
+    let state = await look(copy, address);
     // An editor or a wallet can answer for Git. It worked before, so it still counts.
     if (state.kind === "signed out" && !isAsked) {
       isAsked = true;
@@ -136,6 +136,7 @@ export async function checkAccess(talk, repository, copy, address) {
         talk.say(`✓ GitHub lets you push to ${repository.full}${process.env.GIT_ASKPASS ? "\n  This sign-in can belong to this terminal alone. So start your AI from here too." : ""}`);
         return address;
       }
+      if (!["signed out", "unknown"].includes(other.kind)) state = other; // For example an account that can only read.
     }
     const { kind, helper, isSsh } = state;
     if (kind === "unknown") { // A person whose access works must not stop here. If it does not work, the next step of Git says why.

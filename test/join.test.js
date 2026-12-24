@@ -369,8 +369,12 @@ describe("signing in to GitHub", { concurrency: 1 }, () => {
 
   test("the sign-in of an editor or a wallet still counts", async () => {
     const ben = person("editor");
-    const answers = script(join(ben.home, "answers"), ["#!/bin/sh", 'case "$1" in User*) echo ben;; *) echo pretended;; esac', ""]);
-    chmodSync(answers, 0o755);
+    const answersOf = (account) => {
+      const file = script(join(ben.home, account), ["#!/bin/sh", `case "$1" in User*) echo ${account};; *) echo pretended;; esac`, ""]);
+      chmodSync(file, 0o755);
+      return file;
+    };
+    const answers = answersOf("ben");
     const result = await ben.join("private", ["n"], { more: { GIT_ASKPASS: answers } });
     assert.equal(result.code, 0, result.text);
     assert.match(result.text, /lets you push to ana\/private\n {2}This sign-in can belong to this terminal alone[\s\S]*You are in the team: Ben/);
@@ -378,6 +382,10 @@ describe("signing in to GitHub", { concurrency: 1 }, () => {
     const wallet = await person("wallet", { settings: `[core]\n askPass = "${answers}"\n` }).join("private", ["y", "n"], { more: { GIT_ASKPASS: undefined } }); // The answer yes: Ben is there already.
     assert.equal(wallet.code, 0, wallet.text);
     assert.doesNotMatch(wallet.text, /belong to this terminal/);
+    const reader = await person("editor-reader").join("private", [], { more: { GIT_ASKPASS: answersOf("chloe") } });
+    assert.equal(reader.code, 1);
+    assert.match(reader.text, /The account chloe can read ana\/private, but cannot push to it/);
+    assert.doesNotMatch(reader.text, /no GitHub sign-in/);
   });
 
   test("the settings of Git for the folder of the copy count, and nothing stays there", async () => {
