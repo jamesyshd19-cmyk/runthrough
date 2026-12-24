@@ -44,6 +44,7 @@ before(async () => {
   profile = await mkdtemp(join(tmpdir(), "runthrough-"));
   browser = spawn(executable, [
     "--headless", "--no-first-run", "--disable-background-networking",
+    "--enable-unsafe-swiftshader", // A computer without a graphics card, such as the one of GitHub, draws the 3D part too.
     "--hide-scrollbars", // On Linux they take space from the page. On a phone they do not.
     "--disable-renderer-backgrounding", "--disable-background-timer-throttling",
     "--remote-debugging-port=0", "--no-startup-window", "--keep-alive-for-test",

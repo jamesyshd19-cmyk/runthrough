@@ -49,4 +49,7 @@ for (const [id, step] of [["fewer", -1], ["more", 1]]) {
 }
 split(people);
 
-import("./run.js").catch(() => { document.getElementById("still").removeAttribute("hidden"); }); // Without WebGL, one marble looks at the visitor.
+// Without 3D in the browser, the large file stays away, and one marble looks at the visitor.
+const test = document.createElement("canvas").getContext("webgl2");
+test?.getExtension("WEBGL_lose_context")?.loseContext();
+(test ? import("./run.js") : Promise.reject()).catch(() => { document.getElementById("still").removeAttribute("hidden"); });
