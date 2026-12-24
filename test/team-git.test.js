@@ -494,7 +494,10 @@ test("a Git error gets the right sentence, whatever the names and numbers in it"
   says(/^GitHub cannot be reached/,
     "fatal: unable to access 'https://github.com/team/app.git/': Could not resolve host: github.com",
     "ssh: connect to host github.com port 22: Network is unreachable");
+  says(/^Git does not trust this folder/, "fatal: detected dubious ownership in repository at 'C:/Projects/Team Network'");
   says(/^Git could not do this/,
+    "fatal: Unable to create '/home/ana/My network files/app/.git/x.lock': File exists.",
+    "error: cannot open '.git/FETCH_HEAD' in 'C:/Ana's Network connection/app'",
     "error: cannot lock ref 'refs/remotes/origin/fix/connection': is at a403403 but expected 1234567",
     "error: cannot lock ref 'refs/remotes/origin/ben's-network': is at a40 but expected 1234567",
     "error: fetching ref refs/remotes/origin/feature/network failed: incorrect old value provided",
