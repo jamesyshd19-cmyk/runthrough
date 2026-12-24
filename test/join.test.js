@@ -70,11 +70,11 @@ before(() => {
 after(() => rm(root, { recursive: true, force: true, maxRetries: 10 }));
 
 test("only the name of a repository on GitHub is accepted", () => {
-  for (const text of ["ana/plant-pal", " ana/plant-pal ", "https://github.com/ana/plant-pal", "https://github.com/ana/plant-pal.git", "https://github.com/ana/plant-pal/"]) assert.equal(readRepository(text).full, "ana/plant-pal");
+  for (const text of ["ana/plant-pal", " ana/plant-pal ", "https://github.com/ana/plant-pal", "https://github.com/ana/plant-pal.git", "https://github.com/ana/plant-pal/", "github.com/ana/plant-pal", "https://www.github.com/ana/plant-pal", "git@github.com:ana/plant-pal.git"]) assert.equal(readRepository(text).full, "ana/plant-pal");
   assert.equal(readRepository("ana/next.js").name, "next.js");
   assert.deepEqual(["team/.github", undefined, "ana/b"].map(repositoryName), ["", "", "ana/b"]);
   assert.equal(readRepository("ana_school/plants").full, "ana_school/plants"); // The accounts of some schools and companies.
-  for (const text of [undefined, "", "ana", "../x", "ana/..", "ana/.git", "ana/-b", "-a/b", "ana/b;ls", "ana/b c", "ana/$(ls)", "https://evil.example/ana/b", "http://github.com/ana/b", "git@github.com:ana/b", "ana/b/c", "ana/b\nx/y"]) {
+  for (const text of [undefined, "", "ana", "../x", "ana/..", "ana/.git", "ana/-b", "-a/b", "ana/b;ls", "ana/b c", "ana/$(ls)", "https://evil.example/ana/b", "http://github.com/ana/b", "git@evil.example:ana/b", "evil.example/github.com/ana/b", "ana/b/c", "ana/b\nx/y"]) {
     assert.throws(() => readRepository(text), /Write the repository as owner\/name/, String(text));
   }
 });
