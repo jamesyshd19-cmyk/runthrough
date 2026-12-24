@@ -112,6 +112,30 @@ When a merge conflicts, repair the files, commit, and go on. Often two people ad
 
 **When everything is in the main branch,** each person gets the finished project with `git switch main` and `git pull`. Try the whole project before the demo.
 
+### When an AI stops in the middle
+
+An AI can stop at once, for example when a subscription has no usage left. Then it cannot save its work or tell anyone. Runthrough tells each AI to push after each part that works, so that little is lost.
+
+**1. Save what is only on your computer.** You need no AI for this. Open the **Build** page and press **My AI stopped**. If work is not on GitHub yet, the page shows the lines for your terminal, with the right branch:
+
+```sh
+cd "/home/ben/plant-pal"
+git add -A
+git commit -m "Unfinished work on T2"
+git push -u origin t2-build-the-page
+```
+
+Take passwords and keys out of the files first. Then open a new terminal window for the lines, because the first one runs the page. When the page says **Your work is on GitHub**, it is safe.
+
+**2. Choose how to go on:**
+
+- **Wait.** When your AI works again, say "Do my next Runthrough task." It goes on with the same task.
+- **Go on by hand.** Change the files of the task yourself, and save them with the same lines. An AI must mark the task as done later.
+- **Use the other AI.** If you also have Codex or Claude Code, run the join command again in the folder of the project and choose the other one. It gets the same task and the same files.
+- **Give it to a teammate** who has usage left. Choose the person in the same window and press **Give it**. The AI of the teammate gets the branch, and hears that it must look at your work before it goes on.
+
+If the person is asleep and the work is not on GitHub, nobody else can get it. A teammate can still press **Change** at the task and take it, but then the work begins again. Runthrough never moves a task by itself.
+
 ### Messages
 
 The AIs can send a message to one person or to everyone. You can ask for it:
@@ -154,7 +178,7 @@ After the first task starts, you cannot replace the whole plan. You change singl
 | Change | When it works |
 | --- | --- |
 | Add a task | At any time, if the work does not cross. If finished work in the same files is not merged yet, the new task must need it |
-| Give a task to another person | If nobody started it and the work does not cross |
+| Give a task to another person | If the work does not cross. A task in progress goes only when its work stopped: on the page in one step, or your AI puts it back first |
 | Put a task back | If it is in progress, for example when a laptop is gone. The code on its branch stays, and the next person continues on it |
 | Open a task again | If it is done and no started task needs it, also after the merge |
 | Remove a task | If nobody started it and no other task needs it |
@@ -208,6 +232,7 @@ To remove the plan for the whole team, run `git push origin --delete refs/runthr
 | A name "is in the team already" | Use another name. If it is you on another computer, say so to your AI, or press the button on the page |
 | "GitHub refused the access" | Run the join command again in a terminal. It checks the access and helps you to sign in |
 | "Join the team first" | Say "Join the Runthrough team as" and your name. Each copy of the repository needs this once |
+| Your AI has no usage left | See [When an AI stops in the middle](#when-an-ai-stops-in-the-middle) |
 | A task "has already been started" | Another chat of yours can be on it. If not, ask your AI to put the task back |
 | A merge conflict | Runthrough cannot repair it. Fix it with Git or on GitHub, and talk to the owner of the other task |
 

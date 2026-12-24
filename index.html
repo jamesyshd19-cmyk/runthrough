@@ -420,6 +420,22 @@
       <button type="button" class="close icon icon-close" aria-label="Close"></button>
     </div>
     <p id="task-about" class="hint"></p>
+    <!-- Only for work that can be on this computer: the lines that put it on GitHub -->
+    <section id="task-save" class="task-save" aria-labelledby="save-title" hidden>
+      <h3 id="save-title"></h3>
+      <p id="save-about" class="hint" role="status"></p>
+      <div id="save-box" class="command" hidden><code id="save-lines"></code><button type="button" id="copy-save" class="primary" aria-label="Copy the lines that save your work">Copy</button></div>
+      <p id="save-status" class="plan-status" role="status"></p>
+    </section>
+    <section id="task-ways" class="task-save" aria-labelledby="ways-title" hidden>
+      <h3 id="ways-title">How to go on</h3>
+      <ul class="ways">
+        <li><b>Wait.</b> When your AI works again, say “Do my next Runthrough task.” It goes on with this one.</li>
+        <li><b>Use another AI on this computer,</b> Claude Code or Codex. Connect it with “Connect your AI”, start it in the same folder, and say the same words.</li>
+        <li><b>Give the task to a teammate</b> who has usage left. Their AI goes on from the work on GitHub.</li>
+      </ul>
+    </section>
+    <p id="task-there" class="hint" role="status"></p>
     <form id="task-form">
       <div id="task-hand" class="task-hand">
         <div><label for="task-to">Give it to</label><select id="task-to"></select></div>

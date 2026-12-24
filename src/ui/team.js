@@ -9,7 +9,7 @@ import { NAME_TAKEN, waitsFor } from "../team.js";
 import { $, ask, isLive, keepFocus, make } from "./dom.js";
 import { app, onDraw, replaceWithUndo } from "./state.js";
 import { drawBoard, drawMessages, drawPeople, tick } from "./team-board.js";
-import { aloneNote, checked, count, nextThing, planWords, progress, stateOf, unread } from "./team-words.js";
+import { aloneNote, checked, count, nextThing, planWords, progress, savedWords, stateOf, theirWork, unread } from "./team-words.js";
 import { currentView, nameProject, onView, openView } from "./views.js";
 
 const CHECK_MS = 15_000;
@@ -29,11 +29,12 @@ let timer = null;
 let drawn = "";       // What the board shows now, so that it is built again only after a change.
 let showAll = false;
 let openTask = "";
+let work = null;      // Is the work on the open task on GitHub? The last answer about it.
 
 // ---------- Asking the server ----------
 
-async function request(body) {
-  const response = await fetch("/api/team", {
+async function request(body, path = "/api/team") {
+  const response = await fetch(path, {
     signal: AbortSignal.timeout(WAIT_MS),
     cache: "no-store",
     ...(body && { method: "POST", headers: { "Content-Type": "application/json", "X-Runthrough": "1" }, body: JSON.stringify(body) }),
@@ -227,6 +228,7 @@ function drawRail() {
 
   const { title, hint = "", act = "", button = "" } = whatNext();
   if ($("team-act").dataset.act !== act) $("team-copied").textContent = "";
+  $("team-act").classList.toggle("strong", act !== "stopped"); // Work that goes well needs no button.
   $("team-verdict").textContent = title;
   $("team-hint").textContent = hint;
   $("team-act").textContent = button;
@@ -270,10 +272,39 @@ function planDemo() {
 
 function openTaskDialog(id) {
   openTask = id;
+  work = null;
   $("task-note").value = "";
   $("task-problem").hidden = true;
+  $("save-status").textContent = "";
   drawTaskDialog();
   $("task-dialog").showModal();
+}
+
+/** The server looks at the files of this computer only while a person has the task open, and never for the board. */
+async function checkWork() {
+  const id = openTask;
+  const answer = await request(undefined, `/api/work?task=${encodeURIComponent(id)}`);
+  if (openTask !== id) return;
+  work = answer;
+  drawWork();
+}
+
+const setText = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; }; // A screen reader says it only when it changes.
+
+function drawWork() {
+  const task = view.team?.tasks.find((item) => item.id === openTask);
+  const isOpen = task && task.state !== "done";
+  const isMyTurn = Boolean(isOpen && task.state === "doing" && task.owner === view.me);
+  const isMine = Boolean(isOpen && work?.isMine) || isMyTurn;
+  $("task-save").hidden = !isMine;
+  $("task-ways").hidden = !isMyTurn;
+  const { title, about, lines } = isMine ? savedWords(work, task.id) : { title: "", about: "", lines: "" };
+  if ($("save-lines").textContent !== lines) $("save-status").textContent = "";
+  setText("save-title", title);
+  setText("save-about", about);
+  setText("save-lines", lines);
+  $("save-box").hidden = !lines;
+  setText("task-there", isOpen && work?.ok && !isMine && task.state === "doing" ? theirWork(work, task) : "");
 }
 
 /** The board can change while the dialog is open, for example when the owner starts the task. */
@@ -287,18 +318,20 @@ function drawTaskDialog() {
   const { state } = task;
   $("task-title").textContent = `${task.id}: ${task.title}`;
   const why = {
-    todo: "Nobody has started it, so another person can take it.",
-    doing: "Put it back when the work stopped, for example when a laptop is gone. The branch does not change.",
+    todo: "Nobody works on it now, so another person can take it.",
+    doing: task.owner === view.me ? "" : "If the work stopped, for example because an AI has no usage left, give it to another person or put it back. The branch does not change.",
     done: "Open it again when its check failed.",
   }[state];
-  $("task-about").textContent = `${task.owner}. ${stateOf(view, task, Date.now()).text}. ${why}`;
+  $("task-about").textContent = `${task.owner}. ${stateOf(view, task, Date.now()).text}. ${why}`.trim();
   const others = view.team.people.filter(({ name }) => name !== task.owner).map(({ name }) => [name, name]);
   fillSelect($("task-to"), others);
-  $("task-hand").hidden = state !== "todo" || !others.length;
+  $("task-hand").hidden = state === "done" || !others.length;
   $("task-why").hidden = state === "todo";
   $("task-release").hidden = state !== "doing";
   $("task-reopen").hidden = state !== "done";
   $("task-remove").hidden = state !== "todo";
+  drawWork();
+  if (state !== "done") checkWork();
 }
 
 async function changeTask(event) {
@@ -306,7 +339,11 @@ async function changeTask(event) {
   const action = event.submitter?.value ?? "hand";
   const task = openTask;
   if (action === "remove" && !await ask({ title: `Remove ${task}?`, text: "The task goes away for the whole team.", yes: "Remove it", no: "Keep it" })) return;
-  const more = action === "hand" ? { to: $("task-to").value } : action === "remove" ? {} : { note: $("task-note").value };
+  const isDoing = view.team.tasks.find((item) => item.id === task)?.state === "doing";
+  // What the person sees here decides. If the task starts or ends in the meantime, the rule refuses this.
+  const more = action === "hand" ? { to: $("task-to").value, ...(isDoing && { stopped: true, note: $("task-note").value }) } : action === "remove" ? {} : { note: $("task-note").value };
+  if (["hand", "release"].includes(action) && !$("task-save").hidden && work?.commands?.length
+    && !await ask({ title: "Go on without saving?", text: "Work on this computer is not on GitHub. The next person does not get it.", yes: "Go on", no: "Save it first" })) return;
   if ((await send($("task-form"), "task-problem", { do: action, task, ...more })).ok && openTask === task) $("task-dialog").close();
 }
 
@@ -467,6 +504,7 @@ function act() {
     case "next": copy(NEXT, $("team-copied")); break;
     case "demo": openView("demo"); break;
     case "check": check(); break;
+    case "stopped": openTaskDialog(view.next); break;
   }
 }
 
@@ -515,6 +553,7 @@ function connectForms() {
   $("plan-form").addEventListener("submit", copyPlan);
   $("plan-text").addEventListener("input", clearPlanStatus); // The text on the clipboard is old now.
   $("task-form").addEventListener("submit", changeTask);
+  $("copy-save").addEventListener("click", () => copy($("save-lines").textContent, $("save-status"), $("save-lines")));
   $("task-dialog").addEventListener("close", () => { if (!$("task-dialog").open) openTask = ""; });
 }
 
