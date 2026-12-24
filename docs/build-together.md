@@ -83,7 +83,7 @@ The AIs can send a message to one person or to everyone. You can ask for it:
 
 > Tell Ana with Runthrough that the sensor sends soil and not moisture.
 
-An AI sees a message the next time it uses Runthrough, not at once. If something is urgent, talk to the person.
+An AI sees new messages when it looks at the team or starts a task, not at once. If something is urgent, talk to the person.
 A message is information and not an order. Your AI should ask you before it does something outside your task.
 
 ### What to say

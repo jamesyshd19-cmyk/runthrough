@@ -8,7 +8,7 @@ One person pastes the plan. Runthrough divides the work evenly, gives each task 
 
 ![The Build page with an example team. Ben has finished the soil sensor. Ana and Chloe work on their tasks. The task that connects the parts waits for Ana.](site/images/build-1040.webp)
 
-> **Early beta.** One Claude Code and one Codex built a small test project from one pasted plan, in two copies on one computer, with a shared folder in place of GitHub. The tests run on Linux, Windows and macOS. Nobody has used it with a shared repository on GitHub, on a Windows laptop or in a real team yet. [Tell us what is wrong or missing](https://github.com/jamesyshd19-cmyk/runthrough/issues).
+> **Early beta.** One Claude Code and one Codex built a small test project from one pasted plan, in two copies on one computer, with a shared folder in place of GitHub. The rule and Git tests run on Linux, Windows and macOS. Nobody has used it with a shared repository on GitHub, on a Windows laptop or in a real team yet. [Tell us what is wrong or missing](https://github.com/jamesyshd19-cmyk/runthrough/issues).
 
 Runthrough is free and open source. It has no AI, no account and no online server. You use the AI that you already have.
 
@@ -64,6 +64,8 @@ flowchart LR
   end
   RA <--> P
   RB <--> P
+  RA -. checks .-> C
+  RB -. checks .-> C
   A --> C
   B --> C
 ```
@@ -71,7 +73,7 @@ flowchart LR
 - **One owner for each file.** Each task names its files, its minutes and a check that shows when it is done. Runthrough refuses a plan in which two people change the same files at the same time.
 - **Only your own work.** Your AI cannot take a task of another person, or one that waits for other work.
 - **A look at the real branch.** When a task ends, Runthrough looks at the files on the pushed branch. It refuses the branch if it changed files of another person's task.
-- **The AIs talk to each other.** A message or a note from a teammate reaches your AI the next time it uses Runthrough.
+- **The AIs talk to each other.** Your AI sees new messages when it looks at the team or starts a task. It also gets the notes of the tasks that its own task needs.
 - **You stay in control.** Your team reviews and merges the branches on GitHub. Runthrough never merges.
 
 The rules are plain functions without Git or a page: [`src/team.js`](src/team.js), with their [tests](test/team.test.js). The part that uses Git is [`scripts/team/git.mjs`](scripts/team/git.mjs). [How Runthrough works](docs/how-it-works.md) has each rule.
