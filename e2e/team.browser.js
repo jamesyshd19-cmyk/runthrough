@@ -528,6 +528,25 @@ scenario("a check during a slow save does not hide the answer of the save", asyn
   await p.click("#team-check");
   answer();
   await until(() => slow.state.gets === more + 2 && slow.state.isNow, "The page did not ask again");
+  await see(p, "#team-checked", /ago/);
+
+  // The same, when a message is still on its way at the end of the first check.
+  const last = slow.state.gets;
+  slow.state.holdLook = new Promise(done => { answer = done; });
+  slow.state.hold = new Promise(done => { release = done; });
+  await p.click("#team-check");
+  await until(() => slow.state.gets === last + 1, "The page did not ask");
+  await p.click("#team-check");
+  await p.click(/^Build$/);
+  await p.fill("#say-text", "I am here.");
+  await p.click(/^Send$/);
+  await until(() => slow.state.posts.length === 2, "The page did not send the message");
+  slow.state.isNow = false;
+  answer();
+  await p.evaluate("new Promise(done => setTimeout(done, 200))");
+  assert.equal(slow.state.gets, last + 1);
+  release();
+  await until(() => slow.state.gets === last + 2 && slow.state.isNow, "The page forgot the question");
 }, slow.serve);
 
 const eight = teamServer({ me: "Person 1" });

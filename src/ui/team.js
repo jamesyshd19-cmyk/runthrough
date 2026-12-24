@@ -63,13 +63,13 @@ async function check(now = false) {
   const answer = await request(undefined, now ? "/api/team?now" : undefined);
   isChecking = false;
   if (mine === turn) use(answer);
-  if (asksAgain) check(true);
-  else plan();
+  plan();
 }
 
-/** The next check. A hidden page does not ask. */
+/** The next check: at once if a person waits for it. Otherwise later, and a hidden page does not ask. */
 function plan() {
   clearTimeout(timer);
+  if (asksAgain && !isChecking && !sending) return check(true);
   if (document.visibilityState === "visible") timer = setTimeout(check, CHECK_MS);
 }
 

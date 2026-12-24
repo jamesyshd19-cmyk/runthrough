@@ -125,7 +125,7 @@ Runthrough is free, and everyone can read the code. Its license is [PolyForm Shi
 - **You can** make a fork to send us a change.
 - **You cannot** use it to offer something that competes with Runthrough, for example your own copy of it or a service that is built on it. This is also true if it is free, changed or has a different name.
 - **If you give somebody a copy,** give them the license and its first line with the copyright too.
-- **Your own project stays yours,** as long as it does not compete with Runthrough.
+- **Your own project stays yours.** You decide about its license.
 
 The license text decides, not this short version. If you want to do something else with the code, [ask](https://github.com/jamesyshd19-cmyk/runthrough/issues). Each version that came with the MIT license keeps it. [Some parts](THIRD-PARTY.md) come from other projects and have their own licenses.
 
