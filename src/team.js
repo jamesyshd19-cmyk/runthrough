@@ -230,7 +230,8 @@ export function removeTask(team, id) {
   if (task.state !== "todo") refuse(`${task.id} is ${task.state === "done" ? "done" : "in progress"}. Only a task that nobody started can go.`);
   const needed = team.tasks.filter((other) => other.needs.includes(task.id));
   if (needed.length) refuse(`${list(needed.map((other) => other.id))} still needs ${task.id}.`);
-  return { ...team, tasks: team.tasks.filter((other) => other.id !== task.id), highest: highestNumber(team, team.tasks) };
+  // Never lower than the number of tasks, so that a new plan sees the removal, also of an own number such as A1.
+  return { ...team, tasks: team.tasks.filter((other) => other.id !== task.id), highest: Math.max(highestNumber(team, team.tasks), team.tasks.length) };
 }
 
 /**
