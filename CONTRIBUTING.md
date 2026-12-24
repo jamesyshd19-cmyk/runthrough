@@ -67,7 +67,7 @@ Describe the change and your checks in the pull request. Use fictional demo data
 
 - `npm test` runs the rule tests in `test/`.
 - `npm run test:browser` runs the app tests in `e2e/` with an installed Chrome, Chromium or Edge. It skips them if it finds none. Set `CHROME_PATH` to the browser executable if needed.
-- `npm run build` replaces `dist/` with the website and the app in `dist/app/`. The command does not publish it.
+- `npm run build` replaces `dist/` with the website and the app in `dist/app/`. The command does not publish it. It puts the styles into each page and all scripts of the app into one file, so that they load fast. So in `src/`, write each import on one line with names, `import { one, two } from "./file.js";`. The build stops at a form that it does not know.
 - The website runs on Vercel. `vercel.json` has the settings. A maintainer publishes it with `vercel --prod`.
 
 ## First tasks to try

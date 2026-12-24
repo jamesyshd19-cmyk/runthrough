@@ -82,10 +82,14 @@ page("every link of the page goes to a place that is there", async (open) => {
     const answer = await fetch(p.url + picture);
     assert.deepEqual([answer.status, answer.headers.get("content-type")?.split(";")[0]], [200, "image/jpeg"], picture);
   }
-  for (const path of ["", "join/", "404.html"]) { // "npm run build" puts the marbles into each page.
+  for (const path of ["", "join/", "404.html"]) { // "npm run build" puts the marbles and the styles into each page.
     const html = await (await fetch(p.url + path)).text(), drawings = [...html.matchAll(/<use href="#([^"]+)"/g)].map(([, name]) => name);
     assert.ok(drawings.includes("m-red"), path);
     for (const name of drawings) assert.ok(html.includes(`id="${name}"`), `${path}: ${name}`);
+    assert.ok(!html.includes('rel="stylesheet"'), path);
+    await p.go(p.url + path);
+    assert.match(await p.evaluate("getComputedStyle(document.body).fontFamily"), /Figtree/, path); // The policy of the page allows its own styles.
+    await until(() => p.evaluate("document.fonts.check('16px Figtree')"), `${path}: the typeface does not come`);
   }
   for (const link of links.filter((address) => address.includes("/blob/main/docs/") && address.includes("#"))) { // A title in the guide that changed breaks its link.
     const [, file, place] = link.match(/(docs\/[^#]+)#(.+)/);
@@ -99,7 +103,6 @@ page("without 3D the page has one still marble, and with less motion it has no b
   const p = await visit(open, () => { HTMLCanvasElement.prototype.getContext = () => null; });
   await until(() => p.visible("#still"), "The still marble does not show");
   assert.equal(await p.visible("#stop"), false);
-  assert.equal(await p.evaluate('performance.getEntriesByType("resource").some(({ name }) => name.endsWith("three.js"))'), false);
   const calm = controls(await open(countPictures, "about:blank"));
   await calm.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
   await calm.go(calm.url);
