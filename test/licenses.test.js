@@ -32,7 +32,7 @@ test("the list names each font and each file in site/vendor, and its links work"
 
 test("the package, and so the app too, has the font only with its license", () => {
   const { files } = JSON.parse(read(root, "package.json"));
-  assert.ok(files.includes("assets/"));
+  for (const file of ["assets/", "THIRD-PARTY.md", "licenses/"]) assert.ok(files.includes(file), file);
   assert.ok(!files.some((file) => file.startsWith("site")), "Three.js needs its licenses in the package too");
 });
 
@@ -45,7 +45,8 @@ describe("the website", () => {
   after(() => rmSync(dist, { recursive: true, force: true, maxRetries: 5 }));
 
   test("has the license of each part", () => {
-    for (const file of ["LICENSE", "THIRD-PARTY.md", "licenses/three.txt", "licenses/model-viewer.txt"]) assert.equal(read(dist, file), read(root, file), file);
+    for (const [, link] of read(dist, "THIRD-PARTY.md").matchAll(/\]\((?!https:)([^)]+)\)/g)) assert.ok(existsSync(join(dist, link)), link);
+    for (const file of ["LICENSE", "licenses/three.txt", "licenses/model-viewer.txt"]) assert.equal(read(dist, file), read(root, file), file);
     assert.equal(read(dist, "app/assets/figtree-LICENSE.txt"), read(root, "assets/figtree-LICENSE.txt"));
   });
 

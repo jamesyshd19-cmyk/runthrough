@@ -10,8 +10,8 @@ Runthrough has the [MIT license](LICENSE). These parts come from other projects 
 
 ## What goes where
 
-- **The website** has all three parts. `npm run build` copies this file and `licenses/` into `dist/`. There, `assets/` is `app/assets/` and `site/vendor/` is `vendor/`.
-- **The npm package, the ZIP file of a release and the app for a computer** have only Figtree. Its license is next to it in `assets/`.
+- **The website** has all three parts, and `npm run build` copies this file and `licenses/` to it.
+- **The npm package, the ZIP file of a release and the app for a computer** have only Figtree. Its license is next to it.
 - **The extension for Claude Desktop** (`runthrough.mcpb`) has none of them.
 
 The tests and the build use GitHub Actions (`actions/checkout` and `actions/setup-node`, both MIT). We do not ship them.

@@ -613,7 +613,7 @@ scenario("a team of one and a repository without files hear it early, and a late
   single.state.me = "Ben";
   await p.click("#team-check");
   await see(p, "#team-verdict", /You have no task yet/);
-  assert.match(await p.text("#team-hint"), /Nobody works on “[^”]+” now\. Ana can open it on the board and give it to Ben/);
+  assert.match(await p.text("#team-hint"), /Nobody works on “[^”]+” now\. Ana can open it here and give it to you/);
   assert.equal(await text(p, ".person .no-tasks"), "No task yet.");
 }, single.serve);
 
@@ -910,7 +910,7 @@ scenario("a person who leaves gives all open tasks in one step, and a person who
   const p = controls(await open());
   await p.go(p.url);
   await see(p, "#team-verdict", /^You wait for Ana$/);
-  assert.match(await p.text("#team-hint"), / must be done first\. Then you can start “Slides”\. Nobody works on “[^”]+” now\. Ana can open it on the board and give it to Chloe\.$/);
+  assert.match(await p.text("#team-hint"), / must be done first\. Then you can start “Slides”\. Nobody works on “[^”]+” now\. Ana can open it here and give it to you\.$/);
 
   // One task alone would cross with the other one, and the window says what to do.
   await p.click("#open-T3");

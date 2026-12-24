@@ -68,7 +68,7 @@ export function nextThing(view, now) {
     const branches = openToMerge(team, view.merged);
     return { title: `Merge ${count(branches.length, "branch", "branches")}`, hint: "All tasks are done. Bring the branches together in the order below, and then practise the demo.", ...(repositoryName(view.repository) && branches[0]?.branch && { act: "merge", button: "Open the first one" }) };
   }
-  const take = (item) => `Nobody works on “${item.title}” now. ${item.owner} can open it on the board and give it to ${me}.`;
+  const take = (item) => `Nobody works on “${item.title}” now. ${item.owner} can open it here and give it to you.`;
   const [help] = helpTasks(team, me, view.merged);
   const more = help ? ` ${take(help)}` : "";
   const waiting = mine.find((item) => item.state !== "done");
