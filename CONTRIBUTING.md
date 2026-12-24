@@ -79,3 +79,7 @@ Describe the change and your checks in the pull request. Use fictional demo data
 - Add a test that opens a plan with right-to-left text and checks the saved file.
 
 Check open issues first. For a new feature, open an idea before you start coding.
+
+## License of your contribution
+
+You keep the copyright of your work. When you send a pull request, you share it under the [MIT license](LICENSE) of this project. Send only work that you have the right to share. If you copy code or pictures from another project, name the source and its license.
