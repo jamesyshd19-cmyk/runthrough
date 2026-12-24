@@ -6,6 +6,7 @@ import { joinCommand, joinPage, readRepository, repositoryName } from "../app/sr
 const $ = (id) => document.getElementById(id);
 const LEAD = $("lead").textContent;
 const BLOCKED = "This browser blocked the copy. The text is selected. Copy it with Ctrl+C or ⌘C.";
+const BLOCKED_PHONE = "This browser blocked the copy. Hold your finger on the text and choose Copy.";
 
 /** Some chats write "/" as "%2F". */
 function readAddress() {
@@ -24,12 +25,13 @@ function draw() {
   $("copy-status").textContent = "";
   $("send-status").textContent = "";
   $("send-link").hidden = true;
+  clearProblem();
   $("command").textContent = repository ? joinCommand(repository) : "";
   drawDevice();
   if (!repository) return;
   const { name } = readRepository(repository);
   $("project").href = `https://github.com/${repository}`;
-  $("project").textContent = `github.com/${repository}`;
+  $("project-name").textContent = `github.com/${repository}`;
   $("accept").href = `https://github.com/${repository}/invitations`;
   $("folder").textContent = name;
   $("send-link").textContent = joinPage(repository);
@@ -37,7 +39,8 @@ function draw() {
 
 // An iPad says that it is a Mac, but a Mac has no touch screen.
 const isApple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
-let isPhone = isApple || /Android|Mobile/.test(navigator.userAgent);
+const hasNoKeys = isApple || /Android|Mobile/.test(navigator.userAgent);
+let isPhone = hasNoKeys; // Until the person asks for all the steps.
 
 /** On a phone, the steps for the computer are short, and the main thing is to send the link to a computer. */
 function drawDevice() {
@@ -55,13 +58,16 @@ function chooseSystem() {
 /** Copies the text of an element. If the browser does not let it, the text is selected instead. */
 async function copy(source, status, done) {
   status.textContent = "";
+  const text = source.textContent;
+  const isOld = () => source.textContent !== text; // The link in the address changed while the browser copied.
   try {
-    await navigator.clipboard.writeText(source.textContent);
-    status.textContent = done;
+    await navigator.clipboard.writeText(text);
+    status.textContent = isOld() ? "The project changed in the meantime. Copy it again." : done;
   } catch {
+    if (isOld()) return;
     source.hidden = false;
     getSelection().selectAllChildren(source);
-    status.textContent = BLOCKED;
+    status.textContent = hasNoKeys ? BLOCKED_PHONE : BLOCKED;
   }
 }
 
@@ -96,10 +102,11 @@ $("incomplete").addEventListener("submit", (event) => {
     $("repository").focus();
   }
 });
-$("repository").addEventListener("input", () => {
+function clearProblem() {
   $("repository-problem").textContent = "";
   $("repository").removeAttribute("aria-invalid");
-});
+}
+$("repository").addEventListener("input", clearProblem);
 
 window.addEventListener("hashchange", () => {
   draw();
