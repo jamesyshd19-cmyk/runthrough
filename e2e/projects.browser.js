@@ -118,6 +118,13 @@ scenario("the example link opens the example for a new visitor, and asks someone
   await follow();
   await until(async () => /^Plant Pal/.test(await p.value("#name")), "The example did not open");
   assert.equal(await p.evaluate("location.hash"), "");
+  await follow();
+  await until(async () => await p.evaluate("location.hash") === "", "The address did not change back");
+  assert.equal(await p.visible("#shared-open"), false); // The same example is open already.
+  await p.fill("#moment", "My own goal");
+  await follow();
+  await until(() => p.visible("#shared-open"), "The changed example has no preview");
+  await p.click("#shared-close");
   await p.click("#plans");
   await p.click("#new-plan");
   await p.fill("#moment", "A lamp turns on");

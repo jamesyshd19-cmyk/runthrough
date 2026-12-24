@@ -1,5 +1,5 @@
 // Copying, saving a file, and links that contain a whole plan.
-import { createPlan, formatTime, totalSeconds } from "../plan.js";
+import { createPlan, fingerprint, formatTime, totalSeconds } from "../plan.js";
 import { fromLink, toFile, toLink, toText } from "../share.js";
 import { $, download, make } from "./dom.js";
 import { examplePlan } from "../starters.js";
@@ -80,7 +80,7 @@ export function openSharedLink() {
 async function openExampleLink() {
   forgetLink();
   const example = examplePlan();
-  if (app.plan.name === example.name) return; // It is open already.
+  if (app.plan.name === example.name && fingerprint(app.plan) === fingerprint(example)) return; // It is open already.
   document.querySelectorAll("dialog[open]").forEach((dialog) => dialog.close());
   if (hasContent(app.plan)) showExample();
   else if (await readyToLeave()) switchTo(example, EXAMPLE_MESSAGE, { saveNow: true });

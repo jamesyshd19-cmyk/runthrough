@@ -256,6 +256,7 @@ export function readAnswer(text, list = "steps") {
   if (answer.length > MAX_ANSWER) throw userError("This text is too long. Paste only the last answer from your AI.");
 
   const hasList = new RegExp(`${list}["“”„]?\\s*:`);
+  const isLikePlan = (part) => /["“”„](?:runthrough|goal|timeLimitMinutes|steps|backup|questions)["“”„]/.test(part);
   let best = null;
   let other = null;
   let isPrompt = false;
@@ -276,8 +277,13 @@ export function readAnswer(text, list = "steps") {
       isDamaged = false;
     } else if (value) {
       other ??= value;
-      if (Object.hasOwn(value, list)) isDamaged = true; // The list is not a list.
-    } else if (hasList.test(answer.slice(start, end))) isDamaged = true;
+      // The list is not a list, or this is a newer plan without one.
+      if (Object.hasOwn(value, list) || (best && isLikePlan(answer.slice(start, end)))) isDamaged = true;
+    } else {
+      const part = answer.slice(start, end);
+      const isCut = !found && /^\{\s*(?:["“”„]|$)/.test(part);
+      if (isCut || hasList.test(part) || isLikePlan(part)) isDamaged = true;
+    }
     // The plan can be inside another object, so look there too.
     start = answer.indexOf("{", isWanted ? end : start + 1);
   }
