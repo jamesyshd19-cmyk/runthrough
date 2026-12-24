@@ -10,6 +10,7 @@ Build together, each person with their own AI:
 - The AIs can send each other messages.
 - A new Build page shows who does what, what waits and the messages. The public website shows an example team.
 - The command `npx -y github:jamesyshd19-cmyk/runthrough` opens the page in a terminal, and still starts the tools for an AI.
+- The rule and Git tests run on Linux, Windows and macOS.
 - The app now opens on Build. The demo is on the next tab. Your saved demo plans stay as they were.
 
 ## 0.2.0
