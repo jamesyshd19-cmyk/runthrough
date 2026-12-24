@@ -2,7 +2,7 @@
 
 This part needs only a browser. It works without an AI and without GitHub. Look at the [example demo](https://runthrough-app.vercel.app/app/#example) first.
 
-![A practice run after someone pressed “It broke”. The backup plan is on the screen. Ben has 37 seconds left, and the colour goes down with the time.](images/practice-run.jpg)
+![A practice run after someone pressed “It broke”. The backup plan is on the screen. Ben has 37 seconds left, and the colour goes down with the time.](images/practice-run.png)
 
 Open **Demo** at the top of the page. It has four parts: **Steps**, **Practice**, **Questions** and **Submission**.
 

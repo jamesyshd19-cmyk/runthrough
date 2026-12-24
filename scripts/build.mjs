@@ -17,6 +17,8 @@ export async function build(dist = new URL("dist/", root)) {
     await cp(new URL(file, root), new URL("app/" + file, dist), { recursive: true });
   }
   for (const file of licenses) await cp(new URL(file, root), new URL(file, dist), { recursive: true });
+  const list = new URL("THIRD-PARTY.md", dist); // The files of the app are one folder deeper here.
+  await writeFile(list, (await readFile(list, "utf8")).replaceAll("assets/", "app/assets/").replaceAll("site/vendor/", "vendor/"));
   await preload(new URL("app/", dist));
   await buildBundle(new URL("runthrough.mcpb", dist));
 }

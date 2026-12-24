@@ -51,7 +51,7 @@ export function moodOf({ team, waits = {} }, name) {
 
 function drawName(view, { name, agent }, colour, mood) {
   return make("div", { className: "person-name" }, [
-    marble(colour, mood),
+    make("span", { className: "person-face" }, [marble(colour, mood)]),
     make("div", {}, [
       make("h3", { text: name }, name === view.me ? [" ", make("span", { className: "you", text: "You" })] : []),
       ...(agent ? [make("p", { text: agent })] : []),

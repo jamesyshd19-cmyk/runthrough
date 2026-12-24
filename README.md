@@ -6,7 +6,7 @@
 
 Your AI divides the plan. Runthrough checks the division, and each AI builds only its own part.
 
-![The Build page of an invented team. Ana, Ben and Chloe each have a lane in their own colour. Ana’s AI works on T2. Ben’s next task waits for it. One finished task is in the main branch.](docs/images/build.jpg)
+![The Build page of an invented team. Ana, Ben and Chloe each have a lane in their own colour. Ana’s AI works on T2. Ben’s next task waits for it. One finished task is in the main branch.](docs/images/build.png)
 
 **[Look at an example team](https://runthrough-app.vercel.app/app/#build)** in your browser, or start with your own:
 
@@ -41,7 +41,7 @@ Paste the plan, press **Copy it for your AI**, and paste it into your AI. You se
 
 > Do my next Runthrough task.
 
-![The pages of two people, side by side. Ben waits for Ana’s task T2. When T2 is done, Ben’s page says that T4 is next. Then Ben’s AI works on T4, and Ana waits for it.](docs/images/two-laptops.gif)
+![The pages of two people, side by side. Ben waits for Ana’s task T2. When T2 is done, Ben’s page says that T4 is next. Then Ben’s AI works on T4, and Ana waits for it.](docs/images/two-laptops.png)
 
 *The real page, with an invented team.*
 
@@ -104,7 +104,7 @@ The rules are plain functions: [`src/team.js`](src/team.js), with their [tests](
 
 Give each step a person and a time. Then practise against the clock. Press **It broke**, and your backup plan is on the screen. This part needs only a browser. [Try the example](https://runthrough-app.vercel.app/app/#example) or read the [guide for the demo](docs/practise-the-demo.md).
 
-![A practice run after someone pressed “It broke”. The backup plan is on the screen. Ben has 37 seconds left, and the colour goes down with the time.](docs/images/practice-run.jpg)
+![A practice run after someone pressed “It broke”. The backup plan is on the screen. Ben has 37 seconds left, and the colour goes down with the time.](docs/images/practice-run.png)
 
 ## Contribute
 
