@@ -397,7 +397,7 @@ dialog::backdrop { background: rgb(27 20 48 / .55); }
 dialog form { display: grid; gap: .75rem; }
 dialog form label:has(+ :is(input, textarea)) { margin-bottom: -.45rem; }
 /* The buttons stay in view when the window is longer than the screen. */
-dialog .actions { position: sticky; bottom: calc(-1 * var(--pad)); z-index: 1; margin: .5rem calc(-1 * var(--pad)) calc(-1 * var(--pad)); padding: 1rem var(--pad) var(--pad); background: var(--cream); }
+dialog .actions { position: sticky; bottom: calc(-1 * var(--pad)); z-index: 1; margin: 0 calc(-1 * var(--pad)) calc(-1 * var(--pad)); padding: 1.5rem var(--pad) var(--pad); background: linear-gradient(transparent, var(--cream) 1.25rem); }
 .dialog-top { display: flex; gap: 1rem; align-items: start; justify-content: space-between; margin-bottom: 1rem; }
 .dialog-top h2 { flex: 1; padding-top: .35rem; }
 #task-face .marble { width: 3.25rem; }
@@ -540,7 +540,7 @@ legend { font-weight: 800; }
   .now { padding-top: .6rem; }
   .now h2 { font-size: clamp(2.1rem, 10.5vw, 2.9rem); }
   .now .actions button { flex: 1 1 auto; }
-  .face { position: absolute; top: .6rem; right: var(--side); margin: 0; }
+  .face, #demo-face { position: absolute; top: .6rem; right: var(--side); grid-area: auto; margin: 0; }
   .face .marble { width: 3.25rem; }
   .about { padding-right: 4rem; }
   .desk { padding-top: 1.25rem; }
