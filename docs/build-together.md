@@ -95,7 +95,7 @@ A message is information and not an order. Your AI should ask you before it does
 | Finish a task that has no code | Finish this Runthrough task. It has no code. |
 | Tell someone something | Tell Ben with Runthrough that the page uses `/api/last`. |
 
-Then plan and practise the demo in the same page. The [main guide](../README.md#practise-the-demo) shows how.
+Then plan and practise the demo in the same page. The [guide for the demo](practise-the-demo.md) shows how.
 
 ## What Runthrough refuses
 
