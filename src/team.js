@@ -185,7 +185,7 @@ export function addTask(team, value, merged = []) {
   if (task.needs.includes(task.id)) refuse("A task cannot need itself.");
   const tasks = divide([...team.tasks, task], team.people.map((person) => person.name));
   refuseCrossing(tasks, task.id, merged);
-  return { ...team, tasks, highest };
+  return { ...team, tasks, highest, planned: Math.max(team.planned, 1) }; // A first task is a first plan, too.
 }
 
 /** Removes a task that nobody has started and that no other task needs. */
@@ -225,7 +225,7 @@ export function readTeam(value) {
     .map((person) => ({ name: line(person.name, TEAM_LIMITS.name), agent: line(person.agent, TEAM_LIMITS.name) })).filter((person) => person.name && !person.name.startsWith("-"));
   const raw = value.tasks.slice(0, TEAM_LIMITS.tasks).filter(isObject);
   const ids = raw.map((task) => line(task.id, 10));
-  if (ids.some((id, index) => !TASK_NUMBER.test(id) || ids.indexOf(id) !== index)) refuse("The team's shared project has a wrong task number, so it cannot be read.");
+  if (ids.some((id, index) => !/^[A-Z0-9]+$/.test(id) || ids.indexOf(id) !== index)) refuse("The team's shared project has a wrong task number, so it cannot be read.");
   const matches = (value, pattern) => (typeof value === "string" && pattern.test(value) ? value : "");
   const time = (x) => (Number.isFinite(x) && x > 0 ? x : 0);
   const tasks = raw.map((task, index) => ({
@@ -295,13 +295,16 @@ export function strayFiles(team, id, changed, merged = []) {
   return { taken, unplanned: outside.filter((file) => !taken.some((item) => item.file === file)) };
 }
 
-export function finish(team, name, id, { note = "", changed = [], merged = [], commit = "" }, now) {
+export function finish(team, name, id, { note = "", changed = [], merged = [], commit = "", seen = team }, now) {
   const person = findPerson(team, name);
   const task = findTask(team, id);
   if (!same(task.owner, person.name)) refuse(`${task.id} is ${task.owner}'s task.`);
   if (task.state !== "doing") refuse(task.state === "done" ? `${task.id} is done already.` : `Start ${task.id} before you finish it.`);
   const { taken } = strayFiles(team, id, changed, merged);
   if (taken.length) refuse(`This branch changes files of other people: ${taken.slice(0, 5).map(({ file, id: other, owner }) => `${file} (${other}, ${owner})`).join(", ")}. Undo those changes. Then ask the owner to make them, or add a task for them that needs the task of the owner.`);
+  // The look at GitHub takes time. Meanwhile somebody can put the task back or replace the plan. Then the work belongs to another task.
+  const old = findTask(seen, task.id);
+  if (seen.planned !== team.planned || old.branch !== task.branch || old.startedAt !== task.startedAt) refuse(`Somebody changed ${task.id} or the plan at this moment. Look at team_status, then try again.`);
   return change(team, task.id, { state: "done", finishedAt: now, commit, note: block(note) });
 }
 

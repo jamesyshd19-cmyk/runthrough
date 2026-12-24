@@ -124,7 +124,7 @@ test("two tasks cannot have the same number, also in another case or against a g
   refused(() => plan([task({ id: "T2" }), task({ files: ["x"] })]), /Two tasks have the number T2/);
 });
 
-test("a task number has starts with a letter and has only letters and numbers", () => {
+test("a task number starts with a letter and has only letters and numbers", () => {
   for (const id of ["T 1", "T/1", "é", "..", "T1;ls", "T-1", 7]) refused(() => planOne({ id }), /not a task number/);
   assert.equal(planOne({ id: "api2" }).id, "API2");
 });
@@ -668,4 +668,22 @@ test("a new plan never continues on a branch of an old plan", () => {
   assert.equal(findTask(start(first, "Ana", "T1", NOW), "T1").branch, "t1-build");
   const second = setPlan(first, { tasks: [task({ title: "Build", owner: "Ben" })] });
   assert.equal(findTask(start(second, "Ben", "T1", NOW), "T1").branch, "2-t1-build");
+});
+
+test("a plan after single tasks does not continue on their branches", () => {
+  const people = join(emptyTeam(), { name: "Ana" });
+  const one = release(start(addTask(people, task({ title: "Build", owner: "Ana" })), "Ana", "T1", NOW), "T1");
+  assert.equal(findTask(one, "T1").branch, "t1-build");
+  const two = setPlan(one, { tasks: [task({ title: "Build", owner: "Ana" })] });
+  assert.equal(findTask(start(two, "Ana", "T1", NOW), "T1").branch, "2-t1-build");
+});
+
+test("a finish never puts old work on the task of a new plan", () => {
+  const seen = start(plan([task({ title: "Build", owner: "Ana" })]), "Ana", "T1", NOW);
+  assert.equal(findTask(finish(seen, "Ana", "T1", { commit: "c1", seen }, NOW), "T1").commit, "c1");
+  // While the tool looks at GitHub, somebody puts T1 back, and it starts again: in this plan, and in a new one.
+  const free = release(seen, "T1");
+  const again = start(free, "Ana", "T1", NOW + 1);
+  const other = start(setPlan(free, { tasks: [task({ title: "Build", owner: "Ana" })] }), "Ana", "T1", NOW);
+  for (const now of [again, other]) refused(() => finish(now, "Ana", "T1", { commit: "c1", seen }, NOW + 2), /changed T1 or the plan at this moment/);
 });

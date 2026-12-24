@@ -118,7 +118,7 @@ export function openSession(folder = process.cwd()) {
     const now = Date.now();
     const merged = await mergedCommits(old);
     const team = await project.update((current) => {
-      const next = finish(theTeam(current), name, wanted, { note, changed: work.files, commit: work.commit, merged }, now);
+      const next = finish(theTeam(current), name, wanted, { note, changed: work.files, commit: work.commit, merged, seen: old }, now);
       // The people whose work waited for this hear it from their own AI.
       const waiting = new Set(next.tasks.filter((item) => item.needs.includes(wanted) && item.owner !== task.owner).map((item) => item.owner));
       return [...waiting].reduce((all, to) => say(all, { from: name, to, task: wanted, text: `${wanted} is done. ${note ?? ""}` }, now), next);

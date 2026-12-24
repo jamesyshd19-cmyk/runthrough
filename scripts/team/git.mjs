@@ -129,30 +129,35 @@ export function openBranches(git) {
     return { remote, main: `${remote}/${main}` };
   }
 
-  /** Everything on the branch is in the main branch, also after a "squash and merge". */
-  async function isMerged(branch, base) {
-    if (await git(["merge-base", "--is-ancestor", branch, base], { ok: true })) return true;
-    if (await addsNothing(branch, base)) return true;
-    // Later work can change the same lines again. Then only the moment of the squash shows that the work went in.
-    const started = await git(["merge-base", base, branch]).catch(() => "");
-    if (!started) return false;
-    const files = (await git(["diff", "--name-only", "--no-renames", "-z", started, branch])).split("\0").filter(Boolean).slice(0, 50);
-    if (!files.length) return false;
-    const moments = await git(["rev-list", "--first-parent", "--max-count=200", `${started}..${base}`, "--", ...files.map((file) => `:(top,literal)${file}`)]);
-    for (const moment of moments.split("\n").filter(Boolean)) if (await addsNothing(branch, moment)) return true;
-    return false;
+  /** Commits never change, so an answer about two of them stays true. The key has two full commit numbers, never a name that can move. */
+  const answers = new Map();
+  async function remember(question, find) {
+    if (!answers.has(question)) answers.set(question, await find());
+    return answers.get(question);
   }
 
-  /** A merge of the branch into this commit would change nothing. Two commits never change, so each answer stays true. */
-  const answers = new Map();
-  async function addsNothing(branch, version) {
-    const pair = `${branch} ${await git(["rev-parse", version])}`;
-    if (!answers.has(pair)) {
-      // Git ends with an error when the two versions conflict.
-      const result = await git(["merge-tree", "--write-tree", version, branch]).catch(() => "");
-      answers.set(pair, result !== "" && result === await git(["rev-parse", `${version}^{tree}`]));
-    }
-    return answers.get(pair);
+  /** A merge of the work into this version would change nothing. Git ends with an error when the two conflict. */
+  const addsNothing = (work, version, tree) => remember(`nothing ${work} ${version}`, async () =>
+    await git(["merge-tree", "--write-tree", version, work]).catch(() => "") === tree);
+
+  /** The commits that these arguments of "git log" give, each with its tree. */
+  const versions = async (...args) => (await git(["log", "--format=%H %T", ...args])).split("\n").filter(Boolean).map((row) => row.split(" "));
+
+  /** Everything in the finished commit is in the main branch, also after a "squash and merge". */
+  async function isMerged(work, ref) {
+    const [[base, tree]] = await versions("--max-count=1", ref);
+    return remember(`merged ${work} ${base}`, async () => {
+      if (await git(["merge-base", "--is-ancestor", work, base], { ok: true })) return true;
+      if (await addsNothing(work, base, tree)) return true;
+      // Later work can change the same lines again. Then only the moment of the squash shows that the work went in.
+      const started = await git(["merge-base", base, work]).catch(() => "");
+      if (!started) return false;
+      const files = (await git(["diff", "--name-only", "--no-renames", "-z", started, work])).split("\0").filter(Boolean).slice(0, 50);
+      if (!files.length) return false;
+      const moments = await versions("--first-parent", "--max-count=200", `${started}..${base}`, "--", ...files.map((file) => `:(top,literal)${file}`));
+      for (const [moment, then] of moments) if (await addsNothing(work, moment, then)) return true;
+      return false;
+    });
   }
 
   /** Refuses early if nobody can start yet, because there is nothing to start from. */
@@ -214,8 +219,13 @@ export function openBranches(git) {
     const key = commits.join();
     if (lastLook.answer && lastLook.key === key && Date.now() - lastLook.at < maxAge) return lastLook.answer;
     const { main: base } = await refresh();
-    const found = await Promise.all(commits.map(async (commit) => await has(base) && await has(commit) && await isMerged(commit, base)));
-    lastLook = { at: Date.now(), key, answer: new Set(commits.filter((_, index) => found[index])) };
+    const answer = new Set();
+    const waiting = await has(base) ? [...commits] : [];
+    // Four at a time, so that a long plan does not start hundreds of Git processes.
+    await Promise.all(Array.from({ length: 4 }, async () => {
+      for (let commit = waiting.shift(); commit; commit = waiting.shift()) if (await has(commit) && await isMerged(commit, base)) answer.add(commit);
+    }));
+    lastLook = { at: Date.now(), key, answer };
     return lastLook.answer;
   }
 
