@@ -6,7 +6,7 @@ import { homedir } from "node:os";
 import { basename, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { RUNTHROUGH, readRepository } from "../src/invite.js";
-import { TeamError, nextTask } from "../src/team.js";
+import { NAME_TAKEN, TeamError, nextTask } from "../src/team.js";
 import { AI_NAMES, connectWords, findProgram, packageAddress, readProjectFiles, runProgram, writeProjectFiles } from "./team/connect.mjs";
 import { findRemote, openRepository } from "./team/git.mjs";
 import { openSession } from "./team/session.mjs";
@@ -90,7 +90,7 @@ async function joinTeam(talk, session, name, agent) {
     if (error.message.startsWith("GitHub refused the access")) {
       throw new TeamError("You can read this project, but you cannot push to it. Accept the invitation from GitHub, or ask the owner to let you write. Then run the same command again.");
     }
-    if (error.code !== "name-taken") throw error;
+    if (error.code !== NAME_TAKEN) throw error;
     talk.say(`\n${name} is in the team already.`);
     if (!await talk.agree(`Are you ${name}, on another computer?`, false)) {
       name = await talk.ask("Use another name, for example with a letter of your family name: ");

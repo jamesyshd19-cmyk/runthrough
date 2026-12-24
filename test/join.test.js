@@ -118,6 +118,15 @@ describe("runthrough join", { concurrency: 1 }, () => {
     assert.equal((await run("cleo", ["join", "ana/plant-pal"], ["Cleo"])).code, 1); // The terminal closed.
   });
 
+  test("nobody becomes another person by mistake", async () => {
+    const zoe = await run("zoe", ["join", "ana/plant-pal"], ["Ben", "1", "y", "n", "Zoe", "n"]);
+    assert.equal(zoe.code, 0, zoe.text);
+    assert.match(zoe.text, /Ben is in the team already\.\nAre you Ben, on another computer\? \[y\/N\][\s\S]*You are in the team: Ben, Zoe/);
+    const laptop = await run("ben-laptop", ["join", "ana/plant-pal"], ["Ben", "1", "y", "y", "n"]);
+    assert.equal(laptop.code, 0, laptop.text);
+    assert.deepEqual(people("plant-pal"), ["Ben, Claude Code", "Zoe, Claude Code"]);
+  });
+
   test("a folder with something else is never touched", async () => {
     mkdirSync(join(root, "tom", "plant-pal"), { recursive: true });
     writeFileSync(join(root, "tom", "plant-pal", "homework.txt"), "mine");

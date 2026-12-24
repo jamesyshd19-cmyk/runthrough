@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
-import { emptyTeam, finish, hand, join, nextTask, reopen, release, removeTask, say, setPlan, start, waitsFor } from "../src/team.js";
+import { checkName, emptyTeam, finish, hand, join, nextTask, reopen, release, removeTask, say, setPlan, start, waitsFor } from "../src/team.js";
 import { exampleTeam } from "../src/team-example.js";
 import { scenario, until } from "./browser.js";
 import { controls } from "./controls.js";
@@ -10,10 +10,10 @@ import { controls } from "./controls.js";
 const root = new URL("../", import.meta.url);
 
 /** The page as the server on a person's computer gives it, and /api/team with the real rules but without Git. `website` gives the public page. */
-function teamServer({ team = null, me = "", merged = [], website = false } = {}) {
-  const state = { team, me, merged, problem: "", gets: 0, posts: [] };
+function teamServer({ team = null, me = "", merged = [], empty = false, website = false } = {}) {
+  const state = { team, me, merged, empty, problem: "", gets: 0, posts: [] };
   const actions = {
-    join: ({ name, agent }) => { state.team = join(state.team ?? emptyTeam("Garden"), { name, agent }); state.me = name; },
+    join: ({ name, agent, again }) => { checkName(state.team ?? emptyTeam(), name, { before: state.me, again }); state.team = join(state.team ?? emptyTeam("Garden"), { name, agent }); state.me = name; },
     say: (values) => { state.team = say(state.team, { from: state.me, ...values }, Date.now()); },
     hand: ({ task, to }) => { state.team = hand(state.team, task, to); },
     release: ({ task, note }) => { state.team = release(state.team, task, note); },
@@ -21,7 +21,7 @@ function teamServer({ team = null, me = "", merged = [], website = false } = {})
     remove: ({ task }) => { state.team = removeTask(state.team, task); },
   };
   const answer = () => state.problem ? { ok: false, problem: state.problem } : {
-    ok: true, me: state.me, repository: "team/garden", team: state.team, merged: state.merged, checkedAt: Date.now(),
+    ok: true, me: state.me, repository: "team/garden", team: state.team, merged: state.merged, empty: state.empty, checkedAt: Date.now(),
     waits: Object.fromEntries((state.team?.tasks ?? []).map(task => [task.id, waitsFor(state.team, task)]).filter(([, needs]) => needs.length)),
     next: state.me ? nextTask(state.team, state.me)?.id ?? "" : "",
   };
@@ -39,9 +39,10 @@ function teamServer({ team = null, me = "", merged = [], website = false } = {})
         const body = JSON.parse(text);
         state.posts.push({ body, header: request.headers["x-runthrough"], type: request.headers["content-type"] });
         try {
+          if (state.problem) throw Error(state.problem);
           actions[body.do](body);
         } catch (error) {
-          return send("application/json", JSON.stringify({ ok: false, problem: error.message }));
+          return send("application/json", JSON.stringify({ ok: false, problem: error.message, code: error.code }));
         }
         return send("application/json", JSON.stringify(answer()));
       }
@@ -307,3 +308,73 @@ scenario("a teammate's plan arrives while a person writes one, and a blocked cop
   assert.equal(await p.visible("#plan-text"), true);
   assert.deepEqual(await p.evaluate('[document.activeElement.id, document.activeElement.selectionStart, document.activeElement.value]'), ["plan-text", 2, "My plan"]);
 }, alone.serve);
+
+const taken = teamServer({ team: join(emptyTeam("Garden"), { name: "Ana", agent: "Claude Code" }) });
+scenario("a name in use is refused, and only the extra button makes a person the same one", async open => {
+  const p = controls(await open());
+  await p.go(p.url);
+  await p.fill("#join-name", "Ana");
+  await p.fill("#join-agent", "Codex");
+  await p.click(/^Join the team$/);
+  await see(p, "#join-problem", /^Ana is in the team already\. .*for example Ana B\.$/);
+  await p.wait("#join-again");
+  assert.equal(await p.text("#join-again"), "I am Ana, on another computer");
+  // The keyboard is in the name with the text selected, so a second Enter or a new name confirms nothing.
+  await until(() => p.evaluate('document.activeElement.id === "join-name"'), "The name did not get the focus");
+  assert.deepEqual(await p.evaluate('[getSelection().toString(), document.activeElement.getAttribute("aria-invalid"), document.activeElement.getAttribute("aria-describedby")]'), ["Ana", "true", "join-problem"]);
+  await p.key("Enter");
+  await until(() => taken.state.posts.length === 2, "Enter did not send the form");
+  assert.equal(taken.state.posts.some(({ body }) => "again" in body), false);
+  assert.deepEqual(taken.state.team.people, [{ name: "Ana", agent: "Claude Code" }]);
+  for (const width of [320, 390, 1440]) {
+    await p.send("Emulation.setDeviceMetricsOverride", { width, height: 800, deviceScaleFactor: 1, mobile: false });
+    assert.equal(await p.evaluate("document.documentElement.scrollWidth"), width);
+  }
+  // A second try that fails for another reason shows that reason, and not the button.
+  await until(() => p.evaluate('!document.querySelector("#join-again").disabled'), "The second answer did not arrive");
+  taken.state.problem = "GitHub cannot be reached.";
+  await p.click(/^Join the team$/);
+  await until(async () => await p.text("#join-problem") === "GitHub cannot be reached.", "The new reason did not show");
+  assert.equal(await p.visible("#join-again"), false);
+  taken.state.problem = "";
+  await p.click(/^Join the team$/);
+  await p.wait("#join-again");
+  // Another name: the button for the first one goes away.
+  await until(() => p.evaluate('!document.querySelector("#join-again").disabled'), "The second answer did not arrive");
+  await p.fill("#join-name", "Ana B");
+  assert.equal(await p.visible("#join-again"), false);
+  assert.equal(await p.visible("#join-problem"), false);
+  await p.fill("#join-name", "Ana");
+  await p.click(/^Join the team$/);
+  await p.click("#join-again");
+  await see(p, "#team-joined", /Ana \(you\), with Codex/);
+  assert.deepEqual(taken.state.posts.at(-1).body, { do: "join", name: "Ana", agent: "Codex", again: true });
+  assert.equal(await p.evaluate("document.activeElement.id"), "start-connect");
+}, taken.serve);
+
+const single = teamServer({ team: join(emptyTeam("Garden"), { name: "Ana", agent: "Codex" }), me: "Ana", empty: true });
+scenario("a team of one and a repository without files hear it early, and a late friend sees how to get a task", async open => {
+  const p = controls(await open());
+  await p.go(p.url);
+  await p.wait("#team-empty");
+  assert.match(await p.text("#team-empty"), /no files yet\. One person adds a README on GitHub, or pushes a first commit/);
+  assert.match(await p.text("#plan-note"), /others are not here yet\. You can plan now.*new division/);
+  assert.match(await p.text("#team-hint"), /others are not here yet/);
+  assert.equal(await p.evaluate('document.querySelector("#copy-plan").disabled'), false);
+
+  single.state.empty = false;
+  single.state.team = setPlan(single.state.team, { goal: "Water the plant", tasks: ["a", "b"].map(file => ({ title: file, files: [file + "/"], done: "It runs." })) });
+  await p.click("#team-check");
+  await see(p, "#team-alone", /every task is yours.*new division/);
+  assert.equal(await p.visible("#team-empty"), false);
+
+  single.state.team = join(start(single.state.team, "Ana", "T1", Date.now()), { name: "Ben", agent: "Codex" });
+  await p.click("#team-check");
+  await see(p, ".person:last-child .no-tasks", /To give Ben one, press “Change” at a task that nobody started/);
+  assert.equal(await p.visible("#team-alone"), false);
+  single.state.me = "Ben";
+  await p.click("#team-check");
+  await see(p, "#team-verdict", /You have no task yet/);
+  assert.match(await p.text("#team-hint"), /Nobody has started T2\. Ana can press “Change” at T2 on the board and give it to Ben/);
+  assert.equal(await text(p, ".person .no-tasks"), "No task yet.");
+}, single.serve);

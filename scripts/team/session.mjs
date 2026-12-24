@@ -2,7 +2,7 @@
 // The assistant's tools and the page on this computer both use it, so they always agree.
 import { createHash } from "node:crypto";
 import {
-  TeamError, addTask, findPerson, findTask, finish, hand, join, leave, nextTask, release, removeTask, reopen, say, setPlan, start, strayFiles, under, waitsFor,
+  TeamError, addTask, checkName, findPerson, findTask, finish, hand, join, leave, nextTask, release, removeTask, reopen, say, setPlan, start, strayFiles, under, waitsFor,
 } from "../../src/team.js";
 import { findRemote, openBranches, openProject, openRepository, pullRequestLink } from "./git.mjs";
 
@@ -22,16 +22,31 @@ export function openSession(folder = process.cwd()) {
   }
   const theTeam = (team) => team ?? (() => { throw new TeamError("This repository has no team yet. The first person joins, then the others."); })();
 
-  /** All that the board needs. `maxAge` allows an older answer about merges. `merged` has the finished tasks whose work is in the main branch. */
+  /**
+   * True when GitHub has no commit to start from. This computer mostly knows the answer, so it asks GitHub
+   * only when it does not. After the first commit it never asks again.
+   */
+  let hasFiles = false;
+  async function isEmpty() {
+    if (hasFiles) return false;
+    const remote = await findRemote(git);
+    const isKnown = await git(["rev-parse", "--verify", "--quiet", `refs/remotes/${remote}/HEAD^{commit}`], { ok: true });
+    const head = isKnown || await git(["ls-remote", remote, "HEAD"]).catch(() => null);
+    hasFiles = Boolean(head);
+    return head === ""; // No answer is not the same as no files.
+  }
+
+  /** All that the board needs. `maxAge` allows an older answer about merges. `merged` has the finished tasks whose work is in the main branch. `empty` is true when nobody can start yet. */
   async function view(known, { maxAge = 0 } = {}) {
     const team = known ?? await project.read();
     const name = await who();
     const address = await git(["remote", "get-url", await findRemote(git)]);
     const page = pullRequestLink(address, "x", "x");
     const isMember = Boolean(team?.people.some((person) => person.name === name));
+    const [merged, empty] = await Promise.all([team ? mergedTasks(team, { maxAge }) : [], isEmpty()]);
     return {
       me: isMember ? name : "", repository: page ? page.split("/").slice(3, 5).join("/") : "", team,
-      merged: team ? await mergedTasks(team, { maxAge }) : [],
+      merged, empty,
       waits: Object.fromEntries((team?.tasks ?? []).map((task) => [task.id, waitsFor(team, task)]).filter(([, needs]) => needs.length)),
       next: team && isMember ? nextTask(team, name)?.id ?? "" : "",
       checkedAt: Date.now(),
@@ -74,8 +89,13 @@ export function openSession(folder = process.cwd()) {
   }
 
   const actions = {
-    async join({ name, agent }) {
-      const team = await project.update((old) => join(old, { name, agent }), "Join the team");
+    /** `again` is true only when the person says that they are in the team already, on another computer. */
+    async join({ name, agent, again = false }) {
+      const before = await who();
+      const team = await project.update((old) => {
+        checkName(old, name, { before, again });
+        return join(old, { name, agent });
+      }, "Join the team");
       const known = findPerson(team, name).name;
       await git(["config", "--local", ME, known]);
       return team;

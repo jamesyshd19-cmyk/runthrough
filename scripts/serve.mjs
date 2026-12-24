@@ -67,7 +67,8 @@ function serveTeam(folder) {
       return send(200, { ok: true, ...await session.view(await session.act(action, values)) });
     } catch (error) {
       if (!(error instanceof TeamError)) console.error(error);
-      return send(200, { ok: false, problem: error instanceof TeamError ? error.message : "Runthrough could not do this. Look at the terminal." });
+      if (!(error instanceof TeamError)) return send(200, { ok: false, problem: "Runthrough could not do this. Look at the terminal." });
+      return send(200, { ok: false, problem: error.message, ...(error.code && { code: error.code }) });
     }
   };
 }

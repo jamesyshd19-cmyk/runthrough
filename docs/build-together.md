@@ -33,7 +33,9 @@ The command shows what it will do and asks you before each change:
 3. It connects Runthrough to your Claude Code or Codex.
 4. It offers to start your AI in the project.
 
-It runs nothing from the team's repository. You can run it again at any time, for example after a mistake or to change your AI. On a second laptop, use exactly the same name.
+It runs nothing from the team's repository. You can run it again at any time, for example after a mistake or to change your AI.
+
+If somebody has your name already, use another one, for example Ana B. On a second laptop, use the same name, and say yes when the command asks if you are the same person.
 
 The command downloads and runs code from the Runthrough repository. [Connect your AI](connect-your-ai.md) shows how to use one fixed version, how to connect an AI by hand, and how to remove it.
 
@@ -56,7 +58,7 @@ A file like this can start a program on the computer of each teammate. So accept
 
 ## Plan the work
 
-Wait until everyone has joined. Then one person pastes the plan on the **Build** page, presses **Copy it for your AI**, and pastes it into their AI. You can also write it to your AI yourself:
+Wait until everyone has joined. You can plan alone, but the work needs a new division when the others join. Then one person pastes the plan on the **Build** page, presses **Copy it for your AI**, and pastes it into their AI. You can also write it to your AI yourself:
 
 > Divide this plan with Runthrough. We build Plant Pal. A sensor reads the soil, a server sends a message when it is dry, and a page shows the last value.
 
@@ -136,6 +138,13 @@ After the first task starts, you cannot replace the whole plan. You change singl
 | Take out a person | If the person has no tasks, for example after a typing mistake in the name |
 
 You can also change tasks on the page, except to add one.
+
+**A friend who joins after the plan** has no task yet. Runthrough does not take one from somebody else. There are three ways:
+
+- Press **Change** at a task that nobody started, and give it to your friend. You can also ask your AI to do it.
+- Ask an AI to add a new task for your friend.
+- If nobody has started any task, give the plan again. Then Runthrough divides it for everyone.
+
 To change the files, the check or the time of a task that nobody started, remove it and add a new one.
 
 ## Who can read what
@@ -172,7 +181,8 @@ To remove the plan for the whole team, run `git push origin --delete refs/runthr
 | Git Bash on Windows shows nothing after the command that opens the page | Stop it with Ctrl+C. Add a space and `open` at the end of the command |
 | "This folder is not a Git repository" | Start your AI in your copy of the team's repository |
 | "This repository is not on GitHub yet" | Push the repository to GitHub first |
-| "The repository on GitHub is empty" | One person pushes a first commit |
+| "The repository on GitHub has no files yet" or "is empty" | One person adds a README on GitHub, or pushes a first commit |
+| A name "is in the team already" | Use another name. If it is you on another computer, say so to your AI, or press the button on the page |
 | "GitHub refused the access" | Run `git push` once in a terminal and sign in. Check that you can push to the repository |
 | "Join the team first" | Say "Join the Runthrough team as" and your name. Each copy of the repository needs this once |
 | A task "has already been started" | Another chat of yours can be on it. If not, ask your AI to put the task back |
