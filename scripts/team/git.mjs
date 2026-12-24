@@ -238,11 +238,16 @@ export function openBranches(git) {
     const without = [base, ...earlier.map((item) => item.commit).filter(Boolean)];
     // -c also shows what a person changed by hand while they merged.
     const names = await git(["log", "-c", "--format=", "--name-only", "--no-renames", "-z", ref, "--not", ...without]);
-    // A file that was changed and then put back is not changed. It is the same as in a version under this branch.
+    // A file that was changed and then put back is not changed. To see it, compare with the versions that moved the file
+    // after this branch started: an earlier task, or the main branch. If none did, compare with the start.
     const started = await git(["merge-base", base, ref]).catch(() => base);
-    const versions = await Promise.all([started, ...without].map(async (version) =>
-      new Set((await git(["diff", "--name-only", "--no-renames", "-z", version, ref])).split("\0"))));
-    const files = [...new Set(names.split(/[\0\n]/).filter(Boolean))].filter((file) => versions.every((changed) => changed.has(file)));
+    const between = async (from, to) => new Set((await git(["diff", "--name-only", "--no-renames", "-z", from, to])).split("\0"));
+    const isNew = await between(started, ref);
+    const versions = await Promise.all(without.map(async (version) => ({ moved: await between(started, version), other: await between(version, ref) })));
+    const files = [...new Set(names.split(/[\0\n]/).filter(Boolean))].filter((file) => {
+      const moved = versions.filter((version) => version.moved.has(file));
+      return moved.length ? moved.every((version) => version.other.has(file)) : isNew.has(file);
+    });
     if (!files.length) throw new TeamError(`The branch ${task.branch} on GitHub has no new work. Commit and push it first. If this task has no files, or its work is in the main branch already, finish it with withoutCode.`);
     return { files, commit: ref, link: pullRequestLink(await git(["remote", "get-url", remote]), base.slice(remote.length + 1), task.branch) };
   }
