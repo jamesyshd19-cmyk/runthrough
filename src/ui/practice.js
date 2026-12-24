@@ -9,6 +9,9 @@ const OUTCOME_TEXT = { worked: "The live demo worked", broke: "It broke, backup 
 
 const CLOSE = 5; // Seconds. A smaller difference is not worth a change.
 
+/** Red is only for a step that is worth a change. */
+export const overPlan = (planned, actual) => (actual - planned >= CLOSE ? "over-plan" : "");
+
 /** 12 becomes "0:12 over". */
 function difference(planned, actual) {
   if (actual === planned) return "On time";
@@ -22,6 +25,17 @@ export function whyTooShort(plan, run) {
   }
   return run.seconds >= MIN_BACKUP_SECONDS ? ""
     : `Too short to count: backup practice takes at least ${MIN_BACKUP_SECONDS} seconds.`;
+}
+
+/** What the answer in the finish form means for the checks, and the class for its colour. */
+export function whatItMeans(plan, run) {
+  const tooShort = whyTooShort(plan, run);
+  if (tooShort) return { text: tooShort, colour: "too-short" };
+  if (run.outcome === "drill") return { text: "This counts as backup practice.", colour: "good" };
+  if (run.outcome === "broke") return { text: "This counts as backup practice. Your two good runs in a row start again.", colour: "" };
+  const over = run.seconds - plan.limitSeconds;
+  return over > 0 ? { text: `Not a good run yet: ${formatTime(over)} over the limit.`, colour: "too-short" }
+    : { text: `This is a good run, with ${formatTime(-over)} to spare.`, colour: "good" };
 }
 
 // ---------- Planned and actual times ----------
@@ -59,7 +73,7 @@ function drawCompare() {
       make("td", { text: actual === null ? "None" : formatTime(actual), "data-label": "Actual" }),
       make("td", {
         text: actual === null ? "" : difference(planned, actual),
-        className: actual > planned ? "over-plan" : "", "data-label": "Difference",
+        className: overPlan(planned, actual), "data-label": "Difference",
       }),
     ]);
     paint(row, step.owner);
@@ -82,12 +96,10 @@ function drawRuns() {
   // A run needs a title for every step. Until then, there is no "Start a run" button on the page.
   const untitled = app.plan.steps.findIndex((step) => !step.title.trim()) + 1;
   $("no-runs").hidden = runs.length > 0 && !untitled;
-  $("no-runs-text").textContent = !untitled ? "Do the whole demo once, out loud. Mistakes are normal, and now is the time to find them."
-    : untitled === 1 ? "Add your first demo step to start practising."
-      : `Write step ${untitled} to start practising.`;
-  $("first-run").hidden = untitled > 0;
-  $("write-step").hidden = !untitled;
+  $("start-first").hidden = untitled > 0;
+  $("no-steps").hidden = $("write-step").hidden = !untitled;
   $("write-step").textContent = `Write step ${untitled}`;
+  $("all-runs").hidden = runs.length === 0;
   // Remember which runs were open, so a redraw does not close them.
   const open = new Set([...document.querySelectorAll("#runs details[open]")].map((element) => element.dataset.run));
   $("runs").replaceChildren(...runs.toReversed().map((run) => drawRun(run, run.fingerprint !== current, open.has(run.id))));
@@ -134,7 +146,7 @@ async function askToDelete(run, when) {
   });
   if (!sure) return;
   replacePlan(deleteRun(app.plan, run.id), "Run deleted.");
-  $("runs-heading").focus();
+  $(app.plan.runs.length ? "all-runs-heading" : "runs-heading").focus();
 }
 
 export function connectPractice() {
