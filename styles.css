@@ -284,8 +284,7 @@ summary { width: fit-content; min-height: var(--control); padding-block: calc((v
 .message-words { white-space: pre-line; overflow-wrap: anywhere; }
 /* One line that looks like one field. */
 .say { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: .25rem; align-items: end; padding: .35rem; background: #fff; border-radius: 1.75rem; }
-.say:focus-within { box-shadow: 0 0 0 3px var(--blue); }
-.say :is(select, textarea) { background-color: transparent; border-color: transparent; outline: none; }
+.say :is(select, textarea) { background-color: transparent; border-color: transparent; border-radius: 1.4rem; outline-offset: -3px; }
 .say select { max-width: 9rem; font-weight: 700; }
 .say p:not(:empty) { grid-column: 1 / -1; padding: 0 1rem .4rem; }
 
@@ -416,6 +415,7 @@ legend { font-weight: 800; }
   @keyframes slide { from { opacity: 0; transform: translateX(4rem); } }
 }
 #task-form, .task-save { margin-top: 1.5rem; }
+#task-form .actions { position: static; margin: 0; padding: 0; background: none; } /* Above these buttons is the choice of the person, so nothing may cover it. */
 :is(.task-save, #save-words) > * + *:not(:empty) { margin-top: .5rem; }
 .task-hand { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .6rem; align-items: end; }
 .task-rest, .task-rest:not([hidden]) + button { grid-column: 1 / -1; justify-self: start; } /* The button comes after the last choice. */
@@ -462,18 +462,18 @@ legend { font-weight: 800; }
 
 /* ---------- The practice run ---------- */
 
-/* The colour drains from the top as the step's time runs out. */
+/* The colour drains as the step's time runs out. The line at the top stays outside it, so that the edge never cuts its words. */
 .is-running, .is-running body { overflow: hidden; }
-.stage { --front: var(--ink); --back: var(--cream); position: fixed; inset: 0; z-index: 10; color: var(--front); background: var(--back); }
+.stage { --front: var(--ink); --back: var(--cream); --side: clamp(1rem, 3vw, 2.5rem); --low: var(--side); position: fixed; inset: 0; z-index: 10; color: var(--front); background: var(--back); }
 /* Over time: a dark screen and a yellow clock. No other state is dark. */
 .stage.is-over { --front: #fff; --back: var(--ink); }
 .is-over :is(.stage-time, .stage-state) { color: var(--sun); }
-.fill { position: absolute; inset: 0; background: var(--fill); transform-origin: bottom; transition: transform 200ms linear; }
+.fill { grid-area: 2 / 1 / 4; margin: 0 calc(-1 * var(--side)) calc(-1 * var(--low)); background: var(--fill); transform-origin: bottom; transition: transform 200ms linear; }
 .is-over .fill { visibility: hidden; }
-.stage-content { position: relative; display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); gap: 1rem; height: 100%; padding: clamp(1rem, 3vw, 2.5rem); }
+.stage-content { position: relative; display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); gap: 1rem; height: 100%; padding: var(--low) var(--side); }
 .stage-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; font-size: 1.25rem; font-weight: 800; font-variant-numeric: tabular-nums; }
 .stage-top .over { padding: 0 .8rem; color: var(--back); background: var(--front); border-radius: 99px; }
-.stage-main { display: grid; gap: 1.5rem clamp(2rem, 5vw, 5rem); align-content: safe center; align-items: center; min-width: 0; overflow: auto; overflow-wrap: anywhere; }
+.stage-main { position: relative; display: grid; grid-area: 2 / 1; gap: 1.5rem clamp(2rem, 5vw, 5rem); align-content: safe center; align-items: center; min-width: 0; overflow: auto; overflow-wrap: anywhere; }
 .stage-main.has-side { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
 .stage-who { display: flex; gap: 1.1rem; align-items: center; }
 #stage-face { flex: none; padding: 4px; background: var(--cream); border-radius: 50%; }
@@ -488,7 +488,7 @@ legend { font-weight: 800; }
 .stage-notes { font-size: clamp(1.25rem, 2.2vw, 2rem); font-weight: 600; line-height: 1.35; }
 .stage-backup { padding: 1.5rem; color: #fff; background: var(--ink); border-radius: 28px; font-size: clamp(1.25rem, 2vw, 1.75rem); font-weight: 600; line-height: 1.35; }
 .is-over .stage-backup { color: var(--ink); background: #fff; }
-.stage-bottom { position: relative; }
+.stage-bottom { position: relative; grid-area: 3 / 1; }
 /* In the gap below the text, with a line where the text is cut. */
 .stage-more { position: absolute; right: 0; bottom: 100%; left: 0; font-size: .9375rem; font-weight: 800; line-height: 1rem; text-align: right; border-top: 2px solid; }
 .stage-next { margin-bottom: .75rem; font-size: 1.125rem; font-weight: 600; overflow-wrap: anywhere; }
@@ -606,14 +606,14 @@ legend { font-weight: 800; }
 
   .keys { display: none; }
   .stage-top { font-size: 1.0625rem; }
-  .stage-next { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  /* The end of this line is the useful part, so it can use two lines. */
-  .stage-trigger { display: -webkit-box; margin-bottom: .4rem; font-size: 1rem; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .stage-next { display: -webkit-box; overflow: hidden; font-size: 1rem; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .stage-trigger { margin-bottom: .4rem; }
   /* Next and Back, then the other four. Two rows leave the most space for the notes. */
-  .stage-actions #full-screen { margin-left: 0; }
-  .stage-actions button { flex: 1 1 20%; padding: .25rem; }
-  .stage-actions .stage-primary { flex-basis: 70%; min-height: 4rem; font-size: 1.25rem; }
+  .stage-actions #full-screen { flex-basis: auto; margin-left: 0; }
+  .stage-actions button { flex: 1 1 18%; padding: .25rem; white-space: nowrap; }
+  .stage-actions .stage-primary { flex-basis: 64%; min-height: 4rem; font-size: 1.25rem; }
 }
+@media (max-width: 40rem) and (max-height: 45rem) { .stage-next:not(.stage-trigger) { -webkit-line-clamp: 1; } } /* The words to say need the space. */
 @media (max-width: 24rem) { .parts a { padding-inline: .3rem; font-size: .875rem; } }
 @media (max-width: 60rem) and (orientation: portrait) {
   .stage-main.has-side { grid-template-columns: minmax(0, 1fr); }
@@ -628,7 +628,8 @@ legend { font-weight: 800; }
 
 /* A low window: "Over time" must fit below the clock without scrolling. */
 @media (max-height: 45rem) and (min-width: 60.01rem) {
-  .stage-content { gap: .6rem; padding-block: 1.25rem; }
+  .stage { --low: 1.25rem; }
+  .stage-content { gap: .6rem; }
   .stage-owner { font-size: 2.5rem; }
   .stage-title { font-size: 1.375rem; }
   .stage-time { font-size: 24vh; }
@@ -638,7 +639,8 @@ legend { font-weight: 800; }
 
 /* A phone on its side: the clock needs all the height there is. */
 @media (max-height: 30rem) and (min-width: 30rem) {
-  .stage-content { gap: .4rem; padding: .75rem 1.25rem; }
+  .stage { --side: 1.25rem; --low: .75rem; }
+  .stage-content { gap: .4rem; }
   .stage-top { font-size: 1rem; }
   .stage-owner { font-size: 1.75rem; }
   .stage-title { font-size: 1.125rem; }
