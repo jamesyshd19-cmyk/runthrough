@@ -1,4 +1,4 @@
-// Puts the website and the app in one folder. All links are relative, so it works at any address.
+// Puts the website and the app in one folder. The links are relative, so it works at any address. Only 404.html counts from the root, because it answers at every address.
 import { realpathSync } from "node:fs";
 import { access, cp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
@@ -10,7 +10,7 @@ const licenses = ["THIRD-PARTY.md", "LICENSE", "licenses"]; // The website gives
 
 /** Replaces the folder. Its address must end with "/". */
 export async function build(dist = new URL("dist/", root)) {
-  for (const file of ["site/index.html", "site/join/index.html", ...app, ...licenses]) await access(new URL(file, root));
+  for (const file of ["site/index.html", "site/404.html", "site/join/index.html", ...app, ...licenses]) await access(new URL(file, root));
   await rm(dist, { recursive: true, force: true });
   await cp(new URL("site/", root), dist, { recursive: true });
   for (const file of app) {

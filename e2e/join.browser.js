@@ -154,6 +154,7 @@ page("a phone sends the link to a computer, and shows short steps", async (open)
   await p.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   assert.match(await p.text("#phone"), /You need a computer to join/);
   assert.equal(await p.text("#send"), "Send me the link");
+  assert.ok(await p.evaluate('document.getElementById("send").getBoundingClientRect().bottom <= innerHeight'), "The first button needs a scroll");
   assert.equal(await p.visible("#copy"), false); // The command does nothing on a phone.
   assert.equal(await p.visible("#accept"), true); // This step works there.
   assert.equal(await p.visible(".onward"), false); // The other steps need a computer.
