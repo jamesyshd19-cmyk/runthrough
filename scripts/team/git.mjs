@@ -209,7 +209,32 @@ export function openBranches(git) {
       if (!await git(["merge-base", "--is-ancestor", newer, start], { ok: true })) commands.push(`git merge --no-edit ${newer}`);
     }
     for (const { commit } of await missing(earlier, base)) commands.push(`git merge --no-edit ${commit}`);
-    return { commands, push: `git push -u ${remote} ${task.branch}` };
+    return { commands, push: `git push -u ${remote} ${task.branch}`, isThere, base };
+  }
+
+  /**
+   * What this computer has for a task and GitHub does not, with the commands that save it. It only looks.
+   * `here` is the present branch. `isThere` is null when GitHub does not answer.
+   */
+  async function unsaved({ id, branch }) {
+    const remote = await findRemote(git);
+    const there = await findRef(git, remote, `refs/heads/${branch}`).catch(() => null);
+    if (there && !await has(there)) await getBranches(remote);
+    // No lock: the assistant can use Git in this folder at the same moment. The other two options keep a personal setting out.
+    const isDirty = Boolean(await git(["--no-optional-locks", "status", "--porcelain", "--untracked-files=normal", "--ignore-submodules=dirty"]));
+    const here = await git(["branch", "--show-current"]);
+    const isLocal = await has(`refs/heads/${branch}`);
+    // This computer can still remember the branch after somebody deleted it on GitHub, so only the answer of GitHub counts for it.
+    const isSent = async (ref) => await git(["rev-list", "--max-count=1", ref, "--not", `--exclude=${remote}/${branch}`, `--remotes=${remote}`, ...(there ? [there] : [])]) === "";
+    const isHereSent = !isDirty && await isSent("HEAD");
+    const answer = (commands) => ({ here, isThere: there === null ? null : Boolean(there), commands });
+    if (isHereSent && (!isLocal || await isSent(`refs/heads/${branch}`))) return answer([]);
+    const commit = isDirty ? ["git add -A", `git commit -m "Unfinished work on ${id}"`] : [];
+    const push = `git push -u ${remote} ${branch}`;
+    if (here === branch || isHereSent) return answer([...commit, push]); // A push by name works from each branch.
+    if (!isLocal && !there) return answer([`git switch -c ${branch}`, ...commit, push]);
+    // The commit comes first. Git refuses to leave a branch with open changes when the other one has the same files.
+    return answer([...commit, isLocal ? `git switch ${branch}` : `git switch -c ${branch} --track ${remote}/${branch}`, "git merge --no-edit -", push]);
   }
 
   /** The earlier tasks whose work is not in this version of the code yet. */
@@ -271,8 +296,11 @@ export function openBranches(git) {
     });
   }
 
-  /** What the pushed branch of a task changed, without the work that it got from other branches. */
-  async function pushedWork(task, earlier) {
+  /**
+   * What the pushed branch of a task changed, without the work that it got from other branches. `earlier` has the tasks
+   * that must be in it. `finished` has all finished tasks: a branch that came from another person can stand on their earlier work.
+   */
+  async function pushedWork(task, earlier, finished = earlier) {
     const { remote, base } = await check();
     const push = `git push -u ${remote} ${task.branch}`;
     // Ask GitHub, because this computer can still remember a branch that somebody deleted.
@@ -285,7 +313,9 @@ export function openBranches(git) {
     const [lost] = await missing(await missing(earlier, base), ref);
     if (lost) throw new TeamError(`Your branch does not have the finished work of ${lost.id} (${lost.owner}). Run: git merge --no-edit ${lost.commit}`);
     const started = await git(["merge-base", base, ref]).catch(() => base);
-    const [own, inMain, notInMain] = await Promise.all([ownWork(started, ref, earlier.map((item) => item.commit).filter(Boolean)), between(started, base), between(base, ref)]);
+    const commits = earlier.map((item) => item.commit).filter(Boolean);
+    for (const { commit } of finished) if (await isIn(commit, ref)) commits.push(commit);
+    const [own, inMain, notInMain] = await Promise.all([ownWork(started, ref, commits), between(started, base), between(base, ref)]);
     const files = own.filter((file) => !inMain.has(file) || notInMain.has(file)); // Without the work that is in the main branch already.
     if (!files.length) throw new TeamError(`The branch ${task.branch} on GitHub has no new work. Commit and push it first. If this task has no files, or its work is in the main branch already, finish it with withoutCode.`);
     return { files, commit: ref, link: pullRequestLink(await git(["remote", "get-url", remote]), base.slice(remote.length + 1), task.branch) };
@@ -315,7 +345,7 @@ export function openBranches(git) {
   /** The name of the main branch on GitHub. */
   const mainName = async () => main ?? (await refresh(), main);
 
-  return { check, startCommands, pushedWork, merged, mainName };
+  return { check, startCommands, unsaved, pushedWork, merged, mainName };
 }
 
 /** The page on GitHub that opens a pull request. Never contains a login from the address. */

@@ -125,7 +125,7 @@ function readTask(value, index, ids) {
     id: ids[index], title, owner: nameOf(value.owner), files: [...new Set(files)], needs: [...new Set(needs)],
     done, details: block(value.details),
     minutes: Number.isFinite(minutes) && minutes > 0 ? Math.min(Math.max(minutes, SMALLEST_TASK), TEAM_LIMITS.minutes) : DEFAULT_MINUTES,
-    state: "todo", branch: "", commit: "", note: "", startedAt: 0, finishedAt: 0,
+    state: "todo", startedBy: "", branch: "", commit: "", note: "", startedAt: 0, finishedAt: 0,
   };
 }
 
@@ -253,6 +253,7 @@ export function readTeam(value) {
   const tasks = raw.map((task, index) => ({
     ...readTask(task, index, ids),
     state: ["todo", "doing", "done"].includes(task.state) ? task.state : "todo",
+    startedBy: line(task.startedBy, TEAM_LIMITS.name),
     branch: matches(task.branch, /^[a-z0-9][a-z0-9-]{0,47}$/),
     commit: matches(task.commit, /^[0-9a-f]{40,64}$/),
     note: block(task.note), startedAt: time(task.startedAt), finishedAt: time(task.finishedAt),
@@ -292,7 +293,7 @@ export function start(team, name, id, now) {
   if (open) refuse(`Finish ${open.id} first. Each person does one task at a time.`);
   const waits = waitsFor(team, task);
   if (waits.length) refuse(`${task.id} waits for ${list(waits.map((need) => `${need} (${findTask(team, need).owner})`))}.`);
-  return change(team, task.id, { state: "doing", startedAt: now, branch: task.branch || branchOf(task, team.planned) }); // The note stays: it can say why the task is open again.
+  return change(team, task.id, { state: "doing", startedBy: person.name, startedAt: now, branch: task.branch || branchOf(task, team.planned) }); // The note stays: it can say why the task is open again.
 }
 
 /**
@@ -344,7 +345,7 @@ export function reopen(team, id, note = "", merged = []) {
   return next;
 }
 
-/** Puts a started task back, for example when a laptop is gone. Without a new note, the old one stays. */
+/** Puts a started task back, for example when a laptop is gone. Without a new note, the old one stays. `startedBy` and the branch stay too, so the next person hears whose work it is. */
 export function release(team, id, note = "") {
   const task = findTask(team, id);
   if (task.state !== "doing") refuse(`${task.id} is not in progress.`);
@@ -355,7 +356,7 @@ export function release(team, id, note = "") {
 export function hand(team, id, name, merged = [], note = "") {
   const task = findTask(team, id);
   const person = findPerson(team, name);
-  if (task.state !== "todo") refuse(`${task.id} is ${task.state === "done" ? "done" : "in progress"}, so it stays with ${task.owner}.`);
+  if (task.state !== "todo") refuse(`${task.id} is ${task.state === "done" ? "done" : "in progress"}, so it stays with ${task.owner}.${task.state === "doing" ? " If the work stopped, put it back first." : ""}`);
   if (same(task.owner, person.name)) refuse(`${task.id} is ${person.name}'s task already.`);
   const next = change(team, task.id, { owner: person.name, note: block(note) || task.note });
   refuseCrossing(next.tasks, task.id, merged);
