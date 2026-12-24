@@ -1,5 +1,5 @@
 // The Practice part: planned times against actual times, and every run so far.
-import { MIN_STEP_PRACTICE, deleteRun, fingerprint, formatTime, stepTimes, totalSeconds, useActualTimes } from "../plan.js";
+import { MIN_STEP_PRACTICE, deleteRun, formatTime, stepTimes, totalSeconds, useActualTimes, versionsFor } from "../plan.js";
 import { MIN_BACKUP_SECONDS, isFullRun } from "../readiness.js";
 import { $, ask, make, makeButton } from "./dom.js";
 import { app, onDraw, replacePlan, replaceWithUndo } from "./state.js";
@@ -91,7 +91,7 @@ function drawCompare() {
 // ---------- The list of runs ----------
 
 function drawRuns() {
-  const current = fingerprint(app.plan);
+  const versions = versionsFor(app.plan);
   const { runs } = app.plan;
   $("practice-count").textContent = runs.length || "";
   // A run needs a title for every step. Until then, there is no "Start a run" button.
@@ -102,7 +102,7 @@ function drawRuns() {
   $("all-runs").hidden = runs.length === 0;
   // Remember which runs were open, so a redraw does not close them.
   const open = new Set([...document.querySelectorAll("#runs details[open]")].map((element) => element.dataset.run));
-  $("runs").replaceChildren(...runs.toReversed().map((run) => drawRun(run, run.fingerprint !== current, open.has(run.id))));
+  $("runs").replaceChildren(...runs.toReversed().map((run) => drawRun(run, !versions.has(run.fingerprint), open.has(run.id))));
 }
 
 function drawRun(run, old, open) {

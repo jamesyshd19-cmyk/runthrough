@@ -55,6 +55,7 @@ export function createPlan() {
     steps: [createStep()],
     runs: [],
     deletedRuns: [],
+    keptRuns: [],
     submission: { dueAt: "", items: [] },
     questions: [],
     edited: {},
@@ -134,6 +135,16 @@ function cleanQuestion(question) {
 
 const cleanRunTime = (value) => cleanNumber(value, 0, Number.MAX_SAFE_INTEGER, 0);
 
+/** What the team practised, besides the steps. A run from an older version of the app does not have it. */
+function cleanPractised({ moment, limitSeconds, backup, stepIds }) {
+  return {
+    moment: cleanText(moment, LIMITS.longText),
+    limitSeconds: cleanRunTime(limitSeconds),
+    backup: { trigger: cleanText(backup?.trigger, LIMITS.longText), action: cleanText(backup?.action, LIMITS.longText) },
+    stepIds: (Array.isArray(stepIds) ? stepIds : []).filter(isUsableId).slice(0, LIMITS.steps * EXTRA_ROOM),
+  };
+}
+
 function cleanRun(run) {
   return {
     id: run.id,
@@ -149,6 +160,7 @@ function cleanRun(run) {
     })),
     note: cleanText(run.note, LIMITS.longText),
     fingerprint: cleanText(run.fingerprint, LIMITS.longText),
+    ...(isObject(run.practised) ? { practised: cleanPractised(run.practised) } : {}),
   };
 }
 
@@ -173,6 +185,28 @@ function cleanEdited(value) {
   const times = isObject(value) ? value : {};
   return Object.fromEntries(PARTS.filter((part) => isEditTime(times[part])).map((part) => [part, times[part]]));
 }
+
+const MAX_DECISIONS = 50;
+
+/**
+ * Keeps the newest decision about each pair of versions, and the newest 50 of all. If two have the same time, "no" wins.
+ * The order is always the same, so two tabs that join their copies get the same list.
+ */
+function newestDecisions(decisions) {
+  const pair = ({ from, to }) => from + to;
+  const newest = new Map();
+  for (const decision of decisions) {
+    const known = newest.get(pair(decision));
+    if (!known || decision.at > known.at || (decision.at === known.at && !decision.kept)) newest.set(pair(decision), decision);
+  }
+  return [...newest.values()].sort((one, next) => one.at - next.at || (pair(one) < pair(next) ? -1 : 1)).slice(-MAX_DECISIONS);
+}
+
+const isFingerprint = (value) => typeof value === "string" && /^[0-9a-f]{16}$/.test(value);
+
+const cleanKept = (value) => newestDecisions(objectsIn(value)
+  .filter(({ from, to, at }) => isFingerprint(from) && isFingerprint(to) && from !== to && isEditTime(at))
+  .map(({ from, to, at, kept }) => ({ from, to, at, kept: kept === true })));
 
 const isUsableRun = (run) => OUTCOMES.includes(run.outcome) && isDate(run.at);
 
@@ -204,6 +238,7 @@ export function normalizePlan(value) {
     steps: steps.length > 0 ? steps : [createStep()],
     runs: withUniqueIds(runs),
     deletedRuns: [...deleted].slice(-LIMITS.deletedRuns),
+    keptRuns: cleanKept(value.keptRuns),
     submission: {
       dueAt: cleanDate(submission.dueAt),
       items: cleanList(submission.items, LIMITS.items, cleanItem),
@@ -228,6 +263,7 @@ export function duplicatePlan(plan) {
     steps: plan.steps.map(withNewId),
     runs: [],
     deletedRuns: [],
+    keptRuns: [],
     edited: {},
     submission: { ...plan.submission, items: plan.submission.items.map(withNewId) },
     questions: plan.questions.map(withNewId),
@@ -275,7 +311,11 @@ export function addRun(plan, run, practised = plan) {
   // The clock of a computer can go back. A new run must still come after the one before it.
   const lastTime = plan.runs.length > 0 ? Date.parse(plan.runs.at(-1).at) : -Infinity;
   const at = Date.parse(run.at) > lastTime ? run.at : new Date(lastTime + 1).toISOString();
-  const saved = { ...run, id, at, fingerprint: fingerprint(practised) };
+  const { moment, limitSeconds, backup: { trigger, action }, steps } = practised;
+  const saved = {
+    ...run, id, at, fingerprint: fingerprint(practised),
+    practised: { moment, limitSeconds, backup: { trigger, action }, stepIds: idsOf(steps) },
+  };
   return { ...plan, runs: [...plan.runs, saved].slice(-LIMITS.runs) };
 }
 
@@ -305,7 +345,7 @@ const byTime = (one, next) => Date.parse(one.at) - Date.parse(next.at) || (one.i
 const isSameList = (one, other) => one.length === other.length && one.every((value, index) => value === other[index]);
 
 /**
- * Combines the runs of two copies of the same project. Everything else comes from `plan`.
+ * Combines the runs of two copies of the same project, and the decisions about them. Everything else comes from `plan`.
  * Returns the same `plan` object if nothing changes, so the caller knows that it need not save.
  */
 export function mergeRuns(plan, other) {
@@ -317,8 +357,48 @@ export function mergeRuns(plan, other) {
     .slice(-LIMITS.runs);
   const deletedRuns = mergeDeleted(plan, other);
 
-  const nothingChanged = isSameList(runs, plan.runs) && isSameList(deletedRuns, plan.deletedRuns);
-  return nothingChanged ? plan : { ...plan, runs, deletedRuns };
+  const keptRuns = newestDecisions([...plan.keptRuns, ...other.keptRuns]);
+
+  const nothingChanged = isSameList(runs, plan.runs) && isSameList(deletedRuns, plan.deletedRuns) && isEqual(keptRuns, plan.keptRuns);
+  return nothingChanged ? plan : { ...plan, runs, deletedRuns, keptRuns };
+}
+
+// ---------- Runs that stay after a change of the words ----------
+// `run.fingerprint` never changes. The plan has a list of decisions: "the runs of version `from` also count for version `to`".
+// To undo one is a newer decision with `kept: false`. So the newest one wins in every tab.
+
+/** Decides if the runs of version `from` count for version `to`. */
+export function keepRuns(plan, { from, to }, kept = true, now = Date.now()) {
+  const last = plan.keptRuns.find((decision) => decision.from === from && decision.to === to);
+  const at = Math.max(now, (last?.at ?? 0) + 1); // the clock can go back
+  return { ...plan, keptRuns: newestDecisions([...plan.keptRuns, { from, to, at, kept }]) };
+}
+
+/** The versions whose runs count for `version`: itself, those that the team kept for it, and those that the team kept for these. */
+export function versionsFor(plan, version = fingerprint(plan)) {
+  const versions = new Set([version]);
+  // A loop over a set also visits what it adds.
+  for (const to of versions) {
+    for (const decision of plan.keptRuns) if (decision.kept && decision.to === to) versions.add(decision.from);
+  }
+  return versions;
+}
+
+const withoutWords = (demo) => fingerprint({ ...demo, moment: "", steps: demo.steps.map((step) => ({ ...step, title: "" })) });
+
+/**
+ * Compares the demo that the team practised in `run` with the plan now. Returns `[{ step, before, now }]` for each text
+ * that differs. `step` is the number of the step, or 0 for the main moment. Returns null if more than these words differ,
+ * or if the run does not say what the team practised.
+ */
+export function changedWords(plan, run) {
+  if (!run.practised) return null;
+  const steps = run.steps.map(({ title, owner, planned }) => ({ title, owner, seconds: planned }));
+  const before = { ...run.practised, steps };
+  if (fingerprint(before) !== run.fingerprint || withoutWords(before) !== withoutWords(plan)) return null;
+  if (!isEqual(run.practised.stepIds, idsOf(plan.steps))) return null; // Two steps with the same owner and time changed places.
+  const words = [[before.moment, plan.moment], ...steps.map((step, index) => [step.title, plan.steps[index].title])];
+  return words.map(([one, two], step) => ({ step, before: one.trim(), now: two.trim() })).filter((text) => text.before !== text.now);
 }
 
 // ---------- Two copies of one plan ----------
@@ -562,7 +642,7 @@ export const MIN_STEP_PRACTICE = 3;
 /** Someone who only clicks through the steps did not practise. A full run takes at least half of the planned time, and skips no step. */
 export function isFullRun(plan, run) {
   // A file made by hand can have a run without all the steps. An older version can really have had fewer.
-  const isOld = Boolean(run.fingerprint) && run.fingerprint !== fingerprint(plan);
+  const isOld = Boolean(run.fingerprint) && !versionsFor(plan).has(run.fingerprint);
   const skipsNothing = run.steps.length >= (isOld ? 1 : plan.steps.length) && run.steps.every((step) => step.actual >= MIN_STEP_PRACTICE);
   const planned = isOld ? run.steps.reduce((sum, step) => sum + step.planned, 0) : totalSeconds(plan);
   return skipsNothing && run.seconds >= planned / 2;
@@ -573,10 +653,10 @@ const RUNS_TO_COMPARE = 2;
 
 /** Compares each planned time with the average time in the last complete runs of this version that worked. */
 export function stepTimes(plan) {
-  const current = fingerprint(plan);
+  const versions = versionsFor(plan);
   // A run that broke or stopped early has steps with no real time, so it would teach us wrong times.
   const goodRuns = plan.runs
-    .filter((run) => run.outcome === "worked" && run.fingerprint === current && isFullRun(plan, run))
+    .filter((run) => run.outcome === "worked" && versions.has(run.fingerprint) && isFullRun(plan, run))
     .slice(-RUNS_TO_COMPARE);
   return plan.steps.map((step, index) => {
     const times = goodRuns.map((run) => run.steps[index].actual);

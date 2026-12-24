@@ -73,7 +73,7 @@ const MAX_LINK_DATA = 100_000;
 /** A link can reach people outside the team, so it holds no practice runs and no answers. */
 function forLink(plan) {
   const questions = plan.questions.map((question) => ({ ...question, answer: "" }));
-  return { ...withoutMarks(plan), runs: [], deletedRuns: [], questions, edited: {} };
+  return { ...withoutMarks(plan), runs: [], deletedRuns: [], keptRuns: [], questions, edited: {} };
 }
 
 /** What a team needs to practise the same demo. The words of the speaker, the questions and the submission stay here. */

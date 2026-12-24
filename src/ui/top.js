@@ -1,8 +1,8 @@
 // The top of the demo (team.js draws the one of the team): the next thing to do, all the checks, and the way to start a run.
-import { fingerprint, formatTime, totalSeconds } from "../plan.js";
-import { checkReadiness, goodRunStreak, isFullRun } from "../readiness.js";
+import { formatTime, keepRuns, totalSeconds, versionsFor } from "../plan.js";
+import { checkReadiness, goodRunStreak, isFullRun, runsToKeep } from "../readiness.js";
 import { $, make, makeButton } from "./dom.js";
-import { app, onDraw } from "./state.js";
+import { app, decideWithUndo, onDraw } from "./state.js";
 import { marble } from "./marble.js";
 import { openView } from "./views.js";
 
@@ -80,13 +80,49 @@ function drawCheck({ id, ok, stale }) {
   return make("li", {}, [button]);
 }
 
+// ---------- Runs that stay after a change of the words ----------
+
+let offer = null; // From `runsToKeep`: the versions, and the words that changed.
+let asked = null; // The offer in the window.
+
+function drawOffer() {
+  const before = JSON.stringify(offer);
+  offer = runsToKeep(app.plan);
+  // Another tab changed the demo, so the words in the window are old.
+  if ($("keep-dialog").open && JSON.stringify(offer) !== before) $("keep-dialog").close("");
+  if (!offer && document.activeElement === $("keep-runs")) $("start").focus({ preventScroll: true });
+  $("keep-runs").hidden = !offer;
+}
+
+function askToKeep() {
+  asked = offer;
+  $("keep-words").replaceChildren(...asked.words.map(({ step, before, now }) => make("li", {}, [
+    make("h3", { text: step ? `Step ${step}` : "The goal" }),
+    make("dl", {}, [["Before", before], ["Now", now]].map(([name, text]) => make("div", {}, [
+      make("dt", { text: name }),
+      make("dd", { text: text || "(no words)" }),
+    ]))),
+  ])));
+  $("keep-dialog").returnValue = "";
+  $("keep-dialog").showModal();
+  $("keep-dialog").scrollTop = 0;
+}
+
+function keepDialogClosed() {
+  // The page hears of the answer a moment later. If another tab changed the demo in between, nobody saw these words.
+  if ($("keep-dialog").returnValue !== "yes" || JSON.stringify(offer) !== JSON.stringify(asked)) return;
+  const pair = asked;
+  decideWithUndo((plan, isYes) => keepRuns(plan, pair, isYes), "Runs kept. You said that only the words changed.");
+}
+
 function drawTop() {
   const { ready, checks } = checkReadiness(app.plan);
   const done = checks.filter((check) => check.ok).length;
   const next = checks.find((check) => !check.ok);
   const { title, hint = "", button = "" } = nextThing(next);
 
-  // The run that made the demo ready just ended, and the focus is back on "Start a run". Show the good news.
+  drawOffer(); // It can move the focus to "Start a run".
+  // The run that made the demo ready just ended, or the team kept its runs, and the focus is back on "Start a run". Show the good news.
   const isNews = ready && !$("top").classList.contains("demo-ready") && document.activeElement === $("start");
   $("top").classList.toggle("demo-ready", ready);
   if (isNews) window.scrollTo(0, 0);
@@ -112,7 +148,8 @@ function drawProof(ready) {
   $("proof").hidden = !ready;
   if (!ready) return;
   const { plan } = app;
-  const good = plan.runs.filter((run) => run.outcome === "worked" && isFullRun(plan, run) && run.fingerprint === fingerprint(plan));
+  const versions = versionsFor(plan);
+  const good = plan.runs.filter((run) => run.outcome === "worked" && isFullRun(plan, run) && versions.has(run.fingerprint));
   $("proof").replaceChildren(
     make("span", { text: "Your last two runs" }),
     ...good.slice(-2).map((run) => make("b", { text: formatTime(run.seconds) })),
@@ -122,6 +159,8 @@ function drawProof(ready) {
 
 export function connectTop() {
   onDraw({ results: drawTop });
+  $("keep-runs").addEventListener("click", askToKeep);
+  $("keep-dialog").addEventListener("close", keepDialogClosed);
   $("write-step").addEventListener("click", () => goToCheck("steps"));
   $("fix").addEventListener("click", () => {
     const next = checkReadiness(app.plan).checks.find((check) => !check.ok);

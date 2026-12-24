@@ -76,6 +76,7 @@
           <div class="actions">
             <button type="button" id="fix" class="primary"></button>
             <button type="button" id="start" aria-describedby="start-hint">Start a run</button>
+            <button type="button" id="keep-runs" hidden>Only fixed the wording? Keep your runs</button>
           </div>
         </div>
         <div id="team-face" class="face for-team" aria-hidden="true"></div>
@@ -645,6 +646,18 @@
       <div class="actions">
         <button type="submit" id="ask-safe" class="primary"></button>
         <button type="submit" id="ask-other"></button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="keep-dialog" aria-labelledby="keep-title" aria-describedby="keep-text keep-words">
+    <form method="dialog">
+      <h2 id="keep-title">Keep your runs?</h2>
+      <p id="keep-text">Did you only fix the wording? The demo must work the same way.</p>
+      <ul id="keep-words" class="keep-words"></ul>
+      <div class="actions">
+        <button type="submit" value="no" class="primary">No, practise again</button>
+        <button type="submit" value="yes">Keep my runs</button>
       </div>
     </form>
   </dialog>
