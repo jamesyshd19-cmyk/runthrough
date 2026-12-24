@@ -17,7 +17,7 @@ const WAIT_MS = 60_000; // The server asks GitHub, and the internet at a hackath
 const NO_ANSWER = "Runthrough does not answer. Look at the terminal where you started it, and start it again if it stopped.";
 const RUN = CONNECT_COMMANDS.claude.split(" -- ")[1]; // The command that the assistants run also opens this page.
 const PLAN_LETTERS = 20_000;
-const GIVE = "Paste it into Claude Code or Codex in your repository. It shows you the division before it saves it.";
+const GIVE = "Paste it into your AI, in the folder of your project. It shows you the division before it saves it.";
 const NEXT = "Do my next Runthrough task.";
 
 let view = null;      // The last answer of the server, or the example.
@@ -175,16 +175,17 @@ function drawInvite(hasTasks, isMember) {
   const canInvite = !isLive || Boolean(repository);
   $("invite-actions").hidden = !isMember || !canInvite;
   $("invite-access").hidden = !isLive;
-  $("copy-invite-link").hidden = !isLive; // The setup of the website shows the link itself.
   if (repository) $("invite-access").href = accessPage(repository);
   $("invite-note").hidden = !isMember;
-  $("invite-note").textContent = canInvite
+  $("invite-note").textContent = !isLive ? "Everyone opens the link in it, also you. The page shows each step."
+    : canInvite
     ? "The invitation gives no access by itself: the owner of the repository does that on GitHub."
     : "Runthrough cannot make an invitation, because this project has no address on GitHub.";
 }
 
 function clearInvite() {
   $("invite-status").textContent = "";
+  $("join-status").textContent = "";
   $("invite-copy").hidden = true;
 }
 
@@ -398,9 +399,9 @@ async function copyPlan(event) {
 /** On the website, the visitor writes the repository. This page keeps it only in the field. */
 function drawRepository() {
   const repository = repositoryName($("setup-repository").value);
-  $("setup-link").textContent = joinPage(repository || "owner/name");
   $("setup-join").textContent = joinCommand(repository || "owner/name");
-  $("setup-access").hidden = !repository;
+  $("setup-new").hidden = Boolean(repository);
+  $("setup-friends").hidden = !repository;
   if (repository) $("setup-access").href = accessPage(repository);
 }
 
@@ -448,10 +449,10 @@ async function copyWords(make) {
   }
 }
 
-function copyShown(make, sourceId) {
+function copyJoin() {
   clearInvite();
   const repository = repositoryToCopy();
-  if (repository) copy(make(repository), $("invite-status"), $(sourceId));
+  if (repository) copy(joinCommand(repository), $("join-status"), $("setup-join"));
 }
 
 function openInvite() {
@@ -464,8 +465,7 @@ function connectInvite() {
   $("copy-invite").addEventListener("click", copyInvitation);
   $("team-invite").addEventListener("click", openInvite);
   $("copy-invite-link").addEventListener("click", () => copyWords(joinPage));
-  $("copy-page").addEventListener("click", () => copyShown(joinPage, "setup-link"));
-  $("copy-join").addEventListener("click", () => copyShown(joinCommand, "setup-join"));
+  $("copy-join").addEventListener("click", copyJoin);
   $("setup-repository").addEventListener("input", () => {
     showRepositoryProblem("");
     clearInvite(); // The text on the clipboard is old now.

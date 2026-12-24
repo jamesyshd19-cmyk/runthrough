@@ -1,6 +1,6 @@
 # Build together, each with your own AI
 
-Your team works on one plan in one GitHub repository. Each person uses their own Claude Code or Codex on their own laptop.
+Your team works on one plan in one GitHub repository. Each person uses their own AI on their own laptop, for example Claude Code or Codex.
 Runthrough divides the work, gives each AI its own tasks and checks each branch when its task is done.
 Runthrough has no AI of its own, no account and no online server.
 
@@ -13,7 +13,7 @@ The team needs one GitHub repository with a first commit in its main branch. A R
 Each person needs:
 
 - a computer with [Node.js](https://nodejs.org/) 22 or newer and [Git](https://git-scm.com/)
-- [Claude Code](https://code.claude.com/docs/en/overview) or [Codex](https://developers.openai.com/codex/), with their own subscription
+- [Claude Code](https://code.claude.com/docs/en/overview) or [Codex](https://developers.openai.com/codex/), with their own subscription. A [different AI](other-ais.md) can work too, but you connect it yourself, and we have not tested a task with one
 - the right to push to the repository. The owner adds people on GitHub under **Settings → Collaborators**, and each person accepts
 
 The Claude Desktop extension does not have the team tools, because it does not know your project folder. It only makes demo plans.
@@ -37,8 +37,8 @@ The command shows what it will do and asks you first. It asks again before it ch
 1. It checks that GitHub lets you push. This check changes nothing on GitHub.
 2. It copies the project into a new folder, or uses your copy if you have one.
 3. It adds your first name to the team. A team has at most 8 people.
-4. It connects Runthrough to your Claude Code or Codex.
-5. It offers to start your AI in the project.
+4. It connects Runthrough to your Claude Code or Codex. For a different AI, it shows you the command and [the guide](other-ais.md).
+5. It offers to start Claude Code or Codex in the project. You open a different AI yourself.
 
 You can run it again at any time, for example after a mistake or to change your AI.
 
@@ -221,7 +221,7 @@ To remove the plan for the whole team, run `git push origin --delete refs/runthr
 
 | You see | Do this |
 | --- | --- |
-| Your AI does not know Runthrough | Start a new chat. Then run `claude mcp list` or `codex mcp list` |
+| Your AI does not know Runthrough | Start a new chat. Then run `claude mcp list` or `codex mcp list`. For a different AI, see [its guide](other-ais.md) |
 | The first start takes too long | The first download can be slow. Start your AI again |
 | The first start fails in Claude Code on Windows | Use `cmd /c npx` in place of `npx` in the command |
 | PowerShell on Windows refuses a command, or says "unknown option -y" | Run the same command in Command Prompt (`cmd`) |
