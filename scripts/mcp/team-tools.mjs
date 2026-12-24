@@ -1,7 +1,7 @@
 // The tools that a person's own assistant uses to work in a team. Each answer is short text:
 // what happened, what to do now, and what the teammates said.
 import { PlanError } from "../../src/plan.js";
-import { NAME_TAKEN, TEAM_LIMITS, TeamError, findTask, inbox, isAllMerged, markSeen, minutesOf, nextTask, spareTasks, waitsFor } from "../../src/team.js";
+import { NAME_TAKEN, TEAM_LIMITS, TeamError, findTask, helpTasks, inbox, isAllMerged, markSeen, minutesOf, nextTask, spareTasks, waitsFor } from "../../src/team.js";
 import { openSession } from "../team/session.mjs";
 import { validate } from "./tools.mjs";
 
@@ -76,10 +76,11 @@ export const teamTools = [
   },
   {
     name: "change_task",
-    description: "Changes the plan while the team works. Only when the user asks. add: a new task. give: a task that nobody started goes to another person. put_back: a started task is free again, for example when the assistant of its owner stopped. Then give can move it. open_again: a finished task was not good. remove: a task that nobody started. remove_person: a person without tasks, for example a name with a typing mistake.",
+    description: "Changes the plan while the team works. Only when the user asks. add: a new task. give: a task that nobody started goes to another person. Name several in tasks when a person leaves, so that they move in one step. put_back: a started task is free again, for example when the assistant of its owner stopped. Then give can move it. open_again: a finished task was not good. remove: a task that nobody started. remove_person: a person without tasks, for example a name with a typing mistake.",
     inputSchema: record({
       change: { type: "string", enum: ["add", "give", "put_back", "open_again", "remove", "remove_person"] },
-      task: number, to: person("For give: the new owner. For remove_person: the person"), note: text("Why"), new_task: taskShape,
+      task: number, tasks: { type: "array", maxItems: TEAM_LIMITS.tasks, items: number, description: "Only for give, in place of task: the numbers of several tasks that go to the same person in one step" },
+      to: person("For give: the new owner. For remove_person: the person"), note: text("Why"), new_task: taskShape,
     }, ["change"]),
     annotations: answer,
   },
@@ -119,13 +120,20 @@ const askToPlan = (team) => !isAlone(team)
 
 const NO_FILES = "Tell the user: the repository on GitHub has no files yet. One person adds a README on GitHub, or pushes a first commit. Before that, nobody can start a task.";
 
+/** The AI may only offer these tasks, because people decide who does what. */
+const named = (tasks) => tasks.slice(0, 3).map((task) => `${task.id} ${task.title} (${task.owner})`).join(", ");
+function offer(team, me, merged) {
+  const help = helpTasks(team, me, merged ?? []);
+  return help.length ? ` Nobody works on ${named(help)} now. Offer the user to help with ${help.length === 1 ? "it" : "one of these"}, and do not take it yourself. After the owner agrees, call change_task with give.` : "";
+}
+
 /** A person who joined after the plan. The AI may not take a task for them, because people decide who does what. */
 function noTask(team, me, merged) {
   if (!merged) return "You have no task yet. GitHub did not answer, so call team_status again in a minute to see what you can take over.";
-  const spare = spareTasks(team, me, merged).slice(0, 3).map((task) => `${task.id} ${task.title} (${task.owner})`);
+  const spare = spareTasks(team, me, merged);
   return [
     "You have no task yet. Ask the user what they want, and do not take a task yourself.",
-    spare.length ? `A teammate can give the user a task that nobody started, for example ${spare.join(", ")}. After they agree, call change_task with give.` : "No open task of a teammate can move to the user now.",
+    spare.length ? `A teammate can give the user a task that nobody started, for example ${named(spare)}. After they agree, call change_task with give.` : "No open task of a teammate can move to the user now.",
     "Or the user asks for a new task, and you call change_task with add.",
     team.tasks.every((task) => task.state === "todo") && "Nobody has started yet, so the team can also divide the whole plan again with plan_work.",
   ].filter(Boolean).join(" ");
@@ -141,8 +149,8 @@ function headline(team, me, merged = [], main = "") {
   if (done === team.tasks.length) return `All ${done} tasks are done. The people merge the branches on GitHub and try the whole project. Then plan the demo with create_demo_plan and practise it in the app.`;
   const now = next ? `${next.state === "doing" ? "You work on" : "Next for you:"} ${next.id} ${next.title}.`
     : !mine.length ? noTask(team, me, merged)
-    : mine.every((task) => task.state === "done") ? "All your tasks are done."
-      : `You wait. ${mine.filter((task) => task.state === "todo").map((task) => `${task.id} ${stateOf(team, task, [])}`).join("; ")}.`;
+    : mine.every((task) => task.state === "done") ? `All your tasks are done.${offer(team, me, merged)}`
+      : `You wait. ${mine.filter((task) => task.state === "todo").map((task) => `${task.id} ${stateOf(team, task, [])}`).join("; ")}.${offer(team, me, merged)}`;
   return `${done} of ${team.tasks.length} tasks done. ${now}`;
 }
 
@@ -253,14 +261,21 @@ const calls = {
     const team = await session.act("say", values);
     return [`Sent to ${team.messages.at(-1).to || "everyone"}. They see it when their assistant looks at the team or starts a task.`, await news(session, team, await session.me())];
   },
-  async change_task(session, { change, task, to, note, new_task: added }) {
+  async change_task(session, { change, task, tasks = [], to, note, new_task: added }) {
     const action = { add: "add", give: "hand", put_back: "release", open_again: "reopen", remove: "remove", remove_person: "leave" }[change];
     if (change === "add" && !added) throw new TeamError("Write the new task in new_task.");
     if (change === "remove_person" && !to) throw new TeamError("Say which person, with to.");
-    if (!["add", "remove_person"].includes(change) && !task) throw new TeamError("Say which task, for example T2.");
-    const team = await session.act(action, { task: change === "add" ? added : task, to, name: to, note });
+    if (task && tasks.length) throw new TeamError("Name the tasks in task or in tasks, not in both.");
+    if (tasks.length && change !== "give") throw new TeamError("Only give takes several tasks. Name one in task.");
+    if (!["add", "remove_person"].includes(change) && !task && !tasks.length) throw new TeamError("Say which task, for example T2.");
+    const old = change === "remove" ? (await session.read())?.tasks.find((item) => item.id === task.trim().toUpperCase()) : null;
+    const team = await session.act(action, { task: change === "add" ? added : tasks.length ? tasks : task, to, name: to, note });
     const { me, merged } = await look(session, team);
-    return ["The plan changed:", board(team, me, merged), await news(session, team, me)];
+    const last = team.tasks.at(-1);
+    return ["The plan changed:", board(team, me, merged),
+      change === "add" && !added.owner && `Tell the user: Runthrough gave ${last.id} to ${last.owner}, to keep the planned time even. If ${last.owner} cannot do it, for example because they left, call change_task with give.`,
+      old?.branch && `Tell the user: somebody started ${old.id} on the branch ${old.branch}. The work on it stays on GitHub only if somebody pushed it. A new task starts without that work, so look at the branch before you build it again.`,
+      await news(session, team, me)];
   },
 };
 

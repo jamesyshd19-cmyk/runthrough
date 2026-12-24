@@ -9,7 +9,7 @@ import { NAME_TAKEN, waitsFor } from "../team.js";
 import { $, ask, isLive, keepFocus, make } from "./dom.js";
 import { app, onDraw, replaceWithUndo } from "./state.js";
 import { drawBoard, drawMessages, drawPeople, tick } from "./team-board.js";
-import { aloneNote, checked, count, nextThing, planWords, progress, savedWords, stateOf, theirWork, unread } from "./team-words.js";
+import { aloneNote, checked, count, listNames, nextThing, planWords, progress, savedWords, stateOf, theirWork, unread } from "./team-words.js";
 import { currentView, nameProject, onView, openView } from "./views.js";
 
 const CHECK_MS = 15_000;
@@ -277,6 +277,7 @@ function openTaskDialog(id) {
   openTask = id;
   work = null;
   $("task-note").value = "";
+  $("task-all").checked = false;
   $("task-problem").hidden = true;
   $("save-status").textContent = "";
   drawTaskDialog();
@@ -312,6 +313,9 @@ function drawWork() {
   setText("task-there", isOpen && work?.ok && !isMine && task.state === "doing" ? theirWork(work, task) : "");
 }
 
+/** The other open tasks of the same person. A person who leaves can give them all in one step. */
+const restOf = (task) => view.team.tasks.filter((item) => item !== task && item.owner === task.owner && item.state !== "done");
+
 /** The board can change while the dialog is open, for example when the owner starts the task. */
 function drawTaskDialog() {
   if (!openTask) return;
@@ -331,7 +335,16 @@ function drawTaskDialog() {
   const others = view.team.people.filter(({ name }) => name !== task.owner).map(({ name }) => [name, name]);
   fillSelect($("task-to"), others);
   $("task-hand").hidden = state === "done" || !others.length;
-  $("task-why").hidden = state === "todo";
+  const rest = restOf(task);
+  // The tick is a yes for exactly the tasks that the person sees. If they change on the board, the person decides again.
+  const all = $("task-all"), seen = `${task.owner}: ${[task, ...rest].map((item) => `${item.id} ${item.state} ${item.startedAt}`).join()}`;
+  if (all.dataset.seen !== seen) all.checked = false;
+  all.dataset.seen = seen;
+  const isAll = all.checked && rest.length > 0;
+  $("task-rest").hidden = !rest.length;
+  setText("task-others", `Also give the other open ${rest.length === 1 ? "task" : "tasks"} of ${task.owner}: ${listNames(rest.map((item) => item.id))}`);
+  setText("task-give", isAll ? "Give them" : "Give it");
+  $("task-why").hidden = state === "todo" && !(isAll && rest.some((item) => item.state === "doing"));
   $("task-release").hidden = state !== "doing";
   $("task-reopen").hidden = state !== "done";
   $("task-remove").hidden = state !== "todo";
@@ -343,13 +356,16 @@ async function changeTask(event) {
   event.preventDefault();
   const action = event.submitter?.value ?? "hand";
   const task = openTask;
-  if (action === "remove" && !await ask({ title: `Remove ${task}?`, text: "The task goes away for the whole team.", yes: "Remove it", no: "Keep it" })) return;
-  const { state, branch } = view.team.tasks.find((item) => item.id === task);
-  const isDoing = state === "doing";
+  const item = view.team.tasks.find(({ id }) => id === task), { branch } = item;
+  if (action === "remove" && !await ask({ title: `Remove ${task}?`, text: `The task goes away for the whole team.${branch ? ` Its work stays on GitHub, on the branch ${branch}, only if somebody pushed it. A new task starts without that work.` : ""}`, yes: "Remove it", no: "Keep it" })) return;
+  const rest = action === "hand" && $("task-all").checked ? restOf(item) : [];
+  const doing = [item, ...rest].filter(({ state }) => state === "doing").map(({ id }) => id);
   // What the person sees here decides. If the task starts or ends in the meantime, the rule refuses this.
-  const more = action === "hand" ? { to: $("task-to").value, ...(isDoing && { stopped: true, note: $("task-note").value }) } : action === "remove" ? {} : { note: $("task-note").value };
-  if (["hand", "release"].includes(action) && branch && !(work?.ok && (work.isSafe || !work.isMine))
-    && !await ask({ title: "Go on without saving?", text: work?.ok ? "Work in this folder is not on GitHub. The next person does not get it." : "Runthrough does not know if the work is on GitHub. The next person gets only the work that is there.", yes: "Go on", no: "Go back" })) return;
+  const more = action === "hand" ? { to: $("task-to").value, owner: item.owner, ...(rest.length && { task: [task, ...rest.map(({ id }) => id)] }), ...(doing.length && { stopped: rest.length ? doing : true, note: $("task-note").value }) } : action === "remove" ? {} : { note: $("task-note").value };
+  const isOpen = branch && !(work?.ok && (work.isSafe || !work.isMine));
+  const others = rest.some((other) => other.branch) ? ` Runthrough looked only at the work on ${task}. Of the other tasks, the next person gets only the work that is on GitHub.` : "";
+  if (["hand", "release"].includes(action) && (isOpen || others)
+    && !await ask({ title: "Go on without saving?", text: !isOpen ? others.trim() : work?.ok ? `Work in this folder is not on GitHub. The next person does not get it.${others}` : "Runthrough does not know if the work is on GitHub. The next person gets only the work that is there.", yes: "Go on", no: "Go back" })) return;
   if ((await send($("task-form"), "task-problem", { do: action, task, ...more })).ok && openTask === task) $("task-dialog").close();
 }
 
@@ -558,6 +574,10 @@ function connectForms() {
   $("plan-form").addEventListener("submit", copyPlan);
   $("plan-text").addEventListener("input", clearPlanStatus); // The text on the clipboard is old now.
   $("task-form").addEventListener("submit", changeTask);
+  $("task-all").addEventListener("change", () => {
+    $("task-problem").hidden = true; // It was about the other choice.
+    drawTaskDialog();
+  });
   $("copy-save").addEventListener("click", () => copy($("save-lines").textContent, $("save-status"), $("save-lines")));
   $("task-dialog").addEventListener("close", () => { if (!$("task-dialog").open) openTask = ""; });
 }

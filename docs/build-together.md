@@ -179,7 +179,7 @@ Mostly you change single tasks. Tell your AI what you want:
 | Change | When it works |
 | --- | --- |
 | Add a task | At any time, if the work does not cross. If finished work in the same files is not merged yet, the new task must need it |
-| Give a task to another person | If the work does not cross. A task in progress goes only when its work stopped: on the page in one step, or your AI puts it back first |
+| Give a task to another person | If the work does not cross. A task in progress goes only when its work stopped: on the page in one step, or your AI puts it back first. Tasks of one person in the same files move together, in one step |
 | Put a task back | If it is in progress, for example when a laptop is gone. The code on its branch stays, and the next person continues on it |
 | Open a task again | If it is done and no started task needs it, also after the merge |
 | Remove a task | If nobody started it and no other task needs it |
@@ -187,7 +187,15 @@ Mostly you change single tasks. Tell your AI what you want:
 
 **For a completely new idea,** give the new plan to your AI as before. It shows the division first, and says that the old tasks go from the board. Nobody may work at that moment: each person pushes their work, and then finishes the task or puts it back. Then everyone gets a message with the old branches. Pushed branches stay on GitHub, and code in the main branch stays there. The new tasks get new numbers and new branches.
 
-You can also change tasks on the page, except to add one. The AI of the person who had the task, or who gets it, receives a message about it with your reason.
+You can also change tasks on the page, except to add one. The AI of the person who had the task, or who gets it, receives a message about it with your reason. The owner of a new task gets a message, too, if somebody else added it.
+
+**A person who leaves** can have more than one open task. Press **Change** at one of them, choose a teammate, tick **Also give the other open tasks**, and press **Give them**. You can also ask your AI to give all these tasks in one step.
+
+**A task is too big.** Do not remove a started task, because a new task starts without its work. If its check passes already, the owner pushes and finishes it. Then add a task for each other part, and let it need the finished one. If the check does not pass yet, the task stays with its owner, because the tasks that wait for it need all of it. A part in other files can be a new task at once.
+
+**You wait, or your tasks are done.** Your AI and the page name a task of a teammate that nobody works on now and that you can take over. You and the teammate decide.
+
+**An urgent repair** cannot wait until your present task is done. Push your work, ask your AI to put your task back, and start the repair. After that, your AI goes on with the first task.
 
 **A friend who joins after the plan** has no task yet. Runthrough does not take one from somebody else. There are three ways:
 

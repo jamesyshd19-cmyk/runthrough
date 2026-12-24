@@ -16,7 +16,7 @@ function teamServer({ team = null, me = "", merged = [], empty = false, website 
   const actions = {
     join: ({ name, agent, again }) => { checkName(state.team ?? emptyTeam(), name, { before: state.me, again }); state.team = join(state.team ?? emptyTeam("Garden"), { name, agent }); state.me = name; },
     say: (values) => { state.team = say(state.team, { from: state.me, ...values }, Date.now()); },
-    hand: ({ task, to, note, stopped }) => { state.team = hand(stopped ? release(state.team, task, note) : state.team, task, to, [], note); },
+    hand: ({ task, to, note, stopped }) => { state.team = hand([task].flat().filter(id => stopped === true || [stopped].flat().includes(id)).reduce((team, id) => release(team, id, note), state.team), task, to, [], note); },
     release: ({ task, note }) => { state.team = release(state.team, task, note); },
     reopen: ({ task, note }) => { state.team = reopen(state.team, task, note); },
     remove: ({ task }) => { state.team = removeTask(state.team, task); },
@@ -770,7 +770,7 @@ scenario("when an AI stops in the middle, the page shows how to save the work, t
   await p.fill("#task-note", "No usage left");
   await p.click(/^Give it$/);
   await until(() => stopped.state.team.tasks[1].owner === "Ben", "The task was not given");
-  assert.deepEqual(stopped.state.posts.at(-1).body, { do: "hand", task: "T2", to: "Ben", stopped: true, note: "No usage left" });
+  assert.deepEqual(stopped.state.posts.at(-1).body, { do: "hand", task: "T2", to: "Ben", owner: "Ana", stopped: true, note: "No usage left" });
   await until(async () => !await p.visible("#task-dialog"), "The dialog stayed open");
   await until(async () => /Ready.*No usage left/.test(await task(p, "T2")), "The board did not change");
 }, stopped.serve);
@@ -806,3 +806,70 @@ scenario("a teammate sees if the stopped work is on GitHub, and the page is fine
   await see(p, "#save-about", /Now this folder is on “main”\./);
   assert.equal(await p.visible("#task-ways"), false);
 }, absent.serve);
+
+const leaving = (() => {
+  let team = ["Ana", "Ben", "Chloe"].reduce((all, name) => join(all, { name, agent: "Codex" }), emptyTeam("Garden"));
+  const row = (title, owner, files, needs = []) => ({ title, owner, files, needs, minutes: 30, done: "It works" });
+  team = setPlan(team, { goal: "Water the plant", tasks: [row("Server", "Ana", ["server/"]), row("Page", "Ben", ["web/"]), row("Chart", "Ben", ["web/"]), row("Slides", "Chloe", ["slides/"], ["T1"]), row("Text", "Ana", ["text/"])] });
+  return teamServer({ team: start(start(team, "Ben", "T2", Date.now()), "Ana", "T1", Date.now()), me: "Chloe" });
+})();
+scenario("a person who leaves gives all open tasks in one step, and a person who waits sees where to help", async open => {
+  const p = controls(await open());
+  await p.go(p.url);
+  await see(p, "#team-verdict", /^You wait for T1 \(Ana\)$/);
+  assert.match(await p.text("#team-hint"), /^Then you can start T4, Slides\. Nobody works on T5 now\. Ana can press “Change” at T5 on the board and give it to Chloe\.$/);
+
+  // One task alone would cross with the other one, and the window says what to do.
+  await p.click("#change-T3");
+  await p.fill("#task-to", "Ana");
+  assert.equal(await p.visible("#task-note"), false);
+  await p.click(/^Give it$/);
+  await see(p, "#task-problem", /T2 and T3 both change web\/\. These tasks can move together\. Give T2 and T3 to Ana in one step\./);
+  assert.equal(await p.text("#task-rest"), "Also give the other open task of Ben: T2");
+  await p.click("#task-all");
+  assert.equal(await p.visible("#task-problem"), false);
+  assert.equal(await p.visible("#task-note"), true); // T2 is in progress, so Ben hears why.
+  await sizes(p, async width => {
+    assert.ok(await p.evaluate('(box => box.scrollWidth <= box.clientWidth)(document.querySelector("#task-dialog"))'), width);
+    if (width < 960) assert.ok(await p.evaluate('document.querySelector("#task-rest").offsetHeight') >= 44, width);
+  });
+  // Another person changes the board now. The tick was a yes for the tasks from before, so the person decides again.
+  const before = leaving.state.team, untick = (why) => until(async () => !await p.evaluate('document.querySelector("#task-all").checked'), why);
+  leaving.state.team = start(release(before, "T2"), "Ben", "T3", Date.now()); // The task of this window started, too.
+  await untick("The tick stayed after T3 started");
+  await p.click("#task-all");
+  leaving.state.team = release(leaving.state.team, "T3");
+  await untick("The tick stayed after T3 stopped");
+  await p.click("#task-all");
+  leaving.state.team = start(leaving.state.team, "Ben", "T3", Date.now() + 1); // Only the task of this window changes.
+  await untick("The tick stayed after only T3 started");
+  assert.equal(await p.text("#task-give"), "Give it");
+  leaving.state.team = before;
+  await until(async () => !await p.visible("#task-release"), "The window does not show that T3 stopped");
+  await until(async () => {
+    if (!await p.evaluate('document.querySelector("#task-all").checked')) await p.click("#task-all");
+    return p.visible("#task-note"); // Only when the page knows that T2 is in progress again.
+  }, "T2 is not in progress again");
+  await p.fill("#task-note", "Ben went home");
+  await p.click(/^Give them$/);
+  await see(p, "#ask-text", /^Runthrough looked only at the work on T3\. Of the other tasks, the next person gets only the work that is on GitHub\.$/);
+  await p.click(/^Go on$/);
+  await until(async () => !await p.visible("#task-dialog"), "The dialog stayed open");
+  assert.deepEqual(leaving.state.posts.at(-1).body, { do: "hand", task: ["T3", "T2"], to: "Ana", owner: "Ben", stopped: ["T2"], note: "Ben went home" });
+  assert.deepEqual(leaving.state.team.tasks.map(({ owner }) => owner), ["Ana", "Ana", "Ana", "Chloe", "Ana"]);
+
+  // The next window starts without the tick, and a person with one open task has no such choice.
+  await p.click("#change-T5");
+  assert.equal(await p.evaluate('document.querySelector("#task-all").checked'), false);
+  assert.match(await p.text("#task-rest"), /^Also give the other open tasks of Ana: T1, T2 and T3$/);
+  await p.key("Escape");
+  await p.click("#change-T4");
+  assert.equal(await p.visible("#task-rest"), false);
+  await p.key("Escape");
+
+  // Somebody started T2, so the question before it goes away names the branch.
+  await p.click("#change-T2");
+  await p.click(/^Remove the task$/);
+  await see(p, "#ask-text", /^The task goes away for the whole team\. Its work stays on GitHub, on the branch t2-page, only if somebody pushed it\. A new task starts without that work\.$/);
+  await p.click(/^Keep it$/);
+}, leaving.serve);
