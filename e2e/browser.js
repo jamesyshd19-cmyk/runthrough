@@ -44,6 +44,7 @@ before(async () => {
   profile = await mkdtemp(join(tmpdir(), "runthrough-"));
   browser = spawn(executable, [
     "--headless", "--no-first-run", "--disable-background-networking",
+    "--hide-scrollbars", // On Linux they take space from the page. On a phone they do not.
     "--disable-renderer-backgrounding", "--disable-background-timer-throttling",
     "--remote-debugging-port=0", "--no-startup-window", "--keep-alive-for-test",
     `--user-data-dir=${profile}`,
