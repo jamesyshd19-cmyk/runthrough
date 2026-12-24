@@ -1022,6 +1022,20 @@ scenario("a message that was on the screen is not new any more, and half written
   await reload();
   assert.deepEqual([await p.value("#say-text"), await p.value("#say-to")], ["", ""]);
   await see(p, "#team-unread", /^1 new message$/);
+  await scroll("first");
+  await until(async () => !await p.visible("#team-unread"), "The button stayed after the last message");
+
+  // One that is many screens high counts at its end, and not before.
+  await p.evaluate("scrollTo(0, 0)");
+  reader.state.team = say(reader.state.team, { from: "Ben", text: "line\n".repeat(200) }, Date.now());
+  await p.evaluate('document.querySelector("#team-check").click()');
+  await see(p, "#team-unread", /^1 new message$/);
+  await p.evaluate('document.querySelector("#messages").firstElementChild.scrollIntoView({ block: "start", behavior: "instant" })');
+  const frames = '; new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))';
+  for (let part = 0; part < 10; part++) await p.evaluate(`scrollBy({ top: 200, behavior: "instant" })${frames}`);
+  assert.equal(await p.visible("#team-unread"), true);
+  await p.evaluate('document.querySelector("#messages li:first-child [data-number]").scrollIntoView({ block: "center", behavior: "instant" })');
+  await until(async () => !await p.visible("#team-unread"), "The button stayed after a long message");
 }, reader.serve);
 
 const finished = teamServer({ team: exampleTeam(Date.now()), me: "Ana", merged: ["T1"] });
