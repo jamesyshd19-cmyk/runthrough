@@ -425,7 +425,7 @@ scenario("the board has your row first, and only a person can hand over or put b
   // People often find a fault only after the merge.
   await p.click("#open-T1");
   await p.fill("#task-note", "The value is wrong");
-  await p.click(/^Open it again$/);
+  await p.evaluate('document.querySelector("#task-form").requestSubmit(document.querySelector("#task-give"))'); // The Enter key does this: it presses the first button, also a hidden one.
   await until(async () => /Ready/.test(await task(p, "T1")), "The merged task did not open again");
 
   // The end: the page says how to get the finished project.
