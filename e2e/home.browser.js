@@ -112,6 +112,16 @@ page("without 3D the page has one still marble, and with less motion it has no b
   assert.equal(await calm.evaluate("window.pictures"), 1); // One still picture, and no more work.
 });
 
+page("the app that the browser opens early starts only when the person opens it", async (open) => {
+  const p = await visit(open, () => { Object.defineProperty(document, "prerendering", { get: () => !window.isOpen }); });
+  await p.go(`${p.url}app/#demo`);
+  const count = () => p.evaluate('document.getElementById("next-count").textContent');
+  await p.evaluate("new Promise((done) => setTimeout(done, 300))");
+  assert.equal(await count(), "");
+  await p.evaluate('window.isOpen = true, document.dispatchEvent(new Event("prerenderingchange"))');
+  await until(async () => /done/.test(await count()), "The app did not start");
+});
+
 page("with high contrast each button has a line, and on the dark part the focus is easy to see", async (open) => {
   const p = await visit(open);
   await isRunning(p);

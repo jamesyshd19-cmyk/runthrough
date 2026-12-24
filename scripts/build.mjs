@@ -61,13 +61,16 @@ const share = `  <meta property="og:type" content="website">
   <meta name="twitter:card" content="summary_large_image">
 `;
 
+/** The browser can open the app before the person does. Then the app waits, so that it starts with the newest plan of this browser. */
+const WAIT = 'if (document.prerendering) await new Promise((start) => { document.addEventListener("prerenderingchange", start, { once: true }); });\n';
+
 /** The first visit needs few files: the styles go inside the page, and all scripts into one file. A computer of a team gets the files as they are. */
 async function prepareApp(folder) {
   const page = new URL("index.html", folder), start = new URL("src/app.js", folder);
   await writeFile(page, (await withStyles(await readFile(page, "utf8"), page)).replace("</head>", `${share}</head>`));
 
   // Each script becomes a function that gives back its exports, after the scripts that it needs. So two scripts can use the same name.
-  const names = new Map(), parts = [];
+  const names = new Map(), parts = [WAIT];
   const add = async (file) => {
     if (names.has(file.href)) {
       if (!names.get(file.href)) throw new Error(`${file} needs itself, through its imports.`);
@@ -79,9 +82,10 @@ async function prepareApp(folder) {
     const exported = [];
     const body = text.replace(imports, (_, list, from) => `const { ${list.replaceAll(" as ", ": ")} } = ${names.get(new URL(from, file).href)};`)
       .replace(/^export (?:\{ ([\w$]+) \};|(?=(?:async function|function|const|class) ([\w$]+)))/gm, (_, one, other) => { exported.push(one ?? other); return ""; });
-    if (/^(?:import|export)\b/m.test(body)) throw new Error(`${file} has an import or export that prepareApp does not know.`);
-    names.set(file.href, `part${parts.length}`);
-    parts.push(`const part${parts.length} = await (async () => {\n${body}\nreturn { ${exported.join(", ")} };\n})();\n`);
+    if (/^\s*(?:import|export)\b/m.test(body)) throw new Error(`${file} has an import or export that prepareApp does not know.`);
+    const name = `part${parts.length}`;
+    names.set(file.href, name);
+    parts.push(`const ${name} = await (async () => {\n${body}\nreturn { ${exported.join(", ")} };\n})();\n`);
   };
   await add(start);
   await writeFile(start, parts.join(""));
