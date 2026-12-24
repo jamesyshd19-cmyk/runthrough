@@ -65,6 +65,7 @@ const addCommon = () =>
 // These are ids, not questions, because another tab can replace the plan at any time.
 let toAsk = [];     // Questions still to come, in random order.
 let current = null;
+let asking = "";    // The text of the question on the screen.
 let isAnswered = false;
 let asked = 0;
 
@@ -97,6 +98,7 @@ function askNext() {
   paint($("quiz-dialog"), owner);
   $("quiz-count").textContent = `Question ${asked} of ${asked + toAsk.length}`;
   $("quiz-owner").textContent = owner.trim() ? `${owner.trim()} answers` : "Anyone answers";
+  asking = text;
   $("quiz-question").textContent = text;
   $("quiz-answer").replaceChildren();
   $("quiz-change").hidden = true;
@@ -107,18 +109,27 @@ function showAnswer() {
   isAnswered = true;
   $("quiz-next").textContent = toAsk.length ? "Next question" : "Start again";
   const question = findQuestion(current);
+  const news = showNewText(question);
   if (question && !question.answer.trim()) {
-    writeAnswer("No answer yet. Decide now, then write it here.");
+    writeAnswer(news || "No answer yet. Decide now, then write it here.");
     return;
   }
   $("quiz-answer").replaceChildren(make("p", { text: question ? question.answer.trim() : DELETED }));
   $("quiz-change").hidden = !question;
 }
 
+/** Another tab can change the question on the screen. Then show the new one, so an answer never goes to the wrong question. */
+function showNewText(question) {
+  if (!question || question.text === asking) return "";
+  asking = question.text;
+  $("quiz-question").textContent = asking;
+  return "Another tab changed this question. This is the new one.";
+}
+
 /** Shows a box for the answer. It saves each letter, so no button and no key can lose the text. */
 function writeAnswer(text = "") {
   const id = current;
-  const { text: asking, answer = "" } = findQuestion(id) ?? {};
+  const { answer = "" } = findQuestion(id) ?? {};
   let saved = answer; // What this box saved last. If the plan has something else, another tab wrote it.
   const note = make("p", { text });
   const box = make("textarea", {
@@ -157,7 +168,7 @@ export function connectQuestions() {
   });
 
   $("quiz-answer").after(make("div", { id: "quiz-change", hidden: true }, [
-    makeButton("Change it", () => writeAnswer(), { className: "link" }),
+    makeButton("Change it", () => writeAnswer(showNewText(findQuestion(current))), { className: "link" }),
   ]));
   $("quiz-start").addEventListener("click", () => {
     toAsk = [];

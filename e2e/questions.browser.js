@@ -136,3 +136,28 @@ scenario("practising never writes over a question or an answer from another tab"
   await b.go();
   assert.deepEqual(await answers(b), ["Canada"]);
 });
+
+scenario("a question that another tab changes during practice shows its new text before the answer", async open => {
+  const a = controls(await open());
+  await openQuestions(a);
+  await addQuestion(a, "Price?");
+  const b = controls(await open());
+  await openQuestions(b);
+  await a.click(/^Practise the questions$/i);
+  await b.fill('[id^="question-"]', "Country?");
+  await until(() => a.evaluate('document.querySelector(\'#questions-list [id^="question-"]\').value === "Country?"'), "The edit did not reach tab A");
+  assert.equal(await a.text("#quiz-question"), "Price?");
+  await showBox(a);
+  assert.equal(await a.text("#quiz-question"), "Country?");
+  assert.match(await a.text("#quiz-answer"), /Another tab changed this question/);
+  await type(a, "Canada");
+  assert.deepEqual(await answers(a), ["Canada"]);
+  // The same for "Change it".
+  await a.click("#quiz-close");
+  await a.click(/^Practise the questions$/i);
+  await a.click(/^Show the answer$/i);
+  await b.fill('[id^="question-"]', "Which city?");
+  await until(() => a.evaluate('document.querySelector(\'#questions-list [id^="question-"]\').value === "Which city?"'), "The second edit did not reach tab A");
+  await a.click(/^Change it$/i);
+  assert.equal(await a.text("#quiz-question"), "Which city?");
+});

@@ -180,6 +180,8 @@ test("an older draft never opens in place of a newer one that is damaged", () =>
   refuses(() => readAnswer(`${old}\n{"name": "New"}`), /missing or damaged/);
   for (const end of ["", ',', ', "steps"', ', "steps":', ', "steps": [', "}"]) refuses(() => readAnswer(`${old}\n${newer}${end}`), /missing or damaged/);
   refuses(() => readAnswer(`${old}\n{name: 'New', steps: [{title: 'New', seconds: 5}]}`), /missing or damaged/);
+  refuses(() => readAnswer(`${old}\n{steps: [`), /missing or damaged/);
+  assert.equal(readAnswer(`${old}\nI shortened "goal": try it.`).steps[0].title, "Old");
   assert.equal(readAnswer(`${old}\n- "goal": I made it short.\n- "seconds": they add up.`).steps[0].title, "Old");
   assert.equal(readAnswer(`{"plan": ${old}, "note": "hi", "size": {"steps": 1}}`).steps[0].title, "Old");
   assert.equal(readAnswer(`${old}\nI made the "goal" short. Note: "Nia" talks first.`).steps[0].title, "Old");
