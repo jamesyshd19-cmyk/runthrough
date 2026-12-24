@@ -158,7 +158,8 @@ export function openBranches(git) {
     const place = `refs/remotes/${remote}/`;
     const there = (await git(["ls-remote", remote, "refs/heads/*"])).split("\n").map((row) => row.split("\trefs/heads/")[1]).filter(Boolean);
     const known = (await git(["for-each-ref", "--format=%(refname)", place])).split("\n").map((ref) => ref.slice(place.length));
-    const isInTheWay = (name) => !there.includes(name) && there.some((other) => other.startsWith(`${name}/`) || name.startsWith(`${other}/`));
+    const holds = (folder, name) => name.toLowerCase().startsWith(`${folder}/`.toLowerCase()); // "Fix" and "fix" are one name on most Macs.
+    const isInTheWay = (name) => !there.includes(name) && there.some((other) => holds(name, other) || holds(other, name));
     for (const name of known.filter(isInTheWay)) await git(["update-ref", "--no-deref", "-d", place + name], { ok: true });
   }
 

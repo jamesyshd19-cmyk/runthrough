@@ -1038,6 +1038,20 @@ scenario("a message that was on the screen is not new any more, and half written
   assert.equal(await p.visible("#team-unread"), true);
   await p.evaluate('document.querySelector("#messages li:first-child [data-number]").scrollIntoView({ block: "center", behavior: "instant" })');
   await until(async () => !await p.visible("#team-unread"), "The button stayed after a long message");
+
+  // Another tab read a message that this one does not know yet. This one may not make it new again.
+  const [key] = await p.evaluate('Object.keys(localStorage).filter(key => key.startsWith("runthrough:read:"))');
+  const mark = `99 ${Date.now()}`;
+  await p.evaluate(`localStorage.setItem(${JSON.stringify(key)}, ${JSON.stringify(mark)})`);
+  await reload();
+  await scroll("first");
+  assert.equal(await p.visible("#team-unread"), false);
+  assert.equal(await p.evaluate(`localStorage.getItem(${JSON.stringify(key)})`), mark);
+  // A new team at this address counts from 1 again.
+  reader.state.team = talk(exampleTeam(Date.now()), 1);
+  await p.evaluate("scrollTo(0, 0)");
+  await p.evaluate('document.querySelector("#team-check").click()');
+  await see(p, "#team-unread", /new message/);
 }, reader.serve);
 
 const finished = teamServer({ team: exampleTeam(Date.now()), me: "Ana", merged: ["T1"] });
@@ -1081,7 +1095,7 @@ scenario("a screen reader hears news and an answer, and the keyboard keeps its p
   assert.equal(await text(p, "#team-news"), ""); // Nothing at the start.
   await p.evaluate('document.querySelector("#team-check").focus()');
   await p.click("#team-check");
-  await see(p, "#team-news", /^Checked\. Nothing new\.$/);
+  await see(p, "#team-news", /^Checked\. The board is up to date\.$/);
   assert.equal(await at(), "team-check");
 
   await p.click('.views a[href="#plan"]');
