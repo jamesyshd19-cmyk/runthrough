@@ -286,8 +286,6 @@ export function readAnswer(text, list = "steps") {
 
 // ---------- Prompts ----------
 
-export const JOBS = ["draft", "questions", "review"];
-
 const inMinutes = (plan) => Number((plan.limitSeconds / 60).toFixed(2));
 const shapeOf = (job, plan) => (job === "questions" ? QUESTIONS_SHAPE
   : DRAFT_SHAPE.replace(/"timeLimitMinutes": \d+/, `"timeLimitMinutes": ${inMinutes(plan)}`));
@@ -398,7 +396,7 @@ function reviewPrompt(plan, about, includeNotes) {
   ].join("\n\n");
 }
 
-/** Writes the prompt that the user sends to their own assistant. `job` is one of JOBS. */
+/** Writes the prompt that the user sends to their own assistant. `job` is "draft", "questions" or "review". */
 export function makePrompt(job, plan, { about = "", includeNotes = false } = {}) {
   const write = { draft: draftPrompt, questions: questionsPrompt, review: reviewPrompt }[job];
   // Only a draft starts from the description. The other jobs are about the plan.

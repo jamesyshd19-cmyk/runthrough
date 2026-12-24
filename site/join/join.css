@@ -1,8 +1,7 @@
 /* The page for a friend who joins. Colours, type, buttons and marbles come from site.css. */
-.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.join-page { overflow-wrap: anywhere; }
+.unseen, .systems input { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.join-page { position: relative; overflow-wrap: anywhere; }
 .join-page header { z-index: 3; }
-.join-page .card { background: #fff; }
 .join-page .card, .care { font-size: 1.0625rem; line-height: 1.45; }
 .join-page h2, .join-page h3, #incomplete label { font-size: 1.25rem; font-weight: 800; line-height: 1.2; letter-spacing: -.02em; }
 .join-page h3 { margin-top: 1.25rem; font-size: 1.0625rem; }
@@ -12,7 +11,6 @@ kbd { white-space: nowrap; }
 
 /* ---------- The lanes of the friends ----------
    Four lanes come from the top. Three go to the side, and the lane of the visitor goes on to the steps. */
-.join-page { position: relative; }
 .friends { position: absolute; top: 0; right: 0; width: calc((100% - min(80rem, 100% - 2 * var(--edge))) / 2 + 34rem); height: 10rem; }
 .friends path { fill: none; stroke: var(--cream); stroke-width: 56; }
 .friends .floor path { stroke: var(--c); stroke-width: 44; }
@@ -28,17 +26,14 @@ h1:focus { outline: 0; }
 #name:empty { display: none; }
 .lead { max-width: 21em; margin-top: 1.5rem; font-size: clamp(1.15rem, 1.7vw, 1.45rem); line-height: 1.35; font-weight: 600; text-wrap: balance; }
 .care { max-width: 31rem; margin-top: 2rem; }
-#invited { margin-top: 0; }
 .care > h2 + p, .phone p { margin-top: .5rem; }
-.project { display: inline-flex; align-items: center; min-height: 2.75rem; font-weight: 800; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.project, .programs a { display: inline-flex; align-items: center; min-height: 2.75rem; font-weight: 800; text-decoration-thickness: 2px; text-underline-offset: 4px; }
 
 #incomplete { margin-top: 2rem; }
 #incomplete input { display: block; width: 100%; min-height: 3.6rem; margin-top: .75rem; padding-inline: 1.4rem; border: 0; border-radius: 99px; color: var(--ink); background: var(--cream); font: inherit; font-weight: 600; }
 #incomplete input::placeholder { color: #6b6480; opacity: 1; }
-#incomplete .button { margin-top: 1rem; }
 .problem:not(:empty) { margin-top: .75rem; color: #b3200a; font-weight: 700; }
 
-button.button { border: 0; font-family: inherit; cursor: pointer; }
 .phone { position: relative; z-index: 2; margin-bottom: 1.5rem; }
 .phone .button { justify-content: center; width: 100%; margin-top: 1.1rem; }
 .phone .link { font-weight: 700; }
@@ -61,12 +56,12 @@ button.button { border: 0; font-family: inherit; cursor: pointer; }
 .card > * + * { margin-top: 1rem; }
 .on-phone .onward { display: none; }
 .act { display: flex; flex-wrap: wrap; gap: .6rem; }
-.act .button { flex: 1 1 auto; justify-content: center; min-height: 3.6rem; padding-inline: 1.4rem; }
+.act .button { flex: 1 1 auto; justify-content: center; padding-inline: 1.4rem; }
 .status { font-weight: 700; }
 /* Not "display: none": a screen reader must know the place before the words arrive. */
 .status:empty { height: 0; margin-block: 0; }
 
-.command { display: block; padding: 1rem 1.2rem; border-radius: 18px; margin-top: 1rem; color: var(--cream); background: var(--ink); line-height: 1.5; }
+.command { display: block; padding: 1rem 1.2rem; border-radius: 18px; color: var(--cream); background: var(--ink); line-height: 1.5; }
 .say { font-size: 1.5rem; font-weight: 900; line-height: 1.15; letter-spacing: -.03em; }
 
 details { font-size: 1rem; }
@@ -83,11 +78,9 @@ details ul { display: grid; gap: .5rem; padding-left: 1.1rem; list-style: disc; 
 .programs td { padding: 0 .75rem 0 0; }
 .programs td:last-child { width: 10rem; padding-right: 0; }
 .programs code { white-space: nowrap; }
-.programs a { display: inline-flex; align-items: center; min-height: 2.75rem; font-weight: 800; text-decoration-thickness: 2px; text-underline-offset: 4px; }
 
 /* One of three. */
 .systems { display: flex; flex-wrap: wrap; min-width: 0; padding: 0; border: 0; }
-.systems input { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
 .systems label { display: grid; flex: 1; place-items: center; min-height: 2.75rem; padding-inline: .5rem; background: var(--cream); font-weight: 800; overflow-wrap: normal; cursor: pointer; }
 .systems label:first-of-type { border-radius: 99px 0 0 99px; }
 .systems label:last-of-type { border-radius: 0 99px 99px 0; }

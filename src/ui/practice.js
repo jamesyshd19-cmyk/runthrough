@@ -19,7 +19,7 @@ function difference(planned, actual) {
 }
 
 /** Says why a run is too short for the checks, or returns "". */
-export function whyTooShort(plan, run) {
+function whyTooShort(plan, run) {
   if (run.outcome === "worked") {
     return isFullRun(plan, run) ? "" : `Too short to count: a good run takes at least half of the planned time, and at least ${MIN_STEP_PRACTICE} seconds in each step.`;
   }
@@ -67,7 +67,7 @@ function drawCompare() {
     };
     const row = make("tr", {}, [
       make("th", { scope: "row" }, [
-        make("span", { className: "compare-title", text: step.title || `Step ${index + 1}` }),
+        make("span", { text: step.title || `Step ${index + 1}` }),
         make("span", { className: "bars", "aria-hidden": "true" }, [bar("bar-planned", planned), bar("bar-actual", actual)]),
       ]),
       make("td", { text: formatTime(planned), "data-label": "Planned" }),
