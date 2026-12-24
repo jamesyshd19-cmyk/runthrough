@@ -58,6 +58,16 @@ scenario("plan, rehearse the backup by keyboard, get ready and change the demo",
   assert.match(await p.text("#runs"), /Second/);
 });
 
+scenario("a run that broke after a few seconds is too short, and still ends the row of good runs", async open => {
+  const p = controls(await open());
+  await p.fill('[id^="title-"]', "Disconnect the sensor");
+  await p.start();
+  await p.key("b");
+  await p.finish();
+  await p.click('[name="outcome"][value="broke"]');
+  assert.match(await p.text("#finish-result"), /^Too short to count: backup practice takes at least 10 seconds\. Your two good runs in a row start again\.$/);
+});
+
 scenario("an empty part says what it is for and has one strong button", async open => {
   const p = controls(await open());
   const strong = view => p.evaluate(`[...document.querySelectorAll("#view-${view} .primary")].filter(button => button.checkVisibility()).map(button => button.innerText)`);
