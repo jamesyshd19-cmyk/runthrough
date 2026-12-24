@@ -520,9 +520,10 @@ export const inbox = (team, name) => {
   return team.messages.filter((message) => (!message.to || message.to === person) && !message.seen.includes(person));
 };
 
-/** Marks messages as read, up to the last one that this person was shown. */
-export function markSeen(team, name, last) {
+/** Marks the messages that this person was shown as read. It does not look at their numbers, because they can change in the meantime. */
+export function markSeen(team, name, shown) {
   const person = findPerson(team, name).name;
-  const isNew = (message) => message.number <= last && (!message.to || message.to === person) && !message.seen.includes(person);
+  const keyOf = ({ at, from, to, text }) => JSON.stringify([at, from, to, text]), known = new Set(shown.map(keyOf));
+  const isNew = (message) => known.has(keyOf(message)) && (!message.to || message.to === person) && !message.seen.includes(person);
   return { ...team, messages: team.messages.map((message) => (isNew(message) ? { ...message, seen: [...message.seen, person] } : message)) };
 }

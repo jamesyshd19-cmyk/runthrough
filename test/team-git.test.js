@@ -1388,7 +1388,7 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
   });
 
   test("a changed shared project cannot send a person to the main branch or to the branch of another task", async () => {
-    const { a, clone } = await repo();
+    const { a, clone, bare } = await repo();
     const b = await clone("Ben");
     await b.act("join", { name: "Ben" });
     await a.act("join", { name: "Ana" });
@@ -1400,6 +1400,12 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
       assert.equal((await a.read()).tasks[0].state, "todo"); // Nobody has a task that cannot go on.
       await refused(a.work("T1"), words);
     }
+    // Somebody makes the branch of Ben the main branch on GitHub, while the program of Ben runs.
+    await b.view();
+    await bare("branch", "t2-build-b", "main");
+    await bare("symbolic-ref", "HEAD", "refs/heads/t2-build-b");
+    await refused(b.startTask(), /^t2-build-b is the main branch of this repository, so T2 cannot use it/);
+    await bare("symbolic-ref", "HEAD", "refs/heads/main");
     assert.equal((await b.startTask()).task.branch, "t2-build-b"); // Ben has done nothing wrong.
     await setBranch("");
     await a.startTask();
