@@ -1,13 +1,18 @@
-// The five parts of Runthrough. The part of the address after "#" says which one shows.
+// The places of Runthrough: Plan, Build and Demo. Demo has four parts of its own.
+// The part of the address after "#" says which one shows.
 import { $ } from "./dom.js";
 
-const LABELS = { build: "Build", demo: "Demo", practice: "Practice", questions: "Questions", submission: "Submission" };
+const LABELS = { plan: "Plan", build: "Build", demo: "Demo", practice: "Practice", questions: "Questions", submission: "Submission" };
 const VIEWS = Object.keys(LABELS);
 const listeners = [];
-const projects = { build: "", demo: "" }; // Build is about the team's project. The other parts are about the demo plan.
+const projects = { team: "", demo: "" }; // Plan and Build are about the team's project. The other parts are about the demo plan.
 
-let shown = "build";
 let home = "build"; // What an address without "#" shows. It is the demo when the page opened from the link of a demo plan.
+let asked = home;
+let shown = home;
+let hasTasks = true;
+
+const partOf = (name) => (["plan", "build"].includes(name) ? "team" : "demo");
 
 export const currentView = () => shown;
 
@@ -16,22 +21,31 @@ export const onView = (listener) => listeners.push(listener);
 
 /** "Practice · Plant Pal · Runthrough". The part comes first, because a browser tab cuts off the end. */
 function drawTitle() {
-  const project = projects[shown === "build" ? "build" : "demo"];
-  document.title = [LABELS[shown], project, "Runthrough"].filter(Boolean).join(" · ");
+  document.title = [LABELS[shown], projects[partOf(shown)], "Runthrough"].filter(Boolean).join(" · ");
 }
 
-/** The name for the title of the browser tab. `about` is "build" or "demo". */
+/** The name for the title of the browser tab. `about` is "team" or "demo". */
 export function nameProject(about, name) {
   projects[about] = name.trim();
   drawTitle();
 }
 
+/** Without tasks there is nothing to build, so Build shows Plan. When the tasks arrive, the same address shows the lanes. */
+export function setTasks(has) {
+  if (has === hasTasks) return;
+  hasTasks = has;
+  if (asked === "build") show(asked);
+}
+
 function show(name) {
-  shown = name;
-  $("planner").dataset.view = name;
-  for (const view of VIEWS) $(`view-${view}`).hidden = view !== name;
-  document.querySelectorAll(".views a").forEach((link) => {
-    if (link.hash === `#${name}`) link.setAttribute("aria-current", "page");
+  asked = name;
+  shown = name === "build" && !hasTasks ? "plan" : name;
+  Object.assign($("planner").dataset, { view: shown, part: partOf(shown) });
+  for (const view of VIEWS) $(`view-${view}`).hidden = view !== shown;
+  document.querySelectorAll(".views a, .parts a").forEach((link) => {
+    const place = link.hash.slice(1);
+    const isHere = place === shown || (place === "demo" && link.closest(".views") && partOf(shown) === "demo");
+    if (isHere) link.setAttribute("aria-current", place === shown ? "page" : "true");
     else link.removeAttribute("aria-current");
   });
   drawTitle();
@@ -40,12 +54,12 @@ function show(name) {
 
 function showFromAddress() {
   const address = location.hash.slice(1);
-  const name = address === "start" ? "build" : address; // "#start" is Build with the setup open (see sharing.js).
+  const name = address === "start" ? "plan" : address;
   if (name && !VIEWS.includes(name)) home = "demo"; // "#example", or a link with a whole demo plan.
   show(VIEWS.includes(name) ? name : home);
 }
 
-/** Opens a part of the plan, and moves the keyboard to one field in it. */
+/** Opens a part, and moves the keyboard to one field in it. */
 export function openView(name, focusId) {
   if (location.hash !== `#${name}`) history.pushState(null, "", `#${name}`);
   show(name);

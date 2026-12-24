@@ -1,36 +1,13 @@
-// Draws the board of a team: one row for each person with their tasks, and the messages.
+// Draws the team: one lane for each person with their tasks, the plan to read, the order to merge, and the messages.
 // Every word here comes from other people and their AIs, so `make` always sets it as text.
-import { spareTasks } from "../team.js";
-import { app } from "./state.js";
-import { $, keepFocus, make, makeButton } from "./dom.js";
-import { ago, duration, nowOf, stateOf, unread } from "./team-words.js";
+import { repositoryName } from "../invite.js";
+import { isAllMerged, openToMerge } from "../team.js";
+import { $, keepFocus, make } from "./dom.js";
+import { marble } from "./marble.js";
+import { paint, teamColours } from "./people.js";
+import { ago, count, duration, stateOf, unread } from "./team-words.js";
 
-const COLOURS = 6; // --owner-0 to --owner-5 in styles.css
 const FEW_MESSAGES = 5;
-
-// ---------- Colours ----------
-
-/** People who are in the demo plan too keep their colour from there (see people.js). The others get the free ones. */
-export function teamColours(names) {
-  const demo = new Map();
-  const { steps, questions, submission } = app.plan;
-  for (const { owner } of [...steps, ...questions, ...submission.items]) {
-    const key = owner.trim().toLowerCase();
-    if (key && !demo.has(key)) demo.set(key, demo.size % COLOURS);
-  }
-  const colours = new Map(names.filter((name) => demo.has(name.toLowerCase())).map((name) => [name, demo.get(name.toLowerCase())]));
-  names.filter((name) => !colours.has(name)).forEach((name) => {
-    const used = [...colours.values()];
-    const times = (colour) => used.filter((other) => other === colour).length;
-    colours.set(name, [...Array(COLOURS).keys()].sort((a, b) => times(a) - times(b) || a - b)[0]);
-  });
-  return colours;
-}
-
-const withColour = (element, colours, name) => {
-  element.style.setProperty("--owner", colours.has(name) ? `var(--owner-${colours.get(name)})` : "var(--owner-none)");
-  return element;
-};
 
 // ---------- Times that move ----------
 
@@ -50,104 +27,144 @@ export function tick(now) {
   }
 }
 
-// ---------- The board ----------
+// ---------- People ----------
 
-function drawTask(view, task, onChange) {
-  const { kind } = stateOf(view, task, Date.now());
-  const fact = (name, value) => make("div", {}, [make("dt", { text: name }), make("dd", {}, [value].flat())]);
-  const isDone = task.state === "done";
-  const check = fact("Done when", task.done);
-  const more = [
-    ...(isDone ? [check] : []),
-    fact("Files", task.files.map((file) => make("code", { text: file }))),
-    ...(task.branch ? [fact("Branch", make("code", { text: task.branch }))] : []),
-  ];
-  // A person reads what the task is and when it is done. The names of files and branches are for the AI, so they are one step away.
-  const facts = [...(isDone ? [] : [check]), ...(task.note ? [fact("Note", task.note)] : [])];
-  const moreName = isDone ? "More" : task.branch ? "Files and branch" : "Files";
-  return make("li", { className: `task is-${kind}` }, [
-    make("p", { className: "task-top" }, [
-      make("b", { className: "task-number", text: task.id }),
-      moving("board", make("span", { className: "task-state" }), (now) => stateOf(view, task, now).text),
-    ]),
-    make("h4", { text: task.title }),
-    ...(facts.length ? [make("dl", { className: "facts" }, facts)] : []),
-    make("div", { className: "task-end" }, [
-      make("details", { id: `more-${task.id}` }, [make("summary", { id: `show-${task.id}`, text: moreName, "aria-label": `${moreName}, ${task.id}` }), make("dl", { className: "facts" }, more)]),
-      ...(onChange ? [makeButton("Change", () => onChange(task.id), { id: `change-${task.id}`, className: "link task-change", "aria-label": `Change ${task.id}` })] : []),
-    ]),
-  ]);
-}
-
-function drawPerson(view, person, colours, onChange) {
-  const tasks = view.team.tasks.filter((task) => task.owner === person.name);
-  const minutes = tasks.reduce((sum, task) => sum + task.minutes, 0);
-  const isMe = person.name === view.me;
-  const about = [person.agent, tasks.length ? `${duration(minutes)} planned` : ""].filter(Boolean);
-  return withColour(make("li", { className: "person" }, [
-    make("div", { className: "person-name" }, [
-      make("h3", { text: person.name }, isMe ? [" ", make("span", { className: "you", text: "You" })] : []),
-      ...about.map((text) => make("p", { text })),
-    ]),
-    tasks.length
-      ? make("ul", { className: "tasks" }, tasks.map((task) => drawTask(view, task, onChange)))
-      : make("p", { className: "hint no-tasks", text: `No task yet.${!isMe && onChange && spareTasks(view.team, person.name, view.merged).length ? ` To give ${person.name} one, press “Change” at a task that nobody started.` : ""}` }),
-  ]), colours, person.name);
-}
-
-/** Everyone with a colour. Your own row comes first. */
-function everyone({ team, me }) {
+/** Everyone with a colour. Your own lane comes first. */
+export function everyone({ team, me }) {
   // A person can be missing only if somebody wrote the shared file by hand. Their tasks must not disappear.
   const missing = [...new Set(team.tasks.map((task) => task.owner))].filter((name) => !team.people.some((person) => person.name === name));
   const people = [...team.people, ...missing.map((name) => ({ name, agent: "" }))];
   return {
     colours: teamColours(people.map((person) => person.name)),
-    sorted: [...people.filter((person) => person.name === me), ...people.filter((person) => person.name !== me)],
+    people: [...people.filter((person) => person.name === me), ...people.filter((person) => person.name !== me)],
   };
 }
 
-/** The short lists: who joined, for the invitation, and what each person does now, for the left side. */
-export function drawPeople(view) {
-  const { sorted, colours } = everyone(view);
-  $("team-joined").replaceChildren(...sorted.map(({ name, agent }) => withColour(
-    make("li", {}, [make("b", { text: name }), `${name === view.me ? " (you)" : ""}${agent ? `, with ${agent}` : ""}`]), colours, name)));
-  $("rail-people").replaceChildren(...sorted.map(({ name, agent }) => withColour(make("li", {}, [
-    make("p", { className: "rail-person" }, [
-      make("b", { text: name }), ...(name === view.me ? [" ", make("span", { className: "you", text: "You" })] : []),
-      ...(agent ? [" ", make("span", { className: "rail-agent", text: agent })] : []),
-    ]),
-    make("p", { text: nowOf(view.team, name) }),
-  ]), colours, name)));
+const tasksOf = (team, name) => team.tasks.filter((task) => task.owner === name);
+
+/** Open eyes for a started task, closed eyes for a person who waits, and a smile for one who is ready. It never says that an AI is running. */
+export function moodOf({ team }, name) {
+  const tasks = tasksOf(team, name);
+  if (tasks.some((task) => task.state === "doing")) return "awake";
+  return tasks.length && tasks.every((task) => task.state === "done") ? "happy" : "asleep";
 }
 
-/** `onChange` gets the number of a task. Without it, the board has no buttons. */
-export function drawBoard(view, onChange) {
-  const { sorted, colours } = everyone(view);
+function drawName(view, { name, agent }, colour, mood) {
+  return make("div", { className: "person-name" }, [
+    marble(colour, mood),
+    make("div", {}, [
+      make("h3", { text: name }, name === view.me ? [" ", make("span", { className: "you", text: "You" })] : []),
+      ...(agent ? [make("p", { text: agent })] : []),
+    ]),
+  ]);
+}
+
+/** Who is in the team, before there is a plan. */
+export function drawPeople(view) {
+  const { people, colours } = everyone(view);
+  $("team-joined").replaceChildren(...people.map(({ name, agent }) => make("li", {}, [
+    marble(colours.get(name)),
+    make("b", { text: name }), ...(name === view.me ? [make("span", { className: "visually-hidden", text: " (you)" })] : []),
+    ...(agent ? [make("span", { text: agent })] : []),
+  ])));
+}
+
+// ---------- The lanes ----------
+
+function drawTask(view, task, onOpen) {
+  const { kind } = stateOf(view, task, Date.now());
+  const button = make("button", { type: "button", id: `open-${task.id}` }, [
+    make("b", { className: "task-number", text: task.id }), " ",
+    make("span", { className: "task-title", text: task.title }), " ",
+    moving("board", make("span", { className: "task-state" }), (now) => stateOf(view, task, now).text),
+  ]);
+  button.addEventListener("click", () => onOpen(task.id));
+  return make("li", { className: `task is-${kind}` }, [button]);
+}
+
+/** `onOpen` gets the number of the task that a person wants to see. */
+export function drawBoard(view, onOpen) {
+  const { people, colours } = everyone(view), { team, merged = [] } = view;
   lines.board = [];
-  const open = [...document.querySelectorAll("#team-people details[open]")].map(({ id }) => id);
-  keepFocus(() => $("team-people").replaceChildren(...sorted.map((person) => drawPerson(view, person, colours, onChange))));
-  open.forEach((id) => { if ($(id)) $(id).open = true; });
+  keepFocus(() => $("team-people").replaceChildren(...people.map((person) => {
+    const tasks = tasksOf(team, person.name);
+    return paint(make("li", { className: "person" }, [
+      drawName(view, person, colours.get(person.name), moodOf(view, person.name)),
+      tasks.length ? make("ul", { className: "tasks" }, tasks.map((task) => drawTask(view, task, onOpen))) : make("p", { className: "tasks no-tasks", text: `No task yet.${view.me && view.me !== person.name && team.tasks.some(({ state }) => state === "todo") ? ` To give ${person.name} one, open a task that nobody started.` : ""}` }),
+    ]), person.name, colours.get(person.name));
+  })));
+  // One place for each task. It gets its marble when the work is in the main branch.
+  const isIn = (task) => merged.includes(task.id) || (task.state === "done" && !task.commit);
+  $("team-tube").replaceChildren(...[...team.tasks].sort((a, b) => isIn(b) - isIn(a)).map((task) => (isIn(task) ? marble(colours.get(task.owner), "happy") : make("i"))));
+}
+
+/** When everything is done: which branch comes first. The page of GitHub does the merge. */
+export function drawMerge(view) {
+  const { team, merged = [], repository } = view, { colours } = everyone(view);
+  const isTime = team.tasks.length > 0 && team.tasks.every((task) => task.state === "done") && !isAllMerged(team, merged);
+  $("team-merge").hidden = !isTime;
+  if (!isTime) return;
+  const place = repositoryName(repository);
+  $("merge-list").replaceChildren(...openToMerge(team, merged).map((task) => make("li", {}, [
+    marble(colours.get(task.owner)),
+    make("div", {}, [make("b", { text: task.title }), make("code", { text: task.branch })]),
+    ...(place ? [make("a", { className: "button", target: "_blank", rel: "noopener", href: `https://github.com/${place}/compare/${task.branch.split("/").map(encodeURIComponent).join("/")}?expand=1`, text: "Open on GitHub" })] : []),
+  ])));
+}
+
+// ---------- The plan to read ----------
+
+const fact = (name, value) => make("div", {}, [make("dt", { text: name }), make("dd", {}, [value].flat())]);
+
+/** What a person wants to know about one task. */
+export function taskFacts(team, task) {
+  const needs = task.needs.map((id) => team.tasks.find((item) => item.id === id)).filter(Boolean);
+  return [
+    fact("Done when", task.done),
+    ...(task.note ? [fact("Note", task.note)] : []),
+    ...(needs.length ? [fact("After", needs.map(({ id, title, owner }) => `${id}, ${title} (${owner})`).join("\n"))] : []),
+    fact("Files", task.files.map((file) => make("code", { text: file }))),
+    ...(task.branch ? [fact("Branch", make("code", { text: task.branch }))] : []),
+  ];
+}
+
+export function drawPlan(view) {
+  const { people, colours } = everyone(view), { team } = view;
+  $("plan-goal").textContent = team.goal || "What we build";
+  $("plan-people").replaceChildren(...people.filter(({ name }) => tasksOf(team, name).length).map((person) => {
+    const tasks = tasksOf(team, person.name);
+    return paint(make("li", {}, [
+      drawName(view, person, colours.get(person.name), "awake"),
+      make("p", { className: "plan-time", text: `${count(tasks.length, "task")}, ${duration(tasks.reduce((sum, task) => sum + task.minutes, 0))}` }),
+      make("ul", {}, tasks.map((task) => make("li", {}, [
+        make("h4", {}, [make("b", { className: "task-number", text: task.id }), ` ${task.title}`]),
+        make("dl", { className: "facts" }, [...taskFacts(team, task), fact("Time", duration(task.minutes))]),
+      ]))),
+    ]), person.name, colours.get(person.name));
+  }));
 }
 
 // ---------- Messages ----------
 
 function drawMessage(message, { me, colours, news }) {
-  return withColour(make("li", { className: "message-row" }, [
-    make("p", { className: "message-top" }, [
-      make("b", { text: message.from }),
-      make("span", { text: `to ${message.to ? (message.to === me ? "you" : message.to) : "everyone"}` }),
-      ...(message.task ? [make("span", { text: message.task })] : []),
-      moving("messages", make("span", {}), (now) => ago(message.at, now)),
-      ...(news.has(message.number) ? [make("span", { className: "new", text: "New" })] : []),
+  return paint(make("li", { className: `message-row${message.from === me ? " is-mine" : ""}` }, [
+    marble(colours.get(message.from)),
+    make("div", {}, [
+      make("p", { className: "message-top" }, [
+        make("b", { text: message.from }),
+        make("span", { text: `to ${message.to ? (message.to === me ? "you" : message.to) : "everyone"}` }),
+        ...(message.task ? [make("span", { text: message.task })] : []),
+        moving("messages", make("span", {}), (now) => ago(message.at, now)),
+        ...(news.has(message.number) ? [make("span", { className: "new", text: "New" })] : []),
+      ]),
+      make("p", { className: "message-words", text: message.text }),
     ]),
-    make("p", { className: "message-words", text: message.text }),
-  ]), colours, message.from);
+  ]), message.from, colours.get(message.from));
 }
 
 /** Newest first. */
 export function drawMessages(view, showAll) {
-  const { team, me } = view;
-  const colours = teamColours(team.people.map((person) => person.name));
+  const { team, me } = view, { colours } = everyone(view);
   const all = [...team.messages].reverse();
   const news = new Set(unread(view).map((message) => message.number));
   lines.messages = [];
