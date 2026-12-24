@@ -524,7 +524,7 @@ async function copyHidden(text, status, box, next) {
   }
 }
 
-/** The page has no AI, so it gives the plan to the person as one text. It sends and keeps nothing. */
+/** The page has no AI, so it gives the plan to the person as one text. It sends nothing, and keeps only the draft of this tab. */
 function copyPlan(event) {
   event.preventDefault();
   clearPlanStatus();
