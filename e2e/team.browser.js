@@ -347,11 +347,14 @@ scenario("the board has your row first, and only a person can hand over or put b
   busy.state.team.tasks = busy.state.team.tasks.map((item) => ({ ...item, state: "done", finishedAt: 1, commit: "abc1234" }));
   busy.state.merged = ["T1", "T2", "T3"];
   await p.click("#team-check");
-  await see(p, "#team-hint", /Merge the branches on GitHub/);
+  await see(p, "#team-hint", /Merge on GitHub in this order: /);
   busy.state.merged = ["T1", "T2", "T3", "T4"];
   await p.click("#team-check");
   await see(p, "#team-verdict", /Everything is in the main branch/);
   assert.match(await p.text("#team-hint"), /git switch main.*git pull/);
+  // The demo was never planned, so it starts with the goal and one step for each person.
+  await p.click(/^Go to the demo$/);
+  await until(async () => (await p.evaluate("[...document.querySelectorAll('[id^=title-]')].length")) === busy.state.team.people.length, "The demo has no steps for the team");
 }, busy.serve);
 
 const hostile = teamServer({ me: "Ana" });

@@ -189,7 +189,7 @@ Mostly you change single tasks. Tell your AI what you want:
 
 You can also change tasks on the page, except to add one. The AI of the person who had the task, or who gets it, receives a message about it with your reason. The owner of a new task gets a message, too, if somebody else added it.
 
-**A person who leaves** can have more than one open task. Press **Change** at one of them, choose a teammate, tick **Also give the other open tasks**, and press **Give them**. You can also ask your AI to give all these tasks in one step.
+**A person who leaves** can have more than one open task. Press **Change** at one of them, choose a teammate, tick **Also give the other open tasks**, and press **Give them**. You can also ask your AI to do it. It puts a started task back first, and then gives all of them in one step.
 
 **A task is too big.** Do not remove a started task, because a new task starts without its work. If its check passes already, the owner pushes and finishes it. Then add a task for each other part, and let it need the finished one. If the check does not pass yet, the task stays with its owner, because the tasks that wait for it need all of it. A part in other files can be a new task at once.
 
