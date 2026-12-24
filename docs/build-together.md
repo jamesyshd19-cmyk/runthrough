@@ -35,7 +35,7 @@ The command shows what it will do and asks you first. It asks again before it ch
 
 You can run it again at any time, for example after a mistake or to change your AI.
 
-The command starts no program from the team's repository. But a repository can have settings that npm and your AI read when you use them in its folder. So join only a team whose people you know.
+The first time, outside the project, the command starts no program from the team's repository. Inside the project folder, npm and your AI can read settings and start programs from it. So join only a team whose people you know.
 
 If somebody has your name already, use another one, for example Ana B. On a second laptop, use the same name, and say yes when the command asks if you are the same person.
 
