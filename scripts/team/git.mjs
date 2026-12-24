@@ -62,7 +62,7 @@ export function explain(error, stderr) {
   // The order matters. HTTPS says "unable to access" for a refused access too, and SSH ends each lost connection with "access rights".
   const refused = "GitHub refused the access. Check that you can push to this repository: run `git push` once in a terminal.";
   if (/could not read (username|password)|authentication failed|permission denied \(|permission to \S+ denied|returned error: 40[13]|repository not found|repository '.*' not found/i.test(stderr)) return refused;
-  if (/could not resolve (host|proxy)|unable to access '|failed to connect|(connection|operation) timed out|connection (refused|reset|closed)|no route to host|network is (unreachable|down)/i.test(stderr)) return "GitHub cannot be reached. Check the connection, then try again.";
+  if (/could not resolve (host|proxy)|unable to access 'https?:|failed to connect|(connection|operation) timed out|connection (refused|reset|closed)|closed by remote host|broken pipe|no route to host|network is (unreachable|down)/i.test(stderr)) return "GitHub cannot be reached. Check the connection, then try again.";
   if (/could not read from remote|access rights/i.test(stderr)) return refused;
   return `${UNKNOWN} ${stderr.trim().split("\n").at(-1)?.slice(0, 200) || "no reason given"}`;
 }

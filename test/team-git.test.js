@@ -537,11 +537,13 @@ test("a Git error gets the right sentence, whatever the names and numbers in it"
     ...["ssh: connect to host github.com port 22: Network is unreachable", "ssh: connect to host github.com port 22: Connection refused",
       "ssh: connect to host github.com port 22: Operation timed out", "ssh: connect to host github.com port 22: No route to host",
       "ssh: Could not resolve hostname github.com: nodename nor servname provided, or not known", "Connection closed by 140.82.112.3 port 22",
+      "Connection to github.com closed by remote host.", "client_loop: send disconnect: Broken pipe",
     ].map((line) => line + sshEnd));
   says(/^Git does not trust this folder/, "fatal: detected dubious ownership in repository at 'C:/Projects/Team Network'");
   says(/^Git could not do this/,
     "fatal: Unable to create '/home/ana/My network files/app/.git/x.lock': File exists.",
     "error: cannot open '.git/FETCH_HEAD': Permission denied",
+    "warning: unable to access '/Users/ana/.config/git/attributes': Permission denied",
     "error: cannot open '.git/FETCH_HEAD' in 'C:/Ana's Network connection/app'",
     "error: cannot lock ref 'refs/remotes/origin/fix/connection': is at a403403 but expected 1234567",
     "error: cannot lock ref 'refs/remotes/origin/ben's-network': is at a40 but expected 1234567",
