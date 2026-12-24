@@ -3,7 +3,7 @@
 import test, { after, before, beforeEach, describe } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
@@ -339,7 +339,7 @@ describe("signing in to GitHub", { concurrency: 1 }, () => {
   test("a sign-in that did not finish is offered one time", async () => {
     const result = await person("closed", { gh: "", chooses: "" }).join("private", ["y", "y", "y"]);
     assert.equal(result.code, 1);
-    assert.match(result.text, /Run this yourself in a terminal: gh auth login/);
+    assert.match(result.text, /Run this yourself in (a terminal|Command Prompt, not in Git Bash): gh auth login/);
     assert.deepEqual(used(result), [LOGIN]);
   });
 
@@ -365,21 +365,36 @@ describe("signing in to GitHub", { concurrency: 1 }, () => {
     assert.doesNotMatch(result.text, /Username|Password for/);
   });
 
-  test("the sign-in of an editor in its own terminal still counts, and says so", async () => {
+  const TERMINAL = isWindows ? "Command Prompt, not in Git Bash" : "a terminal";
+
+  test("the sign-in of an editor or a wallet still counts", async () => {
     const ben = person("editor");
     const answers = script(join(ben.home, "answers"), ["#!/bin/sh", 'case "$1" in User*) echo ben;; *) echo pretended;; esac', ""]);
     chmodSync(answers, 0o755);
     const result = await ben.join("private", ["n"], { more: { GIT_ASKPASS: answers } });
     assert.equal(result.code, 0, result.text);
-    assert.match(result.text, /lets you push to ana\/private\n {2}This sign-in belongs to this terminal[\s\S]*You are in the team: Ben/);
+    assert.match(result.text, /lets you push to ana\/private\n {2}This sign-in can belong to this terminal alone[\s\S]*You are in the team: Ben/);
     assert.doesNotMatch(result.text, /pretended/);
+    const wallet = await person("wallet", { settings: `[core]\n askPass = "${answers}"\n` }).join("private", ["y", "n"], { more: { GIT_ASKPASS: undefined } }); // The answer yes: Ben is there already.
+    assert.equal(wallet.code, 0, wallet.text);
+    assert.doesNotMatch(wallet.text, /belong to this terminal/);
+  });
+
+  test("the settings of Git for the folder of the copy count, and nothing stays there", async () => {
+    const work = join(root, "homes", "two-accounts", "work").replaceAll("\\", "/");
+    const helper = (account) => `[credential]\n helper = \n helper = "!echo username=${account}; echo password=pretended; true"\n`;
+    const own = script(join(root, "homes", "work-settings"), [helper("ben")]);
+    const ben = person("two-accounts", { settings: `${helper("dan")}[includeIf "gitdir:${work}/"]\n path = "${own}"\n` });
+    const result = await ben.join("private", ["n"]);
+    assert.equal(result.code, 0, result.text);
+    assert.deepEqual(readdirSync(work), ["private"]);
   });
 
   test("without a terminal, there is no question", async () => {
     for (const [name, gh, words] of [["quiet", "", LOGIN], ["quiet-half", "ben", SETUP]]) {
       const result = await person(name, { gh }).join("private", [], { isTerminal: false });
       assert.equal(result.code, 1);
-      assert.ok(result.text.includes(`Run this yourself in a terminal: gh ${words}\n`), result.text);
+      assert.ok(result.text.includes(`Run this yourself in ${TERMINAL}: gh ${words}\n`), result.text);
       assert.doesNotMatch(result.text, /Run it now/);
       assert.deepEqual(used(result), []);
     }
@@ -421,7 +436,7 @@ describe("signing in to GitHub", { concurrency: 1 }, () => {
       'if (process.argv.at(-1) === "get" && !account() && process.env.GCM_INTERACTIVE !== "never") writeFileSync(file, "ben");', "give();"]);
     const settings = `[credential]\n helper = "!node '${manager}'"\n`;
     const closed = await person("manager-quiet", { settings }).join("private", [], { isTerminal: false });
-    assert.match(closed.text, /Run the same command yourself in a terminal\. Then Git opens the sign-in/);
+    assert.ok(closed.text.includes(`Run the same command yourself in ${TERMINAL}. Then Git opens the sign-in`), closed.text);
     assert.equal(existsSync(file), false); // No window without a person.
     const ben = person("manager", { gh: "", settings });
     const first = await ben.join("private", ["y", "n"], { more: { GCM_INTERACTIVE: "" } });
@@ -483,6 +498,7 @@ describe("signing in to GitHub", { concurrency: 1 }, () => {
   test("the words of GitHub over SSH mean the same", () => {
     assert.deepEqual(["git@github.com: Permission denied (publickey).", "ERROR: Repository not found.", "ERROR: Permission to ana/x.git denied to chloe.", "ERROR: Permission to ana/x.git denied to deploy key", "Host key verification failed."].map((said) => readAnswer(said)),
       [{ kind: "signed out" }, { kind: "hidden" }, { kind: "read only", account: "chloe" }, { kind: "read only", account: "" }, { kind: "unknown" }]);
+    assert.equal(readAnswer("", "GitHub did not answer in 30 seconds. Check the connection, then try again.").kind, "waiting"); // A window can wait for the person.
   });
 });
 
