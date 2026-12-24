@@ -6,7 +6,7 @@ import { joinCommand, joinPage, readRepository, repositoryName } from "../app/sr
 const $ = (id) => document.getElementById(id);
 const LEAD = $("lead").textContent;
 const BLOCKED = "This browser blocked the copy. The text is selected. Copy it with Ctrl+C or ⌘C.";
-const BLOCKED_PHONE = "This browser blocked the copy. Hold your finger on the link and choose Copy.";
+const BLOCKED_PHONE = "This browser blocked the copy. Hold your finger on the text and choose Copy.";
 
 /** Some chats write "/" as "%2F". */
 function readAddress() {
@@ -39,7 +39,8 @@ function draw() {
 
 // An iPad says that it is a Mac, but a Mac has no touch screen.
 const isApple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
-let isPhone = isApple || /Android|Mobile/.test(navigator.userAgent);
+const hasNoKeys = isApple || /Android|Mobile/.test(navigator.userAgent);
+let isPhone = hasNoKeys; // Until the person asks for all the steps.
 
 /** On a phone, the steps for the computer are short, and the main thing is to send the link to a computer. */
 function drawDevice() {
@@ -66,7 +67,7 @@ async function copy(source, status, done) {
     if (isOld()) return;
     source.hidden = false;
     getSelection().selectAllChildren(source);
-    status.textContent = isPhone ? BLOCKED_PHONE : BLOCKED;
+    status.textContent = hasNoKeys ? BLOCKED_PHONE : BLOCKED;
   }
 }
 
