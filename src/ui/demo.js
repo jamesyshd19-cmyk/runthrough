@@ -108,9 +108,9 @@ function drawTimeline() {
   });
   const over = total - limitSeconds;
   if (over > 0) {
-    const line = make("div", { className: "limit-line" });
-    line.style.left = `${(limitSeconds / scale) * 100}%`;
-    blocks.push(line);
+    const tooLong = make("div", { className: "too-long" });
+    tooLong.style.left = `${(limitSeconds / scale) * 100}%`;
+    blocks.push(tooLong);
   }
   $("timeline").replaceChildren(...blocks);
   fitNames();

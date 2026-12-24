@@ -9,6 +9,22 @@ Start with [the rules](docs/how-it-works.md). For example, `src/readiness.js` ta
 It does not read the page. The code in `src/app.js` and `src/ui/` connects the rules to the page.
 Keep the rules independent so they can run in Node. The separate website lives in `site/`.
 
+Building together has three layers:
+
+- `src/team.js` has the rules: who does what, what waits, and when work crosses. It does not know Git.
+- `scripts/team/` reads and changes the shared plan in the team's Git repository.
+- `scripts/mcp/team-tools.mjs` has the tools that Claude Code and Codex call. `src/ui/team.js` shows the same plan on the Build page.
+
+To try it without GitHub, make a shared folder and two copies of it. Then run `node <path to this project>/scripts/cli.mjs` in each copy, in two terminals. Each one opens its own page:
+
+```sh
+git init --bare -b main shared.git
+git clone shared.git ana
+git -C ana commit --allow-empty -m "First commit"
+git -C ana push origin HEAD:main
+git clone shared.git ben
+```
+
 ## Add a rule test first
 
 1. Find the matching file in `test/`. Read a nearby test and reuse its sample data.
@@ -23,6 +39,9 @@ Describe the change and your checks in the pull request. Use fictional demo data
 
 ## First tasks to try
 
+- Tell us how building together went with your own team, on Windows, macOS or Linux. This helps the most now.
+- Show on the Build page how long a task took, next to its estimate.
+- Add a guide for one more AI tool that supports MCP. Test it with the tool first.
 - Add a short guide to moving a saved demo between two laptops.
 - Add a print option to hide speaker notes on the run sheet.
 - Add a count of remaining characters to the speaker notes field.

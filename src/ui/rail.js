@@ -1,9 +1,9 @@
-// The left side: the next thing to do, all the checks, and the way to start a run.
+// The left side on every tab but Build (team.js draws that one): the next thing to do, all the checks, and the way to start a run.
 import { fingerprint, formatTime, totalSeconds } from "../plan.js";
 import { checkReadiness, goodRunStreak, isFullRun } from "../readiness.js";
 import { $, make, makeButton } from "./dom.js";
 import { app, onDraw } from "./state.js";
-import { openView } from "./views.js";
+import { currentView, onView, openView } from "./views.js";
 
 const CHECK_TEXT = {
   moment: "The goal",
@@ -58,7 +58,11 @@ function nextThing(check) {
       };
     }
     default:
-      return { title: "Ready to show", hint: "If you change the demo, practise it again." };
+      return {
+        title: "Ready to show",
+        hint: "If you change the demo, practise it again.",
+        button: app.plan.questions.length ? "" : "Add questions",
+      };
   }
 }
 
@@ -78,13 +82,14 @@ function drawCheck({ id, ok, stale }) {
 
 function drawRail() {
   const { ready, checks } = checkReadiness(app.plan);
+  const isGreen = ready && currentView() !== "build"; // Green is about the demo, not about the build.
   const done = checks.filter((check) => check.ok).length;
   const next = checks.find((check) => !check.ok);
-  const { title, hint = "", button } = nextThing(next);
+  const { title, hint = "", button = "" } = nextThing(next);
 
   // The run that made the demo ready just ended, and the focus is back on "Start a run". Show the good news.
-  const isNews = ready && !$("rail").classList.contains("ready") && document.activeElement === $("start");
-  $("rail").classList.toggle("ready", ready);
+  const isNews = isGreen && !$("rail").classList.contains("ready") && document.activeElement === $("start");
+  $("rail").classList.toggle("ready", isGreen);
   if (isNews) window.scrollTo(0, 0);
   $("meter").replaceChildren(...checks.map(({ ok }) => make("span", { className: ok ? "done" : "" })));
   drawProof(ready);
@@ -97,7 +102,7 @@ function drawRail() {
   $("start-hint").textContent = hint;
   $("start-hint").hidden = !hint;
   $("fix").hidden = !button;
-  $("fix").textContent = button ?? "";
+  $("fix").textContent = button;
 
   const isPractice = (check) => PRACTICE_CHECKS.includes(check.id);
   $("checks-plan").replaceChildren(...checks.filter((check) => !isPractice(check)).map(drawCheck));
@@ -119,10 +124,13 @@ function drawProof(ready) {
 
 export function connectRail() {
   onDraw({ results: drawRail });
+  onView(drawRail);
   $("write-step").addEventListener("click", () => goToCheck("steps"));
   $("fix").addEventListener("click", () => {
     const next = checkReadiness(app.plan).checks.find((check) => !check.ok);
     if (next) goToCheck(next.id);
+    // The demo is ready, so the judges' questions are what is left.
+    else openView("questions", "add-common-questions");
   });
 
   // On a small screen the list starts closed, so the plan itself is near the top.

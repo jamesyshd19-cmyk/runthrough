@@ -10,7 +10,7 @@ import { fromLink } from "../src/share.js";
 import { buildBundle } from "../scripts/bundle.mjs";
 
 const root = new URL("../", import.meta.url);
-const sources = ["LICENSE", "scripts/mcp.mjs", "scripts/mcp/links.mjs", "scripts/mcp/tools.mjs",
+const sources = ["LICENSE", "scripts/mcp.mjs", "scripts/mcp/links.mjs", "scripts/mcp/server.mjs", "scripts/mcp/tools.mjs",
   "src/assist.js", "src/plan.js", "src/readiness.js", "src/share.js"];
 
 // Read local ZIP headers independently of the central directory used by unzip.

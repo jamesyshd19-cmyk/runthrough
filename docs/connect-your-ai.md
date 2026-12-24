@@ -1,5 +1,7 @@
 # Plan a demo with your own assistant
 
+This page is about the demo plan. To divide and build the whole project with your team, read [Build together](build-together.md).
+
 Your assistant writes the draft. Runthrough checks the timing, owners and backup.
 Open the draft to practise and complete the six checks. Your usual assistant limits apply.
 
@@ -7,7 +9,7 @@ Open the draft to practise and complete the six checks. Your usual assistant lim
 
 1. Open [Runthrough](https://runthrough-app.vercel.app/app/) and select **Use your AI**.
 2. Choose **Draft a demo plan**. Describe the project and team. Check what the prompt includes, then select **Copy the prompt**.
-3. Paste it into your assistant. Copy its whole reply and paste it below **Paste the answer**.
+3. Paste it into your assistant. Copy its whole reply and paste it below **Paste the answer here**.
 4. Select **Check the answer**. Review the draft before you open it.
 
 ## Claude Desktop on Mac or Windows

@@ -99,6 +99,7 @@ async function open(t, url, errors, init, address) {
     await fetch(endpoint + "/json/close/" + target.id);
   });
   let loaded = false;
+  let loads = 0;
   const send = await connect(target.webSocketDebuggerUrl, (method, data) => {
     if (method === "Page.loadEventFired") loaded = true;
     if (method === "Runtime.exceptionThrown") errors.push(data.exceptionDetails.exception?.description ?? data.exceptionDetails.text);
@@ -118,7 +119,9 @@ async function open(t, url, errors, init, address) {
     if (reply.exceptionDetails) throw Error(reply.exceptionDetails.exception?.description ?? expression);
     return reply.result.value;
   }
-  async function go(address = url) {
+  // The app opens on Build, and most tests are about the demo. After the first call, the number makes
+  // a real reload: to go to the same address with only another "#" does not load the page again.
+  async function go(address = `${url}${loads++ ? `?${loads}` : ""}#demo`) {
     loaded = false;
     const { errorText } = await send("Page.navigate", { url: address });
     assert.ifError(errorText);
@@ -138,11 +141,12 @@ async function open(t, url, errors, init, address) {
   return { url, directory, saveDownloadsHere, send, evaluate, go, key };
 }
 
-export function scenario(name, run) {
+/** `start` can start another server. The normal one looks at a folder without Git, so a test never asks GitHub. */
+export function scenario(name, run, start = () => serve(0, profile)) {
   // In CI, a missing browser must fail. A skipped test looks like a test that passed.
   const skip = executable || env.CI ? false : "Install Chrome, Chromium or Edge, or set CHROME_PATH.";
   test(name, { skip, timeout: 90_000 }, async t => {
-    const { server, url } = await serve();
+    const { server, url } = await start();
     const errors = [];
     t.after(() => {
       server.close();
