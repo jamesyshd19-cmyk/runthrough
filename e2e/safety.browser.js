@@ -132,3 +132,57 @@ scenario("the answer and the note in the finish form survive a reload", async op
   assert.equal(await p.value("#note"), "Charge the phone");
   assert.equal(await p.evaluate('document.querySelector("[value=broke]").checked'), true);
 });
+
+// The other tests fill in whole texts. People type one letter at a time, and stop at spaces.
+async function type(page, text) {
+  await page.send("Page.bringToFront");
+  for (const letter of text) await page.send("Input.insertText", { text: letter });
+}
+
+scenario("typed sentences keep every space, also while another tab saves", async open => {
+  const a = controls(await open());
+  await a.fill('[id^="title-"]', "First step");
+  const b = controls(await open());
+  const sentence = "Show the last meal now";
+  for (const field of ["#name", "#moment", "#backup-trigger", '[id^="title-"]', '[id^="owner-"]']) {
+    await a.fill(field, "");
+    await type(a, sentence);
+    assert.equal(await a.value(field), sentence, field);
+  }
+  await a.fill("#moment", "");
+  await type(a, "Show the ");
+  await b.evaluate(`{
+    const field = document.querySelector("#backup-action");
+    field.value = "From tab B";
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  }`);
+  await type(a, "last meal");
+  assert.equal(await a.value("#moment"), "Show the last meal");
+  await a.evaluate("document.activeElement.blur()");
+  await until(async () => await a.value("#backup-action") === "From tab B", "Tab A did not catch up");
+  await until(async () => await b.value("#moment") === "Show the last meal", "Tab B did not get the text");
+  await a.go();
+  assert.deepEqual([await a.value("#moment"), await a.value("#backup-action")], ["Show the last meal", "From tab B"]);
+});
+
+scenario("a number that is half typed stays when another tab saves", async open => {
+  const a = controls(await open());
+  await a.click(/example/i);
+  const b = controls(await open());
+  await a.evaluate(`{
+    const field = document.querySelector('[id^="seconds-"]');
+    field.focus();
+    field.select();
+  }`);
+  await type(a, "1");
+  await b.evaluate(`{
+    const field = document.querySelector("#moment");
+    field.value = "From tab B";
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  }`);
+  await type(a, "20");
+  assert.equal(await a.value('[id^="seconds-"]'), "120");
+  await a.evaluate("document.activeElement.blur()");
+  await until(async () => await a.value("#moment") === "From tab B", "Tab A did not catch up");
+  assert.equal(await a.value('[id^="seconds-"]'), "120");
+});

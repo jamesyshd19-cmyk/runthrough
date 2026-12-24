@@ -320,10 +320,10 @@ const pick = (values, parts) => Object.fromEntries(parts.map((part) => [part, va
 /** Returns `plan` with some parts from `other`. */
 export const takeParts = (plan, other, parts) => ({ ...plan, ...pick(other, parts) });
 
-/** Sets the edit time of each part that changed since `saved`, the last saved copy. It is null if there is none. */
-export function stampEdits(plan, saved, now = Date.now()) {
-  const edited = { ...saved?.edited };
-  for (const part of saved ? changedParts(plan, saved) : PARTS) {
+/** Sets the edit time of each part that changed since `before`, an older copy of the same plan. */
+export function stampEdits(plan, before, now = Date.now()) {
+  const edited = { ...before.edited };
+  for (const part of changedParts(plan, before)) {
     edited[part] = Math.max(now, (edited[part] ?? 0) + 1); // the clock can go back
   }
   return { ...plan, edited };
@@ -331,16 +331,20 @@ export function stampEdits(plan, saved, now = Date.now()) {
 
 /** Combines two copies of the same project. Returns the same `plan` object if `other` has nothing new. */
 export function mergePlans(plan, other) {
+  // A part can have the same text and still differ by a space at the end. The user may be typing the
+  // next word, so only parts with other text count.
+  const different = changedParts(plan, other);
   const isNewer = (part) => {
     const [ours, theirs] = [plan.edited[part] ?? 0, other.edited[part] ?? 0];
     if (ours !== theirs) return theirs > ours;
     // Two edits in the same millisecond. Every tab must choose the same one, so compare the text.
-    return ours > 0 && JSON.stringify(other[part]) > JSON.stringify(plan[part]);
+    return ours > 0 && different.includes(part) && JSON.stringify(other[part]) > JSON.stringify(plan[part]);
   };
   const merged = mergeRuns(plan, other);
-  const parts = PARTS.filter(isNewer);
-  if (parts.length === 0) return merged;
-  return { ...takeParts(merged, other, parts), edited: { ...plan.edited, ...pick(other.edited, parts) } };
+  const newer = PARTS.filter(isNewer);
+  if (newer.length === 0) return merged;
+  const parts = newer.filter((part) => different.includes(part));
+  return { ...takeParts(merged, other, parts), edited: { ...plan.edited, ...pick(other.edited, newer) } };
 }
 
 // ---------- Planned and actual times ----------

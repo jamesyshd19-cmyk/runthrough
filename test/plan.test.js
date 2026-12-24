@@ -697,7 +697,6 @@ test("stampEdits sets the time of the parts that changed since the last save", (
   const stamped = stampEdits({ ...saved, name: "New", moment: "New" }, saved, 100);
   assert.deepEqual(stamped.edited, { name: 100, moment: 901 }); // the clock went back, but the edit is still newer
   assert.deepEqual(stampEdits(saved, saved, 100).edited, saved.edited);
-  assert.equal(Object.keys(stampEdits(createPlan(), null, 100).edited).length, 7);
 });
 
 test("mergePlans keeps edits to different parts from both copies, in both directions", () => {
@@ -707,6 +706,13 @@ test("mergePlans keeps edits to different parts from both copies, in both direct
   for (const merged of [mergePlans(one, two), mergePlans(two, one)]) {
     assert.deepEqual([merged.name, merged.moment], ["From one", "From two"]);
   }
+});
+
+test("mergePlans keeps a space at the end, because the user may be typing the next word", () => {
+  const saved = { ...samplePlan(), name: "Plant", edited: { name: 5 } };
+  const typing = { ...saved, name: "Plant " };
+  assert.equal(mergePlans(typing, saved), typing);
+  assert.equal(mergePlans(typing, { ...saved, edited: { name: 6 } }).name, "Plant ");
 });
 
 test("mergePlans takes the newest edit of the same part, and both copies agree on a tie", () => {
