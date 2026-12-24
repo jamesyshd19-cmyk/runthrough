@@ -240,6 +240,7 @@ export function openBranches(git) {
 
   /** Refuses early if this task cannot start: there is nothing to start from, or its work would go straight into the main branch. */
   async function check(task) {
+    if (task) main = undefined; // Somebody can choose another main branch on GitHub while this program runs.
     const { remote, main: base } = await refresh();
     if (!await has(base)) throw new TeamError(`The repository on GitHub is empty. One person pushes a first commit to ${base.slice(remote.length + 1)}, then everyone starts from it.`);
     if (task && `${remote}/${task.branch}` === base) throw new TeamError(isMainWords(task));

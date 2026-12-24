@@ -561,15 +561,15 @@ test("a message needs a known sender, a known receiver, words and a real task", 
   assert.equal(say(team, { from: "Ana", text: "Hi", task: "t2" }, NOW).messages[0].task, "T2");
 });
 
-test("markSeen hides messages for one person, only up to the last one shown", () => {
+test("markSeen hides messages for one person, only the ones that this person was shown", () => {
   let team = teamOf("Ana", "Ben", "Cleo");
   for (const text of ["one", "two", "three"]) team = say(team, { from: "Ana", text }, NOW);
   team = freeze(say(team, { from: "Ana", to: "Cleo", text: "secret" }, NOW));
-  const seen = markSeen(team, "ben", 2);
+  const seen = markSeen(team, "ben", team.messages.slice(0, 2));
   assert.deepEqual(texts(seen, "Ben"), ["three"]);
   assert.deepEqual(texts(seen, "Cleo"), ["one", "two", "three", "secret"]);
-  assert.deepEqual(markSeen(seen, "Ben", 2), seen); // a second time changes nothing
-  assert.deepEqual(markSeen(team, "Ben", 4).messages[3].seen, ["Ana"]); // a private message stays unread
+  assert.deepEqual(markSeen(seen, "Ben", team.messages.slice(0, 2)), seen); // a second time changes nothing
+  assert.deepEqual(markSeen(team, "Ben", team.messages).messages[3].seen, ["Ana"]); // a private message stays unread
 });
 
 test("the oldest messages go at the limit, and a number is never used again", () => {
@@ -651,6 +651,8 @@ test("after the highest message number, the next messages still arrive, also the
   for (const text of ["a", "b"]) team = readTeam(JSON.parse(JSON.stringify(say(team, { from: "Ana", text }, NOW))));
   assert.deepEqual(team.messages.map(({ number, text }) => [number, text]), [[1, "old 5"], [2, "old 999999999"], [3, "a"], [4, "b"]]);
   assert.deepEqual(texts(team, "Cleo"), ["old 5", "old 999999999", "a", "b"]);
+  // Cleo was shown the old ones, and the numbers changed before that was saved. The new ones stay new.
+  assert.deepEqual(texts(markSeen(team, "Cleo", messages), "Cleo"), ["a", "b"]);
 });
 
 test("a branch of another task is refused, and each name that Runthrough gives passes", () => {

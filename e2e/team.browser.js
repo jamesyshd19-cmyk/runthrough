@@ -567,6 +567,8 @@ scenario("the Build page fits phones, tablets and desktops, with long words and 
     await p.send("Emulation.setDeviceMetricsOverride", { width, height: 800, deviceScaleFactor: 1, mobile: false });
     assert.equal(await p.evaluate("document.documentElement.scrollWidth"), width);
   }
+  await p.click('.views a[href="#demo"]'); // One step for each person, and still in the time.
+  assert.match(await p.text("#timeline-text"), /^2:40 planned of 3:00/);
 }, eight.serve);
 
 const alone = teamServer({ team: join(emptyTeam("Garden"), { name: "Maya", agent: "Codex" }), me: "Maya" });

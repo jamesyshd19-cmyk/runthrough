@@ -79,6 +79,7 @@ export function openSharedLink() {
   }
   if (!plan) return;
 
+  const address = location.hash;
   closeWindows();
   showPlan(plan, {
     title: "Open this plan?",
@@ -86,7 +87,7 @@ export function openSharedLink() {
     open: "Open this plan",
     close: "No, thanks",
     message: "The shared plan is open.",
-    onClose: forgetLink,
+    onClose: () => { if (location.hash === address) forgetLink(); }, // After Back, the address is a different one already.
   });
 }
 

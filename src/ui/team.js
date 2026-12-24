@@ -167,7 +167,8 @@ function draw() {
   drawPlanForm(team, isMember);
   drawInvite(hasTasks, isMember);
 
-  if (hasTasks && readText(tabStorage, draftKey("copied"))) forgetDraft("plan-text"); // The AI has it, and the team has its tasks.
+  const copied = readText(tabStorage, draftKey("copied"));
+  if (hasTasks && copied && copied !== planNumber()) forgetDraft("plan-text"); // The AI had it, and the team has new tasks since then.
   if (team) drawTeam(team, hasTasks);
   drawNow();
   drawChecked();
@@ -299,6 +300,7 @@ function watchMessages() {
 }
 
 // A plan or a message that is only half written stays after a reload, but only in this tab.
+const planNumber = () => `plan ${view.team?.planned ?? 0}`;
 const draftKey = (id) => `runthrough:draft:${project}:${id}`;
 const saveDraft = (id) => { if (isLive) writeText(tabStorage, draftKey(id), $(id).value); };
 function forgetDraft(id) {
@@ -579,7 +581,7 @@ async function copyPlan(event) {
   }
   const words = planWords(plan, isLive ? (view?.team?.people ?? []).map(({ name }) => name) : []); // The example team is not the visitor's team.
   const isCopied = await copyHidden(words, $("plan-status"), $("plan-copy"), GIVE);
-  if (isLive && isCopied && $("plan-text").value.trim() === plan) writeText(tabStorage, draftKey("copied"), "1");
+  if (isLive && isCopied && $("plan-text").value.trim() === plan) writeText(tabStorage, draftKey("copied"), planNumber());
 }
 
 // ---------- The invitation ----------
