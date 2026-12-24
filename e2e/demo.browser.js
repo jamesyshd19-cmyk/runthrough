@@ -43,7 +43,7 @@ scenario("plan, rehearse the backup by keyboard, get ready and change the demo",
     await p.finish();
     assert.match(await p.text("#finish-result"), /^This is a good run, with 2:\d\d to spare/);
     await p.save(note);
-    if (note === "First") assert.match(await p.evaluate('document.getElementById("checks-practice").textContent'), /1 of 2 good runs/);
+    if (note === "First") assert.match(await p.evaluate('document.getElementById("checks").textContent'), /1 of 2 good runs/);
   }
   assert.match(await p.text("#verdict"), /^ready/i);
   // A ready demo without questions has one thing left: the judges' questions.
@@ -72,7 +72,7 @@ scenario("an empty part says what it is for and has one strong button", async op
   const p = controls(await open());
   const strong = view => p.evaluate(`[...document.querySelectorAll("#view-${view} .primary")].filter(button => button.checkVisibility()).map(button => button.innerText)`);
   const firstOf = view => p.evaluate(`document.querySelector("#view-${view} .actions button").innerText`);
-  const go = view => p.click(`.views a[href="#${view}"]`);
+  const go = view => p.click(`.parts a[href="#${view}"]`);
   await go("practice");
   assert.match(await p.text("#view-practice"), /out loud[^]*who speaks[^]*needs a title/);
   assert.equal(await p.visible("#all-runs"), false);
@@ -133,7 +133,7 @@ scenario("phone, tablet and desktop layouts fit the screen", async open => {
     await p.send("Emulation.setDeviceMetricsOverride", { width, height: 800, deviceScaleFactor: 1, mobile: false });
     const check = async () => assert.equal(await p.evaluate("document.documentElement.scrollWidth"), width);
     for (const view of ["practice", "questions", "submission", "demo"]) {
-      await p.click(`.views a[href="#${view}"]`);
+      await p.click(`.parts a[href="#${view}"]`);
       await p.wait("#view-" + view);
       await check();
     }

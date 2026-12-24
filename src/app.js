@@ -1,6 +1,7 @@
 // The start of the page. Each part of the screen has its own file in ui/.
 // The rules live in the other files in this folder, so they can be tested without a browser.
 import { listenForOtherTabs, redrawAll, sayStartProblem } from "./ui/state.js";
+import { followMouse } from "./ui/marble.js";
 import { connectViews } from "./ui/views.js";
 import { connectTeam } from "./ui/team.js";
 import { connectDemo } from "./ui/demo.js";
@@ -26,6 +27,7 @@ connectSharing();
 connectAssistant();
 connectPrint();
 connectStage({ onEnd: openSharedLink });
+followMouse();
 
 redrawAll();
 listenForOtherTabs();

@@ -15,7 +15,7 @@ function find(selector, name) {
 export function controls(page) {
   const { evaluate, send, key } = page;
   const element = target => target instanceof RegExp
-    ? `(${find})('button, [role="button"], summary, .views a', ${target})`
+    ? `(${find})('button, [role="button"], summary, :is(.views, .parts) a', ${target})`
     : `(${find})(${JSON.stringify(target)})`;
   const visible = target => evaluate(`Boolean(${element(target)})`);
   const wait = target => until(() => visible(target), "Expected to see " + target);

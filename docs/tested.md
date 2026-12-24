@@ -1,0 +1,26 @@
+# What we tested
+
+Runthrough is an early alpha. This page says what we tried, and what nobody has tried yet.
+
+## Tried with real AIs
+
+All these tests used one computer, and a shared folder in place of GitHub.
+
+- One Claude Code and one Codex built a small test project from one pasted plan, in two copies.
+- A real Claude Code stopped in the middle, and a real Codex finished its task from the saved work. In another run, it was the other way around.
+
+## Checked by automatic tests
+
+- The rules, the Git part and the launchers of the app have tests for Linux, Windows and macOS.
+- The page has tests in a real browser, on Linux.
+
+## Not tried yet
+
+- A shared repository on GitHub, with a team that builds a project.
+- A real team at an event.
+- A person who works on a Windows laptop.
+- The app on Windows and Linux, by a person. Only automatic tests check its launchers there.
+- A task with an AI other than Claude Code and Codex. [Use a different AI](other-ais.md) says more.
+- An install in Claude Desktop. We tested the program inside the file.
+
+Did you try one of these? [Tell us how it went](https://github.com/jamesyshd19-cmyk/runthrough/issues), also if it failed.

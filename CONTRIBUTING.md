@@ -13,7 +13,7 @@ Building together has three layers:
 
 - `src/team.js` has the rules: who does what, what waits, and when work crosses. It does not know Git.
 - `scripts/team/` reads and changes the shared plan in the team's Git repository.
-- `scripts/mcp/team-tools.mjs` has the tools that Claude Code and Codex call. `src/ui/team.js` shows the same plan on the Build page.
+- `scripts/mcp/team-tools.mjs` has the tools that Claude Code and Codex call. `src/ui/team.js` shows the same plan on the pages Plan and Build.
 
 To try it without GitHub, make a shared folder and two copies of it. Then run `node <path to this project>/scripts/cli.mjs` in each copy, in two terminals. Each one opens its own page:
 
@@ -47,10 +47,14 @@ Describe the change and your checks in the pull request. Use fictional demo data
 | `src/session.js`, `src/readiness.js` | Timing and readiness checks |
 | `src/submission.js` | Checklist progress and deadline |
 | `src/team.js`, `src/team-example.js` | Rules for the team's tasks and messages, and the example team |
+| `src/ui/views.js` | The places Plan, Build and Demo, and the parts of Demo |
+| `src/ui/team-board.js`, `src/ui/team-words.js` | The lanes of the team, and what the page says |
+| `src/ui/marble.js`, `assets/` | The marble with eyes, the icon and the typeface |
 | `scripts/team/` | The shared plan and the branches in Git |
 | `src/share.js`, `src/storage.js` | Files, links and browser storage |
 | `src/assist.js` | Prompts and AI answers |
 | `scripts/cli.mjs`, `scripts/mcp/` | The command, and the tools for Claude Code and Codex |
+| `scripts/app.mjs` | The app for a computer: its icon, its launcher and its window |
 | `scripts/mcp.mjs` | The demo tools for Claude Desktop |
 | `site/`, `site/join/` | Project website, and the page behind the link of an invitation. It uses `src/invite.js`, so look at it after `npm run build` |
 | `scripts/` | Local server and build |
@@ -75,3 +79,7 @@ Describe the change and your checks in the pull request. Use fictional demo data
 - Add a test that opens a plan with right-to-left text and checks the saved file.
 
 Check open issues first. For a new feature, open an idea before you start coding.
+
+## License of your contribution
+
+You keep the copyright of your work. When you send a pull request, you share it under the [MIT license](LICENSE) of this project. Send only work that you have the right to share. If you copy code or pictures from another project, name the source and its license.

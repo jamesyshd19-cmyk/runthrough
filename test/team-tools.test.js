@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
-import { serve } from "../scripts/serve.mjs";
+import { projectKey, serve } from "../scripts/serve.mjs";
 
 const cli = fileURLToPath(new URL("../scripts/cli.mjs", import.meta.url));
 const page = fileURLToPath(new URL("../scripts/serve.mjs", import.meta.url));
@@ -130,7 +130,7 @@ test("a name in use is refused in the assistant and on the page, until the perso
 
   const { server, url } = await serve(0, join(root, "other"));
   t.after(() => server.close());
-  const post = async (body) => (await fetch(`${url}api/team`, { method: "POST", headers: { "Content-Type": "application/json", "X-Runthrough": "1" }, body: JSON.stringify(body) })).json();
+  const post = async (body) => (await fetch(`${url}api/team`, { method: "POST", headers: { "Content-Type": "application/json", "X-Runthrough": "1", "X-Runthrough-Project": projectKey(join(root, "other")) }, body: JSON.stringify(body) })).json();
   const answer = await post({ do: "join", name: "Ana", agent: "Codex" });
   assert.deepEqual([answer.ok, answer.code], [false, "name-taken"]);
   assert.equal("code" in await post({ do: "join", name: "" }), false);
@@ -196,7 +196,7 @@ test("the assistant that takes over half-finished work looks at it first, or ask
   await ana.call("change_task", { change: "put_back", task: "T2" });
   await ana.call("change_task", { change: "give", task: "T2", to: "Ana" });
   const none = (await ana.call("start_task", { task: "T2" })).text;
-  assert.match(none, /^T2 is not started\. Ben worked on it before, but GitHub has no branch for it\.[^]*ask Ben to open the Build page and to press “Change” at T2\.[^]*When the work is on GitHub, call start_task again\.[^]*call start_task with task T2 and begin_again\.[^]*can start in the meantime: T1\./);
+  assert.match(none, /^T2 is not started\. Ben worked on it before, but GitHub has no branch for it\.[^]*ask Ben to open the Build page and then T2 on it\.[^]*When the work is on GitHub, call start_task again\.[^]*call start_task with task T2 and begin_again\.[^]*can start in the meantime: T1\./);
   assert.doesNotMatch(none, /git |Change only/);
   const states = async () => (await (await fetch(`${url}api/team`)).json()).team.tasks.map((task) => task.state);
   assert.deepEqual(await states(), ["todo", "todo"]);
@@ -233,12 +233,13 @@ test("the page on this computer reads the team, and other websites cannot", asyn
   t.after(() => stop(child, () => child.kill()));
   const address = /http:\/\/127\.0\.0\.1:\d+\//.exec(String((await child.stdout[Symbol.asyncIterator]().next()).value))[0];
   const team = `${address}api/team`;
-  const post = (body, headers = { "Content-Type": "application/json", "X-Runthrough": "1" }) => fetch(team, { method: "POST", headers, body: JSON.stringify(body) });
+  const own = { "Content-Type": "application/json", "X-Runthrough": "1", "X-Runthrough-Project": projectKey(join(root, "ana")) };
+  const post = (body, headers = own) => fetch(team, { method: "POST", headers, body: JSON.stringify(body) });
 
   const opened = await fetch(address);
   assert.match(opened.headers.get("content-security-policy"), /frame-ancestors 'none'/);
   const html = await opened.text();
-  assert.match(html, /<meta name="runthrough-team" content="on">/);
+  assert.match(html, /<meta name="runthrough-team" content="[0-9a-f]{32}">/);
   assert.match(html, /default-src 'none'; connect-src 'self';/);
 
   const board = await (await fetch(team)).json();
@@ -246,7 +247,9 @@ test("the page on this computer reads the team, and other websites cannot", asyn
   assert.equal(board.me, "Ana");
   assert.equal(board.team.tasks.length, 2);
 
-  assert.equal((await post({ do: "say", text: "Hi" }, { "Content-Type": "text/plain" })).status, 403);
+  assert.equal((await post({ do: "say", text: "Hi" }, { ...own, "Content-Type": "text/plain" })).status, 403);
+  const { "X-Runthrough-Project": key, ...old } = own; // A window from before this rule does not say its project.
+  assert.equal((await post({ do: "say", text: "Hi" }, old)).status, 409);
   assert.match((await (await post({ do: "plan", tasks: [] })).json()).problem, /Ask your assistant/);
   assert.equal((await (await post({ do: "say", text: "Hi from the page" })).json()).team.messages.at(-1).text, "Hi from the page");
   assert.equal((await (await post(null)).json()).ok, false);

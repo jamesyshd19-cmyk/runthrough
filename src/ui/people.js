@@ -1,7 +1,6 @@
 // Everyone on the team, and one colour for each of them.
+import { COLOURS } from "./marble.js";
 import { app } from "./state.js";
-
-const COLOURS = 6; // --owner-0 to --owner-5 in styles.css
 
 const keyOf = (name) => name.trim().toLowerCase();
 
@@ -15,13 +14,25 @@ export function people() {
   return [...names.values()];
 }
 
-/** The same person has the same colour on every screen. */
-export function ownerColour(owner) {
+/** The number of the colour of a person in the demo plan, or -1. The same person has the same colour on every screen. */
+export function colourOf(owner) {
   const index = people().findIndex((name) => keyOf(name) === keyOf(owner));
-  return index < 0 ? "var(--owner-none)" : `var(--owner-${index % COLOURS})`;
+  return index < 0 ? -1 : index % COLOURS;
 }
 
 /** Sets the colour that styles.css uses for this element and everything in it. */
-export function paint(element, owner) {
-  element.style.setProperty("--owner", ownerColour(owner));
+export function paint(element, owner, colour = colourOf(owner)) {
+  element.dataset.owner = colour;
+  return element;
+}
+
+/** The colours of a team. People who are in the demo plan too keep their colour from there. The others get the free ones. */
+export function teamColours(names) {
+  const colours = new Map(names.map((name) => [name, colourOf(name)]).filter(([, colour]) => colour >= 0));
+  names.filter((name) => !colours.has(name)).forEach((name) => {
+    const used = [...colours.values()];
+    const times = (colour) => used.filter((other) => other === colour).length;
+    colours.set(name, [...Array(COLOURS).keys()].sort((a, b) => times(a) - times(b) || a - b)[0]);
+  });
+  return colours;
 }

@@ -94,10 +94,9 @@ function drawRuns() {
   const current = fingerprint(app.plan);
   const { runs } = app.plan;
   $("practice-count").textContent = runs.length || "";
-  // A run needs a title for every step. Until then, there is no "Start a run" button on the page.
+  // A run needs a title for every step. Until then, there is no "Start a run" button.
   const untitled = app.plan.steps.findIndex((step) => !step.title.trim()) + 1;
   $("no-runs").hidden = runs.length > 0 && !untitled;
-  $("start-first").hidden = untitled > 0;
   $("no-steps").hidden = $("write-step").hidden = !untitled;
   $("write-step").textContent = `Write step ${untitled}`;
   $("all-runs").hidden = runs.length === 0;
@@ -152,7 +151,6 @@ async function askToDelete(run, when) {
 
 export function connectPractice() {
   onDraw({ results: () => { drawCompare(); drawRuns(); } });
-  $("start-first").addEventListener("click", () => $("start").click());
   $("use-actual").addEventListener("click", () => {
     replaceWithUndo(useActualTimes(app.plan), "The plan now uses the actual times. Practise this version again.");
     $("runs-heading").focus();

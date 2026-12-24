@@ -4,129 +4,115 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <!-- The page may only load its own files. It cannot send your plan anywhere. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="description" content="Plan, build and practise a hackathon project with your team.">
-  <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#14201b">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#ffc83a">
   <title>Runthrough</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%2314201b'/%3E%3Crect y='14' width='32' height='18' fill='%232447d8'/%3E%3C/svg%3E">
+  <link rel="icon" href="assets/icon.svg">
+  <link rel="manifest" href="assets/app.webmanifest">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="preload" href="assets/figtree.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="styles.css">
   <script type="module" src="src/app.js"></script>
 </head>
 <body>
-  <div id="planner" class="planner" data-view="build">
+  <div id="planner" class="planner" data-view="build" data-part="team">
 
-    <!-- Left side: what to do next. For the demo, all of it turns green when the six checks are done. -->
-    <aside id="rail" class="rail" aria-label="What to do next">
-      <div class="rail-body">
-        <div>
-          <h1 id="wordmark" class="wordmark">Runthrough</h1>
-          <p class="tagline">Plan, build and practise together.</p>
-        </div>
-        <div class="next-up for-build">
-          <p id="team-count" class="next-count"></p>
-          <div id="team-meter" class="meter" aria-hidden="true"></div>
-          <h2 id="team-verdict"></h2>
-          <p id="team-hint" class="start-hint"></p>
-          <button type="button" id="team-unread" class="on-colour" hidden></button>
-          <p id="team-copied" class="start-hint" role="status"></p>
-          <div id="team-buttons" class="rail-buttons">
-            <button type="button" id="team-act" class="on-colour strong"></button>
-          </div>
-        </div>
-        <div id="rail-team" class="rail-team for-build" hidden>
-          <h3 id="rail-team-heading">Team</h3>
-          <ul id="rail-people" aria-labelledby="rail-team-heading"></ul>
-        </div>
-        <div class="next-up for-demo">
-          <p id="next-count" class="next-count"></p>
-          <div id="meter" class="meter" aria-hidden="true"></div>
-          <h2 id="verdict"></h2>
-          <p id="start-hint" class="start-hint"></p>
-          <p id="proof" class="proof" hidden></p>
-          <div class="rail-buttons">
-            <button type="button" id="fix" class="on-colour strong"></button>
-            <button type="button" id="start" class="on-colour strong" aria-describedby="start-hint">Start a run</button>
-          </div>
-        </div>
-        <details id="check-list" class="check-list for-demo" open>
-          <summary>All six checks</summary>
-          <h3>Plan</h3>
-          <ul id="checks-plan" class="checks"></ul>
-          <h3>Practise</h3>
-          <ul id="checks-practice" class="checks"></ul>
-        </details>
-        <a id="rail-deadline" class="rail-deadline for-demo" href="#submission" hidden></a>
-      </div>
-    </aside>
+    <header class="top">
+      <h1 id="wordmark" class="wordmark"><img src="assets/icon.svg" alt="" width="40" height="40"><span>Runthrough</span></h1>
+      <nav class="views" aria-label="Parts of Runthrough">
+        <a href="#plan">Plan</a>
+        <a href="#build">Build</a>
+        <a href="#demo">Demo</a>
+      </nav>
+    </header>
 
-    <div class="desk">
-      <noscript><p class="notice">Runthrough needs JavaScript. Turn it on and reload the page.</p></noscript>
-
-      <header class="top for-build">
-        <div class="project">
-          <p id="team-place" class="team-place">Project</p>
-          <p id="team-name" class="team-name"></p>
+    <!-- What to do next: one sentence and one button. It turns green when everything is in one project, or when the demo is ready. -->
+    <section id="rail" class="band" aria-label="What to do next">
+      <div class="band-in">
+        <div class="about for-team">
+          <p id="team-name" class="project"></p>
+          <p id="team-progress"></p>
         </div>
-        <div id="team-tools" class="tools" hidden>
-          <p id="team-checked" class="hint team-checked"></p>
-          <button type="button" id="team-check">Check now</button>
+        <div class="about for-demo">
+          <label class="visually-hidden" for="name">Project name</label>
+          <input id="name" class="project" maxlength="80" autocomplete="off" placeholder="Untitled plan">
+          <a id="rail-deadline" href="#submission" hidden></a>
+        </div>
+        <div id="team-tools" class="tools for-team" hidden>
           <button type="button" id="team-invite">Invite</button>
           <button type="button" id="team-connect">Connect your AI</button>
         </div>
-      </header>
-      <header class="top for-demo">
-        <div class="project">
-          <label for="name">Project name</label>
-          <input id="name" class="project-name" maxlength="80" autocomplete="off" placeholder="Untitled plan">
-        </div>
-        <div class="tools">
+        <div class="tools for-demo">
           <button type="button" id="ask-ai">Use your AI</button>
           <button type="button" id="plans">Your plans</button>
           <button type="button" id="share">Share or save</button>
         </div>
-      </header>
+        <div class="now for-team">
+          <h2 id="team-verdict"></h2>
+          <p id="team-hint" class="lead"></p>
+          <div id="team-buttons" class="actions">
+            <button type="button" id="team-act" hidden></button>
+            <button type="button" id="team-use" class="primary" hidden>Use it with your team</button>
+            <button type="button" id="team-unread" hidden></button>
+          </div>
+          <p id="team-copied" role="status"></p>
+        </div>
+        <div class="now for-demo">
+          <h2 id="verdict"></h2>
+          <p id="start-hint" class="lead"></p>
+          <p id="proof" class="proof" hidden></p>
+          <div class="actions">
+            <button type="button" id="fix" class="primary"></button>
+            <button type="button" id="start" aria-describedby="start-hint">Start a run</button>
+          </div>
+        </div>
+        <div id="team-face" class="face for-team" aria-hidden="true"></div>
+        <div id="demo-face" class="face for-demo" aria-hidden="true"></div>
+        <details id="check-list" class="check-list for-demo" open>
+          <summary id="next-count"></summary>
+          <ul id="checks" class="checks"></ul>
+        </details>
+      </div>
+    </section>
 
-      <nav class="views" aria-label="Parts of Runthrough">
-        <a href="#build">Build <span id="build-count" class="count"></span></a>
-        <a href="#demo">Demo</a>
+    <div class="desk">
+      <noscript><p class="notice">Runthrough needs JavaScript. Turn it on and reload the page.</p></noscript>
+
+      <nav class="parts for-demo" aria-label="Parts of the demo">
+        <a href="#demo">Steps</a>
         <a href="#practice">Practice <span id="practice-count" class="count"></span></a>
         <a href="#questions">Questions <span id="questions-count" class="count"></span></a>
         <a href="#submission">Submission <span id="submission-count" class="count"></span></a>
       </nav>
 
       <main>
-        <!-- Build: who does what, and the messages between the team and their AIs -->
-        <div id="view-build" class="view">
-          <div id="team-example" class="team-bar" hidden>
-            <p><b>This is an example.</b> Three friends build a plant alarm. Each row is one person, and their AI does the tasks in that row. You see Ana’s page.</p>
-            <button type="button" id="team-use" class="primary">Use it with your team</button>
-          </div>
-          <p id="team-problem" class="notice team-problem" role="status" hidden></p>
-          <p id="team-empty" class="notice" role="status" hidden><b>The repository on GitHub has no files yet.</b> One person adds a README on GitHub, or pushes a first commit. Before that, nobody can start a task.</p>
-          <p id="team-loading" hidden>Reading the team’s board…</p>
+        <p id="team-problem" class="notice for-team" role="status" hidden></p>
+        <p id="team-empty" class="notice for-team" role="status" hidden><b>The repository on GitHub has no files yet.</b> One person adds a README on GitHub, or pushes a first commit. Before that, nobody can start a task.</p>
 
-          <section id="team-join" aria-labelledby="join-heading" hidden>
-            <h2 id="join-heading">Join this team</h2>
-            <form id="join-form" class="join">
-              <div>
-                <label for="join-name">Your name</label>
-                <input id="join-name" maxlength="40" autocomplete="off" placeholder="Maya" aria-describedby="join-problem" required>
-              </div>
-              <div>
-                <label for="join-agent">Your AI</label>
-                <input id="join-agent" maxlength="40" autocomplete="off" list="agents" placeholder="Claude Code">
-              </div>
-              <button type="submit" class="primary">Join the team</button>
-              <p id="join-problem" class="form-problem" role="alert" hidden></p>
-              <button type="button" id="join-again" hidden></button>
-            </form>
-            <datalist id="agents"><option value="Claude Code"></option><option value="Codex"></option><option value="GitHub Copilot"></option><option value="Grok Build"></option></datalist>
-          </section>
+        <section id="team-join" class="for-team" aria-labelledby="join-heading" hidden>
+          <h2 id="join-heading">Join this team</h2>
+          <form id="join-form" class="join">
+            <div>
+              <label for="join-name">Your name</label>
+              <input id="join-name" maxlength="40" autocomplete="off" placeholder="Maya" aria-describedby="join-problem" required>
+            </div>
+            <div>
+              <label for="join-agent">Your AI</label>
+              <input id="join-agent" maxlength="40" autocomplete="off" list="agents" placeholder="Claude Code">
+            </div>
+            <button type="submit" class="primary">Join the team</button>
+            <p id="join-problem" class="form-problem" role="alert" hidden></p>
+            <button type="button" id="join-again" hidden></button>
+          </form>
+          <datalist id="agents"><option value="Claude Code"></option><option value="Codex"></option><option value="GitHub Copilot"></option><option value="Grok Build"></option></datalist>
+        </section>
 
+        <!-- Plan: the steps to start, and then all the tasks to read -->
+        <div id="view-plan" class="view" hidden>
           <section id="team-start" aria-labelledby="start-heading" hidden>
-            <h2 id="start-heading">Build it together, each with your own AI</h2>
-            <p class="lead">Runthrough divides one plan between you and your friends. Each AI then does only the tasks of its own person.</p>
+            <h2 id="start-heading" class="visually-hidden">The first steps</h2>
             <ol class="ai-steps team-steps">
               <li id="step-join">
                 <h3 id="step-join-title">Join the team</h3>
@@ -178,47 +164,60 @@
             <p id="start-status" class="hint" role="status"></p>
           </section>
 
-          <section id="team-build" aria-labelledby="team-goal" hidden>
-            <h2 id="team-goal" class="team-goal"></h2>
-            <p id="team-progress" class="team-progress"></p>
-            <p id="team-alone" class="hint team-alone"></p>
-            <ol id="team-people" class="team-people"></ol>
+          <section id="team-plan" aria-labelledby="plan-goal" hidden>
+            <h2 id="plan-goal" class="big"></h2>
+            <ol id="plan-people" class="plan-people"></ol>
             <details id="team-again" class="team-again" hidden>
               <summary>Give another plan</summary>
             </details>
           </section>
+        </div>
 
-          <section id="team-messages" aria-labelledby="messages-heading" hidden>
-            <h2 id="messages-heading" tabindex="-1">Messages</h2>
-            <div class="talk">
-              <div>
-                <p id="no-messages" class="hint">No messages yet. The AIs write here when one needs something from another.</p>
-                <ol id="messages" class="rows messages"></ol>
-                <button type="button" id="messages-older" hidden>Show older messages</button>
-              </div>
-              <form id="say-form" class="say" hidden>
-                <div class="say-to">
-                  <div><label for="say-to">To</label><select id="say-to"></select></div>
-                  <div><label for="say-task">Task (optional)</label><select id="say-task"></select></div>
-                </div>
-                <label for="say-text">Message</label>
-                <textarea id="say-text" class="grow" rows="3" maxlength="2000" required></textarea>
-                <p id="say-problem" class="form-problem" role="alert" hidden></p>
-                <button type="submit">Send</button>
-                <p id="say-status" class="hint" role="status"></p>
-              </form>
+        <!-- Build: one lane for each person. What is ready goes into the tube, and that is the main branch. -->
+        <div id="view-build" class="view">
+          <section id="team-build" aria-label="Who does what" hidden>
+            <div class="board">
+              <ol id="team-people" class="lanes"></ol>
+              <div class="tube" aria-hidden="true"><div id="team-tube"></div><b>main</b></div>
             </div>
+            <p id="team-alone" class="hint"></p>
           </section>
-
-          <section id="team-demo" aria-labelledby="team-demo-heading" hidden>
-            <h2 id="team-demo-heading">The demo is still empty</h2>
-            <p class="hint">Start it with the goal of this project and one step for each person.</p>
-            <div class="actions"><button type="button" id="team-to-demo">Plan the demo with this team</button></div>
+          <section id="team-merge" aria-labelledby="merge-heading" hidden>
+            <h2 id="merge-heading">Merge in this order</h2>
+            <ol id="merge-list" class="merge-list"></ol>
           </section>
         </div>
 
-        <!-- The website, before the visitor writes something. It shows on Demo and on Practice. -->
-        <div id="demo-example" class="team-bar" hidden>
+        <p id="team-line" class="team-line for-team" hidden><span id="team-checked"></span> <button type="button" id="team-check" class="link">Check now</button></p>
+
+        <section id="team-messages" class="for-team" aria-labelledby="messages-heading" hidden>
+          <h2 id="messages-heading" tabindex="-1">Messages</h2>
+          <div class="talk">
+            <div>
+              <p id="no-messages" class="hint">No messages yet. The AIs write here when one needs something from another.</p>
+              <ol id="messages" class="messages"></ol>
+              <button type="button" id="messages-older" hidden>Show older messages</button>
+            </div>
+            <form id="say-form" class="say" hidden>
+              <div class="say-to">
+                <div><label for="say-to">To</label><select id="say-to"></select></div>
+                <div><label for="say-task">Task (optional)</label><select id="say-task"></select></div>
+              </div>
+              <label for="say-text">Message</label>
+              <textarea id="say-text" class="grow" rows="3" maxlength="2000" required></textarea>
+              <p id="say-problem" class="form-problem" role="alert" hidden></p>
+              <button type="submit">Send</button>
+              <p id="say-status" class="hint" role="status"></p>
+            </form>
+          </div>
+        </section>
+
+        <!-- The start of a demo: from the team, or from the example -->
+        <div id="team-demo" class="notice" hidden>
+          <p>Start with the goal of this project and one step for each person.</p>
+          <button type="button" id="team-to-demo" class="primary">Plan the demo with this team</button>
+        </div>
+        <div id="demo-example" class="notice" hidden>
           <p>This is your own empty demo plan.</p>
           <button type="button" id="show-example" class="primary">Show the Plant Pal demo</button>
         </div>
@@ -275,7 +274,6 @@
                 <li>Press “It broke” if something fails, or on purpose. Your backup plan appears.</li>
                 <li>At the end, say what happened. Runthrough tells you what to do next.</li>
               </ol>
-              <button type="button" id="start-first" class="primary">Start a run</button>
               <p id="no-steps">Each step of the demo needs a title before you can start.</p>
               <button type="button" id="write-step" class="primary"></button>
             </div>
@@ -342,7 +340,7 @@
         </div>
       </main>
 
-      <footer><p id="team-footer" class="for-build"></p><p class="for-demo">Your plans stay in this browser unless you share them. The app does not send them anywhere.</p></footer>
+      <footer><p id="team-footer" class="for-team"></p><p class="for-demo">Your plans are saved in this browser only. The app does not send them anywhere.</p> <button type="button" id="get-app" class="link">Get the app</button></footer>
     </div>
 
     <div class="message-bar" role="status">
@@ -424,6 +422,19 @@
     <p id="setup-status" class="hint" role="status"></p>
   </dialog>
 
+  <!-- Runthrough with its own icon and its own window. The address "#install" opens this. -->
+  <dialog id="app-dialog" aria-labelledby="app-title">
+    <div class="dialog-top">
+      <img src="assets/icon.svg" alt="" width="64" height="64">
+      <h2 id="app-title">Get the app</h2>
+      <button type="button" class="close icon icon-close" aria-label="Close"></button>
+    </div>
+    <p>Runthrough gets its own icon and its own window on your Mac, Windows or Linux computer. Open a terminal in your project and run this:</p>
+    <div class="command"><code id="app-command"></code><button type="button" id="copy-app" aria-label="Copy the command that makes the app">Copy</button></div>
+    <p id="app-status" class="plan-status" role="status"></p>
+    <p class="hint">You need Node.js 22 or newer, and Git. The app opens this one project. For a new version or a different project, run the command again there. With <code id="app-remove"></code> at the end, it takes the app away.</p>
+  </dialog>
+
   <!-- The invitation is in the first step until there is a plan, and then here -->
   <dialog id="invite-dialog" aria-labelledby="invite-title">
     <div class="dialog-top">
@@ -435,10 +446,12 @@
   <!-- One task of the team: for what a person decides, and not their AI -->
   <dialog id="task-dialog" aria-labelledby="task-title">
     <div class="dialog-top">
+      <div id="task-face"></div>
       <h2 id="task-title"></h2>
       <button type="button" class="close icon icon-close" aria-label="Close"></button>
     </div>
     <p id="task-about" class="hint"></p>
+    <dl id="task-facts" class="facts"></dl>
     <!-- Only for work that can be on this computer: the lines that put it on GitHub -->
     <section id="task-save" class="task-save" aria-labelledby="save-title" hidden>
       <div id="save-words" role="status">
