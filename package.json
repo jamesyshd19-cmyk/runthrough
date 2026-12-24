@@ -2,8 +2,10 @@
   "name": "runthrough",
   "version": "0.2.0",
   "private": true,
-  "description": "Practise your hackathon demo until it is ready to show.",
+  "description": "Plan and practise your hackathon demo. Know when you're ready.",
   "type": "module",
+  "bin": { "runthrough": "scripts/mcp.mjs" },
+  "files": ["scripts/mcp.mjs", "scripts/mcp/", "src/"],
   "license": "MIT",
   "engines": { "node": ">=22" },
   "scripts": {

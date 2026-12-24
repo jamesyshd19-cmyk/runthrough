@@ -1,0 +1,83 @@
+# Plan a demo with your own assistant
+
+Your assistant writes the draft. Runthrough checks the timing, owners and backup.
+Open the draft to practise and complete the six checks. Your usual assistant limits apply.
+
+## Copy and paste with ChatGPT or Claude
+
+1. Open [Runthrough](https://runthrough-app.vercel.app/app/) and select **Use your AI**.
+2. Choose **Draft a demo plan**. Describe the project and team. Check what the prompt includes, then select **Copy the prompt**.
+3. Paste it into your assistant. Copy the whole reply back into **Paste the answer**.
+4. Select **Check the answer**. Review the draft before you open it.
+
+## Claude Desktop on Mac or Windows
+
+Claude Desktop includes the software you need. You can skip the terminal, Node.js and Git.
+
+1. [Download Runthrough for Claude Desktop](https://runthrough-app.vercel.app/runthrough.mcpb).
+2. Double-click `runthrough.mcpb` to open it in Claude Desktop. Review the tools and select **Install**.
+   This extension comes directly from Runthrough. Anthropic has not verified it. Install it only if you trust the source.
+3. Start a new chat. Try this request and approve the tool if asked.
+
+> Plan my hackathon demo with Runthrough. We have two minutes. Jo shows how Sprout waters a dry plant. If the pump fails, Jo can play a video. Give me the draft link.
+
+If the file does not open, go to **Settings → Desktop app**. Next to **Extensions**, select **Manage**.
+Choose **Advanced settings → Install Extension…** and select the file.
+In older versions, start at **Settings → Extensions**.
+To remove it, return to the extensions list, select **Runthrough** and uninstall it.
+See [Claude’s guide to local extensions](https://support.claude.com/en/articles/10949351-getting-started-with-local-mcp-servers-on-claude-desktop).
+
+## Terminal setup for Claude Code or Codex
+
+Both commands below need [Node.js 22 or later](https://nodejs.org/), npm and [Git](https://git-scm.com/).
+Choose one setup below. The assistant starts a small local program using the Model Context Protocol (MCP).
+[`npx -y`](https://docs.npmjs.com/cli/v11/commands/npx/) downloads and runs code from the repository without asking. Use only code you trust.
+To [pin a version](https://docs.npmjs.com/cli/v11/configuring-npm/package-json/#git-urls-as-dependencies), append
+`#COMMIT` to `github:jamesyshd19-cmyk/runthrough` in the setup. Replace `COMMIT` with the full commit hash you reviewed.
+
+### [Claude Code](https://code.claude.com/docs/en/mcp)
+
+Run this once in a terminal. The `--scope user` option makes Runthrough available in every folder.
+
+```sh
+claude mcp add --scope user runthrough -- npx -y github:jamesyshd19-cmyk/runthrough
+claude mcp list
+```
+
+To remove it, run `claude mcp remove --scope user runthrough`.
+
+### [Codex](https://developers.openai.com/codex/mcp/)
+
+Run this once with the Codex CLI. The desktop app, CLI and IDE extension share the settings on the same Codex host.
+
+```sh
+codex mcp add runthrough -- npx -y github:jamesyshd19-cmyk/runthrough
+codex mcp list
+```
+
+To remove it, run `codex mcp remove runthrough`.
+
+Start a new chat and try the request above. Approve the tool if asked.
+If the first download times out, restart your assistant and try again.
+
+## Open or review a plan
+
+Open the link and check the steps. A short link works on this computer while the assistant
+keeps the local program open. It keeps the last 32 short links in memory.
+For a one-off command, a remote session or another device, ask for **a full link**
+(`link: "full"`). Copy it exactly. If the assistant cuts it short, use the paste method above.
+To review a plan, give your assistant its share link and ask it to use `read_demo_plan`.
+
+## What stays private?
+
+Your assistant sees what you send, including links and tool results. **Anyone with the full
+link can read the speaker notes.** Leave out secrets. Links omit practice runs and answers to judges' questions.
+The local tool reads no project files and sends no network requests. For short links, it listens only on this computer. Opening a link loads
+the app from its host. The browser keeps the plan after `#` and sends none of that part
+to the host. The app reads the plan in your browser.
+
+There is no **Sign in with Claude** button. [Anthropic’s rules](https://code.claude.com/docs/en/legal-and-compliance#authentication-and-credential-use)
+do not allow third-party apps to offer Claude.ai sign-in. You sign in with your assistant.
+Runthrough never receives your login or an API key.
+
+Runthrough is an independent project. Neither Anthropic nor OpenAI makes or endorses it.
