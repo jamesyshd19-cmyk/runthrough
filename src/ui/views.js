@@ -37,7 +37,7 @@ export function stayOnPlan() {
   history.replaceState(null, "", `#${shown}`);
 }
 
-/** Without tasks there is nothing to build, so Build shows Plan. When the tasks arrive, the same address shows the lanes. */
+/** Without tasks the page starts on Plan. When the tasks arrive, the same address shows the lanes. */
 export function setTasks(has) {
   if (has === hasTasks) return;
   hasTasks = has;
@@ -46,7 +46,7 @@ export function setTasks(has) {
 
 function show(name) {
   asked = name;
-  shown = name === "build" && !hasTasks ? "plan" : name;
+  shown = name === "build" && !hasTasks && location.hash !== "#build" ? "plan" : name; // A person who asks for Build gets it.
   Object.assign($("planner").dataset, { view: shown, part: partOf(shown) });
   for (const view of VIEWS) $(`view-${view}`).hidden = view !== shown;
   document.querySelectorAll(".views a, .parts a").forEach((link) => {

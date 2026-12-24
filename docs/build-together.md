@@ -233,9 +233,23 @@ You can also change tasks on the page, except to add one. Press a task on **Buil
 
 To change the files, the check or the time of a task that nobody started, remove it and add a new one.
 
+## At a hackathon, on the same Wi-Fi
+
+Many teams use one Wi-Fi there. This is safe with Runthrough, because the laptops never connect to each other:
+
+- **Each team has its own repository on GitHub.** Your laptop and the laptops of your friends talk only to it, through the encrypted connection of Git. Another team in the same room sees nothing of it, unless your repository is public.
+- **Access comes from GitHub, not from the Wi-Fi.** To change the plan, a person needs their own GitHub login and an invitation from the owner of the repository.
+- **The page works only on your own laptop.** It listens at 127.0.0.1, an address that no other computer can reach. It also refuses when another website in your browser asks for your team or tries to change something.
+
+You need no VPN and no Tailscale. Three things are your part:
+
+1. Make the repository **private** if the event allows it. The page says at the bottom if GitHub shows it to everyone.
+2. Invite only people of your team. Look at the user name before you add it.
+3. Lock your screen when you walk away.
+
 ## Who can read what
 
-- **The plan and the messages** are in the team's GitHub repository, apart from the code. Anyone who can read the repository can read them. If it is public, that is everyone. Do not put secrets or private data in a task, a note or a message.
+- **The plan and the messages** are in the team's GitHub repository, apart from the code. Anyone who can read the repository can read them. If it is public, that is everyone. The page looks at this at most once a minute: it asks GitHub for the repository without a login. If GitHub shows it, the page says that it is public. Do not put secrets or private data in a task, a note or a message.
 - **Names** are the ones that you type. Runthrough does not add an email address to the shared plan. Your own code commits are normal Git commits, with the name and email address from your Git settings.
 - **Your login** stays with your AI and with Git. Runthrough never sees your Claude or ChatGPT login. It uses the access to GitHub that Git already has on your laptop.
 - **Your AI service** gets the tasks and messages that your AI reads, like all other text in your chat.

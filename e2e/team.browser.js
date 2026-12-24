@@ -22,7 +22,7 @@ function teamServer({ team = null, me = "", merged = [], empty = false, website 
     remove: ({ task }) => { state.team = removeTask(state.team, task); },
   };
   const answer = () => state.problem ? { ok: false, problem: state.problem } : {
-    ok: true, me: state.me, repository: state.repository, team: state.team, merged: state.merged, empty: state.empty, checkedAt: Date.now(),
+    ok: true, me: state.me, repository: state.repository, team: state.team, merged: state.merged, empty: state.empty, isPublic: state.isPublic, checkedAt: Date.now(),
     waits: Object.fromEntries((state.team?.tasks ?? []).map(task => [task.id, waitsFor(state.team, task)]).filter(([, needs]) => needs.length)),
     next: state.me ? nextTask(state.team, state.me)?.id ?? "" : "",
   };
@@ -34,6 +34,8 @@ function teamServer({ team = null, me = "", merged = [], empty = false, website 
       if (path === "/api/team") {
         if (request.method === "GET") {
           state.gets++;
+          state.isNow = request.url.endsWith("?now");
+          await state.holdLook;
           return send("application/json", JSON.stringify(answer()));
         }
         let text = "";
@@ -259,11 +261,26 @@ scenario("a new team: join, see the steps, then the plan arrives", async open =>
   assert.deepEqual(await filled(), []); // One main button at the top: first the friends, then the plan.
   assert.deepEqual(empty.state.posts.at(-1), { body: { do: "join", name: "Maya", agent: "Codex" }, header: "1", type: "application/json" });
 
+  // Build without a plan shows the empty lanes.
+  await p.click(/^Build$/);
+  await see(p, "#team-people", /Maya[^]*No task yet/);
+  assert.equal(await p.visible("#team-start"), false);
+  await p.fill("#say-text", "I can bring a sensor."); // A team talks before there is a plan.
+  await p.click(/^Send$/);
+  await see(p, "#messages", /I can bring a sensor\./);
+  await p.evaluate("history.back()"); // The address without a name: Plan now, and Build when the tasks arrive.
+  await p.wait("#team-start");
+
   // The plan: the page gives one text for the AI, and a plan with HTML stays text.
   await p.click("#team-act"); // Maya is alone, so the first thing is the invitation.
   await see(p, "#invite-status", /^Copied/);
   await p.evaluate("window.copied = undefined");
   await p.click("#plan-fold summary"); // A person alone can still write the plan.
+  assert.equal(await p.evaluate('document.querySelector("#plan-public").textContent'), ""); // A screen reader reads it with the field, also when it is hidden.
+  empty.state.isPublic = true;
+  await p.click("#team-check");
+  await p.wait("#plan-public"); // Before the plan is there, a person hears who can read it.
+  await see(p, "#team-footer", /is public\. Everyone on the internet can read the plan/);
   await p.fill("#plan-text", "x".repeat(20_001));
   await p.click("#copy-plan");
   await see(p, "#plan-problem", /20,001 letters. The most is 20,000/);
@@ -274,6 +291,7 @@ scenario("a new team: join, see the steps, then the plan arrives", async open =>
   empty.state.team = join(empty.state.team, { name: "Ben", agent: "Codex" });
   await p.click("#team-check"); // A check that brings news does not touch the text or the cursor.
   await see(p, "#team-joined", /Ben/);
+  assert.equal(empty.state.isNow, true); // A person who asks gets no old answer about merges.
   assert.deepEqual(await filled(), ["copy-plan"]);
   assert.equal(await p.value("#plan-text"), plan);
   assert.equal(await p.evaluate("document.activeElement.id"), "plan-text");
@@ -286,7 +304,7 @@ Give each person one or two tasks and about the same time.
 --- Our plan starts here ---
 ${plan}
 --- Our plan ends here ---`);
-  assert.equal(empty.state.posts.length, 2); // The two tries to join. The plan is not sent.
+  assert.equal(empty.state.posts.length, 3); // The two tries to join, and the message. The plan is not sent.
   assert.equal(await p.evaluate('JSON.stringify([{ ...localStorage }, { ...sessionStorage }]).includes("Garden")'), false);
   assert.equal(await p.visible("#plan-fold summary"), false); // With friends the field stays open, so the button at the top always finds it.
   await p.click("#team-act");
@@ -296,6 +314,7 @@ ${plan}
   empty.state.team = setPlan(empty.state.team, { goal: "Water the plant", tasks: [{ title: "Read the sensor", files: ["sensor/"], done: "A value prints." }] });
   await p.click("#team-check");
   await p.wait("#team-build");
+  await see(p, "#messages", /I can bring a sensor\./); // The plan keeps the messages.
   assert.match(await task(p, "T1"), /Ready to start/);
   await p.click("#open-T1"); // The lane has the title and the state. The rest is one step away.
   assert.match(await p.text("#task-facts"), /^Done when\s*A value prints\.\s*Files\s*sensor\/$/);
@@ -331,11 +350,39 @@ ${plan}
   assert.equal(await p.visible("#team-build"), true);
   assert.equal(await p.evaluate('document.querySelector("#demo-example").hidden'), true);
 
-  // The demo is empty, so it can start with this team. The board does not change.
+  // The demo is empty, so it starts with this team. After “Undo” a button does the same.
   await p.click('.views a[href="#demo"]');
+  assert.equal(await p.value("#moment"), "Water the plant");
+  assert.equal(await p.visible("#team-demo"), false);
+  await p.click("#undo");
   await p.click("#team-to-demo");
   assert.equal(await p.value("#moment"), "Water the plant");
   assert.equal(await p.value('[id^="owner-"]'), "Maya");
+
+  // Only the first visit fills it. A deleted plan stays away, and its “Undo” brings it back.
+  await p.fill("#moment", "Our own goal");
+  await p.click("#plans");
+  await p.click(/^Delete: /);
+  await p.key("Escape");
+  await p.click('.views a[href="#build"]');
+  await p.click('.views a[href="#demo"]');
+  assert.equal(await p.value("#moment"), "");
+  await p.click("#undo");
+  assert.equal(await p.value("#moment"), "Our own goal");
+
+  // A demo with only a time or an answer is not empty.
+  await p.click("#plans");
+  await p.click("#new-plan");
+  assert.equal(await p.visible("#team-demo"), true);
+  await p.fill("#limit", "5");
+  await p.key("Tab");
+  await until(async () => !await p.visible("#team-demo"), "A demo with its own time was called empty");
+
+  // The answer of the team comes later than the page: the person may be typing, so only the button shows.
+  await p.evaluate("localStorage.clear(); sessionStorage.clear()");
+  await p.go(`${p.url}?later#demo`);
+  await p.wait("#team-to-demo");
+  assert.equal(await p.value("#moment"), "");
 }, empty.serve);
 
 const busy = teamServer({ team: exampleTeam(Date.now()), me: "Chloe", merged: ["T1"] });
@@ -383,7 +430,7 @@ scenario("the board has your row first, and only a person can hand over or put b
   await p.click("#team-check");
   await see(p, "#team-verdict", /^Merge 1 branch$/);
   await p.evaluate('window.opened = ""; document.querySelector("#merge-list a").addEventListener("click", (event) => { event.preventDefault(); window.opened = event.currentTarget.href; })');
-  await p.click(/^Open the first one$/);
+  await p.click(/^Open T\d on GitHub$/);
   assert.match(await p.evaluate("window.opened"), /compare\/t4-connect/);
   assert.match(await p.text("#merge-list"), /T4|Connect the sensor to the server/);
   assert.equal(await p.evaluate('document.querySelector("#merge-list a").href'), "https://github.com/team/garden/compare/t4-connect-the-sensor-to-the-server?expand=1");
@@ -471,6 +518,38 @@ scenario("a check during a slow save does not hide the answer of the save", asyn
   assert.equal(slow.state.gets, gets);
   assert.equal(await p.evaluate('document.querySelector("#team-check").disabled'), false);
   assert.equal(await p.evaluate("Boolean(window.failed)"), false);
+
+  // A person who asks during a check gets a fresh one after it, for example just after a merge.
+  const more = slow.state.gets;
+  let answer;
+  slow.state.holdLook = new Promise(done => { answer = done; });
+  await p.click("#team-check");
+  await until(() => slow.state.gets === more + 1, "The page did not ask");
+  await p.click("#team-check");
+  answer();
+  await until(() => slow.state.gets === more + 2 && slow.state.isNow, "The page did not ask again");
+  await see(p, "#team-checked", /ago/);
+
+  // The same, when a message is still on its way at the end of the first check.
+  const last = slow.state.gets;
+  slow.state.holdLook = new Promise(done => { answer = done; });
+  slow.state.hold = new Promise(done => { release = done; });
+  await p.click("#team-check");
+  await until(() => slow.state.gets === last + 1, "The page did not ask");
+  await p.click("#team-check");
+  await p.click(/^Build$/);
+  await p.fill("#say-text", "I am here.");
+  await p.click(/^Send$/);
+  await until(() => slow.state.posts.length === 2, "The page did not send the message");
+  slow.state.isNow = false;
+  answer();
+  await p.evaluate("new Promise(done => setTimeout(done, 200))");
+  assert.equal(slow.state.gets, last + 1);
+  slow.state.holdLook = new Promise(done => { answer = done; });
+  release();
+  await until(() => slow.state.gets === last + 2 && slow.state.isNow, "The page forgot the question");
+  await see(p, "#messages", /I am here\./); // The board has the message before the next answer comes.
+  answer();
 }, slow.serve);
 
 const eight = teamServer({ me: "Person 1" });
@@ -549,6 +628,10 @@ scenario("a plan that arrives while a person types their name takes nothing away
   await p.evaluate('document.querySelector("#team-check").click()');
   await p.wait("#team-build");
   assert.deepEqual(await p.evaluate('[document.activeElement.id, document.activeElement.value, document.activeElement.selectionStart, document.activeElement.checkVisibility()]'), ["join-name", "Ma", 1, true]);
+  await p.click('.views a[href="#plan"]'); // Joining works there too, and the keyboard gets a place that shows.
+  await p.fill("#join-name", "Maya");
+  await p.click(/^Join the team$/);
+  await until(() => p.evaluate('document.activeElement.id === "team-verdict"'), "The keyboard lost its place");
 }, typing.serve);
 
 const taken = teamServer({ team: join(emptyTeam("Garden"), { name: "Ana", agent: "Claude Code" }) });
@@ -591,7 +674,7 @@ scenario("a name in use is refused, and only the extra button makes a person the
   await p.click("#join-again");
   await see(p, "#team-joined", /Ana \(you\), with Codex/);
   assert.deepEqual(taken.state.posts.at(-1).body, { do: "join", name: "Ana", agent: "Codex", again: true });
-  assert.equal(await p.evaluate("document.activeElement.id"), "start-connect");
+  assert.equal(await p.evaluate("document.activeElement.id"), "team-verdict");
 }, taken.serve);
 
 const single = teamServer({ team: join(emptyTeam("Garden"), { name: "Ana", agent: "Codex" }), me: "Ana", empty: true });
@@ -694,8 +777,12 @@ scenario("the first step invites friends, and after the plan a button opens the 
   await p.wait("#join-form");
   assert.equal(await p.visible("#copy-invite"), false); // First you join, so that the invitation has your name.
   assert.equal(await p.visible("#team-invite"), false);
+  await p.evaluate('location.hash = "#build"'); // The form is on Build too, and the keyboard keeps a place there.
+  await p.wait("#team-join #join-form");
   await p.fill("#join-name", "Maya");
   await p.click(/^Join the team$/);
+  await until(() => p.evaluate('document.activeElement.id === "team-verdict"'), "The keyboard lost its place");
+  await p.evaluate("history.back()");
   await p.wait("#invite-actions");
   assert.match(await p.text("#invite-note"), /gives no access by itself.*GitHub/);
   assert.deepEqual(await p.evaluate('(({ href, target, rel }) => [href, target, rel])(document.querySelector("#invite-access"))'), ["https://github.com/team/garden/settings/access", "_blank", "noopener"]);
@@ -825,7 +912,7 @@ scenario("when an AI stops in the middle, the page shows how to save the work, t
   await see(p, "#save-title", /^Save your work first$/);
   assert.equal(await p.text("#save-lines"), lines.join("\n"));
   assert.match(await p.text("#save-about"), /^You need no AI for this\. First take passwords and keys out.*Then run these lines in a new terminal window, and press Enter at the end\. .*branch of T2\.$/);
-  assert.match(await p.text("#task-ways"), /^How to go on\s+Wait\..*Do my next Runthrough task[^]*Use another AI on this computer[^]*Give the task to a teammate/);
+  assert.match(await p.text("#task-ways"), /^How to go on\s+Wait\..*Do my next Runthrough task[^]*Use another AI on this computer[^]*Give it to a teammate/);
   await p.click("#copy-save");
   await see(p, "#save-status", /^Copied\.$/);
   assert.equal(await p.evaluate("window.copied"), lines.join("\n"));
@@ -917,6 +1004,8 @@ scenario("a person who leaves gives all open tasks in one step, and a person who
   const p = controls(await open());
   await p.go(p.url);
   await see(p, "#team-verdict", /^You wait for Ana$/);
+  await p.click(/^Write to Ana$/);
+  assert.deepEqual(await p.evaluate('[document.activeElement.id, document.querySelector("#say-to").value]'), ["say-text", "Ana"]);
   assert.match(await p.text("#team-hint"), / must be done first\. Then you can start “Slides”\. Nobody works on “[^”]+” now\. Ana can open it here and give it to you\.$/);
 
   // One task alone would cross with the other one, and the window says what to do.

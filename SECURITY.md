@@ -10,4 +10,5 @@ These parts are the most important:
 
 - `scripts/team/git.mjs` runs Git commands with names that come from other people.
 - `scripts/serve.mjs` lets a page on your computer read and change the team's plan.
+- `scripts/team/github.mjs` asks GitHub, without a login, if the repository is public.
 - `src/team.js` reads a shared file that each teammate can write.
