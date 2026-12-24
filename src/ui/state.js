@@ -272,7 +272,7 @@ export function deletePlan(id, name) {
   else say(message);
 }
 
-function undoLast() {
+export function undoLast() {
   if (!undo) return;
   if (undo.deleted) restorePlan(undo.deleted);
   else swapPlans(undo);
