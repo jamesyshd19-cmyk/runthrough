@@ -20,6 +20,7 @@ When the plan changes in the middle:
 
 Practice, Questions and Submission:
 
+- Two tabs with the same demo no longer lose an edit if they save at the same moment. Edits to different fields all stay.
 - Each part has the same heading and one line that says what it is for. An empty Practice page explains what a run is.
 - The end of a run asks what happened first, and says at once if the run counts.
 - A time turns red only when a step takes five seconds or more too long.

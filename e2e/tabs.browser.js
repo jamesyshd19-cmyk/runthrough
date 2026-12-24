@@ -162,10 +162,10 @@ scenario("clearing storage during a run leaves the demo available to save", asyn
   assert.equal((await stored(a, plan.id)).runs[0].note, "Recovered");
 });
 
-// Both tabs type at the same time, in different parts of the plan. A simple list of what must survive is enough.
+// Both tabs type at the same time, in different fields. Some are in the same part of the plan, such as one step. A simple list of what must survive is enough.
 scenario("random edits in two tabs all survive, on the screens and after a reload", async open => {
   const { a, b } = await pair(open);
-  const parts = ["#name", "#moment", "#backup-action", '[id^="title-"]', "#limit"];
+  const parts = ["#name", "#moment", "#backup-trigger", "#backup-action", '[id^="title-"]', '[id^="owner-"]', "#limit"];
   const expected = {};
   let seed = 4242;
   const random = count => {
