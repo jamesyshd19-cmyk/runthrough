@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import {
   TeamError, addTask, checkBranch, checkName, checkSeen, findPerson, findTask, finish, hand, isAllMerged, isFileOf, join, leave, list, nextTask, isPackageFile, numbersOf, packagesOfOthers, release, removeTask, reopen, say, setPlan, start, startersOf, strayFiles, under, waitsFor,
 } from "../../src/team.js";
-import { findRemote, openBranches, openProject, openRepository, pullRequestLink } from "./git.mjs";
+import { findRemote, openBranches, openProject, openRepository, repositoryOf } from "./git.mjs";
 
 const ME = "runthrough.me";
 
@@ -36,16 +36,29 @@ export function openSession(folder = process.cwd()) {
     return head === ""; // No answer is not the same as no files.
   }
 
+  /**
+   * The newest project, and a look at all branches on GitHub at the same time, because each question can take seconds on slow Wi-Fi.
+   * An error of the look comes only when somebody uses it, so the rules give their reason first.
+   */
+  async function both() {
+    const look = branches.look();
+    const [team] = await Promise.all([project.read(), look.catch(() => {})]);
+    return { team, look };
+  }
+
+  /** The same, but it leaves the branches alone until the first task is finished. */
+  let hasFinished = false;
+  const readAll = async () => (hasFinished ? both() : { team: await project.read() });
+
   /** All that the board needs. `maxAge` allows an older answer about merges. `merged` has the finished tasks whose work is in the main branch, and `newer` the ones that would be there too, but with newer work on the branch. `inside` has the open ones that come with the branch of another open task. `empty` is true when nobody can start yet. */
   async function view(known, { maxAge = 0 } = {}) {
-    const team = known ?? await project.read();
+    const { team, look } = known || maxAge ? { team: known ?? await project.read() } : await readAll();
     const name = await who();
     const remote = await findRemote(git), address = await git(["remote", "get-url", remote]);
-    const page = pullRequestLink(address, "x", "x");
     const isMember = Boolean(team?.people.some((person) => person.name === name));
-    const [{ merged, newer, inside }, empty] = await Promise.all([team ? mergedTasks(team, { maxAge }) : { merged: [], newer: [], inside: [] }, isEmpty()]);
+    const [{ merged, newer, inside }, empty] = await Promise.all([team ? mergedTasks(team, { maxAge, found: look }) : { merged: [], newer: [], inside: [] }, isEmpty()]);
     return {
-      me: isMember ? name : "", repository: page ? page.split("/").slice(3, 5).join("/") : "", remote, team,
+      me: isMember ? name : "", repository: repositoryOf(address), team,
       merged, newer, inside, empty, main: team && isAllMerged(team, merged) ? await branches.mainName() : "",
       waits: Object.fromEntries((team?.tasks ?? []).map((task) => [task.id, waitsFor(team, task)]).filter(([, needs]) => needs.length)),
       next: team && isMember ? nextTask(team, name)?.id ?? "" : "",
@@ -57,6 +70,7 @@ export function openSession(folder = process.cwd()) {
 
   async function mergedOf(tasks, options) {
     if (!tasks.length) return [];
+    hasFinished = true;
     const merged = [...await branches.merged(tasks, options)];
     return [...merged, ...await branches.within(tasks, merged)];
   }
@@ -73,7 +87,8 @@ export function openSession(folder = process.cwd()) {
 
   async function mergedNow() {
     await me();
-    return mergedCommits(theTeam(await project.read()));
+    const { team, look } = await readAll();
+    return mergedCommits(theTeam(team), { found: look });
   }
 
   /** The division that a plan would give now, with a code for exactly this division in exactly this team and its present plan. */
@@ -182,7 +197,7 @@ export function openSession(folder = process.cwd()) {
    */
   async function startTask(id, { beginAgain = false } = {}) {
     const name = await me();
-    const old = theTeam(await project.read());
+    const { team: read, look } = await both(), old = theTeam(read);
     const next = nextTask(old, name);
     const wanted = id ? findTask(old, id).id : next?.id;
     if (!wanted) return { team: old, task: null, commands: [], push: "", again: false, before: [] };
@@ -192,10 +207,10 @@ export function openSession(folder = process.cwd()) {
     const planned = again ? old : start(old, name, wanted, now);
     checkBranch(planned, wanted);
     // Check the repository too, so that a task is not taken when the work cannot start.
-    await branches.check(findTask(planned, wanted));
+    const { there } = await branches.check(findTask(planned, wanted), look);
     const known = findTask(old, wanted);
     // A finished task that opened again can have no branch any more, because its work is in the main branch.
-    if (!again && !beginAgain && !known.commit && earlier(old, known).length && !await branches.isOnGitHub(known)) {
+    if (!again && !beginAgain && !known.commit && earlier(old, known).length && !there.has(known.branch)) {
       const ready = old.tasks.filter((task) => task.id !== wanted && task.state === "todo" && task.owner === known.owner && !waitsFor(old, task).length).map((task) => task.id);
       return { team: old, task: known, stopped: true, ready, before: earlier(old, known), commands: [], push: "", again };
     }
@@ -206,23 +221,23 @@ export function openSession(folder = process.cwd()) {
       return next;
     }, `Start ${wanted}`);
     const task = findTask(team, wanted);
-    const commands = await branches.startCommands(task, under(team, wanted));
-    const packages = packagesOfOthers(team, wanted, await branches.filesNamed(isPackageFile), await mergedCommits(team, { maxAge: 60_000 }));
+    const commands = await branches.startCommands(task, under(team, wanted), look);
+    const packages = packagesOfOthers(team, wanted, await branches.filesNamed(isPackageFile), await mergedCommits(team, { found: look }));
     return { team, task, again, before: earlier(team, task), packages, ...commands };
   }
 
   /** Marks a task as done, after a look at what its branch on GitHub really changed. */
   async function finishTask({ task: id, note, withoutCode = false, unsaved_ok: unsavedOk = false }) {
     const name = await me();
-    const old = theTeam(await project.read());
+    const { team: read, look } = await both(), old = theTeam(read);
     const wanted = id ? findTask(old, id).id : old.tasks.find((task) => task.state === "doing" && task.owner === findPerson(old, name).name)?.id;
     if (!wanted) throw new TeamError("You have no task in progress. Start one first. If you worked on one, somebody may have put it back: look at team_status.");
     const task = findTask(old, wanted);
     // Someone else's task, or one that nobody started, gets the clear answer of the rule before a look at Git.
     finish(old, name, wanted, {}, 0);
-    const work = await branches[withoutCode ? "noWork" : "pushedWork"](task, under(old, wanted), finished(old), { unsavedOk });
+    const work = await branches[withoutCode ? "noWork" : "pushedWork"](task, under(old, wanted), finished(old), { found: look, unsavedOk });
     const now = Date.now();
-    const merged = await mergedCommits(old);
+    const merged = await mergedCommits(old, { found: look });
     const team = await project.update((current) => {
       const next = finish(theTeam(current), name, wanted, { note, changed: work.files, commit: work.commit, merged, seen: old }, now);
       // The people whose work waited for this hear it from their own AI.
@@ -267,9 +282,10 @@ export function openSession(folder = process.cwd()) {
     me, view, work, onlyHere: branches.onlyHere, startTask, finishTask, savePlan,
     async previewPlan(plan) {
       await me();
-      const team = theTeam(await project.read()), next = dividePlan(team, plan), merged = await mergedOf(next.old.filter((task) => task.commit));
+      const { team: read, look } = await both(), team = theTeam(read);
+      const next = dividePlan(team, plan), merged = await mergedOf(next.old.filter((task) => task.commit), { found: look });
       // If GitHub does not answer, nobody knows, so there is no warning.
-      const names = await isEmpty() ? [] : await branches.check().then(() => branches.filesNamed((file) => file === ".gitignore" || isPackageFile(file))).catch(() => null);
+      const names = await isEmpty() ? [] : await branches.check(null, look).then(() => branches.filesNamed((file) => file === ".gitignore" || isPackageFile(file))).catch(() => null);
       const hasIgnore = !names || names.includes(".gitignore"), hasPackages = !names || names.some(isPackageFile);
       return { ...next, hasIgnore, hasPackages, unmerged: next.old.filter((task) => task.commit && !merged.includes(task.commit)) };
     },
