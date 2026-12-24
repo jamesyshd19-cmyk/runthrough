@@ -2,6 +2,19 @@
 
 ## Not released yet
 
+A new look:
+
+- Everything is new: the colours, the typeface, the icon and the marble with eyes. There is no dark theme now.
+- The page has three places: **Plan**, **Build** and **Demo**. Demo has Steps, Practice, Questions and Submission.
+- The top has one sentence that says what you do now, and one button. The left column is gone.
+- **Build** has one lane for each person. Press a task to open it. Work that is merged goes into the tube **main**.
+- The website is new too.
+- The page behind an invitation shows one step at a time.
+
+The app for your computer:
+
+- `runthrough app` gives Runthrough its own icon and its own window on Mac, Windows and Linux, for one project. With `--remove`, it takes the app away.
+
 More AIs:
 
 - A person with a different AI can join the team too. The join command has a third answer, "a different one". It does everything except the connection, and shows the command and a guide. Before, it stopped without Claude Code or Codex.
@@ -14,7 +27,7 @@ Joining and the website:
 - If Git is new on your computer, the join command shows how to set your name, and how to keep your email address private.
 - `runthrough setup` writes two files for the team's repository that connect the AI of each teammate.
 - One short link invites a friend, for example `https://runthrough-app.vercel.app/join/#ana/plant-pal`. The page shows each step, from GitHub to the first task, with the words for Mac, Windows or Linux. On a phone, it sends the link to a computer. The website does not learn the name of the project.
-- The **Build** page has **Copy the invitation**: a short message for the team chat with this link in it. The left column shows what each person does now.
+- The page of a team has **Copy the invitation**: a short message for the team chat with this link in it.
 - The website makes the link and the join command for your own repository. The window for this has three short steps, and it shows the rest only when you ask for it.
 - The first visit is clearer: the website names the problem, the example explains itself, and the setup starts without a repository.
 - The website says what each person needs: a GitHub account and their own AI. It says which ChatGPT and Claude plans include Codex and Claude Code.
@@ -24,11 +37,11 @@ Joining and the website:
 The page of a team:
 
 - The first steps are clearer: join, connect your AI, invite your friends, give the plan, ask for a task. A finished step has a check, and one filled button shows what to do first. **Connect your AI** begins with the line for your AI and has a sentence that tests the connection.
-- The board shows the difference between work in progress, tasks that are ready to start and tasks that wait. The names of files and branches are one step away, so the board is shorter.
+- The board shows the difference between work in progress, tasks that are ready to start and tasks that wait. A press on a task shows its files and its branch.
 
 When an AI stops in the middle, for example because it has no usage left:
 
-- The **Build** page has **My AI stopped**. It shows if your work is on GitHub. If not, it shows the exact lines that save it without an AI.
+- The page has **My AI stopped**. It shows if your work is on GitHub. If not, it shows the exact lines that save it without an AI.
 - A task in progress goes to a teammate in one step. Before, you had to put it back first.
 - The AI of the teammate hears who worked on the task before, and looks at that work first. If GitHub has no branch, the task does not start: the AI asks for the work, and names other tasks that can start. It begins again only when the person says so.
 - The teammate can finish the task when its branch stands on finished work of the first person. Before, Runthrough refused it and said to undo that work.
