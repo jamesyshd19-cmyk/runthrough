@@ -1,0 +1,248 @@
+// "runthrough app" writes a launcher for one of three systems. Each system can check all the texts,
+// and the last tests make the real launcher of this system, in a home folder of their own.
+import { after, before, describe, test } from "node:test";
+import assert from "node:assert/strict";
+import { execFile, execFileSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { createServer, get, request } from "node:http";
+import { tmpdir } from "node:os";
+import { delimiter, dirname, join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
+import { desktopEntry, findServer, icns, ico, infoPlist, lastingNode, lastingPath, launchScript, placesFor, serveWindows, shellWord, shortcut, windowCommand } from "../scripts/app.mjs";
+import { serve } from "../scripts/serve.mjs";
+
+const cli = fileURLToPath(new URL("../scripts/cli.mjs", import.meta.url));
+const WINDOWS = process.platform === "win32";
+const HARD = `/a b/it's "50%" $HOME \`x\` \\n; rm -rf é`;
+
+const temporary = (t) => {
+  const folder = realpathSync.native(mkdtempSync(join(tmpdir(), "runthrough app ")));
+  t.after(() => rmSync(folder, { recursive: true, force: true, maxRetries: 10 }));
+  return folder;
+};
+const status = (url, path, options = {}) => new Promise((resolve, reject) => {
+  request(new URL(url), { ...options, path }, (answer) => { answer.resume(); resolve({ status: answer.statusCode, type: answer.headers["content-type"] }); }).on("error", reject).end();
+});
+/** A port with free ones after it, most probably. */
+async function freePort() {
+  const { server, url } = await serve(0, tmpdir());
+  await new Promise((done) => server.close(done));
+  return Math.min(Number(new URL(url).port), 65_000);
+}
+
+test("the shell reads a path with quotes and spaces as one word", { skip: WINDOWS }, () => {
+  assert.equal(shellWord("it's"), "'it'\\''s'");
+  assert.equal(execFileSync("/bin/sh", ["-c", `printf %s ${shellWord(HARD)}`], { encoding: "utf8" }), HARD);
+});
+
+test("the launcher finds Node.js again if it moved, and starts the right file", { skip: WINDOWS }, (t) => {
+  const folder = temporary(t), places = join(folder, "it's \"here\"");
+  const node = join(places, "node");
+  mkdirSync(places);
+  writeFileSync(node, '#!/bin/sh\nprintf "%s|" "$@"\n');
+  chmodSync(node, 0o755);
+  for (const [platform, before] of [["linux", ""], ["darwin", "../Resources/"]]) for (const known of [node, "/gone/node"]) {
+    const launch = join(places, "launch");
+    writeFileSync(launch, launchScript({ node: known, path: `${places}:/usr/bin:/bin`, platform }), { mode: 0o755 });
+    assert.equal(execFileSync(launch, { encoding: "utf8", env: {} }), `${places}/${before}app/scripts/cli.mjs|app|--start|`);
+  }
+});
+
+test("a Linux desktop reads the launcher path as it is", () => {
+  const entry = desktopEntry({ launch: HARD, icon: HARD });
+  const value = (name) => new RegExp(`^${name}=(.*)$`, "m").exec(entry)[1].replace(/\\(.)/g, (_, sign) => (sign === "n" ? "\n" : sign));
+  assert.equal(value("Icon"), HARD);
+  // The specification: first the text of the file, then the quotes, then the "%" codes.
+  const [, quoted] = /^"((?:[^"`$\\]|\\["`$\\])*)"$/.exec(value("Exec"));
+  assert.equal(quoted.replace(/\\(.)/g, "$1").replaceAll("%%", "%"), HARD);
+  assert.match(entry, /^\[Desktop Entry\]\n/);
+});
+
+test("the Windows shortcut quotes a path with spaces", () => {
+  const { top, entry } = placesFor("win32", { LOCALAPPDATA: "C:\\Users\\Ana O'Neil\\AppData\\Local", APPDATA: "C:\\Users\\Ana O'Neil\\AppData\\Roaming" }, "C:\\Users\\Ana O'Neil");
+  assert.equal(entry, "C:\\Users\\Ana O'Neil\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Runthrough.lnk");
+  assert.deepEqual(shortcut({ node: "C:\\Program Files\\nodejs\\node.exe", top }), {
+    target: "C:\\Program Files\\nodejs\\node.exe",
+    words: "\"C:\\Users\\Ana O'Neil\\AppData\\Local\\Runthrough\\app\\scripts\\cli.mjs\" app --start",
+    icon: "C:\\Users\\Ana O'Neil\\AppData\\Local\\Runthrough\\Runthrough.ico,0",
+  });
+});
+
+test("each system has its own places", () => {
+  assert.equal(placesFor("darwin", {}, "/Users/ana").launch, "/Users/ana/Applications/Runthrough.app/Contents/MacOS/Runthrough");
+  assert.equal(placesFor("linux", {}, "/home/ana").entry, "/home/ana/.local/share/applications/runthrough.desktop");
+  assert.equal(placesFor("linux", { XDG_DATA_HOME: "/data" }, "/home/ana").top, "/data/runthrough");
+  assert.equal(placesFor("linux", { XDG_DATA_HOME: "not/absolute" }, "/home/ana").top, "/home/ana/.local/share/runthrough");
+  assert.match(infoPlist("1.2.3"), /<key>CFBundleShortVersionString<\/key><string>1\.2\.3<\/string>/);
+});
+
+test("the page gets a window of its own with Chrome or Edge, and a normal tab without them", () => {
+  const url = "http://127.0.0.1:4173/", words = [`--app=${url}`, "--window-size=1100,720"];
+  const only = (path) => (file) => file === path;
+  const edge = "/Applications/Microsoft Edge.app", chrome = "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe";
+  assert.deepEqual(windowCommand(url, { platform: "darwin", env: {}, home: "/Users/ana", exists: only(edge) }), ["open", ["-na", edge, "--args", ...words]]);
+  assert.deepEqual(windowCommand(url, { platform: "win32", env: { ProgramFiles: "C:\\Program Files" }, home: "C:\\Users\\Ana", exists: only(chrome) }), [chrome, words]);
+  assert.deepEqual(windowCommand(url, { platform: "linux", env: { PATH: "/usr/local/bin:/usr/bin" }, home: "/home/ana", exists: only("/usr/bin/chromium") }), ["/usr/bin/chromium", words]);
+  for (const [platform, command] of [["darwin", "open"], ["win32", "explorer.exe"], ["linux", "xdg-open"]]) {
+    assert.deepEqual(windowCommand(url, { platform, env: {}, home: "/home/ana", exists: () => false }), [command, [url]]);
+  }
+});
+
+test("the launcher keeps only places that stay", (t) => {
+  assert.equal(lastingPath("/a/node_modules/.bin:/npm/run-script/lib/node-gyp-bin:/run/fnm_multishells/1/bin:bin::/opt/homebrew/bin:/usr/bin"), "/opt/homebrew/bin:/usr/bin");
+  const top = temporary(t), name = WINDOWS ? "node.exe" : "node";
+  const [version, temp, stays] = ["Cellar", "fnm_multishells", "bin"].map((part) => join(top, part));
+  for (const folder of [version, temp, stays]) { mkdirSync(folder); writeFileSync(join(folder, name), ""); }
+  const real = (file) => (file.startsWith(top) ? "the same file" : file);
+  assert.equal(lastingNode(join(version, name), [temp, stays].join(delimiter), real), join(stays, name));
+  assert.equal(lastingNode(join(version, name), "/other", real), join(version, name));
+});
+
+test("the icon files hold the whole picture", () => {
+  const png = readFileSync(new URL("../assets/icon-512.png", import.meta.url));
+  const mac = icns(png), windows = ico(png, 192);
+  assert.equal(mac.readUInt32BE(4), mac.length);
+  assert.equal(mac.readUInt32BE(12), mac.length - 8);
+  assert.deepEqual(mac.subarray(16), png);
+  assert.equal(windows.readUInt32LE(14), png.length);
+  assert.deepEqual(windows.subarray(windows.readUInt32LE(18)), png);
+});
+
+test("the server gives the files of the page and nothing else", async (t) => {
+  const { server, url } = await serve(0, temporary(t));
+  t.after(() => { server.close(); server.closeAllConnections(); });
+  const types = {
+    "/": "text/html; charset=utf-8", "/styles.css": "text/css; charset=utf-8", "/src/app.js": "text/javascript; charset=utf-8",
+    "/assets/icon.svg": "image/svg+xml; charset=utf-8", "/assets/icon-192.png": "image/png", "/assets/figtree.woff2": "font/woff2",
+    "/assets/app.webmanifest": "application/manifest+json; charset=utf-8",
+  };
+  for (const [path, type] of Object.entries(types)) assert.deepEqual(await status(url, path), { status: 200, type }, path);
+  for (const path of ["/package.json", "/scripts/cli.mjs", "/assets/", "/assets/figtree-LICENSE.txt", "/assets/../package.json", "/assets/%2e%2e/package.json", "/assets/..%2fpackage.json",
+    "/src/../.git/config", "//etc/passwd", "/assets/icon.svg/", "/assets/.hidden.png", "/api/window", "/app-window.js", "/toString", "/__proto__"]) assert.equal((await status(url, path)).status, 404, path);
+
+  // Each picture that the page and the manifest name is there.
+  const manifest = await (await fetch(`${url}assets/app.webmanifest`)).json();
+  assert.equal(new URL(manifest.start_url, `${url}assets/`).href, url);
+  for (const { src } of manifest.icons) assert.equal((await status(url, `/assets/${src}`)).status, 200, src);
+  assert.match(await (await fetch(url)).text(), /manifest-src 'self'/);
+});
+
+describe("the server of the app window", () => {
+  test("a second start finds the first server, also when a different program has the port", async (t) => {
+    const folder = temporary(t), first = await freePort();
+    const other = createServer((request, response) => response.end("{}")).listen(first, "127.0.0.1");
+    // Two clicks at the same time.
+    const servers = await Promise.all([1, 2].map(() => serveWindows(folder, { first, end() {} })));
+    t.after(() => { for (const server of [other, ...servers.filter(Boolean)]) { server.close(); server.closeAllConnections(); } });
+    assert.equal(servers.filter(Boolean).length, 1);
+    const url = await findServer(folder, first);
+    assert.equal(Number(new URL(url).port), servers.find(Boolean).address().port);
+    assert.equal(await serveWindows(folder, { first, end() {} }), null);
+    assert.equal(await findServer(temporary(t), first), "", "another project is not the same");
+  });
+
+  test("it lives as long as a window is open", async (t) => {
+    let ended = 0;
+    const server = await serveWindows(temporary(t), { first: await freePort(), grace: 400, end: () => ended++ });
+    t.after(() => { server.close(); server.closeAllConnections(); });
+    const url = `http://127.0.0.1:${server.address().port}/`;
+    assert.match(await (await fetch(url)).text(), /<script type="module" src="\/app-window\.js">/);
+    assert.match(await (await fetch(`${url}app-window.js`)).text(), /new EventSource\("\/api\/window"\)/);
+    const open = () => new Promise((resolve) => { const it = get(`${url}api/window`, (answer) => { answer.on("error", () => {}); answer.resume(); resolve(() => it.destroy()); }); });
+    const [closeOne, closeTwo] = [await open(), await open()];
+    closeOne();
+    await delay(900);
+    assert.equal(ended, 0);
+    closeTwo();
+    await delay(100);
+    assert.equal(ended, 0, "a reload is not the end");
+    await delay(900);
+    assert.equal(ended, 1);
+  });
+
+  test("another website cannot stop it", async (t) => {
+    let ended = 0;
+    const server = await serveWindows(temporary(t), { first: await freePort(), end: () => ended++ });
+    t.after(() => { server.close(); server.closeAllConnections(); });
+    const url = `http://127.0.0.1:${server.address().port}/`;
+    for (const method of ["DELETE", "POST"]) assert.equal((await status(url, "/api/window", { method })).status, 405);
+    assert.equal((await status(url, "/api/window", { method: "DELETE", headers: { "X-Runthrough": "1", Host: "evil.example" } })).status, 403);
+    assert.equal(ended, 0);
+    assert.equal((await status(url, "/api/window", { method: "DELETE", headers: { "X-Runthrough": "1" } })).status, 204);
+    assert.equal(ended, 1);
+  });
+});
+
+describe("the real launcher of this system", { concurrency: 1 }, () => {
+  let top, project, env, places, first;
+  const run = (script, words, cwd = project) => new Promise((resolve) => {
+    execFile(process.execPath, [script, "app", ...words], { cwd, env, encoding: "utf8", timeout: 60_000 }, (error, stdout, stderr) => resolve({ status: error ? error.code : 0, stdout, stderr }));
+  });
+  const installed = () => join(places.data, "app", "scripts", "cli.mjs");
+
+  before(async () => {
+    top = realpathSync.native(mkdtempSync(join(tmpdir(), "runthrough home ")));
+    project = join(top, WINDOWS ? "Ana's project" : `Ana's "best" $HOME project`);
+    mkdirSync(project);
+    first = await freePort();
+    const { NODE_TEST_CONTEXT, ...rest } = process.env; // The tests set NO_OPEN, so no window opens.
+    env = { ...rest, HOME: top, USERPROFILE: top, LOCALAPPDATA: join(top, "Local"), APPDATA: join(top, "Roaming"), XDG_DATA_HOME: join(top, "data"), NO_OPEN: "1", PORT: String(first) };
+    places = placesFor(process.platform, env, top);
+  });
+  after(async () => {
+    if (existsSync(places.data)) await run(cli, ["--remove"]);
+    rmSync(top, { recursive: true, force: true, maxRetries: 10 });
+  });
+
+  test("it never replaces something that it did not make", async (t) => {
+    for (const path of [places.top, places.entry].filter(Boolean)) {
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, "mine");
+      for (const words of [[], ["--remove"]]) {
+        const { status, stderr } = await run(cli, words);
+        assert.equal(status, 1);
+        assert.match(stderr, /Runthrough did not make it/);
+        assert.equal(readFileSync(path, "utf8"), "mine");
+      }
+      rmSync(path);
+    }
+    if (WINDOWS) return t.diagnostic("A link needs more rights on Windows.");
+    symlinkSync(project, places.top);
+    assert.equal((await run(cli, [])).status, 1);
+    assert.deepEqual(readdirSync(project), []);
+    rmSync(places.top);
+  });
+
+  test("it is made, starts one server for the project, and goes away with it", async () => {
+    for (const time of ["new", "again"]) {
+      const { status, stdout, stderr } = await run(cli, []);
+      assert.equal(status, 0, stderr);
+      assert.ok(stdout.includes(project), time);
+    }
+    assert.equal(JSON.parse(readFileSync(join(places.data, "launcher.json"), "utf8")).folder, project);
+    assert.deepEqual(readdirSync(dirname(places.top)).filter((name) => name.startsWith(".runthrough-")), []);
+    if (places.entry) assert.ok(existsSync(places.entry));
+
+    // From another folder, as when a person clicks. On Windows the shortcut starts this same file.
+    const click = () => (places.launch
+      ? new Promise((resolve, reject) => { execFile(places.launch, { cwd: "/", env, encoding: "utf8", timeout: 60_000 }, (error, stdout) => (error ? reject(error) : resolve(stdout.trim()))); })
+      : run(installed(), ["--start"], top).then(({ stdout }) => stdout.trim()));
+    const urls = [...await Promise.all([click(), click()]), await click()];
+    assert.match(urls[0], /^http:\/\/127\.0\.0\.1:\d+\/$/);
+    assert.equal(new Set(urls).size, 1, urls.join());
+    assert.equal((await (await fetch(`${urls[0]}api/team`)).json()).ok, false); // This folder has no Git.
+
+    assert.match((await run(cli, ["--remove"])).stdout, /not with your apps any more/);
+    for (const path of [places.top, places.entry].filter(Boolean)) assert.ok(!existsSync(path), path);
+    assert.equal(await findServer(project, first), "");
+    assert.ok(existsSync(project));
+    assert.match((await run(cli, ["--remove"])).stdout, /Nothing has changed/);
+  });
+
+  test("it says what is wrong", async () => {
+    const { status, stderr } = await run(cli, ["--delete"]);
+    assert.equal(status, 1);
+    assert.match(stderr, /app --remove/);
+  });
+});

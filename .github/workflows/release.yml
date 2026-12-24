@@ -1,0 +1,52 @@
+# A tag such as v0.4.0 makes a draft. A person looks at it and publishes it.
+name: Draft release
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm test
+      - run: npm run build
+      - if: matrix.os == 'ubuntu-latest'
+        run: npm run test:browser
+
+  draft:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # Only this job can write, and it runs no code of the project.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pack the files that package.json names, and make a draft
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          test "$tag" = "v$(jq -r .version package.json)"
+          zip="runthrough-${tag#v}.zip"
+          git archive --format=zip --prefix=Runthrough/ -o "$zip" HEAD LICENSE README.md package.json $(jq -r '.files[]' package.json)
+          unzip -tq "$zip"
+          sha256sum "$zip" > SHA256SUMS
+          gh release create "$tag" "$zip" SHA256SUMS --verify-tag --draft --prerelease --title "Runthrough ${tag#v}" \
+            --notes "Needs Node.js 22 or later and Git. Unzip it. Then type this in your project: node <the folder>/scripts/cli.mjs app. It does not update itself. Commit $GITHUB_SHA."
