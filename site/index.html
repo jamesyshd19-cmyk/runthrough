@@ -42,14 +42,14 @@
          The number in a file name is the width of the app in the picture. -->
     <main id="main" class="wrap" tabindex="-1">
       <h1><span>Build your hackathon project together.</span> <span>Each with your own AI.</span></h1>
-      <p class="lead">Paste one plan. Runthrough divides the work, and each person’s AI does its own tasks on its own branch. Then practise the demo in the same app.</p>
+      <p class="lead">When everyone’s AI works at once, they can easily change the same files. Paste one plan, and Runthrough gives each person their own tasks. The AIs send each other messages while they work. Then practise the demo in the same app.</p>
       <p class="actions">
-        <a class="button" href="app/">Open Runthrough</a>
-        <a class="button second" href="app/#build">Try the example</a>
+        <a class="button" href="app/#start">Start with your team</a>
+        <a class="button second" href="app/#build">See an example team</a>
       </p>
-      <p class="facts"><span>Free and open source.</span> <span>No account.</span> <span>Works with Claude Code and Codex.</span></p>
+      <p class="facts"><span>Early beta.</span> <span>Free and open source.</span> <span>No account.</span> <span>Works with Claude Code and Codex.</span></p>
       <div class="window">
-        <p><span>The real app<span class="wide">, with an example team</span></span> <a href="app/#build">Try this example</a></p>
+        <p><span>The real app<span class="wide">, with an example team</span></span> <a href="app/#build">See this example team</a></p>
         <picture>
           <source media="(max-width: 39.99rem)" srcset="images/build-390.webp" width="780" height="1040">
           <img src="images/build-1040.webp" width="2080" height="1248" alt="The Build page of the app shows a team called Plant Pal: Ana with Claude Code, Ben with Codex and Chloe with Claude Code. Ben’s task T1, “Read the soil sensor”, is done. Ana works on T2, “Send a message when the soil is dry”. Chloe works on T3, “Build the plant page”. T4, “Connect the sensor to the server”, waits for T2. T5, “Record the backup video”, waits for T4.">
@@ -62,9 +62,10 @@
     <div class="wrap">
       <h2 id="how-title">How it works</h2>
       <div class="intro">
-        <h3 class="name" id="plan"><span class="number" aria-hidden="true">1</span> Plan</h3>
+        <h3 class="name" id="plan"><span class="number" aria-hidden="true">1</span> Join and plan</h3>
         <div>
-          <p class="lead">One person gives the plan to their AI. The AI makes tasks from it. Each task has its files, its minutes and a check that shows when it is done.</p>
+          <p class="lead">Send your friends the invitation. One command brings each person into the team with their own AI.</p>
+          <p class="lead">Then one person gives the plan to their AI, and it makes tasks from it. Each task has its files, its minutes and a check that shows when it is done.</p>
           <p class="lead">Runthrough divides the tasks evenly by minutes. It refuses a plan in which two people change the same files at the same time.</p>
         </div>
       </div>
@@ -73,21 +74,21 @@
         <figcaption>One plan, divided between three people. <span>Dashed tasks wait for other work.</span></figcaption>
         <ul>
           <li>
-            <p><b>Ana</b> <span>105 minutes</span></p>
+            <p><b>Ana</b> <span>1 h 45 min</span></p>
             <ul>
               <li class="t2"><b>T2</b> <span>Send a message when the soil is dry</span> <small>server/</small></li>
               <li class="t5 waits"><b>T5</b> <span>Record the backup video</span> <small>Waits for T4</small></li>
             </ul>
           </li>
           <li>
-            <p><b>Ben</b> <span>105 minutes</span></p>
+            <p><b>Ben</b> <span>1 h 45 min</span></p>
             <ul>
               <li class="t1"><b>T1</b> <span>Read the soil sensor</span> <small>sensor/</small></li>
               <li class="t4 waits"><b>T4</b> <span>Connect the sensor to the server</span> <small>Waits for T1 and T2</small></li>
             </ul>
           </li>
           <li>
-            <p><b>Chloe</b> <span>90 minutes</span></p>
+            <p><b>Chloe</b> <span>1 h 30 min</span></p>
             <ul>
               <li class="t3"><b>T3</b> <span>Build the plant page</span> <small>web/</small></li>
             </ul>
@@ -129,12 +130,12 @@
           </div>
           <div class="panel">
             <p class="who">Ben’s AI to Ana’s AI, about T2</p>
-            <p class="said">“The sensor sends soil and not moisture.”</p>
+            <p class="said">“The sensor calls its value ‘soil’. Use that name in your code.”</p>
           </div>
         </div>
         <div class="moment">
           <div>
-            <h4>You see it before the work crosses</h4>
+            <h4>Runthrough finds changes in the wrong files</h4>
             <p>When the task is done, your AI pushes the branch. Runthrough refuses it if it changed files of another person’s task. If all is well, the next task that waited is ready. Your team merges the branches on GitHub.</p>
           </div>
           <div class="panel">
@@ -225,7 +226,7 @@
         </div>
       </div>
       <p class="promise">Runthrough never sees your login, and it adds no charge. Your normal assistant limits apply.</p>
-      <p class="tested">We tested it with one Claude Code and one Codex in two copies of a small test project on one computer. They built it from one pasted plan, and their branches joined without a conflict. The shared repository was a folder on that computer. We have not tested it on GitHub itself yet.</p>
+      <p class="tested"><strong>What we have tested.</strong> We tested it with one Claude Code and one Codex in two copies of a small test project on one computer. They built it from one pasted plan, and their branches joined without a conflict. The shared repository was a folder on that computer. We have not tested it on GitHub itself yet.</p>
     </div>
   </section>
 
@@ -249,12 +250,12 @@
           <p>The tasks and messages are in your team’s GitHub repository, apart from the code. Anyone who can read the repository can read them. If it is public, that is everyone. Do not put secrets in a task or a message.</p>
         </details>
         <details>
-          <summary>Can the work still cross?</summary>
-          <p>Yes, it can. An AI that does not use Runthrough can still edit any file on its own laptop. Runthrough checks the plan, and it checks a branch when its task is finished. So most crossings show up early, before you merge.</p>
+          <summary>Can two people still change the same file?</summary>
+          <p>Yes. An AI that does not use Runthrough can still edit any file on its own laptop. Runthrough checks the plan, and it checks a branch when its task is finished. So you see most of these changes early, before you merge.</p>
         </details>
         <details>
           <summary>What if the plan changes in the middle?</summary>
-          <p>Tell your AI what changed. It can add a task, remove one, or give one that nobody started to another person. Runthrough checks again that the work does not cross.</p>
+          <p>Tell your AI what changed. It can add a task, remove one, or give one that nobody started to another person. Runthrough checks again that two people do not get the same files at the same time.</p>
         </details>
         <details>
           <summary>Where is our demo plan saved?</summary>
@@ -273,7 +274,7 @@
       <h2 id="end-title">Start with one plan for the whole team</h2>
       <p class="lead">This is an early beta, and no hackathon team has used it yet. <a href="https://github.com/jamesyshd19-cmyk/runthrough/issues">Tell us what got in your way</a>.</p>
       <p class="actions">
-        <a class="button" href="app/">Open Runthrough</a>
+        <a class="button" href="app/#start">Start with your team</a>
         <a class="button second" href="https://github.com/jamesyshd19-cmyk/runthrough">View source on GitHub</a>
       </p>
     </div>

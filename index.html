@@ -20,7 +20,7 @@
     <aside id="rail" class="rail" aria-label="What to do next">
       <div class="rail-body">
         <div>
-          <h1 class="wordmark">Runthrough</h1>
+          <h1 id="wordmark" class="wordmark">Runthrough</h1>
           <p class="tagline">Plan, build and practise together.</p>
         </div>
         <div class="next-up for-build">
@@ -33,6 +33,10 @@
           <div id="team-buttons" class="rail-buttons">
             <button type="button" id="team-act" class="on-colour strong"></button>
           </div>
+        </div>
+        <div id="rail-team" class="rail-team for-build" hidden>
+          <h3 id="rail-team-heading">Team</h3>
+          <ul id="rail-people" aria-labelledby="rail-team-heading"></ul>
         </div>
         <div class="next-up for-demo">
           <p id="next-count" class="next-count"></p>
@@ -67,6 +71,7 @@
         <div id="team-tools" class="tools" hidden>
           <p id="team-checked" class="hint team-checked"></p>
           <button type="button" id="team-check">Check now</button>
+          <button type="button" id="team-invite">Invite</button>
           <button type="button" id="team-connect">Connect your AI</button>
         </div>
       </header>
@@ -94,7 +99,7 @@
         <!-- Build: who does what, and the messages between the team and their AIs -->
         <div id="view-build" class="view">
           <div id="team-example" class="team-bar" hidden>
-            <p><b>This is an example team.</b> You see it as Ana does.</p>
+            <p><b>This is an example.</b> Three friends build a plant alarm. Each row is one person, and their AI does the tasks in that row. You see Ana’s page.</p>
             <button type="button" id="team-use" class="primary">Use it with your team</button>
           </div>
           <p id="team-problem" class="notice team-problem" role="status" hidden></p>
@@ -124,8 +129,19 @@
             <ol class="ai-steps team-steps">
               <li>
                 <h3>Everyone joins</h3>
-                <p class="hint">Each person starts Runthrough in their own copy of the repository, joins here, and connects their AI.</p>
-                <p id="team-joined" class="team-joined"></p>
+                <p class="hint">Each person joins on their own computer, with their own AI.</p>
+                <div id="invite-place">
+                  <div id="invite" class="invite">
+                    <ul id="team-joined" class="team-joined" aria-label="In the team"></ul>
+                    <div id="invite-actions" class="invite-actions">
+                      <button type="button" id="copy-invite" class="primary">Copy the invitation</button>
+                      <a id="invite-access" class="outside" target="_blank" rel="noopener">Let friends push on GitHub (owner only)<span class="visually-hidden"> (opens a new tab)</span></a>
+                    </div>
+                    <p id="invite-status" class="plan-status" role="status"></p>
+                    <textarea id="invite-copy" rows="6" readonly aria-label="The invitation" hidden></textarea>
+                    <p id="invite-note" class="hint"></p>
+                  </div>
+                </div>
                 <div id="join-place"></div>
                 <button type="button" id="start-connect">Connect your AI</button>
               </li>
@@ -190,6 +206,12 @@
             <p class="hint">Start it with the goal of this project and one step for each person.</p>
             <div class="actions"><button type="button" id="team-to-demo">Plan the demo with this team</button></div>
           </section>
+        </div>
+
+        <!-- The website, before the visitor writes something. It shows on Demo and on Practice. -->
+        <div id="demo-example" class="team-bar" hidden>
+          <p>This is your own empty demo plan.</p>
+          <button type="button" id="show-example" class="primary">Show the Plant Pal demo</button>
         </div>
 
         <!-- Demo -->
@@ -326,14 +348,32 @@
       <h2 id="setup-title">Use it with your team</h2>
       <button type="button" class="close icon icon-close" aria-label="Close"></button>
     </div>
-    <p class="hint">Each person does this on their own computer, with their own AI. You need Node.js 22 or newer, Git, and one shared GitHub repository.</p>
+    <p class="hint">Each person needs a computer with <a href="https://nodejs.org" target="_blank" rel="noopener">Node.js 22 or newer<span class="visually-hidden"> (opens a new tab)</span></a>, <a href="https://git-scm.com" target="_blank" rel="noopener">Git<span class="visually-hidden"> (opens a new tab)</span></a>, and <a href="https://code.claude.com/docs/en/overview" target="_blank" rel="noopener">Claude Code<span class="visually-hidden"> (opens a new tab)</span></a> or <a href="https://developers.openai.com/codex/" target="_blank" rel="noopener">Codex<span class="visually-hidden"> (opens a new tab)</span></a>.</p>
     <ol class="ai-steps team-steps">
-      <li>
+      <!-- The website shows the short path. The page of a team shows the commands to connect an AI by hand. -->
+      <li class="on-website">
+        <h3>Choose your team’s repository</h3>
+        <div>
+          <label for="setup-repository">Your team’s repository on GitHub</label>
+          <input id="setup-repository" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ana/plant-pal" aria-describedby="setup-repository-problem">
+          <p id="setup-repository-problem" class="form-problem" role="alert"></p>
+        </div>
+        <p class="hint">No repository yet? <a href="https://github.com/new" target="_blank" rel="noopener">Make one on GitHub<span class="visually-hidden"> (opens a new tab)</span></a> and select “Add a README”.</p>
+        <p class="hint">The owner adds each friend under Settings, Collaborators. Each friend accepts on GitHub.</p>
+        <a id="setup-access" class="outside" target="_blank" rel="noopener" hidden>Open these settings on GitHub<span class="visually-hidden"> (opens a new tab)</span></a>
+      </li>
+      <li class="on-website">
+        <h3>Everyone runs this command</h3>
+        <div class="command"><code id="setup-join"></code><button type="button" id="copy-join" aria-label="Copy the command that joins the team">Copy</button></div>
+        <p class="hint">It copies the project, adds you to the team and connects your AI.</p>
+        <div id="setup-invite"></div>
+      </li>
+      <li class="on-team">
         <h3>In your team’s repository, run</h3>
         <div class="command"><code id="setup-run"></code><button type="button" id="copy-run" aria-label="Copy the command that starts Runthrough">Copy</button></div>
-        <p id="setup-run-hint" class="hint">This page opens again, with your own team. Join there.</p>
+        <p class="hint">You already did this. Use it again to open this page another day.</p>
       </li>
-      <li>
+      <li class="on-team">
         <h3>Add Runthrough to your AI</h3>
         <dl class="ai-apps">
           <div><dt>Claude Code</dt><dd class="command"><code id="setup-claude"></code><button type="button" id="copy-claude" aria-label="Copy the command for Claude Code">Copy</button></dd></div>
@@ -341,7 +381,7 @@
         </dl>
         <p class="hint">Then start your AI in the same repository.</p>
       </li>
-      <li id="setup-plan">
+      <li id="setup-plan" class="on-website">
         <h3>One person gives the plan to their AI</h3>
         <p class="hint">Do this when everyone has joined. The text stays on this page until you copy it.</p>
       </li>
@@ -349,8 +389,21 @@
         <h3>Each person asks for their next task</h3>
         <div class="command"><span id="setup-next"></span><button type="button" id="copy-setup-next" aria-label="Copy the words for the next task">Copy</button></div>
       </li>
+      <li class="on-website">
+        <h3>See your own board</h3>
+        <div class="command"><code id="setup-board"></code><button type="button" id="copy-board" aria-label="Copy the command that opens your board">Copy</button></div>
+        <p class="hint">Run it in the folder of your project. This website shows only the example.</p>
+      </li>
     </ol>
     <p id="setup-status" class="hint" role="status"></p>
+  </dialog>
+
+  <!-- The invitation is in the first step until there is a plan, and then here -->
+  <dialog id="invite-dialog" aria-labelledby="invite-title">
+    <div class="dialog-top">
+      <h2 id="invite-title">Invite a friend</h2>
+      <button type="button" class="close icon icon-close" aria-label="Close"></button>
+    </div>
   </dialog>
 
   <!-- One task of the team: for what a person decides, and not their AI -->

@@ -2,18 +2,17 @@
 // On a person's own computer it asks the small server in their repository, and nothing else.
 // On the public website it asks nobody: there it shows an example.
 import { CONNECT_COMMANDS, hasContent } from "../assist.js";
+import { accessPage, invitation, joinCommand, readRepository, repositoryName } from "../invite.js";
 import { LIMITS, createStep } from "../plan.js";
 import { exampleTeam } from "../team-example.js";
 import { NAME_TAKEN, waitsFor } from "../team.js";
-import { $, ask, keepFocus, make } from "./dom.js";
+import { $, ask, isLive, keepFocus, make } from "./dom.js";
 import { app, onDraw, replaceWithUndo } from "./state.js";
-import { drawBoard, drawMessages, tick } from "./team-board.js";
-import { aloneNote, checked, count, listNames, nextThing, planWords, progress, stateOf, unread } from "./team-words.js";
-import { currentView, onView, openView } from "./views.js";
+import { drawBoard, drawMessages, drawPeople, tick } from "./team-board.js";
+import { aloneNote, checked, count, nextThing, planWords, progress, stateOf, unread } from "./team-words.js";
+import { currentView, nameProject, onView, openView } from "./views.js";
 
-const isLive = document.querySelector('meta[name="runthrough-team"]')?.content === "on";
 const CHECK_MS = 15_000;
-const LONG_GOAL = 80; // Letters. A longer goal is smaller, so that the board stays on the first screen.
 const WAIT_MS = 60_000; // The server asks GitHub, and the internet at a hackathon can be slow.
 const NO_ANSWER = "Runthrough does not answer. Look at the terminal where you started it, and start it again if it stopped.";
 const RUN = CONNECT_COMMANDS.claude.split(" -- ")[1]; // The command that the assistants run also opens this page.
@@ -100,7 +99,9 @@ function draw() {
   $("team-problem").textContent = problem && view ? `The last check failed, so this board can be old. ${problem}` : problem;
   $("team-empty").hidden = !view?.empty;
   $("team-place").textContent = view?.repository ? `Project in ${view.repository}` : "Project";
-  $("team-name").textContent = team?.name || view?.repository?.split("/").at(-1) || "Your team";
+  const name = team?.name || view?.repository?.split("/").at(-1) || "";
+  $("team-name").textContent = name || "Your team";
+  nameProject("build", name);
   $("team-footer").textContent = isLive
     ? "The board is kept in your team’s Git repository. Everyone who can read the repository can read it."
     : "This is an example. The page sends nothing.";
@@ -111,16 +112,17 @@ function draw() {
   $("join-form").hidden = isMember;
   $("team-join").hidden = !view || isMember || !hasTasks;
   $("team-start").hidden = !view || hasTasks;
-  $("team-joined").hidden = !team?.people.length;
-  const joined = (team?.people ?? []).map(({ name, agent }) => `${name}${name === view.me ? " (you)" : ""}${agent ? `, with ${agent}` : ""}`);
-  $("team-joined").textContent = `In the team: ${listNames(joined)}.`;
+  $("team-joined").hidden = !isLive || !team?.people.length;
+  $("rail-team").hidden = !hasTasks;
   $("team-build").hidden = !hasTasks;
   $("team-alone").textContent = isLive && hasTasks ? aloneNote(view) : "";
   $("team-connect").hidden = !hasTasks; // The first step has the same button.
+  $("team-invite").hidden = !hasTasks || !isMember;
   $("team-messages").hidden = !hasTasks && !team?.messages.length;
   $("say-form").hidden = !isLive || !isMember;
   drawDemoLink();
   drawPlanForm(team, isMember);
+  drawInvite(hasTasks, isMember);
 
   if (team) drawTeam(team, hasTasks, isMember);
   drawRail();
@@ -151,6 +153,32 @@ function drawPlanForm(team, isMember) {
   $("copy-plan").disabled = isLate;
 }
 
+/** The invitation moves too: from the first step to its own dialog, or to the setup of the website. */
+function drawInvite(hasTasks, isMember) {
+  const place = !isLive ? $("setup-invite") : hasTasks ? $("invite-dialog") : $("invite-place");
+  if (!hasTasks || !isMember) $("invite-dialog").close();
+  if ($("invite").parentElement !== place) {
+    const hadFocus = $("invite").contains(document.activeElement);
+    place.append($("invite"));
+    clearInvite();
+    if (hadFocus) $("team-invite").focus();
+  }
+  const repository = repositoryName(view?.repository);
+  const canInvite = !isLive || Boolean(repository);
+  $("invite-actions").hidden = !isMember || !canInvite;
+  $("invite-access").hidden = !isLive;
+  if (repository) $("invite-access").href = accessPage(repository);
+  $("invite-note").hidden = !isMember;
+  $("invite-note").textContent = canInvite
+    ? "The invitation gives no access by itself: the owner of the repository does that on GitHub."
+    : "Runthrough cannot make an invitation, because this project has no address on GitHub.";
+}
+
+function clearInvite() {
+  $("invite-status").textContent = "";
+  $("invite-copy").hidden = true;
+}
+
 function clearPlanStatus() {
   $("plan-problem").textContent = "";
   $("plan-status").textContent = "";
@@ -165,10 +193,10 @@ function drawTeam(team, hasTasks, isMember) {
   drawn = now;
   const { text, rest: others, done, total } = progress(view);
   $("team-goal").textContent = team.goal || "What we build";
-  $("team-goal").classList.toggle("is-long", team.goal.length > LONG_GOAL);
   $("team-progress").replaceChildren(make("b", { text }), ...(others ? [` ${others}.`] : []));
   $("build-count").textContent = hasTasks ? `${done} of ${total}` : "";
   drawBoard(view, isLive && isMember ? openTaskDialog : null);
+  drawPeople(view);
   drawMessages(view, showAll);
   fillSelect($("say-to"), [["", "Everyone"], ...team.people.filter(({ name }) => name !== view.me).map(({ name }) => [name, name])]);
   fillSelect($("say-task"), [["", "None"], ...team.tasks.map(({ id, title }) => [id, `${id}: ${title}`])]);
@@ -317,6 +345,81 @@ async function copyPlan(event) {
   }
 }
 
+// ---------- The invitation ----------
+
+/** On the website, the visitor writes the repository. This page keeps it only in the field. */
+function drawRepository() {
+  const repository = repositoryName($("setup-repository").value);
+  $("setup-join").textContent = joinCommand(repository || "owner/name");
+  $("setup-access").hidden = !repository;
+  if (repository) $("setup-access").href = accessPage(repository);
+}
+
+function showRepositoryProblem(text) {
+  $("setup-repository-problem").textContent = text;
+  if (text) $("setup-repository").setAttribute("aria-invalid", "true");
+  else $("setup-repository").removeAttribute("aria-invalid");
+}
+
+/** The sentence comes when the visitor leaves the field, because a half typed name is not a mistake. */
+function checkRepository() {
+  try {
+    showRepositoryProblem("");
+    return readRepository($("setup-repository").value).full;
+  } catch (error) {
+    showRepositoryProblem(error.message);
+    return "";
+  }
+}
+
+/** The repository for a copy. Without one, the keyboard goes to the field. */
+function repositoryToCopy() {
+  if (isLive) return repositoryName(view.repository);
+  const repository = checkRepository();
+  if (!repository) $("setup-repository").focus();
+  return repository;
+}
+
+async function copyInvitation() {
+  clearInvite();
+  const repository = repositoryToCopy();
+  if (!repository) return;
+  const words = invitation({ repository, from: isLive ? view.me : "" }); // The visitor is not Ana of the example.
+  try {
+    await navigator.clipboard.writeText(words);
+    $("invite-status").textContent = "Copied. Send it to your team chat.";
+  } catch {
+    $("invite-copy").value = words;
+    $("invite-copy").hidden = false;
+    $("invite-copy").select();
+    $("invite-status").textContent = "This browser blocked the copy. The text is selected. Copy it with Ctrl+C or ⌘C. Send it to your team chat.";
+  }
+}
+
+function copyJoin() {
+  clearInvite();
+  const repository = repositoryToCopy();
+  if (repository) copy(joinCommand(repository), $("invite-status"), $("setup-join"));
+}
+
+function openInvite() {
+  clearInvite();
+  $("invite-dialog").showModal();
+  if (!$("invite-actions").hidden) $("copy-invite").focus();
+}
+
+function connectInvite() {
+  $("copy-invite").addEventListener("click", copyInvitation);
+  $("team-invite").addEventListener("click", openInvite);
+  $("copy-join").addEventListener("click", copyJoin);
+  $("setup-repository").addEventListener("input", () => {
+    showRepositoryProblem("");
+    clearInvite(); // The text on the clipboard is old now.
+    drawRepository();
+  });
+  $("setup-repository").addEventListener("change", () => { if ($("setup-repository").value.trim()) checkRepository(); });
+}
+
 function connectCopy(buttonId, sourceId, text, statusId) {
   $(sourceId).textContent = text;
   $(buttonId).addEventListener("click", () => copy(text, $(statusId), $(sourceId)));
@@ -325,14 +428,30 @@ function connectCopy(buttonId, sourceId, text, statusId) {
 function openSetup() {
   $("setup-title").textContent = isLive ? "Connect your AI" : "Use it with your team";
   $("setup-status").textContent = "";
-  if (isLive) $("setup-run-hint").textContent = "You already did this. Each teammate runs it too, on their own computer.";
-  $("setup-plan").hidden = isLive; // The page itself has the field.
+  document.querySelectorAll("#setup-dialog .on-website").forEach((step) => { step.hidden = isLive; }); // The page of a team has its own field for the plan.
+  document.querySelectorAll("#setup-dialog .on-team").forEach((step) => { step.hidden = !isLive; });
+  drawRepository(); // A browser can put back the text of the field after a reload.
   $("setup-dialog").showModal();
+}
+
+/** The address "#start". On the website it opens the setup at once. A team that has its page already sees only its board. */
+export function openStart() {
+  if (isLive) leaveStart();
+  else if (!$("setup-dialog").open) {
+    $("team-use").focus({ preventScroll: true }); // The keyboard comes back here when the setup closes.
+    openSetup();
+  }
+}
+
+/** After the setup, a reload shows the board. It is not a new step in the history, so Back leaves the page. */
+function leaveStart() {
+  if (location.hash === "#start") history.replaceState(null, "", `${location.pathname}${location.search}#build`);
 }
 
 function act() {
   switch ($("team-act").dataset.act) {
     case "plan": $("plan-text").focus(); break;
+    case "invite": $("copy-invite").focus(); copyInvitation(); break;
     case "next": copy(NEXT, $("team-copied")); break;
     case "demo": openView("demo"); break;
     case "check": check(); break;
@@ -389,12 +508,15 @@ function connectForms() {
 
 export function connectTeam() {
   connectForms();
+  connectInvite();
   connectCopy("copy-next", "start-next", NEXT, "start-status");
   connectCopy("copy-run", "setup-run", RUN, "setup-status");
   connectCopy("copy-claude", "setup-claude", CONNECT_COMMANDS.claude, "setup-status");
   connectCopy("copy-codex", "setup-codex", CONNECT_COMMANDS.codex, "setup-status");
+  connectCopy("copy-board", "setup-board", RUN, "setup-status");
   connectCopy("copy-setup-next", "setup-next", NEXT, "setup-status");
   for (const id of ["team-use", "team-connect", "start-connect"]) $(id).addEventListener("click", openSetup);
+  $("setup-dialog").addEventListener("close", () => { if (!$("setup-dialog").open) leaveStart(); });
   $("team-act").addEventListener("click", act);
   $("team-check").addEventListener("click", check);
   $("team-to-demo").addEventListener("click", planDemo);
@@ -402,6 +524,8 @@ export function connectTeam() {
   $("messages-older").addEventListener("click", () => { showAll = true; draw(); });
 
   if (!isLive) {
+    $("planner").classList.add("is-example");
+    $("wordmark").replaceChildren(make("a", { href: "../", text: "Runthrough" })); // The app is one folder below the website.
     const now = Date.now();
     const team = exampleTeam(now);
     const waits = Object.fromEntries(team.tasks.map((task) => [task.id, waitsFor(team, task)]));

@@ -5,6 +5,7 @@ import { $, download, make } from "./dom.js";
 import { examplePlan } from "../starters.js";
 import { hasContent } from "../assist.js";
 import { app, readyToLeave, say, switchTo } from "./state.js";
+import { openStart } from "./team.js";
 
 export const EXAMPLE_MESSAGE = "This is an example. Change it to match your demo.";
 
@@ -49,9 +50,15 @@ function saveFile() {
 /** The link is about a demo plan, so a reload shows the demo again. */
 const forgetLink = () => history.replaceState(null, "", `${location.pathname}${location.search}#demo`);
 
-/** If the address contains a plan, shows what is inside and asks before it opens. */
+/** Opens what the address asks for: the setup, the example, or a plan. It shows what is inside a plan, and asks before it opens. */
 export function openSharedLink() {
   if (app.running) return; // The page calls this again when the run ends.
+  if (location.hash === "#start") {
+    document.querySelectorAll("dialog[open]:not(#setup-dialog)").forEach((dialog) => dialog.close());
+    openStart();
+    return;
+  }
+  $("setup-dialog").close(); // Back can leave "#start" while the setup is open.
   if (location.hash === "#example") {
     openExampleLink();
     return;
