@@ -209,8 +209,7 @@ export async function joinCommand(repositoryText, { folder = process.cwd(), inpu
       talk.say(byHand);
       if (!await talk.agree("\nOpen the board of your team in the browser now?").catch(() => false)) return; // The person has joined already, so no answer is no problem.
       talk.close();
-      process.chdir(copy.path);
-      await open({ show: true });
+      await open({ show: true, folder: copy.path });
       return talk.say("It stays open until you press Ctrl+C here.");
     }
     if (!isConnected || !await talk.agree(`Start ${AI_NAMES[chosen.ai]} here now, and ask it: "${words}"`)) return talk.say(byHand);
