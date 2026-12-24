@@ -50,13 +50,15 @@ export function openRepository(folder) {
 
 const UNKNOWN = "Git could not do this:";
 
-function explain(error, stderr) {
+export function explain(error, stderr) {
+  // A branch can have the name "fix/connection". So names and addresses do not count, only what Git says about them.
+  const words = stderr.replace(/'[^'\n]*'|\S*\/\S*/g, "");
   if (error.killed) return "GitHub did not answer in 30 seconds. Check the connection, then try again.";
-  if (/not a git repository/i.test(stderr)) return "This folder is not a Git repository. Open your assistant in the team's repository.";
-  if (/could not read|authentication|permission denied|403|access rights|repository not found/i.test(stderr)) {
+  if (/not a git repository/i.test(words)) return "This folder is not a Git repository. Open your assistant in the team's repository.";
+  if (/could not read|authentication|permission denied|\b403\b|access rights|repository not found/i.test(words)) {
     return "GitHub refused the access. Check that you can push to this repository: run `git push` once in a terminal.";
   }
-  if (/could not resolve|unable to access|connection|network/i.test(stderr)) return "GitHub cannot be reached. Check the connection, then try again.";
+  if (/could not resolve|unable to access|connection|network/i.test(words)) return "GitHub cannot be reached. Check the connection, then try again.";
   return `${UNKNOWN} ${stderr.trim().split("\n").at(-1)?.slice(0, 200) || "no reason given"}`;
 }
 

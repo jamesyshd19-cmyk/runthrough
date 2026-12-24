@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
+import { explain } from "../scripts/team/git.mjs";
 import { openSession } from "../scripts/team/session.mjs";
 import { TeamError } from "../src/team.js";
 
@@ -485,4 +486,20 @@ test("only one clone of the same person wins a simultaneous start", async (t) =>
   }
   assert.equal((await a.read()).tasks[0].state, "doing");
   assert.equal(Number(await bare("rev-list", "--count", ref)), count + 1);
+});
+
+test("a Git error gets the right sentence, whatever the names and numbers in it", () => {
+  const says = (message, ...errors) => { for (const text of errors) assert.match(explain({}, text), message, text); };
+  says(/^GitHub refused the access/,
+    "fatal: could not read Username for 'https://github.com': terminal prompts disabled",
+    "remote: Permission to team/app.git denied to someone.\nfatal: unable to access 'https://github.com/team/app.git/': The requested URL returned error: 403",
+    "remote: Repository not found.\nfatal: repository 'https://github.com/team/app.git/' not found",
+    "git@github.com: Permission denied (publickey).\nfatal: Could not read from remote repository.");
+  says(/^GitHub cannot be reached/,
+    "fatal: unable to access 'https://github.com/team/app.git/': Could not resolve host: github.com",
+    "ssh: connect to host github.com port 22: Network is unreachable");
+  says(/^Git could not do this/,
+    "error: cannot lock ref 'refs/remotes/origin/fix/connection': is at a403403 but expected 1234567",
+    "error: fetching ref refs/remotes/origin/feature/network failed: incorrect old value provided",
+    "error: cannot lock ref 'refs/remotes/origin/main': is at ea7b403fe5db but expected 56915");
 });
