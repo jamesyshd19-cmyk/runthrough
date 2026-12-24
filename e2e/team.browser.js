@@ -97,16 +97,16 @@ scenario("the public website opens on an example team, asks no server and shows 
   assert.equal(await p.visible("#say-form"), false);
   assert.equal(await p.visible(".task-change"), false);
   await p.click("#team-use");
-  assert.match(await p.text("#setup-join"), /^npx -y github:/);
   assert.equal(await p.visible("#setup-claude"), false); // The join command connects the AI.
+  assert.equal(await p.visible("#plan-text"), false); // What comes later is there, but closed.
+  await p.click(/^Write the plan now$/);
   await p.fill("#plan-text", "Build a garden app");
   await p.click("#copy-plan");
-  await see(p, "#plan-status", /^Copied\. Paste it into Claude Code or Codex in your repository\. It shows you the division before it saves it\.$/);
+  await see(p, "#plan-status", /^Copied\. Paste it into your AI, in the folder of your project\. It shows you the division before it saves it\.$/);
   assert.match(await p.evaluate("window.copied"), /Divide it for the team with Runthrough\.\nGive each person[^]*\nBuild a garden app\n/);
   assert.doesNotMatch(await p.evaluate("window.copied"), /Ana|Chloe/); // The people of the example are not the visitor's team.
   assert.equal(await p.evaluate('JSON.stringify([{ ...localStorage }, { ...sessionStorage }]).includes("garden app")'), false);
-  await p.click("#copy-setup-next");
-  await until(() => p.evaluate('window.copied === "Do my next Runthrough task."'), "The words were not copied");
+  await p.click(/^Open the board of your team$/);
   await p.click("#copy-board");
   await until(() => p.evaluate('window.copied === "npx -y github:jamesyshd19-cmyk/runthrough"'), "The command for the board was not copied");
   await p.key("Escape");
@@ -140,9 +140,9 @@ scenario("the address #start opens the setup on the website, and reload and Back
   await p.wait("#setup-dialog");
   assert.equal(await p.visible("#view-build"), true);
   assert.equal(await p.evaluate(`document.querySelector('.views a[aria-current]').hash`), "#build");
-  assert.match(await p.text("#setup-dialog"), /^Use it with your team\s+Each person needs a computer with Node\.js 22 or newer/);
+  assert.match(await p.text("#setup-dialog"), /^Use it with your team\s+Each person needs a computer and their own AI that can work in its files, for example Claude Code or Codex\./);
   assert.deepEqual(await p.evaluate('[...document.querySelectorAll("#setup-dialog h3")].filter(title => title.checkVisibility()).map(title => title.textContent)'),
-    ["Choose your team’s repository", "Send this link to your team", "One person gives the plan to their AI", "Each person asks for their next task", "See your own board"]);
+    ["Choose your project on GitHub", "Send the invitation to your team", "Build when everyone has joined"]);
   assert.equal(await p.evaluate(`[...document.querySelectorAll('#setup-dialog a[href^="http"]')].every(link => link.target === "_blank" && link.rel === "noopener")`), true);
 
   await p.evaluate("location.reload()"); // Not closed yet, so it opens again.
@@ -543,11 +543,13 @@ scenario("the website makes the link for the team, the invitation and the join c
   await p.go(p.url);
   await p.click("#team-use");
   assert.equal(await p.visible("#setup-access"), false);
+  assert.equal(await p.visible("#setup-new"), true);
   assert.equal(await p.visible("#invite-access"), false);
+  await p.click(/^Join with one command$/);
   assert.equal(await p.visible("#team-joined"), false); // The example team is not the visitor's team.
 
   // Without a name nothing is copied, and the keyboard goes to the field.
-  for (const button of ["#copy-page", "#copy-invite", "#copy-join"]) {
+  for (const button of ["#copy-invite-link", "#copy-invite", "#copy-join"]) {
     await p.click(button);
     assert.match(await p.text("#setup-repository-problem"), /^Write the repository as owner\/name, for example "ana\/plant-pal"\.$/);
     assert.equal(await p.evaluate("document.activeElement.id"), "setup-repository");
@@ -557,17 +559,16 @@ scenario("the website makes the link for the team, the invitation and the join c
   assert.match(await p.text("#setup-repository-problem"), /^Write the repository as owner\/name/);
   assert.equal(await p.evaluate('document.querySelector("#setup-repository").getAttribute("aria-invalid")'), "true");
   assert.equal(await p.text("#setup-join"), joinCommand("owner/name"));
-  assert.equal(await p.text("#setup-link"), joinPage("owner/name"));
-  assert.equal(await p.visible("#copy-invite-link"), false); // The link itself is above.
 
   await p.fill("#setup-repository", "https://github.com/maya/garden");
   assert.equal(await text(p, "#setup-repository-problem"), "");
   assert.equal(await p.evaluate('document.querySelector("#setup-repository").hasAttribute("aria-invalid")'), false);
   assert.equal(await p.text("#setup-join"), joinCommand("maya/garden"));
   assert.deepEqual(await p.evaluate('(({ href, target, rel }) => [href, target, rel])(document.querySelector("#setup-access"))'), ["https://github.com/maya/garden/settings/access", "_blank", "noopener"]);
-  assert.equal(await p.text("#setup-link"), joinPage("maya/garden"));
-  await p.click("#copy-page");
-  await see(p, "#invite-status", /^Copied\.$/);
+  assert.equal(await p.visible("#setup-access"), true);
+  assert.equal(await p.visible("#setup-new"), false);
+  await p.click("#copy-invite-link");
+  await see(p, "#invite-status", /^Copied\. Send it to your team chat\.$/);
   assert.equal(await p.evaluate("window.copied"), joinPage("maya/garden"));
   await p.click("#copy-join");
   await until(() => p.evaluate('window.copied.startsWith("npx")'), "The command was not copied");
