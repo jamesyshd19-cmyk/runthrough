@@ -599,6 +599,23 @@ scenario("a teammate's plan arrives while a person writes one, and a blocked cop
   await p.go(`${p.url}?again#plan`); // Nobody copied it, so the draft is still there.
   await p.wait("#plan-text");
   assert.equal(await p.value("#plan-text"), "My plan");
+
+  // A plan that takes the place of the old one stays after the copy, until the team has it.
+  await p.evaluate('document.querySelector("#team-again").open = true');
+  await p.fill("#plan-text", "Another plan");
+  await p.evaluate("navigator.clipboard.writeText = async words => { window.copied = words; }");
+  await p.click("#copy-plan");
+  await until(() => p.evaluate("Boolean(window.copied)"), "Nothing was copied");
+  const draft = async () => {
+    const { gets } = alone.state;
+    await p.click("#team-check");
+    await until(() => alone.state.gets > gets, "The page did not check");
+    return await p.evaluate("Object.values(sessionStorage).includes('Another plan')");
+  };
+  assert.equal(await draft(), true);
+  alone.state.team = setPlan(alone.state.team, { tasks: [{ title: "Read two sensors", files: ["sensor/"], done: "Two values print." }] });
+  await p.click("#team-check");
+  await until(async () => !await draft(), "The draft stayed after the new plan");
 }, alone.serve);
 
 const late = teamServer({ team: exampleTeam(Date.now()) });
@@ -1036,7 +1053,7 @@ scenario("a message that was on the screen is not new any more, and half written
   const frames = '; new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))';
   for (let part = 0; part < 10; part++) await p.evaluate(`scrollBy({ top: 200, behavior: "instant" })${frames}`);
   assert.equal(await p.visible("#team-unread"), true);
-  await p.evaluate('document.querySelector("#messages li:first-child [data-number]").scrollIntoView({ block: "center", behavior: "instant" })');
+  await p.evaluate('document.querySelector("#messages li:first-child [data-message]").scrollIntoView({ block: "center", behavior: "instant" })');
   await until(async () => !await p.visible("#team-unread"), "The button stayed after a long message");
 
   // Another tab read a message that this one does not know yet. This one may not make it new again.
@@ -1047,11 +1064,15 @@ scenario("a message that was on the screen is not new any more, and half written
   await scroll("first");
   assert.equal(await p.visible("#team-unread"), false);
   assert.equal(await p.evaluate(`localStorage.getItem(${JSON.stringify(key)})`), mark);
-  // A new team at this address counts from 1 again.
-  reader.state.team = talk(exampleTeam(Date.now()), 1);
+  // A new team at this address counts from 1 again, also in a tab that showed the old messages with these numbers.
+  const old = reader.state.team.messages.at(-1).number;
+  assert.equal(await p.evaluate('document.querySelector("[data-message]").dataset.message.split(" ")[0]'), String(old));
+  const team = exampleTeam(Date.now());
+  reader.state.team = talk({ ...team, messages: [] }, old);
   await p.evaluate("scrollTo(0, 0)");
   await p.evaluate('document.querySelector("#team-check").click()');
-  await see(p, "#team-unread", /new message/);
+  await see(p, "#team-unread", new RegExp(`^${old} new messages$`));
+  assert.ok(await marks() > 0);
 }, reader.serve);
 
 const finished = teamServer({ team: exampleTeam(Date.now()), me: "Ana", merged: ["T1"] });

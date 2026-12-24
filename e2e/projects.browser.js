@@ -132,4 +132,12 @@ scenario("the example link opens the example for a new visitor, and asks someone
   await until(() => p.visible("#shared-open"), "There was no preview");
   await p.click("#shared-close");
   assert.equal(await p.value("#moment"), "A lamp turns on");
+
+  // Back closes the preview, and the address is the page that is there.
+  await p.click('.parts a[href="#questions"]');
+  await follow();
+  await until(() => p.visible("#shared-open"), "There was no preview");
+  await p.evaluate("history.back()");
+  await until(async () => !await p.visible("#shared-open"), "Back did not close the preview");
+  assert.equal(await p.evaluate("location.hash"), "#questions");
 });
