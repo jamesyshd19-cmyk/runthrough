@@ -244,7 +244,7 @@ export function readAnswer(text, list = "steps") {
 
   const isLikePlan = (part) => /["“”„](?:runthrough|goal|timeLimitMinutes|steps|backup|questions)["“”„]/.test(part);
   // The start of an object, or a name with a colon. Normal sentences do not have these.
-  const isLikeData = (part) => /\{\s*(?:["'“”„]|\w+\s*:|$)|["“”„]\w+["“”„]\s*:\s*(?:["“”„{[\d-]|true|false|null|$)/.test(part);
+  const isLikeData = (part) => /\{\s*(?:["'“”„`\]]|\w+\s*:|$)|["“”„]\w+["“”„]\s*:\s*(?:["“”„{[\d-]|true|false|null|$)/.test(part);
   let best = null;
   let bestEnd = 0;
   let outerEnd = 0; // The end of a good object that can hold the plan, such as {"plan": {...}, "note": "..."}.
@@ -262,7 +262,7 @@ export function readAnswer(text, list = "steps") {
       isPrompt = isExample(value); // Then this is the end of the prompt. The answer can only be after it.
       if (isPrompt) best = null;
       else best = best && list === "questions" ? { ...best, questions: [...best.questions, ...value.questions] } : value;
-      bestEnd = Math.max(end, outerEnd);
+      bestEnd = end;
       isDamaged = false;
     } else if (value) {
       other ??= value;
@@ -272,7 +272,9 @@ export function readAnswer(text, list = "steps") {
     start = answer.indexOf("{", isWanted ? end : start + 1);
   }
   // Never use an older draft in place of a newer one that is broken. So nothing like a draft can come after it.
-  if (best && isLikeData(answer.slice(bestEnd))) {
+  // Around the plan, {"plan": {...}, "note": "..."} is fine. Another object after it can be a newer plan.
+  const inside = answer.slice(bestEnd, Math.max(bestEnd, outerEnd));
+  if (best && (inside.includes("{") || isLikeData(answer.slice(bestEnd + inside.length)))) {
     throw new PlanError("The last part of this text is missing or damaged. Paste only the answer that you want, or ask your AI to send it again.");
   }
   if (isDamaged || start !== -1) throw new PlanError("Part of this answer is missing or damaged. Copy the whole answer, or ask your AI to send it again.");

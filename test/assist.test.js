@@ -183,7 +183,12 @@ test("an older draft never opens in place of a newer one that is damaged", () =>
   refuses(() => readAnswer(`${old}\n{steps: [`), /missing or damaged/);
   assert.equal(readAnswer(`${old}\nI shortened "goal": try it.`).steps[0].title, "Old");
   assert.equal(readAnswer(`${old}\n- "goal": I made it short.\n- "seconds": they add up.`).steps[0].title, "Old");
-  assert.equal(readAnswer(`{"plan": ${old}, "note": "hi", "size": {"steps": 1}}`).steps[0].title, "Old");
+  assert.equal(readAnswer(`{"plan": ${old}, "note": "hi", "steps_used": 1}`).steps[0].title, "Old");
+  for (const next of ['{"name": "New", "steps": null}', '{"name": "New"}', "{}"]) {
+    refuses(() => readAnswer(`{"drafts": [${old}, ${next}]}`), /missing or damaged/);
+  }
+  refuses(() => readAnswer("```\n" + old + "\n```\n```json\n{\n```"), /missing or damaged/);
+  assert.equal(readAnswer(`{"drafts": [${old}, ${JSON.stringify(draft())}]}`).name, "Bus Buddy");
   assert.equal(readAnswer(`${old}\nI made the "goal" short. Note: "Nia" talks first.`).steps[0].title, "Old");
   assert.equal(readAnswer(`${old}\nTell me if you want {more} steps: I can add them.`).steps[0].title, "Old");
   assert.equal(readAnswer(`${cut}\nSorry, here it is again:\n${old}`).steps[0].title, "Old");
