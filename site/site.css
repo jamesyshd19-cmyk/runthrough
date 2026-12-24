@@ -15,10 +15,11 @@ body { font: 500 1.125rem/1.5 Figtree, "Avenir Next", system-ui, sans-serif; col
 [hidden] { display: none !important; }
 ul, ol { list-style: none; padding: 0; }
 a { color: inherit; }
+p { text-wrap: pretty; }
 :focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; border-radius: 6px; }
 
-h1, h2 { font-weight: 900; letter-spacing: -.045em; line-height: .92; text-wrap: balance; }
-h1 { font-size: clamp(3.4rem, 8.4vw, 7.9rem); }
+h1, h2 { font-weight: 900; letter-spacing: -.03em; line-height: 1; text-wrap: balance; }
+h1 { font-size: clamp(3.3rem, 7.9vw, 7.5rem); }
 h2 { font-size: clamp(2.9rem, 6.2vw, 5.8rem); }
 
 /* The run is between the colour of a part and its words. */
@@ -33,15 +34,16 @@ h2 { font-size: clamp(2.9rem, 6.2vw, 5.8rem); }
 
 #still { position: absolute; right: 0; bottom: 0; width: min(26rem, 30vw); }
 /* In the empty edge of the page, so that it covers nothing. */
-#stop { position: fixed; right: calc((var(--edge) - 2.75rem) / 2); bottom: 1rem; z-index: 3; width: 2.75rem; height: 2.75rem; padding: 0; border: 2px solid var(--cream); border-radius: 50%; background: var(--ink); cursor: pointer; }
-#stop::before { display: block; width: .8rem; height: .9rem; margin: auto; content: ""; border: solid #fff; border-width: 0 .25rem; }
-#stop[aria-pressed="true"]::before { width: 0; border-width: .5rem 0 .5rem .8rem; border-color: transparent transparent transparent #fff; transform: translateX(2px); }
+#stop { position: fixed; right: calc((var(--edge) - 2.75rem) / 2); bottom: 1rem; z-index: 3; width: 2.75rem; height: 2.75rem; padding: 0; border: 2px solid var(--ink); border-radius: 50%; background: var(--cream); cursor: pointer; }
+#stop::before { display: block; width: .8rem; height: .9rem; margin: auto; content: ""; border: solid var(--ink); border-width: 0 .25rem; }
+#stop[aria-pressed="true"]::before { width: 0; border-width: .5rem 0 .5rem .8rem; border-color: transparent transparent transparent var(--ink); transform: translateX(2px); }
 
 .way { position: absolute; left: calc(var(--x) * 1%); top: calc(var(--y) * 1%); width: 0; height: 0; }
 
 /* ---------- Top ---------- */
 header { display: flex; justify-content: space-between; align-items: center; padding-block: 1.5rem; }
-.wordmark { display: flex; gap: .5rem; align-items: center; font-size: 1.5rem; font-weight: 900; letter-spacing: -.05em; text-decoration: none; }
+.wordmark { display: flex; min-height: 2.75rem; gap: min(.5rem, 1.5vw); align-items: center; font-size: min(1.5rem, 5.6vw); font-weight: 900; letter-spacing: -.05em; text-decoration: none; }
+.wordmark img { width: min(2.75rem, 10.5vw); height: auto; }
 header nav { display: flex; align-items: center; gap: 1.75rem; font-weight: 700; font-size: 1rem; }
 header nav a { text-decoration: none; }
 header nav a:not(.button):hover, footer a:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
@@ -51,14 +53,14 @@ header nav a:not(.button):hover, footer a:hover { text-decoration: underline; te
 .hero p:not(.actions) { max-width: 21em; margin-top: 1.9rem; font-size: clamp(1.15rem, 1.7vw, 1.45rem); line-height: 1.4; font-weight: 600; }
 .actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 2.1rem; }
 
-.button { display: inline-flex; align-items: center; min-height: 3.6rem; padding: 0 1.8rem; border-radius: 99px; font-weight: 800; font-size: 1.125rem; text-decoration: none; background: var(--ink); color: #fff; transition: transform .25s var(--spring), box-shadow .25s; }
+.button { display: inline-flex; align-items: center; min-height: 3.6rem; padding: 0 1.8rem; border-radius: 99px; border: 0; font: 800 1.125rem Figtree, "Avenir Next", system-ui, sans-serif; white-space: nowrap; text-decoration: none; cursor: pointer; background: var(--ink); color: #fff; transition: transform .25s var(--spring), box-shadow .25s; }
 .button:hover { transform: translateY(-3px); box-shadow: 0 8px 0 -1px rgb(27 20 48 / .2); }
 .button:active { transform: translateY(1px) scale(.98); box-shadow: none; }
 .button.plain { background: var(--cream); color: var(--ink); }
-.button.small { min-height: 2.75rem; padding: 0 1.2rem; font-size: 1rem; }
+.button.small { min-height: 2.75rem; padding: 0 min(1.2rem, 4vw); font-size: min(1rem, 4.1vw); }
 
 /* ---------- Parts ---------- */
-.part:not(.last, #top) .in { display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(1.75rem, 4.5svh, 3.5rem); align-content: center; min-height: 100svh; padding-block: 5rem; justify-items: start; }
+.part:not(.last, #top) .in { display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(1.75rem, 4.5svh, 3.5rem); align-content: center; min-height: 100svh; padding-block: clamp(2.5rem, 8svh, 5rem); justify-items: start; }
 .part:not(.last, #top) .in.right { padding-left: 46%; }
 .words { width: min(36rem, 100%); }
 .words p { max-width: 25em; margin-top: 1.4rem; font-size: clamp(1.1rem, 1.5vw, 1.3rem); }
@@ -76,6 +78,7 @@ header nav a:not(.button):hover, footer a:hover { text-decoration: underline; te
 .split button:disabled { opacity: .3; transform: none; cursor: default; }
 .plan ul { display: grid; gap: .5rem; }
 .plan li { display: flex; align-items: center; gap: .7rem; padding: .55rem 1rem .55rem .55rem; border-radius: 99px; color: var(--ink); background: color-mix(in oklab, var(--c) 18%, #fff); }
+.plan li span span { display: inline-block; }
 .plan li i { margin-left: auto; white-space: nowrap; font-style: normal; font-weight: 700; font-variant-numeric: tabular-nums; }
 .red { --c: #ff4b2b; } .blue { --c: #2b3bff; } .green { --c: #00a86b; } .pink { --c: #ff6fbf; } .amber { --c: #ff9f0a; } .teal { --c: #12b5cb; }
 
@@ -91,11 +94,13 @@ header nav a:not(.button):hover, footer a:hover { text-decoration: underline; te
 .chat b { display: block; font-size: .95rem; font-weight: 800; }
 .chat .me { flex-direction: row-reverse; }
 .chat .me p { border-radius: 22px 22px 6px 22px; background: var(--ink); color: #fff; }
+.chat code { white-space: nowrap; }
 code { font: 600 .92em ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
 
 .stage { display: grid; justify-items: start; width: min(38rem, 100%); font-weight: 600; }
 .who { display: flex; align-items: center; gap: .7rem; font-size: 1.3rem; font-weight: 800; }
 .line { margin-top: .8rem; font-size: clamp(1.4rem, 2.4vw, 2rem); line-height: 1.2; }
+.backup { border-radius: 2px; background: var(--red); color: var(--ink); box-shadow: 0 0 0 .35rem var(--red); }
 .clock { font-size: clamp(6.5rem, 12.5vw, 11.5rem); font-weight: 900; letter-spacing: -.06em; line-height: 1; color: #ffc83a; }
 .next { opacity: .75; }
 .broke { margin-top: 1.4rem; background: var(--red); color: var(--ink); }
@@ -104,16 +109,13 @@ code { font: 600 .92em ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
 .last { min-height: 118svh; }
 .last .in { padding-top: 21svh; }
 .last h2 { font-size: clamp(3.6rem, 10vw, 9.5rem); }
-.command { display: inline-flex; align-items: center; gap: .5rem; max-width: 100%; padding: .4rem .4rem .4rem 1.2rem; border-radius: 99px; background: rgb(27 20 48 / .1); }
-.command code { overflow-x: auto; white-space: nowrap; }
-.command button { min-height: 2.75rem; padding: 0 1.1rem; border: 0; border-radius: 99px; background: var(--ink); color: #fff; font: 800 1rem Figtree, sans-serif; cursor: pointer; }
 .need { max-width: 27em; margin-top: 1.4rem; }
 .last footer { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem 2rem; padding-block: 1.6rem; font-size: 1rem; font-weight: 600; }
 footer nav { display: flex; flex-wrap: wrap; gap: .5rem 1.6rem; }
 footer a { text-decoration: none; }
 
 /* ---------- The way of the run on a wide screen ---------- */
-#top .w1 { --x: 114; --y: 21 } #top .w2 { --x: 71; --y: 30 } #top .w3 { --x: 71; --y: 77 } #top .w4 { --x: 112; --y: 77 } #top .w5 { --x: 109; --y: 28 } #top .w6 { --x: 62; --y: 70 } #top .w7 { --x: 58; --y: 108 }
+#top .w1 { --x: 114; --y: 25 } #top .w2 { --x: 72; --y: 34 } #top .w3 { --x: 71; --y: 77 } #top .w4 { --x: 112; --y: 77 } #top .w5 { --x: 109; --y: 31 } #top .w6 { --x: 62; --y: 70 } #top .w7 { --x: 58; --y: 108 }
 .sky .w1 { --x: 74; --y: 24 } .sky .w2 { --x: 92; --y: 46 } .sky .w3 { --x: 79; --y: 98 }
 .cream .w1 { --x: 15; --y: 11.5 } .cream .w2 { --x: 14; --y: 90 }
 .rose .w1 { --x: 74; --y: 4 } .rose .w2 { --x: 92; --y: 44 } .rose .w3 { --x: 80; --y: 95.5 }
@@ -149,20 +151,24 @@ footer a { text-decoration: none; }
   .plan li .marble { grid-row: span 2; }
   .plan li span { grid-area: 2 / 2 / auto / span 2; }
   .plan li i { grid-area: 1 / 3; }
-  .actions .button { flex: 1 1 auto; justify-content: center; }
-  .command code { mask-image: linear-gradient(90deg, #000 85%, transparent); }
   .last { padding-bottom: 34rem; min-height: 0; }
   .fall { width: 135%; margin-left: -35%; }
   .last .in { padding-top: 6rem; }
   .last footer { padding-block: 1.2rem; font-size: .95rem; }
 
-  .way { top: calc(100% - var(--y) * 1rem); }
+  .way { top: calc(100% - var(--y) * 1rem); } /* From the end of the part. The first mark of some parts counts from the top, because the words above can need more lines. */
   #top .w1 { --x: 122; --y: 23.5 } #top .w2 { --x: 24; --y: 22.5 } #top .w3 { --x: 22; --y: 8 } #top .w4 { --x: 128; --y: 8 } #top .w5 { --x: 120; --y: 26 } #top .w6 { --x: 26; --y: 9 } #top .w7 { --x: -60; --y: 1 }
   .sky .w1 { --x: -60; --y: 16 } .sky .w2 { --x: 50; --y: 10 } .sky .w3 { --x: 160; --y: 7 }
   .cream .w1 { --x: 160; --y: 12 } .cream .w2 { --x: 50; --y: 10 }
-  .rose .w1 { --x: -60; --y: 56 } .rose .w2 { --x: -60; --y: 14 } .rose .w3 { --x: 50; --y: 10 }
-  .ink .w1 { --x: 160; --y: 54 } .ink .w2 { --x: 160; --y: 14 } .ink .w3 { --x: 50; --y: 10 }
-  .last .w1 { --x: -60; --y: 58 } .last .w2 { --x: -60; --y: 28.5 } .last .w3 { --x: 68; --y: 28.5 } .last .w4 { --x: 58; --y: 18 }
+  .rose .w1 { --x: -60; top: 1rem } .rose .w2 { --x: -60; --y: 14 } .rose .w3 { --x: 50; --y: 10 }
+  .ink .w1 { --x: 160; top: 0 } .ink .w2 { --x: 160; --y: 14 } .ink .w3 { --x: 50; --y: 10 }
+  .last .w1 { --x: -60; top: 1rem } .last .w2 { --x: -60; --y: 28.5 } .last .w3 { --x: 68; --y: 28.5 } .last .w4 { --x: 58; --y: 18 }
+}
+
+@media (max-width: 30rem) {
+  .actions .button { flex: 1 1 auto; justify-content: center; padding: 0 1rem; }
+  .plan li { padding-right: .9rem; }
+  .plan li span { font-size: 1rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {
