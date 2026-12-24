@@ -284,7 +284,7 @@ async function checkInside({ top, data }, now = top) {
   const { join, relative } = WINDOWS ? win32 : posix;
   const { files = [] } = await readFile(join(now, relative(top, data), "launcher.json"), "utf8").then(JSON.parse).catch(() => ({})), ours = new Set([files].flat());
   const other = (await filesIn(now)).find((file) => !ours.has(file));
-  if (other) throw new TeamError(`${top} has a file that Runthrough did not make: ${other}. Nothing has changed. Move that file to another place first.`);
+  if (other) throw new TeamError(`${top} has a file that Runthrough did not make: ${other}. The folder stays as it is. Move that file to another place first.`);
 }
 
 /** Windows holds a folder for a moment after its program stops. */
@@ -362,18 +362,33 @@ async function make(places, folder) {
   }
   await clear(before);
   // The files are in their place now. If this last part fails, a second try makes it.
-  if (places.entry) await makeEntry(places, node).catch((error) => { throw new TeamError(`The app is on this computer, but it is not in your menu: ${error.message}\nWhen this problem is gone, use the same command again.`); });
+  if (places.entry) await makeEntry(places, node).catch((error) => { throw new TeamError(`The app is on this computer, but Runthrough cannot change your menu: ${reasonOf(error)}\nWhen this problem is gone, use the same command again.`); });
 }
 
 /** Where a person finds the app on Windows and Linux. On macOS it is the app itself. */
 async function makeEntry({ top, data, launch, entry }, node) {
   const { join, dirname } = WINDOWS ? win32 : posix;
   await mkdir(dirname(entry), { recursive: true });
-  if (!WINDOWS) return writeFile(entry, desktopEntry({ launch, icon: join(data, "app", "assets", "icon-512.png") }));
+  if (!WINDOWS) { // With another name first, because half a file would not be ours at the next try.
+    const half = `${entry}.${randomUUID()}`;
+    try {
+      await writeFile(half, desktopEntry({ launch, icon: join(data, "app", "assets", "icon-512.png") }));
+      return await rename(half, entry);
+    } catch (error) {
+      await rm(half, { force: true }).catch(() => {});
+      throw error;
+    }
+  }
   const { target, words, icon } = shortcut({ node, top });
   await promisify(execFile)(POWERSHELL, ["-NoProfile", "-NonInteractive", "-Command", SHORTCUT], { windowsHide: true, timeout: 60_000, env: {
     ...process.env, RUNTHROUGH_ENTRY: entry, RUNTHROUGH_TARGET: target, RUNTHROUGH_WORDS: words, RUNTHROUGH_ICON: icon, RUNTHROUGH_MARK: MARK } });
 }
+
+/** A problem of the computer in one line. The message of a failed PowerShell has the whole script in it. */
+const reasonOf = ({ cmd, stderr = "", message }) => (cmd ? stderr.trim() || "Windows gave no reason." : message).split("\n")[0];
+
+/** A person sees a sentence, also when the disk is full or a folder is closed. */
+const clearly = (work) => work.catch((error) => { throw error instanceof TeamError ? error : new TeamError(`Runthrough could not do this: ${reasonOf(error)}`); });
 
 /** Only for a folder that has a name of its own and that `takeAway` looked into. Windows can still use a file in it. */
 const clear = (folder) => rm(folder, { recursive: true, force: true, maxRetries: 10 })
@@ -385,10 +400,10 @@ async function remove(places) {
   await stopOld(places.data);
   check(places);
   // The entry goes first. If it cannot, the app still works.
-  if (places.entry) await rm(places.entry, { force: true }).catch((error) => { throw new TeamError(`Runthrough cannot leave your menu: ${error.message}\nNothing has changed.`); });
+  if (places.entry && stateOf(places.entry)) await rm(places.entry).catch((error) => { throw new TeamError(`Runthrough cannot leave your menu: ${reasonOf(error)}\nThe app is still on this computer.`); });
   // Then the folder gets another name. If a file cannot go away yet, the app is still gone, and a new one can come.
   const old = `${places.top}-old-${randomUUID()}`;
-  await takeAway(places, old);
+  await takeAway(places, old).catch((error) => { throw new TeamError(`${reasonOf(error)}${places.entry ? "\nRunthrough is not in your menu any more. Use the same command again to finish this, or use it without --remove to get the app back." : ""}`); });
   await clear(old);
   return true;
 }
@@ -401,12 +416,12 @@ export async function appCommand([word, ...more] = []) {
   }
   const places = placesFor(process.platform, process.env, homedir());
   if (word === "--remove" && !more.length) {
-    console.log(await remove(places) ? "Runthrough is not with your apps any more. Your project is as it was." : "Runthrough is not with your apps. Nothing has changed.");
+    console.log(await clearly(remove(places)) ? "Runthrough is not with your apps any more. Your project is as it was." : "Runthrough is not with your apps. Nothing has changed.");
     return;
   }
   if (word) throw new TeamError(`Use it like this:\n  ${COMMAND}\n  ${COMMAND} --remove`);
   const folder = realpathSync.native(process.cwd());
-  await make(places, folder);
+  await clearly(make(places, folder));
   const where = MAC ? `in ${posix.dirname(places.top)}` : WINDOWS ? "in your Start menu" : "in your list of apps";
   console.log(`Runthrough is now ${where}. It opens this project:\n  ${folder}\n\nWhen you close its window, it stops 2 minutes later. Your AI does not need the window.\nFor a different project or a new version, type this in the project: ${COMMAND}\nTo take it away: ${COMMAND} --remove`);
   if (!process.stdout.isTTY || wantsNoWindow()) return;

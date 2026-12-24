@@ -6,7 +6,7 @@ import { execFile, execFileSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer, get, request } from "node:http";
 import { tmpdir } from "node:os";
-import { delimiter, dirname, join } from "node:path";
+import { basename, delimiter, dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { ALERT, desktopEntry, findServer, icns, ico, infoPlist, lastingNode, lastingPath, launchScript, placesFor, putBack, serveWindows, shellWord, shortcut, takeAway, windowCommand } from "../scripts/app.mjs";
@@ -240,7 +240,7 @@ describe("the real launcher of this system", { concurrency: 1 }, () => {
       for (const words of [[], ["--remove"]]) {
         const { status, stderr } = await run(cli, words);
         assert.equal(status, 1);
-        assert.match(stderr, /did not make: .*notes\.txt\. Nothing has changed/);
+        assert.match(stderr, /did not make: .*notes\.txt\. The folder stays as it is/);
         assert.equal(readFileSync(notes, "utf8"), "mine");
         assert.ok(existsSync(installed()));
       }
@@ -258,17 +258,22 @@ describe("the real launcher of this system", { concurrency: 1 }, () => {
     writeFileSync(menu, "in the way");
     const { status, stderr } = await run(cli, [], top);
     assert.equal(status, 1);
-    assert.match(stderr, /not in your menu.*use the same command again/s);
+    assert.match(stderr, /cannot change your menu.*use the same command again/s);
     assert.equal(folder(), top);
+    assert.equal((await run(cli, ["--remove"])).status, 0); // Also without an entry.
+    assert.equal((await run(cli, [], top)).status, 1);
     assert.deepEqual(readdirSync(dirname(places.top)).filter((name) => name.startsWith(".runthrough")), []);
     rmSync(menu);
     assert.equal((await run(cli, [])).status, 0);
     assert.ok(existsSync(places.entry) && folder() === project);
-    chmodSync(menu, 0o555); // Nothing can leave this menu.
-    const { stderr: refusal } = await run(cli, ["--remove"]);
-    chmodSync(menu, 0o755);
-    assert.match(refusal, /cannot leave your menu.*Nothing has changed/s);
-    assert.ok(existsSync(places.entry) && existsSync(installed()));
+    assert.deepEqual(readdirSync(menu), [basename(places.entry)]);
+    if (process.getuid()) { // Nothing can leave this menu. For the root user, no menu is closed.
+      chmodSync(menu, 0o555);
+      const refusal = await run(cli, ["--remove"]).finally(() => chmodSync(menu, 0o755));
+      assert.equal(refusal.status, 1);
+      assert.match(refusal.stderr, /cannot leave your menu.*still on this computer/s);
+      assert.ok(existsSync(places.entry) && existsSync(installed()));
+    }
     assert.equal((await run(cli, ["--remove"])).status, 0);
   });
 
