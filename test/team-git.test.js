@@ -8,6 +8,7 @@ import { after, before, describe, test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { explain, openBranches, openRepository } from "../scripts/team/git.mjs";
+import { serve } from "../scripts/serve.mjs";
 import { openSession } from "../scripts/team/session.mjs";
 import { savedWords } from "../src/ui/team-words.js";
 import { TeamError, seenTask } from "../src/team.js";
@@ -1314,6 +1315,35 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
 
 // Keep the fake clock out of the concurrent cases. Even if the payload and second
 // are identical, two independent starts must not count as one retried request.
+test("a project that is only half there yet is not an unreadable one", async () => {
+  const { a, clone, bare } = await repo();
+  const b = await clone("second");
+  await a.act("join", { name: "Ana" });
+  // Git writes the commit first and its file later. The page can look between the two, while the assistant gets the project.
+  const commit = await bare("rev-parse", ref);
+  writeFileSync(join(b.folder, "half"), await bare("cat-file", "commit", commit) + "\n");
+  assert.equal(await b.git("hash-object", "-t", "commit", "-w", "half"), commit);
+  assert.deepEqual((await b.read()).people.map(({ name }) => name), ["Ana"]);
+});
+
+test("a person who looks after a merge sees it at once", async (t) => {
+  const { a } = await repo();
+  await a.act("join", { name: "Ana" });
+  await a.plan({ tasks: [task("Ana", "a")] });
+  const { commands, task: { branch } } = await a.startTask("T1");
+  await a.follow(commands);
+  await a.commit("a");
+  await a.git("push", "-q", "origin", branch);
+  await a.finishTask({ task: "T1", note: "Ready." });
+  const { server, url } = await serve(0, a.folder);
+  t.after(() => server.close());
+  const merged = async (more = "") => (await (await fetch(`${url}api/team${more}`)).json()).merged;
+  assert.deepEqual(await merged(), []);
+  await a.git("push", "-q", "origin", `${branch}:main`);
+  assert.deepEqual(await merged(), []); // The checks in the background get a short memory.
+  assert.deepEqual(await merged("?now"), ["T1"]);
+});
+
 test("only one clone of the same person wins a simultaneous start", async (t) => {
   const { a, clone, bare } = await repo();
   const b = await clone("second Ana");

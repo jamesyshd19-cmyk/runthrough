@@ -50,13 +50,14 @@ async function request(body, path = "/api/team") {
   return answer.ok ? answer : { ok: false, problem: String(answer.problem || NO_ANSWER), code: answer.code };
 }
 
-async function check() {
+/** `now`: a person asks, so the answer may not be an old one. */
+async function check(now = false) {
   clearTimeout(timer);
   if (isChecking || sending || !isLive) return;
   isChecking = true;
   const mine = ++turn;
   drawChecked();
-  const answer = await request();
+  const answer = await request(undefined, now ? "/api/team?now" : undefined);
   isChecking = false;
   if (mine === turn) use(answer);
   plan();
@@ -579,7 +580,7 @@ function act() {
       $("say-to").value = nextThing(view, Date.now()).to;
       $("say-text").focus();
       break;
-    case "check": check(); break;
+    case "check": check(true); break;
     case "stopped": openTaskDialog(view.next); break;
   }
 }
@@ -653,7 +654,7 @@ export function connectTeam() {
   $("get-app").addEventListener("click", openApp);
   $("app-remove").textContent = "--remove";
   $("team-act").addEventListener("click", act);
-  $("team-check").addEventListener("click", check);
+  $("team-check").addEventListener("click", () => check(true));
   $("team-to-demo").addEventListener("click", () => {
     fillDemo();
     $(`title-${app.plan.steps[0].id}`).focus();
@@ -681,6 +682,6 @@ export function connectTeam() {
     if (!isChecking) drawChecked();
   }, 1000);
   if (!isLive) return;
-  document.addEventListener("visibilitychange", () => (document.visibilityState === "visible" ? check() : clearTimeout(timer)));
+  document.addEventListener("visibilitychange", () => (document.visibilityState === "visible" ? check(true) : clearTimeout(timer)));
   check();
 }

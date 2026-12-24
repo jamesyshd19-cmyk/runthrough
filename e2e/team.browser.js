@@ -34,6 +34,7 @@ function teamServer({ team = null, me = "", merged = [], empty = false, website 
       if (path === "/api/team") {
         if (request.method === "GET") {
           state.gets++;
+          state.isNow = request.url.endsWith("?now");
           return send("application/json", JSON.stringify(answer()));
         }
         let text = "";
@@ -284,6 +285,7 @@ scenario("a new team: join, see the steps, then the plan arrives", async open =>
   empty.state.team = join(empty.state.team, { name: "Ben", agent: "Codex" });
   await p.click("#team-check"); // A check that brings news does not touch the text or the cursor.
   await see(p, "#team-joined", /Ben/);
+  assert.equal(empty.state.isNow, true); // A person who asks gets no old answer about merges.
   assert.deepEqual(await filled(), ["copy-plan"]);
   assert.equal(await p.value("#plan-text"), plan);
   assert.equal(await p.evaluate("document.activeElement.id"), "plan-text");

@@ -70,7 +70,7 @@ function serveTeam(folder, project) {
       session ??= openSession(folder);
       // Apart from the board, so that a slow look at the files of a person never holds it up.
       if (request.method === "GET" && isWork) return send(200, { ok: true, ...await session.work(query.get("task")) });
-      if (request.method === "GET") return send(200, { ok: true, ...await session.view(undefined, { maxAge: 20_000 }) });
+      if (request.method === "GET") return send(200, { ok: true, ...await session.view(undefined, { maxAge: query.has("now") ? 0 : 20_000 }) }); // `now`: a person looks, perhaps just after a merge.
       // Another website can make a browser send a simple request to this address, but not with this header.
       if (request.headers["x-runthrough"] !== "1" || !/^application\/json\b/.test(request.headers["content-type"] ?? "")) return send(403, { ok: false, problem: "Only the Runthrough page can do this." });
       const { do: action, ...values } = await readBody(request) ?? {};
