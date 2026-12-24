@@ -3,6 +3,10 @@
  * Order: colours, basics, the top, the lanes, the plan, messages, the demo, windows, the practice run, small screens, paper.
  */
 @font-face { font-family: Figtree; src: url("assets/figtree.woff2") format("woff2"); font-weight: 300 900; font-display: swap; }
+/* Until Figtree arrives, Arial shows with nearly the same measures, so that the text does not move. */
+@font-face { font-family: Before; src: local("Arial"); font-weight: 300 600; size-adjust: 100.4%; ascent-override: 94.6%; descent-override: 24.9%; line-gap-override: 0%; }
+@font-face { font-family: Before; src: local("Arial Bold"), local("Arial-BoldMT"); font-weight: 700 800; size-adjust: 97%; ascent-override: 98%; descent-override: 25.8%; line-gap-override: 0%; }
+@font-face { font-family: Before; src: local("Arial Bold"), local("Arial-BoldMT"); font-weight: 900; size-adjust: 101.5%; ascent-override: 93.6%; descent-override: 24.6%; line-gap-override: 0%; }
 
 :root {
   color-scheme: light;
@@ -43,7 +47,7 @@
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 [hidden] { display: none !important; }
-body { color: var(--ink); background: var(--cream); font: 500 1.0625rem/1.5 Figtree, "Avenir Next", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+body { color: var(--ink); background: var(--cream); font: 500 1.0625rem/1.5 Figtree, Before, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
 ol, ul { list-style: none; }
 h1, h2, h3, h4 { font-weight: 800; line-height: 1.2; letter-spacing: -.02em; text-wrap: balance; overflow-wrap: anywhere; }
 h2 { font-size: 1.75rem; letter-spacing: -.035em; line-height: 1.08; }

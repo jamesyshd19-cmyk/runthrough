@@ -1,4 +1,8 @@
 @font-face { font-family: Figtree; src: url("app/assets/figtree.woff2") format("woff2"); font-weight: 300 900; font-display: swap; }
+/* Until Figtree arrives, Arial shows with nearly the same measures, so that the text does not move. */
+@font-face { font-family: Before; src: local("Arial"); font-weight: 300 600; size-adjust: 100.4%; ascent-override: 94.6%; descent-override: 24.9%; line-gap-override: 0%; }
+@font-face { font-family: Before; src: local("Arial Bold"), local("Arial-BoldMT"); font-weight: 700 800; size-adjust: 97%; ascent-override: 98%; descent-override: 25.8%; line-gap-override: 0%; }
+@font-face { font-family: Before; src: local("Arial Bold"), local("Arial-BoldMT"); font-weight: 900; size-adjust: 101.5%; ascent-override: 93.6%; descent-override: 24.6%; line-gap-override: 0%; }
 
 :root {
   --ink: #1b1430;
@@ -11,7 +15,7 @@
 
 * { box-sizing: border-box; margin: 0; }
 html { scroll-behavior: smooth; }
-body { font: 500 1.125rem/1.5 Figtree, "Avenir Next", system-ui, sans-serif; color: var(--ink); background: #ffc83a; overflow-x: hidden; -webkit-font-smoothing: antialiased; }
+body { font: 500 1.125rem/1.5 Figtree, Before, system-ui, sans-serif; color: var(--ink); background: #ffc83a; overflow-x: hidden; -webkit-font-smoothing: antialiased; }
 [hidden] { display: none !important; }
 ul, ol { list-style: none; padding: 0; }
 a { color: inherit; }
@@ -56,7 +60,7 @@ header nav a:not(.button):hover, footer a:hover { text-decoration: underline; te
 .hero p:not(.actions) { max-width: 21em; margin-top: 1.9rem; font-size: clamp(1.15rem, 1.7vw, 1.45rem); line-height: 1.4; font-weight: 600; }
 .actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 2.1rem; }
 
-.button { display: inline-flex; align-items: center; min-height: 3.6rem; padding: 0 1.8rem; border-radius: 99px; border: 0; font: 800 1.125rem Figtree, "Avenir Next", system-ui, sans-serif; white-space: nowrap; text-decoration: none; cursor: pointer; background: var(--ink); color: #fff; transition: transform .25s var(--spring), box-shadow .25s; }
+.button { display: inline-flex; align-items: center; min-height: 3.6rem; padding: 0 1.8rem; border-radius: 99px; border: 0; font: 800 1.125rem Figtree, Before, system-ui, sans-serif; white-space: nowrap; text-decoration: none; cursor: pointer; background: var(--ink); color: #fff; transition: transform .25s var(--spring), box-shadow .25s; }
 .button:hover { transform: translateY(-3px); box-shadow: 0 8px 0 -1px rgb(27 20 48 / .2); }
 .button:active { transform: translateY(1px) scale(.98); box-shadow: none; }
 .button.plain { background: var(--cream); color: var(--ink); }
@@ -77,7 +81,7 @@ header nav a:not(.button):hover, footer a:hover { text-decoration: underline; te
 .paste { font-size: 1.05rem; }
 .split { display: flex; align-items: center; gap: .5rem; margin: 1.1rem 0 .8rem; font-weight: 800; }
 .split output { min-width: 1.1em; text-align: center; font-size: 1.4rem; font-weight: 900; }
-.split button { width: 2.75rem; height: 2.75rem; border: 0; border-radius: 50%; background: var(--ink); color: #fff; font: 800 1.4rem/1 Figtree, sans-serif; cursor: pointer; transition: transform .25s var(--spring); }
+.split button { width: 2.75rem; height: 2.75rem; border: 0; border-radius: 50%; background: var(--ink); color: #fff; font: 800 1.4rem/1 Figtree, Before, sans-serif; cursor: pointer; transition: transform .25s var(--spring); }
 .split button:hover { transform: scale(1.1); }
 .split button:active { transform: scale(.92); }
 .split button[aria-disabled="true"] { opacity: .3; transform: none; cursor: default; }
