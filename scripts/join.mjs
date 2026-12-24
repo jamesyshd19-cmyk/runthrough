@@ -110,9 +110,9 @@ async function hasFiles(path) {
   const isStarted = () => git(["rev-parse", "--verify", "--quiet", "HEAD^{commit}"], { ok: true });
   if (await isStarted()) return true;
   const remote = await findRemote(git);
+  if (!await git(["ls-remote", remote, "HEAD"])) return false;
   await git(["fetch", "--quiet", remote]);
-  // It fails when GitHub has no branch yet.
-  if (!await git(["remote", "set-head", remote, "--auto"], { ok: true })) return false;
+  await git(["remote", "set-head", remote, "--auto"]);
   await git(["merge", "--quiet", "--ff-only", `refs/remotes/${remote}/HEAD`]);
   return isStarted();
 }
@@ -187,8 +187,11 @@ export async function setupCommand({ folder = process.cwd(), input, output } = {
     const here = await addressOf(folder);
     if (!here) throw new TeamError("Run this in your copy of the team's repository. It must be on GitHub.");
     const now = readProjectFiles(here.top);
-    if (now.claude === "connected" && now.codex === "connected") return talk.say("The repository connects Claude Code and Codex already. Nothing changed.");
-    const address = packageAddress();
+    if (now.claude === "connected" && now.codex === "connected") {
+      const [first, second] = now.addresses;
+      return talk.say(`The repository connects Claude Code and Codex already. Nothing changed.${first === second ? "" : `\nBut they start different versions. Write the same one in both files:\n- Claude Code: ${first}\n- Codex: ${second}`}`);
+    }
+    const address = now.addresses[0] ?? packageAddress();
     talk.say(["Connect the AI of each teammate through the repository", "",
       "This adds an entry to two files. Each teammate's AI asks them one time to trust it.",
       "- .mcp.json for Claude Code", "- .codex/config.toml for Codex", "",

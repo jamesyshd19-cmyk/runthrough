@@ -28,16 +28,19 @@ const tomlEntry = (address) => `[mcp_servers.runthrough]\ncommand = "npx"\nargs 
 /**
  * Which AIs the files in this repository connect. Another person wrote the files, so an entry with
  * the name "runthrough" that starts something else is "strange" and never counts.
+ * `addresses` has the versions of Runthrough that the entries start.
  */
 export function readProjectFiles(folder) {
   const read = (file) => { try { return readFileSync(join(folder, file), "utf8"); } catch { return ""; } };
   let claude = "";
+  const addresses = [];
   const json = read(PROJECT_FILES.claude);
   if (json) {
     try {
       const entry = JSON.parse(json).mcpServers?.runthrough;
       // Every other field, such as "env", can change what starts.
       if (entry) claude = Object.keys(entry).sort().join() === "args,command" && isOurs(entry.command, entry.args) ? "connected" : "strange";
+      if (claude === "connected") addresses.push(entry.args[1]);
     } catch { claude = "strange"; }
   }
   const toml = read(PROJECT_FILES.codex).replaceAll("\r\n", "\n");
@@ -46,16 +49,18 @@ export function readProjectFiles(folder) {
   // TOML can write the same entry in many forms. Only our own form counts, and only if no other line can change it.
   const isStrange = /mcp_servers\s*=|\[\s*["']?mcp_servers["']?\s*\]|mcp_servers[^\n]*(?:runthrough|\\)|["'][^"'\n]*\\[^"'\n]*["']\s*[.\]]/i.test(rest);
   const codex = isStrange || (entry && !isOurs("npx", ["-y", entry[1]])) ? "strange" : entry ? "connected" : "";
-  return { claude, codex };
+  if (codex === "connected") addresses.push(entry[1]);
+  return { claude, codex, addresses };
 }
 
 const isThere = (path) => { try { return lstatSync(path); } catch { return null; } };
 
 /** Writes the two files. Everything else in them stays. Gives the files that changed. */
-export function writeProjectFiles(folder, address = packageAddress()) {
+export function writeProjectFiles(folder, wanted = packageAddress()) {
   const changed = [];
   const save = (file, text) => { mkdirSync(dirname(join(folder, file)), { recursive: true }); writeFileSync(join(folder, file), text); changed.push(file); };
   const now = readProjectFiles(folder);
+  const address = now.addresses[0] ?? wanted; // If one entry is there, the other AI gets the same version.
   for (const [ai, file] of Object.entries(PROJECT_FILES)) {
     if ([dirname(join(folder, file)), join(folder, file)].some((path) => path !== folder && isThere(path)?.isSymbolicLink())) throw new TeamError(`${file} is a link to a different place. Runthrough changes only files in the project.`);
     if (now[ai] === "strange") throw new TeamError(`The file ${file} has a Runthrough entry that this version does not know. Look at it, remove the entry, and try again.`);
