@@ -87,7 +87,6 @@ function drawRail() {
   drawProof(ready);
   $("next-count").textContent = `${done} of ${checks.length} done`;
   $("verdict").textContent = title;
-  $("bar-state").textContent = ready ? "Ready to show" : `${done} of ${checks.length} done`;
 
   // A run needs a title for every step.
   $("start").hidden = app.plan.steps.some((step) => !step.title.trim());

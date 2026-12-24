@@ -35,11 +35,12 @@ function drawCompare() {
   const source = runs === 1 ? "From the one run that worked" : `The average of the last ${runs} runs that worked`;
   $("compare-text").textContent = `${source} since the last change. The outline is the plan. The solid bar is the actual time.`;
 
-  const late = times.map(({ planned, actual }) => (actual ?? 0) - planned);
+  const late = times.map(({ planned, actual }) => (actual ?? planned) - planned);
   const most = Math.max(...late);
-  $("lesson").textContent = most >= CLOSE
-    ? `Step ${late.indexOf(most) + 1} takes ${formatTime(most)} too long. Cut it, or give it more time.`
-    : "Every step is close to its planned time.";
+  const early = -late.reduce((sum, seconds) => sum + seconds, 0);
+  if (most >= CLOSE) $("lesson").textContent = `Step ${late.indexOf(most) + 1} takes ${formatTime(most)} too long. Cut it, or give it more time.`;
+  else if (late.every((seconds) => seconds > -CLOSE)) $("lesson").textContent = "Every step is close to its planned time.";
+  else $("lesson").textContent = `No step takes too long.${early >= CLOSE ? ` You finish ${formatTime(early)} earlier than planned.` : ""}`;
 
   const longest = Math.max(...times.map(({ planned, actual }) => Math.max(planned, actual ?? 0)));
   $("compare-rows").replaceChildren(...app.plan.steps.map((step, index) => {
@@ -81,9 +82,10 @@ function drawRuns() {
   // A run needs a title for every step. Until then, there is no "Start a run" button on the page.
   const untitled = app.plan.steps.findIndex((step) => !step.title.trim()) + 1;
   $("no-runs").hidden = runs.length > 0 && !untitled;
-  $("no-runs-text").textContent = !untitled ? "No runs yet. Press “Start a run” to do the first one. Mistakes are normal, and now is the time to find them."
+  $("no-runs-text").textContent = !untitled ? "Do the whole demo once, out loud. Mistakes are normal, and now is the time to find them."
     : untitled === 1 ? "Add your first demo step to start practising."
       : `Write step ${untitled} to start practising.`;
+  $("first-run").hidden = untitled > 0;
   $("write-step").hidden = !untitled;
   $("write-step").textContent = `Write step ${untitled}`;
   // Remember which runs were open, so a redraw does not close them.
@@ -137,6 +139,7 @@ async function askToDelete(run, when) {
 
 export function connectPractice() {
   onDraw({ results: () => { drawCompare(); drawRuns(); } });
+  $("start-first").addEventListener("click", () => $("start").click());
   $("use-actual").addEventListener("click", () => {
     replaceWithUndo(useActualTimes(app.plan), "The plan now uses the actual times. Practise this version again.");
     $("runs-heading").focus();

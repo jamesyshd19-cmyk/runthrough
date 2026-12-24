@@ -30,7 +30,6 @@
           <p id="start-hint" class="start-hint"></p>
           <p id="proof" class="proof" hidden></p>
           <div class="rail-buttons">
-            <p id="bar-state" class="bar-state" aria-hidden="true"></p>
             <button type="button" id="fix" class="on-colour strong"></button>
             <button type="button" id="start" class="on-colour strong" aria-describedby="start-hint">Start a run</button>
           </div>
@@ -132,6 +131,14 @@
             <h2 id="runs-heading" tabindex="-1">Practice runs</h2>
             <div id="no-runs" class="empty">
               <p id="no-runs-text"></p>
+              <div id="first-run" class="first-run">
+                <ol>
+                  <li>The screen shows who speaks, what to say and the time left.</li>
+                  <li>Press “It broke” if something fails, or on purpose. Your backup plan appears.</li>
+                  <li>At the end, say what happened. Runthrough tells you what to do next.</li>
+                </ol>
+                <button type="button" id="start-first" class="primary">Start a run</button>
+              </div>
               <button type="button" id="write-step"></button>
             </div>
             <ol id="runs" class="rows runs"></ol>
@@ -209,7 +216,7 @@
       <button type="button" class="close icon icon-close" aria-label="Close"></button>
     </div>
     <ul class="choices">
-      <li><button type="button" id="copy-link">Copy a link</button><p id="link-hint" class="hint">The whole plan is inside the link, with your speaker notes. Your practice runs and answers are not. Anyone with the link can read it. It opens as a separate copy. To work on one plan together, send the file.</p></li>
+      <li><button type="button" id="copy-link">Copy a link</button><p id="link-hint" class="hint">Anyone with the link can read the plan and your speaker notes. It opens as a separate copy, without your practice runs and answers. To work on one plan together, send the file.</p></li>
       <li><button type="button" id="copy">Copy as text</button><p class="hint">Paste the run sheet into your team chat.</p></li>
       <li><button type="button" id="print">Print a run sheet</button><p class="hint">A sheet to keep next to the laptop.</p></li>
       <li><button type="button" id="export">Save file</button><p class="hint">Everything, with practice runs and answers. Open it on another computer from “Your plans”.</p></li>
@@ -262,7 +269,7 @@
         <li id="ai-step-answer">
           <h3>Paste the answer</h3>
           <label for="ai-answer">The whole answer from your AI</label>
-          <textarea id="ai-answer" rows="4"></textarea>
+          <textarea id="ai-answer" rows="3"></textarea>
           <p id="ai-problem" class="ai-problem" role="alert" hidden></p>
           <div class="actions">
             <button type="button" id="ai-use" class="primary">Check the answer</button>
@@ -274,7 +281,7 @@
     </div>
 
     <div id="ai-connect-way" class="ai-connect" hidden>
-      <p class="hint">Set it up once on your computer. Then your assistant can plan a demo and give you a link that opens the draft here.</p>
+      <p class="hint">Works with Claude Desktop, Claude Code and Codex, the coding app that is part of ChatGPT plans. Set it up once on your computer. For Claude or ChatGPT on the web or a phone, use copy and paste.</p>
       <ol class="ai-steps">
         <li>
           <h3>Add Runthrough to your assistant</h3>
