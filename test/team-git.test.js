@@ -916,6 +916,28 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     }
   });
 
+  test("when Git has trouble for a moment, the answer is not remembered", async () => {
+    const { a, clone } = await repo();
+    const branch = await begin(a), c = await clone("Cleo");
+    await a.commit("a");
+    await a.git("push", "-q", "origin", branch);
+    const { task: done } = await a.finishTask({});
+    await c.git("merge", "-q", "--squash", `origin/${branch}`).catch(() => c.git("fetch", "-q").then(() => c.git("merge", "-q", "--squash", `origin/${branch}`)));
+    await c.git("commit", "-qm", "Squash");
+    await c.git("push", "-q", "origin", "main");
+    const real = openRepository(a.folder);
+    let isDown = true;
+    const git = Object.assign((args, options) => {
+      if (!isDown || args[0] !== "merge-tree") return real(args, options);
+      git.troubles += 1;
+      return Promise.reject(new TeamError("No answer in time"));
+    }, { troubles: 0 });
+    const branches = openBranches(git);
+    assert.deepEqual([...await branches.merged([done])], []);
+    isDown = false;
+    assert.deepEqual([...await branches.merged([done])], [done.commit]);
+  });
+
   test("only the last branch is left to merge if it has the work of the others, also with a squash merge after a conflict", async () => {
     for (const how of ["merge", "squash"]) {
       const { a, clone } = await repo();
@@ -944,12 +966,19 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
       await a.git("reset", "-q", "--hard", "HEAD~1");
       await a.git("push", "-q", "--force", "origin", "HEAD");
       assert.deepEqual(await look(), [[], ["T1", "T2"]]);
+      // Nobody can merge a branch that is gone, so it hides no other one.
+      await b.git("push", "-q", "origin", "--delete", "t3-build-c");
+      assert.deepEqual(await look(), [[], []]);
+      await b.git("push", "-q", "origin", "t3-build-c");
       await c.git("fetch", "-q");
       await c.git("merge", "-q", ...(how === "merge" ? ["--no-ff", "--no-edit"] : ["--squash"]), "origin/t3-build-c");
       if (how === "squash") await c.git("commit", "-qm", "Squash");
       await c.git("push", "-q", "origin", "main");
       const end = await a.view();
       assert.deepEqual([end.merged, end.inside, end.main], [["T1", "T2", "T3"], [], "main"], how);
+      // The next task sees the same: it does not bring the old work of T1 again.
+      await a.act("add", { task: { ...task("Ana", "a", ["T1"]), title: "More" } });
+      assert.deepEqual((await a.startTask("T4")).commands.filter((line) => line.startsWith("git merge")), [], how);
     }
   });
 
@@ -962,6 +991,7 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     a.write("other.txt", "in no task\n");
     const before = await a.git("ls-remote", "origin", ref);
     await refused(a.finishTask({}), /^These files of T1 are not committed, so the team would not get them: a\. Commit them on t1-build-a, then run: git push -u origin t1-build-a\nIf they should stay only on this computer, .*ask the user\. After a yes, finish the task again with unsaved_ok\.$/);
+    await refused(a.finishTask({ withoutCode: true }), /^These files of T1 are not committed/);
     assert.equal(await a.git("ls-remote", "origin", ref), before);
     assert.deepEqual((await a.finishTask({ unsaved_ok: true })).open, ["a", "other.txt"]);
     // Files in no task never stop the end.

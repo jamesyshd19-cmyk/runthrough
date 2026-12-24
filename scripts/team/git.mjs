@@ -59,6 +59,7 @@ export function openRepository(folder) {
           program = "git";
           return resolve(git(args, { input, env, ok }));
         }
+        if (error.code !== 1 && error.code !== 129) git.troubles += 1; // 1 is a clear "no", and 129 is an option that an old Git does not know.
         if (ok) return resolve(false);
         if (error.code === "ENOENT") return reject(new TeamError("Git is not installed, or the project folder is gone."));
         reject(Object.assign(new TeamError(explain(error, stderr)), { git: stderr, output: stdout }));
@@ -67,6 +68,7 @@ export function openRepository(folder) {
       child.stdin.end(input);
     });
   }
+  git.troubles = 0; // For example no answer in time. What Git says about commits then is not a fact to remember.
   return git;
 }
 
@@ -175,7 +177,7 @@ export function openProject(git) {
 // ---------- The code on the branches ----------
 
 export function openBranches(git) {
-  let main, onGitHub = new Map(); // The commit of each branch at the last look.
+  let main;
   const has = (ref) => git(["rev-parse", "--verify", "--quiet", `${ref}^{commit}`], { ok: true });
 
   /** The page and the assistant use the same folder. When both get a new commit at once, Git refuses one of them, and a new try finds the work done. */
@@ -217,7 +219,6 @@ export function openBranches(git) {
     const name = /^ref: refs\/heads\/(\S+)\s+HEAD/m.exec(answer)?.[1];
     main = name && plain(name, "main branch"); // An empty repository has no name yet. The first push decides it, so nobody keeps a guess.
     const there = new Map(answer.split("\n").map((row) => row.split("\trefs/heads/")).filter((row) => row.length === 2).map(([commit, branch]) => [branch, commit]));
-    onGitHub = there;
     return { remote, main: `${remote}/${main ?? "main"}`, there };
   }
 
@@ -238,8 +239,10 @@ export function openBranches(git) {
   /** Commits never change, so an answer about two of them stays true. The key has two full commit numbers, never a name that can move. */
   const answers = new Map();
   async function remember(question, find) {
-    if (!answers.has(question)) answers.set(question, await find());
-    return answers.get(question);
+    if (answers.has(question)) return answers.get(question);
+    const before = git.troubles, answer = await find();
+    if (git.troubles === before) answers.set(question, answer);
+    return answer;
   }
 
   /** A merge of the work into this version would change nothing. Git ends with an error when the two conflict. */
@@ -307,7 +310,7 @@ export function openBranches(git) {
   }
 
   /** The commands that give a person the right starting point for a task, with the finished work under it. */
-  async function startCommands(task, earlier, found) {
+  async function startCommands(task, earlier, finished, found) {
     const { remote, base, there } = await check(task, found);
     const commands = [`git fetch ${remote}`];
     const old = [`refs/heads/${task.branch}`, `${remote}/${task.branch}`];
@@ -321,7 +324,7 @@ export function openBranches(git) {
     for (const newer of start ? [...(isThere ? [old[1]] : []), base] : []) {
       if (!await git(["merge-base", "--is-ancestor", newer, start], { ok: true })) commands.push(`git merge --no-edit ${newer}`);
     }
-    for (const { commit } of await missing(earlier, base)) commands.push(`git merge --no-edit ${commit}`);
+    for (const { commit } of await missing(earlier, base, finished)) commands.push(`git merge --no-edit ${commit}`);
     // The commands can use a branch that this computer remembers. Only GitHub knows if the branch is still there.
     return { commands, isHere, push: `git push -u ${remote} ${task.branch}`, isThere: there.has(task.branch), base };
   }
@@ -438,14 +441,16 @@ export function openBranches(git) {
     return answer([...(isOn ? commit : make(name)), ...change, `git merge --no-edit ${name}`, ...end]);
   }
 
-  /** The earlier tasks whose work is not in this version of the code yet. */
-  async function missing(earlier, ref) {
-    const found = [];
+  /** The earlier tasks whose work is not in this version of the code yet, also not inside the work of another finished task. */
+  async function missing(earlier, ref, finished = earlier) {
+    const found = [], there = [];
     for (const task of earlier.filter((item) => item.commit)) {
       if (!await has(task.commit)) throw new TeamError(`The finished work of ${task.id} is not on GitHub any more. Ask ${task.owner} to push ${task.branch} again.`);
       if (!await isTaskMerged(task, ref)) found.push(task);
     }
-    return found;
+    if (found.length) for (const task of finished) if (task.commit && !found.includes(task) && await has(task.commit) && await isTaskMerged(task, ref)) there.push(task);
+    const inOthers = await within(found, there);
+    return found.filter(({ commit }) => !inOthers.includes(commit));
   }
 
   /** The files that differ. Three dots, as in "main...branch", give only what the second one changed. */
@@ -508,18 +513,26 @@ export function openBranches(git) {
     return own.filter((file) => !inMain.has(file) || notInMain.has(file));
   }
 
+  /** The files that are not committed. A person does one task at a time, so the ones in the places of the task belong to it, also on another branch. */
+  async function checkOpen(task, push, unsavedOk) {
+    const open = (await openFiles()).map(({ file }) => file), own = open.filter((file) => isFileOf(task, file));
+    if (own.length && !unsavedOk) throw new TeamError(`These files of ${task.id} are not committed, so the team would not get them: ${own.slice(0, 5).map(fileName).join(", ")}${own.length > 5 ? ` and ${own.length - 5} more` : ""}. Commit them on ${task.branch}, then run: ${push}\nIf they should stay only on this computer, for example a file with a password, ask the user. After a yes, finish the task again with unsaved_ok.`);
+    return open;
+  }
+
   /**
    * The answer for a task that ends without code. If its branch still has work, nobody would merge it, and the board would
    * say that the main branch has everything. A branch that is merged, empty or gone is fine.
    */
-  async function noWork(task, earlier, finished, { found = refresh() } = {}) {
+  async function noWork(task, earlier, finished, { found = refresh(), unsavedOk = false } = {}) {
+    const { remote } = await found, open = await checkOpen(task, `git push -u ${remote} ${task.branch}`, unsavedOk);
     const ref = await commitOf(task.branch, await found);
     if (ref) {
       const { base } = await check(null, found);
       const files = await isMerged(ref, base) ? [] : await newFiles(ref, base, earlier, finished);
       if (files.length) throw new TeamError(`The branch ${task.branch} on GitHub has work that is not in the main branch: ${files.slice(0, 5).map(fileName).join(", ")}. Finish ${task.id} without withoutCode, so that the team can merge it. If the main branch has this work in another form, or if nobody needs it, tell the user. Only the user decides that: they delete the branch on GitHub, and then you finish ${task.id} again.`);
     }
-    return { files: [], open: (await openFiles()).map(({ file }) => file), commit: "", link: "" };
+    return { files: [], open, commit: "", link: "" };
   }
 
   /**
@@ -528,17 +541,14 @@ export function openBranches(git) {
    */
   async function pushedWork(task, earlier, finished = earlier, { found = refresh(), unsavedOk = false } = {}) {
     const { remote, base } = await check(null, found);
-    const push = `git push -u ${remote} ${task.branch}`;
-    // A person does one task at a time, so open files in the places of the task belong to it, also on another branch.
-    const open = (await openFiles()).map(({ file }) => file), own = open.filter((file) => isFileOf(task, file));
-    if (own.length && !unsavedOk) throw new TeamError(`These files of ${task.id} are not committed, so the team would not get them: ${own.slice(0, 5).map(fileName).join(", ")}${own.length > 5 ? ` and ${own.length - 5} more` : ""}. Commit them on ${task.branch}, then run: ${push}\nIf they should stay only on this computer, for example a file with a password, ask the user. After a yes, finish the task again with unsaved_ok.`);
+    const push = `git push -u ${remote} ${task.branch}`, open = await checkOpen(task, push, unsavedOk);
     const ref = await commitOf(task.branch, await found);
     if (!ref || !await has(ref)) throw new TeamError(`The branch ${task.branch} is not on GitHub yet. Commit your work, then run: ${push}\nIf the work is in the main branch already, finish the task with withoutCode.`);
     if (await has(`refs/heads/${task.branch}`)) {
       const waiting = Number(await git(["rev-list", "--count", `${ref}..refs/heads/${task.branch}`]));
       if (waiting) throw new TeamError(`${waiting} ${waiting === 1 ? "commit is" : "commits are"} not on GitHub yet. Run: ${push}`);
     }
-    const [lost] = await missing(await missing(earlier, base), ref);
+    const [lost] = await missing(await missing(earlier, base, finished), ref, finished);
     if (lost) throw new TeamError(`Your branch does not have the finished work of ${lost.id} (${lost.owner}). Run: git merge --no-edit ${lost.commit}`);
     const files = await newFiles(ref, base, earlier, finished);
     if (!files.length) throw new TeamError(`The branch ${task.branch} on GitHub has no new work. Commit and push it first. If this task has no files, or its work is in the main branch already, finish it with withoutCode.`);
@@ -546,11 +556,11 @@ export function openBranches(git) {
   }
 
   /** Which of these commits are in the main branch on GitHub. A board that asks all the time gets a short memory. */
-  let lastLook = { at: 0, key: "", answer: null };
+  let lastLook = { at: 0, key: "", answer: null, tip: "", there: new Map() }; // `tip` is the main branch at that look, and `there` has the commit of each branch.
   async function merged(tasks, { maxAge = 0, found } = {}) {
     const key = tasks.map(({ commit }) => commit).join();
     if (!found && lastLook.answer && lastLook.key === key && Date.now() - lastLook.at < maxAge) return lastLook.answer;
-    const { remote, main: base } = await (found ?? refresh());
+    const { remote, main: base, there } = await (found ?? refresh());
     const answer = new Set();
     // One commit for all tasks, because the name can move in the meantime. The same for their branches.
     const tips = new Map((await git(["for-each-ref", "--format=%(refname:lstrip=2) %(objectname)", `refs/remotes/${remote}/`])).split("\n").map((row) => row.split(" ")));
@@ -564,24 +574,21 @@ export function openBranches(git) {
         if (answers.get(question) ?? (await has(task.commit) && await remember(question, () => isTaskMerged(task, tip, branch)))) answer.add(task.commit);
       }
     }));
-    lastLook = { at: Date.now(), key, answer };
+    lastLook = { at: Date.now(), key, answer, tip, there };
     return lastLook.answer;
   }
 
   /** The last commit of the branch of each task at the last look at GitHub. A branch that somebody deleted has only the finished work. */
-  const tipsOf = (tasks) => tasks.map(({ branch, commit }) => onGitHub.get(branch) ?? commit);
+  const tipsOf = (tasks) => tasks.map(({ branch, commit }) => lastLook.there.get(branch) ?? commit);
 
   /** Everything of this commit is in at least one of the others. An error, for example a commit that is not here, is not an answer to remember. */
   const isInside = async (commit, others) => others.length > 0 && await remember(`inside ${commit} ${others}`, async () =>
     await git(["rev-list", "--max-count=1", commit, "--not", ...others]) === "").catch(() => false);
 
-  /**
-   * How finished tasks stand to each other. `merged` has the commits in the main branch. Nothing here asks GitHub.
-   * `within`: the commits that are in the finished work of a merged task. After a squash merge of that task, Git does not see them in the main branch.
-   */
+  /** The commits of these tasks that are in the finished work of a merged task. After a "squash and merge" of that one, Git does not see them in the main branch. */
   async function within(tasks, merged) {
-    const there = [...merged].filter((commit) => tasks.some((task) => task.commit === commit)), found = [];
-    for (const { commit } of there.length ? tasks : []) if (!there.includes(commit) && await isInside(commit, there)) found.push(commit);
+    const found = [], there = merged.map(({ commit }) => commit);
+    for (const { commit } of there.length ? tasks : []) if (await isInside(commit, there)) found.push(commit);
     return found;
   }
 
@@ -592,18 +599,18 @@ export function openBranches(git) {
       const tip = tips[index];
       if (tip === task.commit || await isInside(tip, tasks.map(({ commit }) => commit))) continue;
       // A commit that is not here yet is new for sure. Git cannot compare it, so that is no answer to remember.
-      if (!await has(tip) || !await isMerged(tip, `${await findRemote(git)}/${await mainName()}`)) found.push(task);
+      if (!await has(tip) || !await isMerged(tip, lastLook.tip)) found.push(task);
     }
     return found;
   }
 
-  /** The open tasks whose whole branch is in the branch of another open task. A merge of the other one brings them too. */
+  /** The open tasks whose whole branch is in the branch of another open task. A merge of the other one brings them too. Nobody can merge a branch that is gone, so it hides no other one. */
   async function inside(tasks) {
-    if (tasks.length < 2) return [];
-    const tips = tipsOf(tasks);
+    const open = tasks.filter(({ branch }) => lastLook.there.has(branch)), tips = tipsOf(open);
+    if (open.length < 2) return [];
     const needed = await remember(`needed ${tips}`, async () => (await git(["merge-base", "--independent", ...tips])).split("\n")).catch(() => tips);
     // Two branches can have the same last commit. Then the first one stays.
-    return tasks.filter((task, index) => !needed.includes(tips[index]) || tips.indexOf(tips[index]) !== index);
+    return open.filter((task, index) => !needed.includes(tips[index]) || tips.indexOf(tips[index]) !== index);
   }
 
   /** Which of these branches are on GitHub. */

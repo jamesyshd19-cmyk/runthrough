@@ -76,7 +76,7 @@ scenario("an empty part says what it is for and has one strong button", async op
   await go("practice");
   assert.match(await p.text("#view-practice"), /out loud[^]*who speaks[^]*needs a title/);
   assert.equal(await p.visible("#all-runs"), false);
-  assert.deepEqual(await strong("practice"), ["Write step 1"]);
+  assert.deepEqual(await strong("practice"), []); // The strong button at the top goes to the steps too.
   await go("questions");
   assert.match(await p.text("#questions-text"), /who answers/);
   assert.deepEqual(await strong("questions"), ["Add common questions"]);
