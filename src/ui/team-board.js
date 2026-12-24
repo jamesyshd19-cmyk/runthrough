@@ -64,8 +64,10 @@ export function drawPeople(view) {
   const { people, colours } = everyone(view);
   $("team-joined").replaceChildren(...people.map(({ name, agent }) => make("li", {}, [
     marble(colours.get(name)),
-    make("b", { text: name }, name === view.me ? [make("span", { className: "visually-hidden", text: " (you)" })] : []),
-    ...(agent ? [make("span", {}, [make("span", { className: "visually-hidden", text: ", with " }), agent])] : []),
+    make("div", {}, [
+      make("b", { text: name }, name === view.me ? [make("span", { className: "visually-hidden", text: " (you)" })] : []),
+      ...(agent ? [make("span", {}, [make("span", { className: "visually-hidden", text: ", with " }), agent])] : []),
+    ]),
   ])));
 }
 

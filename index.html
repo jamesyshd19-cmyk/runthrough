@@ -32,24 +32,32 @@
     <!-- What to do next: one sentence and one button. It turns green when everything is in one project, or when the demo is ready. -->
     <section id="rail" class="band" aria-label="What to do next">
       <div class="band-in">
-        <div class="about for-team">
-          <p id="team-name" class="project"></p>
-          <p id="team-progress"></p>
+        <div class="band-top">
+          <div class="about for-team">
+            <p id="team-name" class="project"></p>
+            <p id="team-progress"></p>
+          </div>
+          <div class="about for-demo">
+            <label class="visually-hidden" for="name">Project name</label>
+            <input id="name" class="project" maxlength="80" autocomplete="off" placeholder="Untitled plan">
+            <a id="rail-deadline" href="#submission" hidden></a>
+          </div>
+          <div id="team-tools" class="tools for-team" hidden>
+            <button type="button" id="team-invite">Invite</button>
+            <button type="button" id="team-connect">Connect your AI</button>
+          </div>
+          <div class="tools for-demo">
+            <button type="button" id="ask-ai">Use your AI</button>
+            <button type="button" id="plans">Your plans</button>
+            <button type="button" id="share">Share or save</button>
+          </div>
         </div>
-        <div class="about for-demo">
-          <label class="visually-hidden" for="name">Project name</label>
-          <input id="name" class="project" maxlength="80" autocomplete="off" placeholder="Untitled plan">
-          <a id="rail-deadline" href="#submission" hidden></a>
-        </div>
-        <div id="team-tools" class="tools for-team" hidden>
-          <button type="button" id="team-invite">Invite</button>
-          <button type="button" id="team-connect">Connect your AI</button>
-        </div>
-        <div class="tools for-demo">
-          <button type="button" id="ask-ai">Use your AI</button>
-          <button type="button" id="plans">Your plans</button>
-          <button type="button" id="share">Share or save</button>
-        </div>
+        <nav class="parts for-demo" aria-label="Parts of the demo">
+          <a href="#demo">Steps</a>
+          <a href="#practice">Practice <span id="practice-count" class="count"></span></a>
+          <a href="#questions">Questions <span id="questions-count" class="count"></span></a>
+          <a href="#submission">Submission <span id="submission-count" class="count"></span></a>
+        </nav>
         <div class="now for-team">
           <h2 id="team-verdict" tabindex="-1"></h2>
           <p id="team-hint" class="lead"></p>
@@ -81,13 +89,6 @@
 
     <div class="desk">
       <noscript><p class="notice">Runthrough needs JavaScript. Turn it on and reload the page.</p></noscript>
-
-      <nav class="parts for-demo" aria-label="Parts of the demo">
-        <a href="#demo">Steps</a>
-        <a href="#practice">Practice <span id="practice-count" class="count"></span></a>
-        <a href="#questions">Questions <span id="questions-count" class="count"></span></a>
-        <a href="#submission">Submission <span id="submission-count" class="count"></span></a>
-      </nav>
 
       <main>
         <p id="team-problem" class="notice for-team" role="status" hidden></p>
@@ -217,8 +218,10 @@
         <!-- The start of a demo: from the team, or from the example -->
         <div id="team-demo" class="notice" hidden>
           <p id="team-demo-text"></p>
-          <button type="button" id="team-demo-keep" hidden>Yes, it is ours</button>
-          <button type="button" id="team-to-demo" class="primary"></button>
+          <div class="actions">
+            <button type="button" id="team-demo-keep" hidden>Yes, it is ours</button>
+            <button type="button" id="team-to-demo" class="primary"></button>
+          </div>
         </div>
         <div id="demo-example" class="notice" hidden>
           <p>This is your own empty demo plan.</p>
@@ -478,11 +481,11 @@
       <div id="task-hand" class="task-hand">
         <div><label for="task-to">Give it to</label><select id="task-to"></select></div>
         <label id="task-rest" class="tick task-rest" hidden><input type="checkbox" id="task-all"><span id="task-others"></span></label>
-        <button type="submit" id="task-give" value="hand">Give it</button>
       </div>
       <div id="task-why"><label for="task-note">Why? (optional)</label><input id="task-note" maxlength="400" autocomplete="off"></div>
       <p id="task-problem" class="form-problem" role="alert" hidden></p>
       <div class="actions">
+        <button type="submit" id="task-give" value="hand">Give it</button>
         <button type="submit" id="task-release" value="release">Put it back</button>
         <button type="submit" id="task-reopen" value="reopen">Open it again</button>
         <button type="submit" id="task-remove" value="remove">Remove the task</button>
