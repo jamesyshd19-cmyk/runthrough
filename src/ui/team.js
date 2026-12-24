@@ -7,7 +7,7 @@ import { LIMITS, createPlan, createStep } from "../plan.js";
 import { exampleTeam } from "../team-example.js";
 import { NAME_TAKEN, isAllMerged, seenTask, waitsFor } from "../team.js";
 import { $, ask, isLive, keepFocus, make, project } from "./dom.js";
-import { app, onDraw, replaceWithUndo } from "./state.js";
+import { app, newPlan, onDraw, readText, readyToLeave, replaceWithUndo, storage, tabStorage, writeText } from "./state.js";
 import { marble } from "./marble.js";
 import { drawBoard, drawMerge, drawMessages, drawPeople, drawPlan, everyone, moodOf, taskFacts, tick } from "./team-board.js";
 import { aloneNote, checked, count, listNames, nextThing, planWords, progress, savedWords, stateOf, taskIn, theirWork, unread, whoReads } from "./team-words.js";
@@ -37,6 +37,9 @@ let work = null;      // Is the work on the open task on GitHub? The last answer
 let looks = 0;        // Each question about the work gets a number, so that an old answer never replaces a newer one.
 let lastLook = 0;
 let demoWasOpen = false;
+let emptyDemo = "";    // The empty demo that this page showed last. What a person writes into it is for this team.
+let isReading = false; // The messages are on the screen.
+let newFrom = null;    // Messages after this number have the mark "New". It stays the same during one visit of Build.
 
 // ---------- Asking the server ----------
 
@@ -142,7 +145,11 @@ function draw() {
   drawPlanForm(team, isMember);
   drawInvite(hasTasks, isMember);
 
-  if (team) drawTeam(team, hasTasks);
+  if (hasTasks && readText(tabStorage, draftKey("copied"))) forgetDraft("plan-text"); // The AI has it, and the team has its tasks.
+  if (team) {
+    drawTeam(team, hasTasks);
+    readMessages();
+  }
   drawNow();
   drawChecked();
   drawTaskDialog();
@@ -230,7 +237,9 @@ function clearPlanStatus() {
 function drawTeam(team, hasTasks) {
   // Not on every check: a new board would close a menu or lose a selection of text.
   const { checkedAt, ...rest } = view;
-  const now = JSON.stringify([rest, showAll, app.plan.steps.map((step) => step.owner)]);
+  if (currentView() !== "build") newFrom = null;
+  newFrom ??= lastRead();
+  const now = JSON.stringify([rest, showAll, newFrom, app.plan.steps.map((step) => step.owner)]);
   if (now === drawn) return;
   drawn = now;
   $("team-progress").textContent = hasTasks ? progress(team) : "";
@@ -238,8 +247,29 @@ function drawTeam(team, hasTasks) {
   drawMerge(view);
   drawPlan(view, openTaskDialog);
   drawPeople(view);
-  drawMessages(view, showAll);
+  drawMessages(view, { showAll, newFrom });
   fillSelect($("say-to"), [["", "Everyone"], ...team.people.filter(({ name }) => name !== view.me).map(({ name }) => [name, name])]);
+}
+
+const newest = () => view.team?.messages.at(-1)?.number ?? 0;
+const readKey = () => `runthrough:read:${project}:${view.me}`;
+
+/** The last message that this person saw on this page. Their AI keeps its own count, so it still gets each message. */
+function lastRead() {
+  const number = isLive ? Number(readText(storage, readKey())) : 0;
+  return number <= newest() ? number : 0; // Another team can have this address now, and its numbers begin again.
+}
+
+function readMessages() {
+  if (isLive && isReading && document.visibilityState === "visible" && lastRead() !== newest()) writeText(storage, readKey(), String(newest()));
+}
+
+// A plan or a message that is only half written stays after a reload, but only in this tab.
+const draftKey = (id) => `runthrough:draft:${project}:${id}`;
+const saveDraft = (id) => { if (isLive) writeText(tabStorage, draftKey(id), $(id).value); };
+function forgetDraft(id) {
+  writeText(tabStorage, draftKey(id), "");
+  if (id === "plan-text") writeText(tabStorage, draftKey("copied"), "");
 }
 
 /** Keeps the choice of the user, if it is still there. */
@@ -261,7 +291,7 @@ function drawNow() {
   $("team-act").hidden = !act;
   $("team-act").classList.toggle("primary", act !== "stopped"); // Work that goes well needs no button.
   $("team-use").hidden = isLive;
-  const news = isLive && view ? unread(view).length : 0;
+  const news = isLive && view ? unread(view, lastRead()).length : 0;
   $("team-unread").hidden = !news;
   $("team-unread").textContent = count(news, "new message", "new messages");
 
@@ -288,14 +318,38 @@ function drawChecked() {
   else $("team-checked").textContent = "";
 }
 
-/** On the first visit, an empty demo starts with the goal and the people of the team. Later a button does it: then somebody may be typing, or the empty demo is a choice, for example after “Delete”. */
+/**
+ * On the first visit, an empty demo starts with the goal and the people of the team. Later a button does it: then somebody may be typing, or the empty demo is a choice, for example after “Delete”.
+ * A demo with words can be the example, or from another project that had this address. Only the person knows, so the page asks.
+ */
 function drawDemoLink() {
   const isDemo = isLive && !["plan", "build"].includes(currentView());
-  const isEmpty = isDemo && Boolean(view?.team?.tasks.length) && isNewDemo(app.plan);
-  $("team-demo").hidden = !isEmpty || currentView() !== "demo";
+  const isAsking = isDemo && Boolean(view?.team?.tasks.length);
+  const isEmpty = isAsking && isNewDemo(app.plan);
+  if (isEmpty) emptyDemo = app.plan.id;
+  else if (isAsking && app.plan.id === emptyDemo) keepDemo();
+  const isStrange = isAsking && !isEmpty && !ourDemos().includes(app.plan.id);
+  $("team-demo").hidden = !(isEmpty || isStrange) || currentView() !== "demo";
+  $("team-demo-keep").hidden = !isStrange;
+  setText("team-demo-text", isStrange ? `Is “${app.plan.name.trim() || "Untitled demo"}” the demo of this team?` : "Start with the goal of this project and one step for each person.");
+  setText("team-to-demo", isStrange ? "No, make a new one" : "Plan the demo with this team");
   if (!isDemo || demoWasOpen) return;
   demoWasOpen = true;
   if (isEmpty && $("message").hidden) fillDemo(); // The message can be a problem, or an “Undo” that somebody needs.
+}
+
+const demoKey = `runthrough:demos:${project}`;
+const ourDemos = () => (readText(storage, demoKey) ?? "").split(" ");
+const keepDemo = () => ourDemos().includes(app.plan.id) || writeText(storage, demoKey, [...new Set([app.plan.id, ...ourDemos()])].slice(0, 30).join(" ").trim());
+
+/** Never writes over a demo with words: that one stays in “Your plans”. */
+async function planTeamDemo() {
+  if (!isNewDemo(app.plan)) {
+    if (!await readyToLeave()) return;
+    newPlan();
+  }
+  fillDemo();
+  $(`title-${app.plan.steps[0].id}`).focus();
 }
 
 /** Nobody changed anything in this demo, also no time, no date and no answer. */
@@ -305,8 +359,10 @@ const bare = ({ name, moment, limitSeconds, backup, steps, submission, questions
 
 function fillDemo() {
   const { team } = view;
-  const steps = team.people.slice(0, LIMITS.steps).map(({ name }) => createStep({ owner: name }));
-  replaceWithUndo({ ...app.plan, name: team.name.slice(0, LIMITS.shortText), moment: team.goal.slice(0, LIMITS.longText), steps }, "The demo has the goal and the people of the team.");
+  const seconds = Math.min(30, Math.floor(app.plan.limitSeconds / team.people.length / 5) * 5); // Also a large team starts within the time.
+  const steps = team.people.slice(0, LIMITS.steps).map(({ name }) => createStep({ owner: name, seconds }));
+  keepDemo();
+  replaceWithUndo({ ...app.plan, name: team.name.slice(0, LIMITS.shortText), moment: team.goal.slice(0, LIMITS.longText), steps }, "The demo has the goal and the people of the team. It is only on this computer: one person writes it, and sends it to the others with “Share or save”.");
 }
 
 // ---------- One task ----------
@@ -463,6 +519,7 @@ async function copyHidden(text, status, box, next) {
     box.value = text;
     box.hidden = false;
     box.select();
+    box.scrollIntoView({ block: "nearest" });
     status.textContent = `${BLOCKED} ${next}`;
   }
 }
@@ -481,6 +538,7 @@ function copyPlan(event) {
     return;
   }
   const words = planWords(plan, isLive ? (view?.team?.people ?? []).map(({ name }) => name) : []); // The example team is not the visitor's team.
+  if (isLive) writeText(tabStorage, draftKey("copied"), "1");
   copyHidden(words, $("plan-status"), $("plan-copy"), GIVE);
 }
 
@@ -520,13 +578,13 @@ function repositoryToCopy() {
   return repository;
 }
 
-const copyInvitation = () => copyWords((repository) => invitation({ repository, from: isLive ? view.me : "" })); // The visitor is not Ana of the example.
+const copyInvitation = (status) => copyWords((repository) => invitation({ repository, from: isLive ? view.me : "" }), status); // The visitor is not Ana of the example.
 
-/** The whole message, or only its link. */
-function copyWords(make) {
+/** The whole message, or only its link. `status` is next to the button. */
+function copyWords(make, status = $("invite-status")) {
   clearInvite();
   const repository = repositoryToCopy();
-  if (repository) copyHidden(make(repository), $("invite-status"), $("invite-copy"), "Send it to your team chat.");
+  if (repository) copyHidden(make(repository), status, $("invite-copy"), "Send it to your team chat.");
 }
 
 function copyJoin() {
@@ -542,7 +600,7 @@ function openInvite() {
 }
 
 function connectInvite() {
-  $("copy-invite").addEventListener("click", copyInvitation);
+  $("copy-invite").addEventListener("click", () => copyInvitation());
   $("team-invite").addEventListener("click", openInvite);
   $("copy-invite-link").addEventListener("click", () => copyWords(joinPage));
   $("copy-join").addEventListener("click", copyJoin);
@@ -591,7 +649,7 @@ function leaveStart() {
 function act() {
   switch ($("team-act").dataset.act) {
     case "plan": openView("plan", "plan-text"); break;
-    case "invite": openView("plan"); copyInvitation(); break;
+    case "invite": openView("plan"); copyInvitation($("team-copied")); break;
     case "merge": $("merge-list").querySelector("a")?.click(); break;
     case "next": copy(NEXT, $("team-copied")); break;
     case "demo": openView("demo"); break;
@@ -646,10 +704,16 @@ function connectForms() {
     const about = taskIn(text, view.team.tasks);
     if (!(await send($("say-form"), "say-problem", { do: "say", to: $("say-to").value, text, task: about })).ok) return;
     if ($("say-text").value === text) $("say-text").value = ""; // The user may have written more in the meantime.
+    saveDraft("say-text");
     $("say-status").textContent = about ? `Sent, about ${about}.` : "Sent.";
   });
   $("plan-form").addEventListener("submit", copyPlan);
-  $("plan-text").addEventListener("input", clearPlanStatus); // The text on the clipboard is old now.
+  $("plan-text").addEventListener("input", () => {
+    clearPlanStatus(); // The text on the clipboard is old now.
+    forgetDraft("plan-text");
+    saveDraft("plan-text");
+  });
+  $("say-text").addEventListener("input", () => saveDraft("say-text"));
   $("task-form").addEventListener("submit", changeTask);
   $("task-all").addEventListener("change", () => {
     $("task-problem").hidden = true; // It was about the other choice.
@@ -680,9 +744,11 @@ export function connectTeam() {
   $("get-app").addEventListener("click", openApp);
   $("team-act").addEventListener("click", act);
   $("team-check").addEventListener("click", () => check(true));
-  $("team-to-demo").addEventListener("click", () => {
-    fillDemo();
-    $(`title-${app.plan.steps[0].id}`).focus();
+  $("team-to-demo").addEventListener("click", planTeamDemo);
+  $("team-demo-keep").addEventListener("click", () => {
+    keepDemo();
+    drawDemoLink();
+    $("name").focus();
   });
   $("team-unread").addEventListener("click", () => {
     openView("build");
@@ -696,7 +762,7 @@ export function connectTeam() {
     const team = exampleTeam(now);
     const waits = Object.fromEntries(team.tasks.map((task) => [task.id, waitsFor(team, task)]));
     view = { ok: true, me: "Ana", repository: "", team, merged: ["T1"], waits, next: "T2", checkedAt: now };
-  }
+  } else for (const id of ["plan-text", "say-text"]) $(id).value ||= readText(tabStorage, draftKey(id)) ?? "";
   draw();
   onDraw({ results: drawDemoLink });
   onView(draw); // The colours follow the names in the demo plan.
@@ -706,6 +772,10 @@ export function connectTeam() {
     if (!isChecking) drawChecked();
   }, 1000);
   if (!isLive) return;
+  new IntersectionObserver((entries) => {
+    isReading = entries.at(-1).isIntersecting;
+    if (view) { readMessages(); drawNow(); }
+  }, { rootMargin: "0px 0px -20%" }).observe($("messages"));
   document.addEventListener("visibilitychange", () => (document.visibilityState === "visible" ? check(true) : clearTimeout(timer)));
   check();
 }

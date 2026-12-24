@@ -790,7 +790,7 @@ scenario("the first step invites friends, and after the plan a button opens the 
   assert.deepEqual(await p.evaluate('(({ href, target, rel }) => [href, target, rel])(document.querySelector("#invite-access"))'), ["https://github.com/team/garden/settings/access", "_blank", "noopener"]);
   await p.click("#team-act"); // The large button at the top is the only one with these words.
   assert.equal(await p.visible("#copy-invite"), false);
-  await see(p, "#invite-status", /^Copied\. Send it to your team chat\.$/);
+  await see(p, "#team-copied", /^Copied\. Send it to your team chat\.$/); // Under the button, so it shows on each screen.
   assert.equal(await p.evaluate("window.copied"), invitation({ repository: "team/garden", from: "Maya" }));
   await p.click("#copy-invite-link");
   await until(() => p.evaluate(`window.copied === ${JSON.stringify(joinPage("team/garden"))}`), "The link was not copied");
@@ -841,7 +841,7 @@ scenario("a blocked copy shows the invitation with its text selected", async ope
   const p = controls(await open(blockedClipboard));
   await p.go(p.url);
   await p.click("#team-act");
-  await see(p, "#invite-status", /blocked the copy.*selected/);
+  await see(p, "#team-copied", /blocked the copy.*selected/);
   assert.equal(await p.evaluate("getSelection().toString()"), invitation({ repository: "team/garden", from: "Maya" }));
   await p.click("#copy-invite-link");
   await until(async () => await p.evaluate("getSelection().toString()") === joinPage("team/garden"), "The link was not selected");
@@ -975,6 +975,71 @@ scenario("when an AI stops in the middle, the page shows how to save the work, t
   await until(async () => !await p.visible("#task-dialog"), "The dialog stayed open");
   await until(async () => /Ready/.test(await task(p, "T2")), "The board did not change");
 }, stopped.serve);
+
+const reader = teamServer({ team: say(exampleTeam(Date.now()), { from: "Ben", text: "Look at this" }, Date.now()), me: "Ana", merged: ["T1"] });
+scenario("a message that was on the screen is not new any more, and half written words stay after a reload", async open => {
+  const p = controls(await open());
+  const reload = async () => {
+    await p.evaluate("window.isOld = true; location.reload()");
+    await until(() => p.evaluate("!window.isOld && document.readyState === 'complete'").catch(() => false), "The page did not reload");
+    await p.wait("#team-build");
+  };
+  const marks = () => p.evaluate('document.querySelectorAll("#messages .new").length');
+  await p.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 780, deviceScaleFactor: 1, mobile: false }); // The messages are below the first screen.
+  await p.go(p.url);
+  await see(p, "#team-unread", /new message/);
+  const before = await marks();
+  assert.ok(before > 0);
+  await p.fill("#say-text", "I am half");
+  await p.evaluate("scrollTo(0, 0)");
+  await p.click("#team-unread");
+  await until(async () => !await p.visible("#team-unread"), "The button stayed after the person saw the messages");
+  assert.equal(await marks(), before); // The marks stay as long as the person reads.
+  assert.ok(reader.state.team.messages.every(({ seen }) => !seen.includes("Ana"))); // Their AI still gets them.
+  await reload();
+  assert.equal(await p.visible("#team-unread"), false);
+  assert.equal(await marks(), 0);
+  assert.equal(await p.value("#say-text"), "I am half");
+  await p.click(/^Send$/);
+  await see(p, "#say-status", /^Sent/);
+  reader.state.team = say(reader.state.team, { from: "Ben", text: "One more" }, Date.now());
+  await p.evaluate("scrollTo(0, 0)");
+  await reload();
+  assert.equal(await p.value("#say-text"), "");
+  await see(p, "#team-unread", /^1 new message$/);
+}, reader.serve);
+
+const finished = teamServer({ team: exampleTeam(Date.now()), me: "Ana", merged: ["T1"] });
+scenario("a demo from another project never looks like the demo of this team", async open => {
+  const p = controls(await open());
+  await p.go(p.url);
+  await p.click('.views a[href="#demo"]');
+  await p.fill("#name", "Old project");
+  await p.key("Tab");
+  assert.equal(await p.visible("#team-demo"), false); // It began with this team.
+  await p.evaluate('Object.keys(localStorage).filter(key => key.startsWith("runthrough:demos:")).forEach(key => localStorage.removeItem(key))'); // As in a browser that knows only another project.
+  await p.go(`${p.url}?later#demo`);
+  await until(() => p.visible("#team-demo"), "The page did not ask");
+  assert.match(await p.text("#team-demo"), /^Is “Old project” the demo of this team\?/);
+  await sizes(p);
+  await p.click("#team-to-demo");
+  assert.deepEqual(await p.evaluate("[...document.querySelectorAll('[id^=owner-]')].map(({ value }) => value)"), ["Ana", "Ben", "Chloe"]);
+  assert.equal(await p.visible("#team-demo"), false);
+  assert.match(await p.text("#message-text"), /only on this computer: one person writes it/);
+
+  // The other demo is still there, and a yes counts for later visits. Back closes the window that is open.
+  await p.click("#plans");
+  await p.click(/^Open: Old project$/);
+  await p.click("#team-demo-keep");
+  assert.equal(await p.visible("#team-demo"), false);
+  await p.click('.views a[href="#build"]');
+  await p.click('.views a[href="#demo"]');
+  assert.equal(await p.visible("#team-demo"), false);
+  await p.click("#plans");
+  await p.evaluate("history.back()");
+  await until(async () => !await p.visible("#plans-dialog"), "Back did not close the window");
+  assert.equal(await p.visible("#view-build"), true);
+}, finished.serve);
 
 const absent = teamServer({ team: exampleTeam(Date.now()), me: "Ben", merged: ["T1"] });
 scenario("a teammate sees if the stopped work is on GitHub, and the page is fine when it cannot know", async open => {

@@ -57,7 +57,8 @@ const forgetLink = () => history.replaceState(null, "", `${location.pathname}${l
 export function openSharedLink() {
   if (app.running) return; // The page calls this again when the run ends.
   const windows = { "#start": ["setup-dialog", openStart], "#install": ["app-dialog", openApp] };
-  for (const [address, [id]] of Object.entries(windows)) if (address !== location.hash) $(id).close(); // Back can leave the address while its window is open.
+  // Back leaves the address, so the windows of that place close too. The result of a run stays: it is not saved yet.
+  if (!$("finish-dialog").open) closeWindows(windows[location.hash]?.[0]);
   if (windows[location.hash]) {
     const [id, open] = windows[location.hash];
     closeWindows(id);

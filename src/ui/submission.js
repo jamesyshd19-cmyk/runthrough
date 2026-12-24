@@ -65,7 +65,7 @@ function drawCountdown() {
 
   const progress = finished ? "All items done" : total ? `${done} of ${total} items done` : "Nothing on the list yet";
   $("rail-deadline").hidden = !due;
-  $("rail-deadline").replaceChildren(make("b", { text: `Submission: ${left}` }), make("span", { text: progress }));
+  $("rail-deadline").replaceChildren(make("b", { text: `Submission: ${left}` }), ". ", make("span", { text: progress }));
 }
 
 function drawItem(item, index) {
