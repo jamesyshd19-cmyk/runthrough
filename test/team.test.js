@@ -810,6 +810,11 @@ test("the number of a started task that somebody removed does not come back", ()
   const first = plan([task({ owner: "Ana" }), task({ owner: "Ben", files: ["b/"] })]);
   const left = removeTask(release(start(first, "Ana", "T1", NOW), "T1"), "T1");
   for (const team of [left, readTeam({ ...left, highest: undefined }), removeTask(left, "T2")]) assert.equal(setPlan(team, { tasks: [task({ owner: "Ana" })] }).tasks[0].id, "T3");
+  for (const others of [[], [task({ id: "T2", owner: "Ben", files: ["b/"] })]]) {
+    const own = plan([task({ id: "A1", owner: "Ana" }), ...others]);
+    const next = setPlan(removeTask(release(start(own, "Ana", "A1", NOW), "A1"), "A1"), { tasks: [task({ id: "A1", owner: "Ana" })] });
+    assert.notEqual(next.tasks[0].id, "A1");
+  }
   assert.equal(setPlan(first, { tasks: [task({ owner: "Ana" })] }).tasks[0].id, "T1"); // Nobody started, and nothing is gone.
 });
 
