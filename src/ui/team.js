@@ -2,7 +2,7 @@
 // On a person's own computer it asks the small server in their repository, and nothing else.
 // On the public website it asks nobody: there it shows an example.
 import { CONNECT_COMMANDS, hasContent } from "../assist.js";
-import { accessPage, invitation, joinCommand, readRepository } from "../invite.js";
+import { accessPage, invitation, joinCommand, readRepository, repositoryName } from "../invite.js";
 import { LIMITS, createStep } from "../plan.js";
 import { exampleTeam } from "../team-example.js";
 import { NAME_TAKEN, waitsFor } from "../team.js";
@@ -163,7 +163,7 @@ function drawInvite(hasTasks, isMember) {
     clearInvite();
     if (hadFocus) $("team-invite").focus();
   }
-  const repository = nameOf(view?.repository);
+  const repository = repositoryName(view?.repository);
   const canInvite = !isLive || Boolean(repository);
   $("invite-actions").hidden = !isMember || !canInvite;
   $("invite-access").hidden = !isLive;
@@ -347,14 +347,9 @@ async function copyPlan(event) {
 
 // ---------- The invitation ----------
 
-/** "owner/name", or nothing if the text is not a repository on GitHub. */
-function nameOf(text) {
-  try { return readRepository(text).full; } catch { return ""; }
-}
-
 /** On the website, the visitor writes the repository. This page keeps it only in the field. */
 function drawRepository() {
-  const repository = nameOf($("setup-repository").value);
+  const repository = repositoryName($("setup-repository").value);
   $("setup-join").textContent = joinCommand(repository || "owner/name");
   $("setup-access").hidden = !repository;
   if (repository) $("setup-access").href = accessPage(repository);
@@ -379,7 +374,7 @@ function checkRepository() {
 
 /** The repository for a copy. Without one, the keyboard goes to the field. */
 function repositoryToCopy() {
-  if (isLive) return nameOf(view.repository);
+  if (isLive) return repositoryName(view.repository);
   const repository = checkRepository();
   if (!repository) $("setup-repository").focus();
   return repository;

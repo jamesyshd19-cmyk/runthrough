@@ -12,6 +12,11 @@ export function readRepository(value = "") {
   return { owner: found[1], name: found[2], full: `${found[1]}/${found[2]}` };
 }
 
+/** "owner/name", or nothing if nobody can be invited to it. */
+export function repositoryName(value) {
+  try { return readRepository(value).full; } catch { return ""; }
+}
+
 export const joinCommand = (repository) => `npx -y ${RUNTHROUGH} join ${readRepository(repository).full}`;
 
 /** Where the owner lets friends push. Each friend must accept on GitHub. */
@@ -22,7 +27,7 @@ export function invitation({ repository, from = "" }) {
   const { full } = readRepository(repository);
   return [
     `${from.trim() ? `${from.trim()} invites you` : "You are invited"} to build ${full} together. Each person uses their own AI.`,
-    `Runthrough divides the plan, and your AI does only your tasks. An example: ${EXAMPLE}`,
+    `Runthrough divides the plan, and gives your AI only your tasks. An example: ${EXAMPLE}`,
     "",
     `1. Sign in to GitHub and accept the invitation: https://github.com/${full}/invitations`,
     "   If GitHub does not find the page, ask the owner to add you.",

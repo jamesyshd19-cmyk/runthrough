@@ -1,4 +1,5 @@
 // How the board says things: times, states, the next thing for one person, and the words for an AI. No page and no clock here.
+import { repositoryName } from "../invite.js";
 import { inbox, spareTasks, waitsFor } from "../team.js";
 
 export const listNames = (names) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
@@ -79,7 +80,7 @@ export function nextThing(view, now) {
   const mine = team ? team.tasks.filter((task) => task.owner === me) : [];
   if (!team || !me) return { title: "Join the team", hint: "Say who you are and which AI you use." };
   const isAlone = team.people.length === 1;
-  if (!team.tasks.length && isAlone && view.repository) return { title: "Bring your team", hint: "The others are not here yet. Send them the invitation. When everyone is here, one person gives the plan to their AI.", act: "invite", button: "Copy the invitation" };
+  if (!team.tasks.length && isAlone && repositoryName(view.repository)) return { title: "Bring your team", hint: "The others are not here yet. Send them the invitation. When everyone is here, one person gives the plan to their AI.", act: "invite", button: "Copy the invitation" };
   if (!team.tasks.length) return { title: "Make the plan together", hint: `${isAlone ? "The others are not here yet. " : ""}When everyone is here, one person gives the plan to their AI.`, act: "plan", button: "Paste your plan" };
   const task = team.tasks.find((item) => item.id === next);
   if (task?.state === "doing") return { title: `${task.id}: ${task.title}`, hint: `Your AI has this task. ${stateOf(view, task, now).text}.` };
