@@ -544,7 +544,7 @@ function act() {
     case "plan": $("plan-text").focus(); break;
     case "invite": $("copy-invite").focus(); copyInvitation(); break;
     case "next": copy(NEXT, $("team-copied")); break;
-    case "demo": openView("demo"); break;
+    case "demo": isLive && !hasContent(app.plan) ? planDemo() : openView("demo"); break; // An empty demo starts with the goal and the people.
     case "check": check(); break;
     case "stopped": openTaskDialog(view.next); break;
   }

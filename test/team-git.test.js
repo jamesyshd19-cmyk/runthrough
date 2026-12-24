@@ -166,7 +166,7 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     const name = "main;touch${IFS}PWNED";
     await bare("branch", name, "main");
     await bare("symbolic-ref", "HEAD", "refs/heads/" + name);
-    await refused(a.startTask(), /not safe in a command/);
+    await refused(openSession(a.folder).startTask(), /not safe in a command/); // A session keeps the name from its first look.
     assert.equal((await a.read()).tasks[0].state, "todo");
   });
 

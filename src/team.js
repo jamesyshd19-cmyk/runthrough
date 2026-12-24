@@ -370,7 +370,7 @@ export function finish(team, name, id, { note = "", changed = [], merged = [], c
   const shared = taken.find(({ file }) => isPackageFile(file));
   // The other task cannot add the package first if it waits for this one.
   if (shared && before(team.tasks, shared.id).has(task.id)) refuse(`This branch changes files of other people: ${taken.slice(0, 5).map(({ file, id: other, owner }) => `${file} (${other}, ${owner})`).join(", ")}. Undo those changes, commit, push, and finish ${task.id} again. If your work needs a package, tell ${shared.owner} its name with send_message, and write it in the note. ${shared.id} waits for ${task.id}, so ${shared.owner} adds the package there. Tell the user that the work runs only after that.`);
-  if (shared) refuse(`This branch changes files of other people: ${taken.slice(0, 5).map(({ file, id: other, owner }) => `${file} (${other}, ${owner})`).join(", ")}. Undo those changes, and commit. But do not finish without a package that your work needs. Ask ${shared.owner} to add it and to finish ${shared.id}. If ${shared.id} is done already, ${shared.owner} opens it again first, or gets a new task for it. Then merge the finished branch that has the package into yours, look if your work runs, push, and finish ${task.id} again.`);
+  if (shared) refuse(`This branch changes files of other people: ${taken.slice(0, 5).map(({ file, id: other, owner }) => `${file} (${other}, ${owner})`).join(", ")}. Undo those changes, and commit. But do not finish without a package that your work needs. Ask ${shared.owner} to add it and to finish ${shared.id}. If ${shared.id} is done already, add a new task for ${shared.file} that needs ${shared.id}. Then merge the finished branch that has the package into yours, look if your work runs, push, and finish ${task.id} again.`);
   if (taken.length) refuse(`This branch changes files of other people: ${taken.slice(0, 5).map(({ file, id: other, owner }) => `${file} (${other}, ${owner})`).join(", ")}. Undo those changes. Then ask the owner to make them, or add a task for them that needs the task of the owner.`);
   // The look at GitHub takes time. Meanwhile somebody can put the task back or replace the plan. Then the work belongs to another task.
   const old = findTask(seen, task.id);
@@ -383,7 +383,7 @@ export function reopen(team, id, note = "", merged = []) {
   const task = findTask(team, id);
   if (task.state !== "done") refuse(`${task.id} is not done.`);
   const later = team.tasks.filter((other) => other.state !== "todo" && before(team.tasks, other.id).has(task.id));
-  if (later.length) refuse(`${list(later.map((other) => other.id))} already builds on ${task.id}. Add a new task for the change.`);
+  if (later.length) refuse(`${list(later.map((other) => other.id))} already ${later.length === 1 ? "builds" : "build"} on ${task.id}. Add a new task for the change.`);
   const next = change(team, task.id, { state: "todo", finishedAt: 0, note: block(note) });
   refuseCrossing(next.tasks, [task.id], merged);
   return next;
@@ -454,6 +454,9 @@ export function spareTasks(team, name, merged = []) {
   const waits = (task) => (waitsFor(team, task).length ? 1 : 0);
   return team.tasks.filter((task) => task.state === "todo" && !same(task.owner, name) && fits(task)).sort((a, b) => waits(a) - waits(b));
 }
+
+/** Finished branches that are not in the main branch, in the order in which they ended. Work that others need comes first. */
+export const openToMerge = (team, merged = []) => team.tasks.filter((task) => task.state === "done" && task.commit && !merged.includes(task.id)).sort((a, b) => a.finishedAt - b.finishedAt);
 
 /** What a person who waits or is finished can offer to do: spare tasks that are ready. Before the first start, the plan is still new, and nobody needs help. */
 export const helpTasks = (team, name, merged) => (team.tasks.every((task) => task.state === "todo") ? [] : spareTasks(team, name, merged).filter((task) => !waitsFor(team, task).length));

@@ -255,7 +255,9 @@ export function openSession(folder = process.cwd()) {
     async previewPlan(plan) {
       await me();
       const team = theTeam(await project.read()), next = dividePlan(team, plan), merged = await mergedOf(next.old.filter((task) => task.commit));
-      return { ...next, unmerged: next.old.filter((task) => task.commit && !merged.includes(task.commit)) };
+      // An empty repository has no files to look at.
+      const hasIgnore = (await branches.filesNamed((file) => file === ".gitignore").catch(() => [])).length > 0;
+      return { ...next, hasIgnore, unmerged: next.old.filter((task) => task.commit && !merged.includes(task.commit)) };
     },
     read: () => project.read(),
     update: project.update,
