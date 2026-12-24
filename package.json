@@ -6,7 +6,7 @@
   "type": "module",
   "bin": { "runthrough": "scripts/cli.mjs" },
   "files": ["scripts/app.mjs", "scripts/cli.mjs", "scripts/join.mjs", "scripts/mcp.mjs", "scripts/serve.mjs", "scripts/mcp/", "scripts/team/", "src/", "assets/", "index.html", "styles.css", "THIRD-PARTY.md", "licenses/"],
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "engines": { "node": ">=22" },
   "scripts": {
     "start": "node scripts/serve.mjs",

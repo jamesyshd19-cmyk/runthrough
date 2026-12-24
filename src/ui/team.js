@@ -10,7 +10,7 @@ import { $, ask, isLive, keepFocus, make, project } from "./dom.js";
 import { app, onDraw, replaceWithUndo } from "./state.js";
 import { marble } from "./marble.js";
 import { drawBoard, drawMerge, drawMessages, drawPeople, drawPlan, everyone, moodOf, taskFacts, tick } from "./team-board.js";
-import { aloneNote, checked, count, listNames, nextThing, planWords, progress, savedWords, stateOf, taskIn, theirWork, unread } from "./team-words.js";
+import { aloneNote, checked, count, listNames, nextThing, planWords, progress, savedWords, stateOf, taskIn, theirWork, unread, whoReads } from "./team-words.js";
 import { currentView, nameProject, onView, openView, setTasks, stayOnPlan } from "./views.js";
 
 const CHECK_MS = 15_000;
@@ -26,6 +26,7 @@ const BLOCKED = "This browser blocked the copy. The text is selected. Copy it wi
 let view = null;      // The last answer of the server, or the example.
 let problem = "";     // Why the last check failed. The board stays as it was.
 let isChecking = false;
+let asksAgain = false; // A person asked while a check was on its way. Its answer can be too old for them.
 let sending = 0;      // Actions that wait for an answer. A check then could show the team without them.
 let turn = 0;         // An answer to an old question must not replace a newer one.
 let timer = null;
@@ -51,16 +52,20 @@ async function request(body, path = "/api/team") {
   return answer.ok ? answer : { ok: false, problem: String(answer.problem || NO_ANSWER), code: answer.code };
 }
 
-async function check() {
+/** `now`: a person asks, so the answer may not be an old one. */
+async function check(now = false) {
   clearTimeout(timer);
+  if (isChecking) asksAgain ||= now;
   if (isChecking || sending || !isLive) return;
   isChecking = true;
+  asksAgain = false;
   const mine = ++turn;
   drawChecked();
-  const answer = await request();
+  const answer = await request(undefined, now ? "/api/team?now" : undefined);
   isChecking = false;
   if (mine === turn) use(answer);
-  plan();
+  if (asksAgain) check(true);
+  else plan();
 }
 
 /** The next check. A hidden page does not ask. */
@@ -114,9 +119,10 @@ function draw() {
   const name = team?.name || view?.repository?.split("/").at(-1) || "";
   $("team-name").textContent = name || "Your team";
   nameProject("team", name);
-  $("team-footer").textContent = isLive
-    ? `The board is kept in ${view?.repository || "your team’s Git repository"}. Everyone who can read the repository can read it.`
-    : "This is an example. The page sends nothing.";
+  $("team-footer").textContent = isLive ? whoReads(view ?? {}) : "This is an example. The page sends nothing.";
+  // A screen reader reads this with the field, also when it is hidden. So it has words only when they are true.
+  $("plan-public").textContent = view?.isPublic ? "Your repository is public, so everyone can read the plan. Leave out passwords and private data." : "";
+  $("plan-public").hidden = !view?.isPublic;
 
   // The form keeps its text, because it only moves between the first step and its own place.
   const hasLanes = hasTasks || currentView() === "build";
@@ -279,7 +285,7 @@ function whatNext() {
 
 function drawChecked() {
   if (!isLive) return;
-  $("team-check").disabled = isChecking || sending > 0;
+  $("team-check").disabled = sending > 0;
   if (view) $("team-checked").textContent = isChecking ? "Checking…" : checked(view.checkedAt, Date.now());
   else $("team-checked").textContent = "";
 }
@@ -574,7 +580,7 @@ function act() {
       $("say-to").value = nextThing(view, Date.now()).to;
       $("say-text").focus();
       break;
-    case "check": check(); break;
+    case "check": check(true); break;
     case "stopped": openTaskDialog(view.next); break;
   }
 }
@@ -647,7 +653,7 @@ export function connectTeam() {
   for (const id of ["setup-dialog", "app-dialog"]) $(id).addEventListener("close", () => { if (!$(id).open) leaveStart(); });
   $("get-app").addEventListener("click", openApp);
   $("team-act").addEventListener("click", act);
-  $("team-check").addEventListener("click", check);
+  $("team-check").addEventListener("click", () => check(true));
   $("team-to-demo").addEventListener("click", () => {
     fillDemo();
     $(`title-${app.plan.steps[0].id}`).focus();
@@ -674,6 +680,6 @@ export function connectTeam() {
     if (!isChecking) drawChecked();
   }, 1000);
   if (!isLive) return;
-  document.addEventListener("visibilitychange", () => (document.visibilityState === "visible" ? check() : clearTimeout(timer)));
+  document.addEventListener("visibilitychange", () => (document.visibilityState === "visible" ? check(true) : clearTimeout(timer)));
   check();
 }

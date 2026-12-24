@@ -66,7 +66,7 @@ scenario("a pasted draft opens as a new plan, and the old plan stays", async ope
   await p.click("#ai-use");
   assert.equal(await p.text("#shared-title"), "Open this draft?");
   const preview = await p.text("#shared-plan");
-  assert.match(preview, /<b>Hold up<\/b> a second bus \(Nia, 0:45\)/); // Text, not HTML.
+  assert.match(preview, /<b>Hold up<\/b> a second bus \(Nia,\u00a00:45\)/); // Text, not HTML.
   assert.match(preview, /The steps take 1:45\. The time limit is 2:00\./);
 
   // "Back" loses nothing.

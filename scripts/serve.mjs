@@ -8,6 +8,7 @@ import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { TeamError } from "../src/team.js";
+import { isPublic } from "./team/github.mjs";
 import { openSession } from "./team/session.mjs";
 
 /** The first address to try. `PORT` can choose a different one. */
@@ -54,15 +55,32 @@ async function readBody(request) {
   try { return JSON.parse(Buffer.concat(parts)); } catch { throw new TeamError("Runthrough cannot read this request."); }
 }
 
+/** Remembers for one minute if a repository is public. The board never waits for GitHub here, so the first answer is `null`. */
+export function openLook(ask = isPublic, now = Date.now) {
+  let last = { repository: "", at: 0, answer: null };
+  return (repository) => {
+    if (!repository) return null;
+    if (repository !== last.repository || now() - last.at > 60_000) {
+      const look = last = { repository, at: now(), answer: repository === last.repository ? last.answer : null };
+      ask(repository).then((answer) => { look.answer = answer; });
+    }
+    return last.answer;
+  };
+}
+
 /** The team's project for the page. The page may do what a person decides; tasks start and finish in the assistant. */
 function serveTeam(folder, project) {
   let session;
+  const look = openLook(process.env.NODE_TEST_CONTEXT ? async () => null : isPublic); // A test asks nobody on the internet.
+  const withLook = (view) => ({ ok: true, ...view, isPublic: look(view.repository) });
   const pageActions = ["join", "say", "hand", "release", "reopen", "remove"];
   return async function answer(request, response) {
     const send = (status, value) => response.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }).end(JSON.stringify(value));
     const [path, words] = request.url.split("?");
     const isWork = path === "/api/work", query = new URLSearchParams(words);
     if (!["GET", isWork ? "GET" : "POST"].includes(request.method)) return send(405, { ok: false, problem: "Use GET or POST." });
+    // Each browser of today says where a request comes from. Another website could not read the answer, but it could keep Git busy.
+    if (["cross-site", "same-site"].includes(request.headers["sec-fetch-site"])) return send(403, { ok: false, problem: "Only the Runthrough page can do this." });
     // This address can belong to another project now, and an old window can still be open. A change must always say its project.
     const asked = request.headers["x-runthrough-project"] ?? (request.method === "POST" ? "" : project);
     if (asked !== project) return send(409, { ok: false, problem: "This window is from another project. Close it, and open Runthrough again." });
@@ -70,12 +88,12 @@ function serveTeam(folder, project) {
       session ??= openSession(folder);
       // Apart from the board, so that a slow look at the files of a person never holds it up.
       if (request.method === "GET" && isWork) return send(200, { ok: true, ...await session.work(query.get("task")) });
-      if (request.method === "GET") return send(200, { ok: true, ...await session.view(undefined, { maxAge: 20_000 }) });
+      if (request.method === "GET") return send(200, withLook(await session.view(undefined, { maxAge: query.has("now") ? 0 : 20_000 }))); // `now`: a person looks, perhaps just after a merge.
       // Another website can make a browser send a simple request to this address, but not with this header.
       if (request.headers["x-runthrough"] !== "1" || !/^application\/json\b/.test(request.headers["content-type"] ?? "")) return send(403, { ok: false, problem: "Only the Runthrough page can do this." });
       const { do: action, ...values } = await readBody(request) ?? {};
       if (!pageActions.includes(action)) throw new TeamError("The page cannot do this. Ask your assistant.");
-      return send(200, { ok: true, ...await session.view(await session.act(action, values)) });
+      return send(200, withLook(await session.view(await session.act(action, values))));
     } catch (error) {
       if (!(error instanceof TeamError)) console.error(error);
       if (!(error instanceof TeamError)) return send(200, { ok: false, problem: "Runthrough could not do this. Look at the terminal." });

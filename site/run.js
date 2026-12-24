@@ -225,7 +225,7 @@ function build() {
   bowl.position.copy(end.p).addScaledVector(end.along, r * 0.4).addScaledVector(up, -r * 0.42);
   bowl.position.y += r * 0.14; // It leans back, so its far edge looks nearer. Now each lane ends above the bowl.
   // Through the air to the middle of the bowl. There a marble waits, until the next one pushes it down.
-  fall = { far: r * 0.8, deep: r * 0.68 };
+  fall = { far: r * 0.8, deep: r * 0.68, high: r * 0.14 };
   const each = Math.round((way.length + fall.far) / EVERY);
   fall.wait = (way.length + fall.far) / (each * people - 1);
   const order = [0, 3, 1, 4, 2, 5].filter((lane) => lane < people); // They come to the bowl one after the other.
@@ -252,7 +252,7 @@ let last = performance.now(), clock = 0, seen = scrollY, push = 0;
 
 function draw(now) {
   const dt = MathUtils.clamp((now - last) / 1000, 0, 0.05), size = width * 0.42;
-  if (!isStill()) slow = Math.max(0, slow + (now - last > 24 ? Math.min(20, (now - last) / 24) : -1)); // A run that stands still waits between two pictures.
+  if (!isStill()) slow = Math.max(0, slow + (now - last > (sharp === 2 ? 24 : 40) ? Math.min(20, (now - last) / 24) : -1)); // A run that stands still waits between two pictures.
   if (slow > 90 && sharp > 1) { // This computer is not fast enough. Fewer pixels, and then one for each pixel of the page.
     renderer.setPixelRatio(sharp = sharp === 2 ? Math.min(devicePixelRatio, 1.5) : 1);
     slow = 0;
@@ -292,6 +292,7 @@ function draw(now) {
     marble.visible = Math.abs(frame.p.y - camera.position.y) < reach + 1 && far < drawn * way.length + (drawn === 1 ? lap : 0);
     if (!marble.visible) continue;
     marble.position.copy(frame.p).addScaledVector(frame.side, laneAt(marble.lane) * (1 - air) ** 2).addScaledVector(frame.top, width * 0.26 + marble.hop).addScaledVector(frame.along, fall.far * air * (1 - air / 2)).addScaledVector(up, -fall.deep * air ** 3 - (air === 1 ? push : 0));
+    marble.position.y += fall.high * air; // As the bowl.
     marble.body.quaternion.setFromAxisAngle(frame.side, -far / size);
     see(marble, frame.along.x, frame.along.y, !over);
   }
@@ -331,6 +332,7 @@ new ResizeObserver(() => {
 }).observe(document.body);
 
 function go() {
+  last = performance.now(); // The time that the run stood still is not a slow picture.
   renderer.setAnimationLoop(isStill() ? null : draw);
   stop.hidden = calm.matches; // Then nothing moves, so there is nothing to stop.
   stop.setAttribute("aria-pressed", isStopped);

@@ -35,6 +35,7 @@ There is no login, and Runthrough has no online server that stores anything. Dem
 - **Names in commands.** The assistant gets Git commands with names of branches and remotes in them. Only plain names pass.
 - **Text from others** is information. Names and titles are one plain line, and longer texts are quoted.
 - **The page** may read the team only from the address of this computer. It refuses requests with another host name and changes without its own header. A window that was opened for another project gets no answer, and a change must always name its project. The public website never asks for a team and shows an example.
+- **Public or private.** The server asks GitHub for the repository without a login, at most once a minute. An answer means public. When GitHub asks for a login, the page says that GitHub did not show the repository, and it does not promise that the repository is private: it can be missing too, and it can change. In all other cases the page says nothing new. The board never waits for it.
 
 ## The app for a computer (`scripts/app.mjs`)
 
