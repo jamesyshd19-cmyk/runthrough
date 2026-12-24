@@ -19,7 +19,6 @@ import {
   startPlan,
 } from "../src/storage.js";
 
-const BETA_KEY = "runthrough:plan";
 const NOON = Date.parse("2026-01-10T12:00:00.000Z");
 const HOUR = 3_600_000;
 
@@ -58,12 +57,6 @@ function cannotRead(storage, blockedKey) {
 
 const planNamed = (name, id = name) => ({ ...createPlan(), name, id });
 const run = { at: "2026-01-10T10:00:00.000Z", presenter: "Ana", outcome: "worked", seconds: 90, steps: [], note: "" };
-
-// The first beta did not have these fields.
-function betaText(plan) {
-  const { deletedRuns, submission, questions, ...old } = plan;
-  return JSON.stringify({ ...old, steps: old.steps.map(({ notes, ...step }) => step) });
-}
 
 // A new plan has random ids, so compare it with those ids copied over.
 function assertNewPlan(plan) {
@@ -304,105 +297,6 @@ test("startPlan gives a new plan when the storage is blocked", () => {
     assertNewPlan(plan);
     assert.equal(problem, "blocked");
   }
-});
-
-// Moving the plan from the first beta
-
-test("startPlan moves the plan from the first beta to its own key", () => {
-  const plan = addRun(planNamed("Plant Pal", "p1"), run);
-  const storage = fakeStorage({ [BETA_KEY]: betaText(plan) });
-  assert.deepEqual(startPlan(storage), { plan, problem: null });
-  assert.equal(storage.getItem(BETA_KEY), null);
-  assert.deepEqual(openPlan(storage, "p1").plan, plan);
-  assert.ok(listPlans(storage)[0].savedAt);
-});
-
-test("a beta plan without a usable id gets a fixed id", () => {
-  for (const id of [undefined, "", 7, "x".repeat(81)]) {
-    const storage = fakeStorage({ [BETA_KEY]: betaText({ ...createPlan(), id }) });
-    assert.equal(startPlan(storage).plan.id, "first-beta-plan");
-    assert.equal(openPlan(storage, "first-beta-plan").problem, null);
-  }
-});
-
-test("moving a beta plan does not change which plan was opened last", () => {
-  const storage = fakeStorage({ [BETA_KEY]: betaText(planNamed("beta")) });
-  savePlan(storage, planNamed("current"));
-  assert.equal(startPlan(storage).plan.id, "current");
-  assert.equal(openPlan(storage, "beta").problem, null);
-});
-
-test("if the beta plan was moved before, the newer text stays and the runs are merged", () => {
-  const first = addRun(addRun(planNamed("Old name", "p1"), run), run);
-  const newer = { ...deleteRun(first, first.runs[0].id), name: "New name" };
-  const withNewRun = addRun(newer, { ...run, at: "2026-01-11T10:00:00.000Z" });
-  const betaOnlyRun = addRun(first, { ...run, at: "2026-01-12T10:00:00.000Z" });
-  const storage = fakeStorage({ [BETA_KEY]: betaText(betaOnlyRun) });
-  savePlan(storage, withNewRun, NOON);
-
-  const { plan } = startPlan(storage);
-  assert.equal(plan.name, "New name");
-  // The deleted run does not come back.
-  assert.deepEqual(plan.runs, [first.runs[1], withNewRun.runs[1], betaOnlyRun.runs[2]]);
-  assert.deepEqual(openPlan(storage, "p1").plan, plan);
-  assert.equal(storage.getItem(BETA_KEY), null);
-});
-
-test("full storage does not lose or hide the beta plan", () => {
-  const text = betaText(planNamed("Plant Pal", "p1"));
-  const storage = fakeStorage({ [BETA_KEY]: text }, text.length + 50);
-  const { plan, problem } = startPlan(storage);
-  assert.equal(plan.name, "Plant Pal");
-  assert.equal(plan.id, "p1");
-  assert.equal(problem, "blocked");
-  assert.deepEqual(storage.all(), { [BETA_KEY]: text });
-});
-
-test("a move that stopped halfway is finished the next time", () => {
-  const plan = addRun(planNamed("Plant Pal", "p1"), run);
-  const storage = fakeStorage({ [BETA_KEY]: betaText(plan) });
-  const stops = { ...storage, removeItem: () => { throw new Error("The browser closed"); } };
-  assert.deepEqual(startPlan(stops).plan, plan);
-  assert.ok(storage.getItem(BETA_KEY) && storage.getItem(planKey("p1")));
-
-  assert.deepEqual(startPlan(storage), { plan, problem: null }); // one run, not two
-  assert.equal(storage.getItem(BETA_KEY), null);
-});
-
-test("the last step of a move needs no free space", () => {
-  const plan = planNamed("Plant Pal", "p1");
-  const saved = { [BETA_KEY]: betaText(plan), [planKey("p1")]: JSON.stringify(plan) };
-  const storage = fakeStorage(saved, 0);
-  assert.equal(startPlan(storage).problem, null);
-  assert.equal(storage.getItem(BETA_KEY), null);
-});
-
-test("beta text that we cannot read stays where it is", () => {
-  const storage = fakeStorage({ [BETA_KEY]: "{broken" });
-  assertNewPlan(startPlan(storage).plan);
-  assert.deepEqual(storage.all(), { [BETA_KEY]: "{broken" });
-});
-
-test("a beta plan never replaces unreadable text under its own key", () => {
-  const plan = planNamed("Plant Pal", "p1");
-  const storage = fakeStorage({ [BETA_KEY]: betaText(plan), [planKey("p1")]: "{broken" });
-  const opened = startPlan(storage).plan;
-  assert.notEqual(opened.id, "p1"); // it gets a new id, so both texts are safe
-  assert.deepEqual(opened, { ...plan, id: opened.id });
-  assert.deepEqual(openPlan(storage, opened.id).plan, opened);
-  assert.equal(storage.getItem(planKey("p1")), "{broken");
-  assert.equal(storage.getItem(BETA_KEY), null);
-});
-
-test("the move stops if the browser blocks the plan's own key", () => {
-  const saved = addRun(planNamed("Newer", "p1"), run);
-  const storage = fakeStorage({ [BETA_KEY]: betaText(planNamed("Beta", "p1")), [planKey("p1")]: JSON.stringify(saved) });
-  const before = storage.all();
-  assert.equal(startPlan(cannotRead(storage, planKey("p1"))).problem, "blocked");
-  assert.deepEqual(storage.all(), before);
-
-  assert.deepEqual(startPlan(storage), { plan: saved, problem: null }); // the next start finishes the move
-  assert.equal(storage.getItem(BETA_KEY), null);
 });
 
 // A run in progress

@@ -584,7 +584,8 @@ dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after {
   .tube div:has(> :nth-child(6)) :is(.marble, i) { width: 1.65rem; height: 1.65rem; }
   .say { grid-template-columns: minmax(0, 1fr) auto; }
   .say select { grid-column: 1 / -1; }
-  .notice .primary, .notice .actions, .notice .actions button { flex: 1 0 auto; }
+  .notice .primary, .notice .actions button { flex: 1 0 auto; }
+  .notice .actions { flex: 1 1 100%; }
   .ai-steps > li { padding-left: 0; }
   .ai-steps h3 { padding-left: 3.1rem; }
   .facts div { grid-template-columns: minmax(0, 1fr); gap: 0; }

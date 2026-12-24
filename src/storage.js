@@ -1,11 +1,9 @@
 // Saving plans in the browser. The caller passes the storage in, so a test can use a fake one.
 // Any call to the storage can throw: the browser can block it, or it can be full.
-import { LIMITS, OUTCOMES, cleanMarks, createPlan, mergePlans, mergeRuns, normalizePlan } from "./plan.js";
+import { LIMITS, OUTCOMES, cleanMarks, createPlan, mergePlans, normalizePlan } from "./plan.js";
 import { fromText } from "./share.js";
 
 const PLAN_START = "runthrough:plan:";
-const BETA_KEY = "runthrough:plan"; // the first beta saved its only plan here
-const BETA_ID = "first-beta-plan";
 const LAST_KEY = "runthrough:last";
 const SETTINGS_KEY = "runthrough:settings";
 const RUN_KEY = "runthrough:run";
@@ -127,60 +125,22 @@ export function listPlans(storage) {
 
 // ---------- Which plan a page opens ----------
 
-/** Returns the plan from the first beta, or null if there is none that we can read. */
-function readBetaPlan(storage) {
-  const text = storage.getItem(BETA_KEY);
-  if (text === null) return null;
-  try {
-    const plan = readSaved(text);
-    // A clean plan always has an id. If it is not the saved one, the saved one was missing or bad.
-    // Then use a fixed id, so that every tab moves the plan to the same key.
-    return JSON.parse(text).id === plan.id ? plan : { ...plan, id: BETA_ID };
-  } catch {
-    return null; // leave the text where it is
-  }
-}
-
-/**
- * Moves the plan from the first beta to its own key. The old text goes only after the new text is
- * saved. So if this stops at any point, nothing is lost, and the next start finishes the job.
- * Returns the plan if it could not be moved, or null if there is nothing left to do.
- */
-function moveBetaPlan(storage) {
-  let plan = readBetaPlan(storage);
-  if (plan === null) return null;
-
-  const moved = worked(() => {
-    const existing = openPlan(storage, plan.id);
-    if (existing.problem === "blocked") throw new Error("We cannot see what is saved there");
-    if (existing.problem === "unreadable") plan = { ...plan, id: createPlan().id };
-    if (existing.plan) plan = mergeRuns(existing.plan, plan);
-    // mergeRuns returns the same object if there is nothing new. Then we need no free space.
-    if (plan !== existing.plan) writePlan(storage, plan, Date.now());
-    storage.removeItem(BETA_KEY);
-  });
-  return moved ? null : plan;
-}
-
 /** Chooses the plan for a page that opens. It always returns a plan. */
 export function startPlan(storage, wantedId = null) {
-  let notMoved;
   let lastId;
   try {
-    notMoved = moveBetaPlan(storage);
     lastId = storage.getItem(LAST_KEY);
   } catch {
     return { plan: createPlan(), problem: "blocked" };
   }
 
-  let problem = notMoved ? "blocked" : null;
+  let problem = null;
   for (const id of [wantedId, lastId]) {
     if (id === null) continue;
     const opened = openPlan(storage, id);
     if (opened.plan) return { plan: opened.plan, problem };
     if (opened.problem !== "missing") problem ??= opened.problem;
   }
-  if (notMoved) return { plan: notMoved, problem };
 
   const newest = listPlans(storage).find((entry) => entry.readable);
   const plan = newest ? openPlan(storage, newest.id).plan : null;

@@ -73,7 +73,7 @@ The page opens in your browser. It runs only on your computer. It has three plac
 
 The top of the page has one sentence that says what you do now. Most of the time, it has one button for it. Press a task in a lane to open it.
 
-![The Build page of an invented team. Ana, Ben and Chloe each have a lane in their own colour. Ana’s AI works on T2. Ben’s next task waits for it. One finished task is in the main branch.](images/build.png)
+![The Build page of an invented team. Ana, Ben and Chloe each have a lane in their own colour. Ana’s AI works on T2. Ben’s next task waits for it. One finished task is in the main branch.](images/build.webp)
 
 The public website shows an example team. It cannot show your own team.
 
