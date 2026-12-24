@@ -8,11 +8,17 @@
   <title>Runthrough: practise your hackathon demo</title>
   <meta name="description" content="A free, open-source tool for hackathon teams. Plan the demo, practise it against a clock, practise a backup, and see if you are ready.">
   <meta name="theme-color" content="#14201b">
-  <!-- og:url and og:image need a full address. Add them when the site has one. -->
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Runthrough">
   <meta property="og:title" content="Runthrough: practise your hackathon demo">
   <meta property="og:description" content="A free, open-source tool for hackathon teams. Plan the demo, practise it against a clock, practise a backup, and see if you are ready.">
+  <!-- These two need a full address. Change them if the site moves. -->
+  <meta property="og:url" content="https://jamesyshd19-cmyk.github.io/runthrough/">
+  <meta property="og:image" content="https://jamesyshd19-cmyk.github.io/runthrough/images/share.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Runthrough. Practise your hackathon demo against the clock. Below it is the clock of a practice run, with the colour half gone.">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%2314201b'/%3E%3Crect y='14' width='32' height='18' fill='%232447d8'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="site.css">
   <script src="site.js" defer></script>
@@ -46,7 +52,7 @@
 
       <section class="stage" aria-label="A short practice run you can control">
         <div class="stage-now">
-          <p class="stage-hint">A practice run. The colour is the time left.</p>
+          <p class="stage-hint" id="hint">A sample run. The colour is the time left.</p>
           <p class="stage-count"><span id="count">Step 1 of 4</span><span id="total">0:50 left in total</span></p>
           <p class="stage-owner" id="owner">Ana</p>
           <p class="stage-title" id="step">Show the problem</p>
@@ -81,15 +87,17 @@
     </div>
   </section>
 
-  <!-- All pictures below are the real app at 2x, with its own “Plant Pal” example. -->
+  <!-- All pictures below are the real app at 2x, with its own “Plant Pal” example.
+       The number in a file name is the width of the app. Each one shows at about that width, so its text stays readable. -->
   <section class="plan" id="plan" aria-labelledby="plan-title">
     <div class="wrap">
       <h2 id="plan-title">Plan the one thing judges must see.</h2>
       <p class="lead">Write one sentence that a judge can check with their own eyes. Then give each step an owner and a time. Runthrough shows you what to do next.</p>
       <picture>
-        <source media="(max-width: 40rem)" srcset="images/plan-phone.png" width="780" height="1084">
-        <source media="(max-width: 64rem)" srcset="images/plan-tablet.png" width="1536" height="1756">
-        <img src="images/plan-wide.png" width="2560" height="1540" loading="lazy" decoding="async" alt="The plan for Plant Pal. The one thing judges must see is “A dry plant sends a message to its owner, and the owner waters it”. A coloured timeline shows Ana for 0:30, Ben for 1:00, Chloe for 0:45 and Ana for 0:25. That is 2:40 of 3:00.">
+        <source media="(max-width: 29.99rem)" srcset="images/plan-320.png" width="632" height="1158">
+        <source media="(max-width: 47.99rem)" srcset="images/plan-480.png" width="940" height="916">
+        <source media="(max-width: 74.99rem)" srcset="images/plan-768.png" width="1536" height="1762">
+        <img src="images/plan-1280.png" width="2560" height="1580" loading="lazy" decoding="async" alt="The plan for Plant Pal. The one thing judges must see is “A dry plant sends a message to its owner, and the owner waters it”. A coloured timeline shows Ana for 0:30, Ben for 1:00, Chloe for 0:45 and Ana for 0:25. That is 2:40 of 3:00.">
       </picture>
     </div>
   </section>
@@ -97,8 +105,11 @@
   <section class="practise" aria-labelledby="practise-title">
     <div class="wrap">
       <picture>
-        <source media="(max-width: 40rem)" srcset="images/times-phone.png" width="780" height="1300">
-        <img src="images/times-wide.png" width="1536" height="1586" loading="lazy" decoding="async" alt="Planned times against actual times after one practice run. “Show the problem” took 0:41 and not 0:30, so it is 0:11 over. “Put the sensor in dry soil and wait for the message” is 0:06 over. The other two steps are under their time.">
+        <source media="(max-width: 29.99rem)" srcset="images/times-320.png" width="632" height="1316">
+        <source media="(max-width: 47.99rem)" srcset="images/times-480.png" width="940" height="1268">
+        <source media="(max-width: 56rem)" srcset="images/times-768.png" width="1472" height="1570">
+        <source media="(max-width: 86rem)" srcset="images/times-480.png" width="940" height="1268">
+        <img src="images/times-768.png" width="1472" height="1570" loading="lazy" decoding="async" alt="Planned times against actual times after one practice run. “Show the problem” took 0:41 and not 0:30, so it is 0:11 over. “Put the sensor in dry soil and wait for the message” is 0:06 over. The other two steps are under their time.">
       </picture>
       <div>
         <h2 id="practise-title">See who ran over.</h2>
@@ -115,8 +126,10 @@
       <p class="lead">Decide now when to switch and what to do then. During a run, one button puts your backup plan on the screen. Practise that too.</p>
     </div>
     <picture>
-      <source media="(max-width: 40rem)" srcset="images/backup-phone.png" width="780" height="1054">
-      <img src="images/backup-wide.png" width="2560" height="1096" loading="lazy" decoding="async" alt="A practice run in red, the colour for Ben, with 0:50 left in the step. A white box says: Use the backup. Ben says “here is one from this morning” and plays the 30-second video.">
+      <source media="(max-width: 29.99rem)" srcset="images/backup-320.png" width="640" height="986">
+      <source media="(max-width: 47.99rem)" srcset="images/backup-480.png" width="960" height="1254">
+      <source media="(max-width: 79.99rem)" srcset="images/backup-768.png" width="1536" height="856">
+      <img src="images/backup-1280.png" width="2560" height="990" loading="lazy" decoding="async" alt="A practice run in red, the colour for Ben, with 0:50 left in the step. A white box says: Use the backup. Ben says “here is one from this morning” and plays the 30-second video.">
     </picture>
   </section>
 
@@ -125,7 +138,7 @@
     <div class="wrap two">
       <div>
         <h2 id="ready-title">When the demo changes, “ready” starts again.</h2>
-        <p class="lead">You are ready when the plan is complete, you have practised the backup, and your last two live runs worked inside the time limit. Those runs count only for the demo you have now.</p>
+        <p class="lead">You are ready when the plan is complete, you have practised the backup, and your last two live runs worked inside the time limit. Only runs of the demo you have now count.</p>
         <div class="edit" id="edit" hidden>
           <label for="moment">Try it: change one word of this demo</label>
           <textarea id="moment" rows="3" maxlength="400" autocomplete="off" spellcheck="false">A dry plant sends a message to its owner, and the owner waters it</textarea>
@@ -142,8 +155,8 @@
           <li>Steps and owners</li>
           <li>Fits the time limit</li>
           <li>A backup plan</li>
-          <li data-check="run">Backup practised</li>
-          <li data-check="run">Two good runs in a row</li>
+          <li data-check="run">Backup practised <small>In a run of at least 10 seconds</small></li>
+          <li data-check="run">Two good runs in a row <small>Each takes at least half of the planned time</small></li>
         </ul>
       </div>
     </div>
@@ -154,15 +167,20 @@
       <h2 id="after-title">Then the judges ask questions. Practise those too.</h2>
       <div class="after-grid">
         <picture class="question">
-          <source media="(max-width: 40rem)" srcset="images/question-phone.png" width="780" height="1120">
-          <img src="images/question-wide.png" width="2200" height="1360" loading="lazy" decoding="async" alt="One question fills a blue screen, the colour for Ana, who answers it: “What do people use today, and why is this better?” Her answer is below the question.">
+          <source media="(max-width: 29.99rem)" srcset="images/question-320.png" width="640" height="960">
+          <source media="(max-width: 47.99rem)" srcset="images/question-480.png" width="960" height="880">
+          <source media="(max-width: 70rem)" srcset="images/question-768.png" width="1536" height="1000">
+          <source media="(max-width: 86rem)" srcset="images/question-480.png" width="960" height="880">
+          <img src="images/question-768.png" width="1536" height="1000" loading="lazy" decoding="async" alt="One question fills a blue screen, the colour for Ana, who answers it: “What do people use today, and why is this better?” Her answer is below the question.">
         </picture>
         <div class="submission">
           <h3>Do not forget to submit</h3>
           <p>Keep the deadline and the list of things to hand in with the same plan. Each item has an owner.</p>
           <picture>
-            <source media="(max-width: 40rem)" srcset="images/submission-phone.png" width="780" height="1190">
-            <img src="images/submission-wide.png" width="1536" height="1104" loading="lazy" decoding="async" alt="The submission list. Ben has recorded the demo video. Chloe must publish the code, and Ana must write the project description. There is a field for the deadline.">
+            <source media="(max-width: 29.99rem)" srcset="images/submission-320.png" width="632" height="760">
+            <source media="(max-width: 47.99rem)" srcset="images/submission-480.png" width="940" height="714">
+            <source media="(max-width: 70rem)" srcset="images/submission-768.png" width="1472" height="606">
+            <img src="images/submission-480.png" width="940" height="714" loading="lazy" decoding="async" alt="Two items in the submission list. Ben has recorded the demo video. Chloe must still publish the code and copy the public link.">
           </picture>
         </div>
       </div>
@@ -189,17 +207,19 @@
   </section>
 
   <section class="contribute" id="contribute" aria-labelledby="contribute-title">
-    <div class="wrap two">
-      <div>
-        <h2 id="contribute-title">This is an early beta. Try to break it.</h2>
-        <p><a class="button ink" href="https://github.com/jamesyshd19-cmyk/runthrough">Get it on GitHub</a></p>
-      </div>
-      <div>
-        <p class="lead">No hackathon team has tested Runthrough yet. If yours does, tell us what got in the way.</p>
-        <p class="lead">The code is plain HTML, CSS and JavaScript with no dependencies. The contributing guide lists small first tasks.</p>
+    <div class="wrap">
+      <h2 id="contribute-title">Be the first team to test it.</h2>
+      <div class="two">
+        <div>
+          <p class="lead">This is an early beta. No hackathon team has tested it yet. Practise your next demo with it, then tell us what got in the way.</p>
+          <p class="actions">
+            <a class="button" href="https://github.com/jamesyshd19-cmyk/runthrough">Get it on GitHub</a>
+            <a class="button outline" href="app/">Try it now</a>
+          </p>
+        </div>
         <ul class="links">
           <li><a href="https://github.com/jamesyshd19-cmyk/runthrough/issues">Report a problem or pick an issue</a></li>
-          <li><a href="https://github.com/jamesyshd19-cmyk/runthrough/blob/main/CONTRIBUTING.md">Read the contributing guide</a></li>
+          <li><a href="https://github.com/jamesyshd19-cmyk/runthrough/blob/main/CONTRIBUTING.md">Find a small first task in the contributing guide</a></li>
           <!-- Hidden until SUPPORT_URL in site.js has an address. -->
           <li id="support" hidden><a>Buy me a coffee</a></li>
         </ul>

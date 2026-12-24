@@ -51,21 +51,26 @@ function draw() {
   // With reduced motion, the colour moves once a second.
   const share = lessMotion.matches ? left / step.seconds : 1 - spent[index] / step.seconds;
 
+  // Over time, the screen turns white, as in the app. A paused run stays dark.
+  const isOver = !finished && !paused && left <= 0;
+
   $("hero").style.setProperty("--owner", step.colour);
+  $("hero").classList.toggle("is-over", isOver);
+  $("hero").classList.toggle("is-broken", broke && !finished);
   $("fill").style.transform = `scaleY(${finished ? 1 : Math.max(0, share)})`;
   setText("time", formatTime(finished ? used : left));
   setText("count", finished ? "Run finished" : `Step ${index + 1} of ${STEPS.length}`);
   setText("total", totalLeft < 0 ? `${formatTime(-totalLeft)} over the limit` : `${formatTime(totalLeft)} left in total`);
   setText("owner", finished ? "Finished" : step.owner);
   setText("step", finished ? `${used > LIMIT ? "Too long" : "On time"}. Fix one thing, then go again.` : step.title);
-  setText("state", finished ? "" : paused ? "Paused" : left < 0 ? "Over time. Move on." : "");
+  setText("hint", `This sample ${finished ? "run is finished" : paused ? "run is paused" : "plays by itself"}. The colour is the time left.`);
+  setText("state", finished ? "" : paused ? "Paused" : isOver ? "Over time. Move on." : "");
   setText("next", finished ? "Restart" : index === STEPS.length - 1 ? "Finish" : "Next");
   setText("pause", paused ? "Continue" : "Pause");
   $("back").disabled = finished || index === 0;
   $("pause").disabled = finished;
   $("broke").disabled = finished || broke;
   $("backup").hidden = finished || !broke;
-  $("step").hidden = broke && !finished;
 }
 
 function tick() {
@@ -95,7 +100,8 @@ function restart() {
 /** Draws the result of a button press, and says it to people who use a screen reader. */
 function pressed(message) {
   draw();
-  $("announce").textContent = message ?? `${$("count").textContent}. ${$("owner").textContent}. ${$("step").textContent}`;
+  const backup = $("backup").hidden ? "" : `${$("backup").textContent} `;
+  $("announce").textContent = message ?? `${backup}${$("count").textContent}. ${$("owner").textContent}. ${$("step").textContent}`;
   // A disabled button loses the keyboard, so move on to Next.
   if (document.activeElement === document.body || document.activeElement.disabled) $("next").focus();
 }
@@ -116,7 +122,7 @@ $("pause").addEventListener("click", () => {
 });
 $("broke").addEventListener("click", () => {
   broke = true;
-  pressed($("backup").textContent);
+  pressed();
 });
 
 new IntersectionObserver(([entry]) => { onScreen = entry.isIntersecting; }).observe(document.querySelector(".stage"));
