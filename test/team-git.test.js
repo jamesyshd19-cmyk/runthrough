@@ -404,12 +404,6 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
       assert.deepEqual((await work(branch, one)).files, files);
     }
 
-    // A Git before 2.38 has no such merge. The work of a person must still count, and the merged work must not.
-    const git = openRepository(a.folder);
-    const old = (args, options) => args[0] === "merge-tree" ? Promise.reject(new TeamError("usage: git merge-tree")) : git(args, options);
-    assert.deepEqual((await openBranches(old).pushedWork({ branch: "both" }, [{ commit: one }])).files, ["base", "d"]);
-    assert.deepEqual((await openBranches(old).pushedWork({ branch: "hers" }, [{ commit: one }])).files, ["d"]);
-
     // There, back, and there again. To put it back a second time is no work.
     const put = await from("p1", "t1", lines("Put", "5"));
     const back = await from("p2", "p1", lines("1", "5"));
@@ -418,6 +412,27 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     await a.git("push", "-q", "origin", "p1", "p2", "p3", "p4");
     assert.deepEqual((await work("p3", one, put, back)).files, ["base"]);
     await refused(work("p4", one, put, back), /no new work/);
+
+    // Git before 2.38 cannot make a version for a look. It decides for each file, and says so when it cannot.
+    const git = openRepository(a.folder);
+    const old = (args, options) => args[0] === "merge-tree" ? Promise.reject(new TeamError("usage: git merge-tree")) : git(args, options);
+    const oldWork = (branch, ...earlier) => openBranches(old).pushedWork({ branch }, earlier.map((commit) => ({ commit })));
+    assert.deepEqual((await oldWork("hers", one)).files, ["d"]);
+    await refused(oldWork("both", one), /too old to check base.*Git 2\.38/);
+    assert.deepEqual((await oldWork("p3", one, put, back)).files, ["base"]);
+    await refused(oldWork("p4", one, put, back), /no new work/);
+    // Main has other work, and only the earlier task changed this file.
+    await a.git("switch", "-qc", "one-side", "main~3");
+    const three = await a.commit("e", "Ana");
+    await a.git("switch", "-qc", "two-sides", "main");
+    await a.git("merge", "-q", "--no-edit", "one-side");
+    await a.git("push", "-q", "origin", "one-side", "two-sides");
+    await refused(oldWork("two-sides", three), /no new work/);
+    await a.git("rm", "-q", "e");
+    await a.git("commit", "-qm", "Put back");
+    await a.git("push", "-q", "origin", "two-sides");
+    assert.deepEqual((await oldWork("two-sides", three)).files, ["e"]);
+    assert.deepEqual((await work("two-sides", three)).files, ["e"]);
   });
 
   test("a task that changes hands or opens again takes its reason and its code along", async () => {
