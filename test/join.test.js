@@ -8,7 +8,7 @@ import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { accessPage, invitation, joinCommand, readRepository, repositoryName } from "../src/invite.js";
+import { accessPage, invitation, joinCommand, joinPage, readRepository, repositoryName } from "../src/invite.js";
 import { packageAddress, readProjectFiles, withoutProjectPrograms, writeProjectFiles } from "../scripts/team/connect.mjs";
 
 const cli = fileURLToPath(new URL("../scripts/cli.mjs", import.meta.url));
@@ -79,13 +79,32 @@ test("only the name of a repository on GitHub is accepted", () => {
   }
 });
 
-test("an invitation has everything that a friend needs, and only plain names", () => {
+test("the link of an invitation has the project after the #, and nothing else", () => {
+  assert.equal(joinPage("https://github.com/ana/plant-pal.git"), "https://runthrough-app.vercel.app/join/#ana/plant-pal");
+  for (const name of ["ana/next.js", "a-b/plant-pal_2.0", "ana_school/plants"]) {
+    const link = new URL(joinPage(name));
+    assert.deepEqual([link.pathname, link.search, link.hash], ["/join/", "", `#${name}`]);
+    assert.equal(repositoryName(link.hash.slice(1)), name); // The page reads the same name again.
+  }
+});
+
+test("an invitation is short, and the last line is the command", () => {
   const text = invitation({ repository: "https://github.com/ana/plant-pal", from: "Ana" });
+  const lines = text.split("\n");
   assert.match(text, /^Ana invites you to build ana\/plant-pal together\./);
-  for (const part of ["https://github.com/ana/plant-pal/invitations", "Node.js 22", "https://git-scm.com", "https://code.claude.com", "npx -y github:jamesyshd19-cmyk/runthrough join ana/plant-pal\n"]) assert.ok(text.includes(part), part);
+  assert.equal(lines[1], joinPage("ana/plant-pal")); // Alone on its line, so that each chat makes a link of it.
+  assert.match(text, /own AI, Claude Code or Codex/);
+  assert.equal(lines.at(-1), "npx -y github:jamesyshd19-cmyk/runthrough join ana/plant-pal");
+  assert.ok(lines.length <= 7 && text.length < 400, text);
+  assert.doesNotMatch(joinPage("ana/plant-pal"), /Ana/); // Anyone could write any name in a link.
   assert.match(invitation({ repository: "ana/plant-pal" }), /^You are invited to build/);
+});
+
+test("a bad name never gets into a link, a message or a command", () => {
   assert.equal(accessPage("ana/plant-pal"), "https://github.com/ana/plant-pal/settings/access");
-  for (const make of [invitation, ({ repository }) => joinCommand(repository), ({ repository }) => accessPage(repository)]) assert.throws(() => make({ repository: "ana/x; rm -rf ~" }), /owner\/name/);
+  for (const make of [invitation, ...[joinPage, joinCommand, accessPage].map((make) => ({ repository }) => make(repository))]) {
+    for (const repository of ["ana/x; rm -rf ~", "ana/<b>", "ana/x#y", "ana", ""]) assert.throws(() => make({ repository }), /owner\/name/);
+  }
 });
 
 describe("runthrough join", { concurrency: 1 }, () => {
@@ -94,6 +113,7 @@ describe("runthrough join", { concurrency: 1 }, () => {
     const ben = await run("ben", ["join", "https://github.com/ana/plant-pal"], ["Ben", "1", "y", "y", "y"]);
     assert.equal(ben.code, 0, ben.text);
     assert.match(ben.text, /This will:[\s\S]*copy the project to .*plant-pal[\s\S]*Continue only if you know the people[\s\S]*You are in the team: Ben[\s\S]*only for this project/);
+    assert.ok(ben.text.includes(`You are the first. Send your friends this page. It shows them each step:\n  ${joinPage("ana/plant-pal")}\n`), ben.text);
     assert.deepEqual(people("plant-pal"), ["Ben, Claude Code"]);
     const copy = join(root, "ben", "plant-pal");
     assert.equal(readFileSync(join(copy, "README.md"), "utf8").trim(), "Plants");
@@ -134,6 +154,7 @@ describe("runthrough join", { concurrency: 1 }, () => {
     const zoe = await run("zoe", ["join", "ana/plant-pal"], ["Ben", "1", "y", "n", "Zoe", "n"]);
     assert.equal(zoe.code, 0, zoe.text);
     assert.match(zoe.text, /Ben is in the team already\.\nAre you Ben, on another computer\? \[y\/N\][\s\S]*You are in the team: Ben, Zoe/);
+    assert.doesNotMatch(zoe.text, /You are the first/);
     const laptop = await run("ben-laptop", ["join", "ana/plant-pal"], ["Ben", "1", "y", "y", "n"]);
     assert.equal(laptop.code, 0, laptop.text);
     assert.deepEqual(people("plant-pal"), ["Ben, Claude Code", "Zoe, Claude Code"]);
@@ -208,12 +229,15 @@ describe("runthrough setup", () => {
     const { text, code } = await run("made/setup", ["setup"], ["y"]);
     assert.equal(code, 0, text);
     assert.match(text, /git add \.mcp\.json \.codex\/config\.toml/);
+    assert.ok(text.trimEnd().endsWith(joinPage("ana/setup")), text);
     const folder = join(root, "made", "setup");
     assert.deepEqual(readProjectFiles(folder), { claude: "connected", codex: "connected", addresses: [address, address] });
     const json = JSON.parse(readFileSync(join(folder, ".mcp.json"), "utf8"));
     assert.deepEqual([json.more, json.mcpServers.other, json.mcpServers.runthrough], [1, { command: "x" }, { command: "npx", args: ["-y", address] }]);
     assert.match(readFileSync(join(folder, ".codex/config.toml"), "utf8"), /^model = "m"\n\n\[mcp_servers\.runthrough\]\ncommand = "npx"/);
-    assert.match((await run("made/setup", ["setup"])).text, /already\. Nothing changed/);
+    const again = await run("made/setup", ["setup"]);
+    assert.match(again.text, /already\. Nothing changed/);
+    assert.ok(again.text.trimEnd().endsWith(joinPage("ana/setup")), again.text);
     git("made/setup", "add", "-A");
     git("made/setup", "commit", "-qm", "Connect");
     git("made/setup", "push", "-q", "origin", "HEAD:main");
