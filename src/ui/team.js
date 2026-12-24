@@ -23,6 +23,7 @@ const NEXT = "Do my next Runthrough task.";
 let view = null;      // The last answer of the server, or the example.
 let problem = "";     // Why the last check failed. The board stays as it was.
 let isChecking = false;
+let sending = 0;      // Actions that wait for an answer. A check then could show the team without them.
 let turn = 0;         // An answer to an old question must not replace a newer one.
 let timer = null;
 let drawn = "";       // What the board shows now, so that it is built again only after a change.
@@ -44,7 +45,7 @@ async function request(body) {
 
 async function check() {
   clearTimeout(timer);
-  if (isChecking || !isLive) return;
+  if (isChecking || sending || !isLive) return;
   isChecking = true;
   const mine = ++turn;
   drawChecked();
@@ -73,7 +74,10 @@ async function send(form, problemId, body) {
   $(problemId).hidden = true;
   turn++;
   const mine = turn;
+  sending++;
   const answer = await request(body);
+  sending--;
+  plan();
   buttons.forEach((button) => { button.disabled = false; });
   if (!answer.ok) {
     $(problemId).textContent = answer.problem;
@@ -81,7 +85,6 @@ async function send(form, problemId, body) {
     return answer;
   }
   if (mine === turn) use(answer);
-  plan();
   return answer;
 }
 
