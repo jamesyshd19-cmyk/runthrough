@@ -2,7 +2,7 @@
 
 This file describes what each part of the code must do. The tests check these rules. If you change a rule, change this file and its test in the same commit.
 
-There is no server and no login. Plans stay in the browser until someone exports or shares them.
+There is no login, and no server stores plans. Plans stay in the browser until someone exports or shares them.
 
 "Written" means there is something other than spaces. "Text is clean" means trimmed at both ends and cut to its limit. A cut never leaves half of an emoji.
 

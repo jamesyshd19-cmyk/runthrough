@@ -12,7 +12,7 @@ Runthrough is a free, open-source tool for hackathon teams. Plan who shows what,
 
 ## Run it on your computer
 
-This also works without internet. You need [Node.js](https://nodejs.org/) 22 or newer and a browser. There are no packages to install and no account.
+After you download it, this also works without internet. You need [Node.js](https://nodejs.org/) 22 or newer and a browser. There are no packages to install and no account.
 
 ```sh
 git clone https://github.com/jamesyshd19-cmyk/runthrough.git
@@ -51,7 +51,7 @@ The app also has a submission list with a deadline, questions that judges can as
 You can keep several plans in one browser. Tabs on the same address share saved plans.
 A different port, browser or device has separate storage. Clearing browser data can erase your plans.
 Use **Share or save → Save file** to keep a JSON copy with runs and answers.
-Use **Your plans → Open file** to restore it. If you have that plan already, you can join the two: the newest edit of each part stays, and so do all runs. So two laptops can work on one plan.
+Use **Your plans → Open file** to restore it. If you have that plan already, you can join the two: the newest edit of each part stays, and so do the newest 50 runs. So two laptops can work on one plan.
 You can also print a run sheet.
 
 A share link contains a copy of the plan, including notes. It leaves out runs and answers.
