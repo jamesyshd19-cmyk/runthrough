@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- The page may only load its own files. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+  <title>Runthrough: practise your hackathon demo</title>
+  <meta name="description" content="A free, open-source tool for hackathon teams. Plan the demo, practise it against a clock, practise a backup, and see if you are ready.">
+  <meta name="theme-color" content="#14201b">
+  <!-- og:url and og:image need a full address. Add them when the site has one. -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Runthrough">
+  <meta property="og:title" content="Runthrough: practise your hackathon demo">
+  <meta property="og:description" content="A free, open-source tool for hackathon teams. Plan the demo, practise it against a clock, practise a backup, and see if you are ready.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%2314201b'/%3E%3Crect y='14' width='32' height='18' fill='%232447d8'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="site.css">
+  <script src="site.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to the main text</a>
+
+  <!-- The first screen is a practice run. The colour behind everything is the timer. -->
+  <div class="hero" id="hero">
+    <div class="fill" id="fill"></div>
+    <header class="top wrap">
+      <p class="wordmark">Runthrough</p>
+      <nav aria-label="Page">
+        <a href="#plan">How it works</a>
+        <a href="#run">Run it</a>
+        <a href="#contribute">Contribute</a>
+      </nav>
+    </header>
+
+    <main id="main" class="hero-main wrap" tabindex="-1">
+      <section class="pitch" aria-labelledby="title">
+        <h1 id="title">Practise your hackathon demo until it is ready to show.</h1>
+        <div class="pitch-row">
+          <p>Runthrough is a free, open-source tool for hackathon teams. During a run, the whole screen is the timer, and its colour shows whose turn it is.</p>
+          <p class="actions">
+            <a class="button" href="https://github.com/jamesyshd19-cmyk/runthrough">Get it on GitHub</a>
+            <a class="quiet" href="app/">Try it in your browser</a>
+          </p>
+        </div>
+      </section>
+
+      <section class="stage" aria-label="A short practice run you can control">
+        <p class="stage-time" id="time" role="timer" aria-live="off">0:10</p>
+        <div class="stage-side">
+          <p class="stage-count"><span id="count">Step 1 of 4</span><span id="total">0:50 left in total</span></p>
+          <p class="stage-owner" id="owner">Maya</p>
+          <p class="stage-title" id="step">Show the problem: food left over after lunch</p>
+          <p class="stage-backup" id="backup" hidden><strong>Use the backup.</strong> Say “here is the run from an hour ago” and play the recording in tab 2.</p>
+          <p class="stage-state" id="state"></p>
+          <div class="controls" id="controls" hidden>
+            <button type="button" id="next">Next</button>
+            <button type="button" id="back">Back</button>
+            <button type="button" id="pause">Pause</button>
+            <button type="button" id="broke">It broke</button>
+          </div>
+        </div>
+        <p class="hidden-text" id="announce" aria-live="polite"></p>
+      </section>
+    </main>
+  </div>
+
+  <section class="problem" aria-labelledby="problem-title">
+    <div class="wrap">
+      <h2 id="problem-title">Teams finish the build, then rush the demo.</h2>
+      <p class="lead">If this bar is a 24-hour hackathon, a three-minute demo is the thin red line at the end. That line is what the judges see.</p>
+    </div>
+    <div class="day" aria-hidden="true">
+      <div class="day-bar"><span>24:00</span></div>
+      <div class="day-demo"></div>
+      <p class="day-label">3:00</p>
+    </div>
+  </section>
+
+  <section class="plan" id="plan" aria-labelledby="plan-title">
+    <div class="wrap two">
+      <h2 id="plan-title">Plan the one thing judges must see.</h2>
+      <div>
+        <p class="lead">Write one sentence that a judge can check with their own eyes. Then give each step an owner and a time.</p>
+        <p class="moment">“I reserve the last meal, and a second phone shows zero left.”</p>
+      </div>
+    </div>
+    <!-- The width of each block is its share of the three minutes. -->
+    <ol class="timeline" aria-label="An example plan, 2:45 of 3:00">
+      <li class="maya t30"><b>Maya</b><span>Show the problem</span><time datetime="PT30S">0:30</time></li>
+      <li class="leo t60"><b>Leo</b><span>Reserve the last meal</span><time datetime="PT60S">1:00</time></li>
+      <li class="leo t30"><b>Leo</b><span>Show zero left on the second phone</span><time datetime="PT30S">0:30</time></li>
+      <li class="maya t45"><b>Maya</b><span>Say who it helps and what comes next</span><time datetime="PT45S">0:45</time></li>
+      <li class="spare t15"><b>Spare</b><time datetime="PT15S">0:15</time></li>
+    </ol>
+  </section>
+
+  <section class="practise" aria-labelledby="practise-title">
+    <div class="wrap two">
+      <div>
+        <h2 id="practise-title">Practise it, then see where the time went.</h2>
+        <p class="lead">Ask someone who did not build the feature to present. If they can run it, anyone on the team can.</p>
+        <p class="lead">After each run, compare the plan with the real times. Record what happened, and write down one fix for the next run.</p>
+      </div>
+      <!-- Real app screenshot: images/run-result.png, 1084 x 1288 (the result window at 2x). -->
+      <img src="images/run-result.png" width="1084" height="1288" loading="lazy" decoding="async" alt="The result window after a practice run. It took 2:52 of 3:00. Two steps ran over their planned time. The team chose “The live demo worked” and wrote “Cut the opening. It ran 11 seconds over.”">
+    </div>
+  </section>
+
+  <section class="backup" aria-labelledby="backup-title">
+    <div class="wrap">
+      <h2 id="backup-title">Decide now what you do if the demo breaks.</h2>
+      <dl>
+        <div>
+          <dt>Switch to the backup when</dt>
+          <dd>The reservation has not appeared on the second phone after 5 seconds.</dd>
+        </div>
+        <div>
+          <dt>Then do this</dt>
+          <dd>Say “here is the run from an hour ago” and play the recording in tab 2.</dd>
+        </div>
+      </dl>
+      <p class="lead">Then practise that too. Press “It broke” during a run, and the backup plan appears on the screen.</p>
+    </div>
+  </section>
+
+  <section class="ready is-ready" id="ready" aria-labelledby="ready-title">
+    <div class="ready-fill"></div>
+    <div class="wrap two">
+      <div>
+        <h2 id="ready-title">When the demo changes, “ready” starts again.</h2>
+        <p class="lead">You are ready when you have practised the backup once and your last two live runs worked inside the time limit. Those runs count only for the demo you have now.</p>
+        <div class="edit" id="edit" hidden>
+          <label for="moment">Change one word of this demo</label>
+          <textarea id="moment" rows="3" maxlength="400" autocomplete="off" spellcheck="false">I reserve the last meal, and a second phone shows zero left.</textarea>
+          <button type="button" id="restore" disabled>Put it back</button>
+        </div>
+      </div>
+      <div>
+        <p class="verdict" id="verdict" role="status">Ready to show</p>
+        <ul class="checks" id="checks">
+          <li data-check="moment">You wrote the one thing judges must see</li>
+          <li>Every step has a title and an owner</li>
+          <li>The plan fits the time limit</li>
+          <li>You have a backup plan</li>
+          <li data-check="run">You have practised the backup</li>
+          <li data-check="run">The last two live runs worked, on time</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="hand-in" aria-labelledby="hand-in-title">
+    <div class="wrap">
+      <h2 id="hand-in-title">Keep the submission list and the judges’ questions in the same plan.</h2>
+      <div class="two">
+        <fieldset id="items">
+          <legend>To hand in <span id="items-done">2 of 4 done</span></legend>
+          <label><input type="checkbox" checked autocomplete="off"> <span>Demo video</span> <b class="maya">Maya</b></label>
+          <label><input type="checkbox" checked autocomplete="off"> <span>Public code link</span> <b class="leo">Leo</b></label>
+          <label><input type="checkbox" autocomplete="off"> <span>Short description</span> <b class="maya">Maya</b></label>
+          <label><input type="checkbox" autocomplete="off"> <span>Names of everyone on the team</span> <b class="leo">Leo</b></label>
+        </fieldset>
+        <div class="questions">
+          <h3>Judges may ask</h3>
+          <details open>
+            <summary><span>What if two people reserve the last meal?</span> <b class="leo">Leo</b></summary>
+            <p>The first one gets it. The second phone shows zero left.</p>
+          </details>
+          <details>
+            <summary><span>Who would use this first?</span> <b class="maya">Maya</b></summary>
+            <p>School canteens, because they already count the meals at lunch.</p>
+          </details>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="run" id="run" aria-labelledby="run-title">
+    <div class="wrap">
+      <h2 id="run-title">Run it on your laptop with three commands.</h2>
+      <ol class="commands" id="commands">
+        <li><code>git clone https://github.com/jamesyshd19-cmyk/runthrough.git</code></li>
+        <li><code>cd runthrough</code></li>
+        <li><code>npm start</code></li>
+      </ol>
+      <div class="run-notes">
+        <p class="lead">You need <a href="https://nodejs.org">Node.js</a> 22 or newer. There is nothing else to install. The last command prints the address to open.</p>
+        <p class="lead">There is no login. Your plan stays in your browser until you save it to a file or share it.</p>
+        <p><button type="button" id="copy" hidden>Copy the commands</button> <span id="copied" role="status"></span></p>
+      </div>
+    </div>
+  </section>
+
+  <section class="contribute" id="contribute" aria-labelledby="contribute-title">
+    <div class="wrap two">
+      <h2 id="contribute-title">This is an early beta, and you can help.</h2>
+      <div>
+        <p class="lead">No hackathon team has tested Runthrough yet. If yours does, tell us what got in the way.</p>
+        <p class="lead">The code is plain HTML, CSS and JavaScript with no dependencies. It is a good size for a first contribution.</p>
+        <ul class="links">
+          <li><a href="https://github.com/jamesyshd19-cmyk/runthrough/issues">Report a problem or pick an issue</a></li>
+          <li><a href="https://github.com/jamesyshd19-cmyk/runthrough/blob/main/CONTRIBUTING.md">Read the contributing guide</a></li>
+          <!-- Hidden until SUPPORT_URL in site.js has an address. -->
+          <li id="support" hidden><a>Buy me a coffee</a></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="wrap">
+      <p class="wordmark">Runthrough</p>
+      <p>Made by James, a student. Free under the <a href="https://github.com/jamesyshd19-cmyk/runthrough/blob/main/LICENSE">MIT license</a>.</p>
+    </div>
+  </footer>
+</body>
+</html>
