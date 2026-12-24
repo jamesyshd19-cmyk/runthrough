@@ -4,7 +4,7 @@ This file describes what each part of the code must do. The tests check these ru
 
 There is no server and no login. Plans stay in the browser until someone exports or shares them.
 
-"Written" means there is something other than spaces. "Text is clean" means trimmed at both ends and cut to its limit.
+"Written" means there is something other than spaces. "Text is clean" means trimmed at both ends and cut to its limit. A cut never leaves half of an emoji.
 
 ## The plan (`src/plan.js`)
 
@@ -53,9 +53,9 @@ Exports:
 - `fingerprint(plan)` returns a short string. It changes if the moment, time limit, backup, or any step's title, owner, seconds or order changes. It does not change if the project name, ids, notes, submission, questions or runs change. Spaces at the ends of text do not count.
 - `addRun(plan, run, practised = plan)` returns a new plan with the run at the end. It gives the run a unique `id` and the `fingerprint` of the `practised` plan, and keeps the newest `LIMITS.runs` runs. `practised` is the version the team ran. It differs from `plan` only if another tab changed the plan during the run.
 - `deleteRun(plan, runId)` returns a new plan without that run, and adds its id to `deletedRuns`. An unknown id returns the same plan object.
-- `mergeRuns(plan, other)` is for two copies of the same project. It returns `plan` with the runs that only `other` has, and with the `deletedRuns` of both. A run deleted in either copy is gone. Runs are matched by `id`, sorted by `at` and then `id`, and cut to the newest `LIMITS.runs`. It returns the same `plan` object if nothing changes.
+- `mergeRuns(plan, other)` is for two copies of the same project. It returns `plan` with the runs that only `other` has, and with the `deletedRuns` of both. A run deleted in either copy is gone. Runs are matched by `id`, sorted by `at` and then `id`, and cut to the newest `LIMITS.runs`. Merging in the other direction gives the same runs. `deletedRuns` is cut to `LIMITS.deletedRuns`, but an id that has just removed a run is kept. It returns the same `plan` object if nothing changes.
 - `duplicatePlan(plan)` returns a copy with a new plan `id`, new ids for all entries, the name plus ` copy` (cut to fit, with ` copy` kept), and no runs or `deletedRuns`. An empty name stays empty.
-- `stepTimes(plan)` returns one entry per step: `{ planned, actual, runs }`. It uses the runs of the current version that are not drills. `runs` is how many there are. `actual` is the average whole seconds, or `null` with no runs.
+- `stepTimes(plan)` returns one entry per step: `{ planned, actual, runs }`. It uses the runs of the current version that worked and are full runs (see `isFullRun` below). `runs` is how many there are. `actual` is the average whole seconds, or `null` with no runs. A run without a time for that step does not count for that step.
 - `useActualTimes(plan)` returns a new plan where each step's `seconds` is its `actual`, rounded up to the next 5 seconds and held inside the limits. Steps with `null` stay the same. With no runs, it returns the same plan object.
 - `formatTime(seconds)` returns `m:ss`. It rounds to the nearest second. Negative times start with `-`, for example `-0:05`. It never returns `-0:00`. A value that is not a finite number returns `0:00`.
 
@@ -82,13 +82,13 @@ A session is `{ index, spent: [ms per step], since: ms or null, broke: boolean }
 3. `time`: the planned total is not longer than the time limit.
 4. `backup`: both the trigger and the action are written.
 5. `drill`: the team has used the backup (`"broke"` or `"drill"`) in the current version of the demo.
-6. `runs`: the last two live runs of the current version both worked and finished inside the time limit.
+6. `runs`: the last two live runs of the current version are both good.
 
-"Inside the time limit" includes a run exactly at the limit. "Current version" means the run's `fingerprint` matches the plan's. For checks 5 and 6, drills are skipped when looking for the last two live runs. A `"broke"` run is a live run that did not work.
+A good run worked, finished inside the time limit and is a full run. "Inside the time limit" includes a run exactly at the limit. `isFullRun(plan, run)` returns `true` if the run took at least half of the planned total. So nobody can get "ready" by clicking through the steps. "Current version" means the run's `fingerprint` matches the plan's. Check 6 skips drills when it looks for the last two live runs. It also skips a run that worked but is not a full run: that run does not count, and it does not break the streak. A `"broke"` run is a live run that did not work, even if it was short.
 
 `stale` is true on `drill` or `runs` when the check fails now, but would pass if runs from every version counted. This means the team was ready and then changed the demo. It is always false on the other checks.
 
-`goodRunStreak(plan)` returns how many of the most recent live runs of the current version, counting back from the newest, worked inside the time limit.
+`goodRunStreak(plan)` returns how many of the most recent live runs of the current version, counting back from the newest, are good. It skips the same runs as check 6.
 
 ## The submission list (`src/submission.js`)
 
@@ -106,7 +106,7 @@ A session is `{ index, spent: [ms per step], since: ms or null, broke: boolean }
 - `toText(plan)` returns a Markdown run sheet to paste into a chat: name, moment, time limit, numbered steps with owner and time, and the backup plan. If there are written submission items, it adds them as `- [ ]` or `- [x]` lines with their owners. Empty fields read `not decided yet`. An empty name reads `Untitled demo`. It does not include practice runs, notes or questions. Times read `m:ss`. Line breaks inside a field become spaces, so each field stays on its own line.
 - `toFile(plan)` returns formatted JSON. `fromFile(text)` parses it and returns `normalizePlan(...)`. Text that is not valid JSON throws `PlanError`.
 - `toLink(plan, base)` returns `base` with any old `#` part replaced by `#plan=` and the plan as base64url of its UTF-8 JSON. The link has no practice runs, no `deletedRuns` and no question answers. Browsers do not send the part after `#` to a server.
-- `fromLink(hash)` returns the plan in a `#plan=` hash, or `null` if the hash is something else. Data that is too long (over 100,000 characters) or broken throws `PlanError`.
+- `fromLink(hash)` returns the plan in a `#plan=` hash, or `null` if the hash is something else. It removes runs, `deletedRuns` and answers that someone added to the link by hand. Data that is too long (over 100,000 characters) or broken throws `PlanError`.
 
 ## Saving (`src/storage.js`)
 
@@ -115,14 +115,20 @@ Each plan has its own key, `runthrough:plan:<id>`, so two projects can never ove
 - `planKey(id)` returns the key for a plan.
 - `savePlan(storage, plan, now = Date.now())` returns `true`, or `false` if the storage throws. It also remembers the plan as the last one opened, in `runthrough:last`.
 - `readSaved(text)` returns the plan in saved text, or throws `PlanError`.
-- `openPlan(storage, id)` returns `{ plan, problem }`. `problem` is `null`, or `plan` is `null` and `problem` is `"missing"`, `"unreadable"` or `"blocked"` (the storage throws).
+- `openPlan(storage, id)` returns `{ plan, problem }`. `problem` is `null`, or `plan` is `null` and `problem` is `"missing"`, `"unreadable"` or `"blocked"` (the storage throws). The plan always gets the `id` from its key, even if the saved text says something else.
 - `listPlans(storage)` returns `[{ id, name, savedAt, readable }]`, newest first. Text we cannot read has `readable: false`, an empty name and `savedAt: null`, and comes last. It never throws. Blocked storage returns `[]`.
 - `removePlan(storage, id)` returns `true`, or `false` if the storage throws.
 - `startPlan(storage, wantedId = null)` returns `{ plan, problem }` for a page that opens. It never returns a `null` plan.
-  1. It first moves a plan from the first beta. That version used the single key `runthrough:plan`. The plan is saved under its own key, and the old key is removed only after that worked. If its key already exists, the runs are merged. A plan without an `id` gets the fixed id `first-beta-plan`. Text it cannot read stays where it is.
-  2. Then it opens `wantedId`, or else the last plan opened, or else the newest readable plan, or else a new plan. It skips plans that are missing or unreadable.
+  1. It first moves a plan from the first beta. That version used the single key `runthrough:plan`. The plan is saved under its own key, and the old key is removed only after that worked. If its key already exists, the runs are merged. A plan without an `id` gets the fixed id `first-beta-plan`. Text it cannot read stays where it is. If the text under its own key is unreadable, the beta plan gets a new `id` instead. This step does not change which plan was opened last.
+  2. Then it opens `wantedId`, or else the last plan opened, or else the newest readable plan, or else a new plan. It skips plans that are missing or unreadable. If step 1 could not finish, for example because the storage is full, the beta plan is still in its old place. Then it comes after the last plan opened, and `problem` is `"blocked"`.
   3. `problem` is `"blocked"` if the storage throws, `"unreadable"` if the wanted or last plan could not be read, or `null`. Nothing unreadable is ever changed or removed.
 - `loadSettings(storage)` returns `{ sound: boolean }`. The default is `false`. `saveSettings(storage, settings)` returns `true` or `false`. The key is `runthrough:settings`.
+
+A run in progress survives a reload. It uses `sessionStorage` (`tabStorage` below), which belongs to one tab. The key is `runthrough:run`. The value is `{ planId, plan, presenter, session, savedAt }`. `plan` is the version the team is practising. `savedAt` is an ISO date string; milliseconds also work.
+
+- `saveRunInProgress(tabStorage, value)` returns `true` or `false`. It always saves the session as paused (`since: null`). The caller must first use `pause`, or the time since the last start is lost.
+- `loadRunInProgress(tabStorage, now)` returns the cleaned value, or `null`. It returns `null` if the data is broken, if the session does not have one time for each step, if the index is not a step, if a time is negative or not a finite number, or if the data is more than 12 hours old. It never throws.
+- `clearRunInProgress(tabStorage)` returns `true` or `false`.
 
 ## The screen (`src/app.js` and `src/ui/`)
 

@@ -1,4 +1,4 @@
-// Turning a plan into text for a team chat, or into a file and back again.
+// Turning a plan into text for a team chat, or into a file or a link and back again.
 import { PlanError, formatTime, normalizePlan } from "./plan.js";
 
 const oneLine = (text) => text.replace(/\s+/g, " ").trim();
@@ -7,6 +7,9 @@ const orUndecided = (text) => oneLine(text) || "not decided yet";
 export function toText(plan) {
   const steps = plan.steps.map((step, index) =>
     `${index + 1}. ${orUndecided(step.title)} (${orUndecided(step.owner)}, ${formatTime(step.seconds)})`);
+  const items = plan.submission.items
+    .filter((item) => oneLine(item.text))
+    .map((item) => `- [${item.done ? "x" : " "}] ${oneLine(item.text)} (${orUndecided(item.owner)})`);
   return [
     `# ${oneLine(plan.name) || "Untitled demo"}`,
     "",
@@ -18,6 +21,7 @@ export function toText(plan) {
     `Switch to the backup when: ${orUndecided(plan.backup.trigger)}`,
     `Then: ${orUndecided(plan.backup.action)}`,
     "",
+    ...(items.length > 0 ? ["To submit:", "", ...items, ""] : []),
   ].join("\n");
 }
 
@@ -33,4 +37,50 @@ export function fromFile(text) {
     throw new PlanError("The file is not valid JSON.");
   }
   return normalizePlan(value);
+}
+
+// ---------- Links ----------
+
+const LINK_START = "#plan=";
+const MAX_LINK_DATA = 100_000;
+
+/** A link can reach people outside the team, so it holds no practice runs and no answers. */
+function forLink(plan) {
+  const questions = plan.questions.map((question) => ({ ...question, answer: "" }));
+  return { ...plan, runs: [], deletedRuns: [], questions };
+}
+
+// Base64url is base64 with characters that are safe in a link. `btoa` and `atob` accept only one
+// byte per character, so we change the text to UTF-8 bytes first. Then every language works.
+function toBase64Url(text) {
+  const bytes = new TextEncoder().encode(text);
+  const binary = Array.from(bytes, (byte) => String.fromCharCode(byte)).join("");
+  return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
+}
+
+function fromBase64Url(data) {
+  const binary = atob(data.replaceAll("-", "+").replaceAll("_", "/"));
+  const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
+  // `fatal` makes broken text throw. Without it, the text would hold wrong characters.
+  return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+}
+
+/** Puts the plan after the `#`, because browsers do not send that part to a server. */
+export function toLink(plan, base) {
+  return base.split("#")[0] + LINK_START + toBase64Url(JSON.stringify(forLink(plan)));
+}
+
+/** Returns the plan in a link, or null if the link has no plan. Throws a PlanError if the data is broken. */
+export function fromLink(hash) {
+  if (!hash.startsWith(LINK_START)) return null;
+  const data = hash.slice(LINK_START.length);
+  if (data.length > MAX_LINK_DATA) throw new PlanError("The link is too long.");
+  let text;
+  try {
+    text = fromBase64Url(data);
+  } catch {
+    throw new PlanError("The link is damaged.");
+  }
+  // Someone else can make a link by hand, so remove the private parts here too.
+  return forLink(fromFile(text));
 }

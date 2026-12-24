@@ -3,6 +3,9 @@
 export const LIMITS = {
   steps: 12,
   runs: 50,
+  items: 20,
+  questions: 20,
+  deletedRuns: 200,
   shortText: 80,
   longText: 400,
   minStepSeconds: 5,
@@ -22,7 +25,17 @@ export class PlanError extends Error {}
 const newId = () => crypto.randomUUID();
 
 export function createStep(fields = {}) {
-  return { id: newId(), title: "", owner: "", seconds: DEFAULT_STEP_SECONDS, ...fields };
+  return { id: newId(), title: "", owner: "", seconds: DEFAULT_STEP_SECONDS, notes: "", ...fields };
+}
+
+/** One thing to do before the project is submitted. */
+export function createItem(fields = {}) {
+  return { id: newId(), text: "", owner: "", done: false, ...fields };
+}
+
+/** A question that a judge may ask. */
+export function createQuestion(fields = {}) {
+  return { id: newId(), text: "", answer: "", owner: "", ...fields };
 }
 
 export function createPlan() {
@@ -35,6 +48,9 @@ export function createPlan() {
     backup: { trigger: "", action: "" },
     steps: [createStep()],
     runs: [],
+    deletedRuns: [],
+    submission: { dueAt: "", items: [] },
+    questions: [],
   };
 }
 
@@ -44,8 +60,14 @@ const isObject = (value) => typeof value === "object" && value !== null && !Arra
 const objectsIn = (value) => (Array.isArray(value) ? value.filter(isObject) : []);
 
 function cleanText(value, limit) {
-  return typeof value === "string" ? value.trim().slice(0, limit) : "";
+  if (typeof value !== "string") return "";
+  const cut = value.trim().slice(0, limit);
+  // An emoji is two units long. If the cut left only its first half, remove that half too.
+  return cut.replace(/[\uD800-\uDBFF]$/, "").trim();
 }
+
+const isDate = (value) => typeof value === "string" && Number.isFinite(Date.parse(value));
+const cleanDate = (value) => (isDate(value) ? new Date(value).toISOString() : "");
 
 function cleanNumber(value, min, max, fallback) {
   if (!Number.isFinite(value)) return fallback;
@@ -55,14 +77,17 @@ function cleanNumber(value, min, max, fallback) {
 const isUsableId = (id) => typeof id === "string" && id !== "" && id.length <= LIMITS.shortText;
 
 /** Keeps the first use of each id. Missing and repeated ids get a new one. */
-function withUniqueIds(items) {
+function withUniqueIds(entries) {
   const used = new Set();
-  return items.map((item) => {
-    const id = isUsableId(item.id) && !used.has(item.id) ? item.id : newId();
+  return entries.map((entry) => {
+    const id = isUsableId(entry.id) && !used.has(entry.id) ? entry.id : newId();
     used.add(id);
-    return { ...item, id };
+    return { ...entry, id };
   });
 }
+
+/** Drops broken entries before it cuts the list, so they do not use up the places of good ones. */
+const cleanList = (value, limit, clean) => withUniqueIds(objectsIn(value).slice(0, limit).map(clean));
 
 function cleanStep(step) {
   return {
@@ -70,6 +95,25 @@ function cleanStep(step) {
     title: cleanText(step.title, LIMITS.longText),
     owner: cleanText(step.owner, LIMITS.shortText),
     seconds: cleanNumber(step.seconds, LIMITS.minStepSeconds, LIMITS.maxStepSeconds, DEFAULT_STEP_SECONDS),
+    notes: cleanText(step.notes, LIMITS.longText),
+  };
+}
+
+function cleanItem(item) {
+  return {
+    id: item.id,
+    text: cleanText(item.text, LIMITS.longText),
+    owner: cleanText(item.owner, LIMITS.shortText),
+    done: item.done === true,
+  };
+}
+
+function cleanQuestion(question) {
+  return {
+    id: question.id,
+    text: cleanText(question.text, LIMITS.longText),
+    answer: cleanText(question.answer, LIMITS.longText),
+    owner: cleanText(question.owner, LIMITS.shortText),
   };
 }
 
@@ -78,7 +122,7 @@ const cleanRunTime = (value) => cleanNumber(value, 0, Number.MAX_SAFE_INTEGER, 0
 function cleanRun(run) {
   return {
     id: run.id,
-    at: new Date(run.at).toISOString(),
+    at: cleanDate(run.at),
     presenter: cleanText(run.presenter, LIMITS.shortText),
     outcome: run.outcome,
     seconds: cleanRunTime(run.seconds),
@@ -93,8 +137,7 @@ function cleanRun(run) {
   };
 }
 
-const isUsableRun = (run) =>
-  OUTCOMES.includes(run.outcome) && typeof run.at === "string" && Number.isFinite(Date.parse(run.at));
+const isUsableRun = (run) => OUTCOMES.includes(run.outcome) && isDate(run.at);
 
 /** Builds a clean plan from a file or saved data. Never trust what is inside `value`. */
 export function normalizePlan(value) {
@@ -103,8 +146,13 @@ export function normalizePlan(value) {
   if (!Array.isArray(value.steps)) throw new PlanError("A plan must have a list of steps.");
 
   const backup = isObject(value.backup) ? value.backup : {};
-  const steps = objectsIn(value.steps).slice(0, LIMITS.steps).map(cleanStep);
-  const runs = objectsIn(value.runs).filter(isUsableRun).slice(-LIMITS.runs).map(cleanRun);
+  const submission = isObject(value.submission) ? value.submission : {};
+  const steps = cleanList(value.steps, LIMITS.steps, cleanStep);
+  const deleted = new Set(Array.isArray(value.deletedRuns) ? value.deletedRuns.filter(isUsableId) : []);
+  const runs = objectsIn(value.runs)
+    .filter((run) => isUsableRun(run) && !deleted.has(run.id))
+    .slice(-LIMITS.runs)
+    .map(cleanRun);
 
   return {
     version: 1,
@@ -116,8 +164,34 @@ export function normalizePlan(value) {
       trigger: cleanText(backup.trigger, LIMITS.longText),
       action: cleanText(backup.action, LIMITS.longText),
     },
-    steps: steps.length > 0 ? withUniqueIds(steps) : [createStep()],
+    steps: steps.length > 0 ? steps : [createStep()],
     runs: withUniqueIds(runs),
+    deletedRuns: [...deleted].slice(-LIMITS.deletedRuns),
+    submission: {
+      dueAt: cleanDate(submission.dueAt),
+      items: cleanList(submission.items, LIMITS.items, cleanItem),
+    },
+    questions: cleanList(value.questions, LIMITS.questions, cleanQuestion),
+  };
+}
+
+// ---------- Copies ----------
+
+/** Makes another project with the same content. The team has not practised it yet. */
+export function duplicatePlan(plan) {
+  const ending = " copy";
+  const name = cleanText(plan.name, LIMITS.shortText - ending.length);
+  const withNewId = (entry) => ({ ...entry, id: newId() });
+  return {
+    ...plan,
+    id: newId(),
+    name: name && name + ending,
+    backup: { ...plan.backup },
+    steps: plan.steps.map(withNewId),
+    runs: [],
+    deletedRuns: [],
+    submission: { ...plan.submission, items: plan.submission.items.map(withNewId) },
+    questions: plan.questions.map(withNewId),
   };
 }
 
@@ -150,26 +224,92 @@ export function fingerprint(plan) {
   return hash(0x811c9dc5) + hash(0x1234567);
 }
 
+// ---------- Practice runs ----------
+
 /** `practised` is the version the team ran. It differs from `plan` if another tab changed the plan during the run. */
 export function addRun(plan, run, practised = plan) {
   const saved = { ...run, id: newId(), fingerprint: fingerprint(practised) };
   return { ...plan, runs: [...plan.runs, saved].slice(-LIMITS.runs) };
 }
 
+/** Remembers the id too. Without it, another tab that still has the run would bring it back. */
+export function deleteRun(plan, runId) {
+  const runs = plan.runs.filter((run) => run.id !== runId);
+  if (runs.length === plan.runs.length) return plan;
+  return { ...plan, runs, deletedRuns: [...plan.deletedRuns, runId].slice(-LIMITS.deletedRuns) };
+}
+
+/** Joins the deleted ids of two copies. */
+function mergeDeleted(plan, other) {
+  const known = new Set(plan.deletedRuns);
+  const ourRuns = new Set(plan.runs.map((run) => run.id));
+  const missing = other.deletedRuns.filter((id) => !known.has(id));
+  // A full list loses ids at its start. An id that removes one of our runs is news, so it goes at
+  // the end. The rest go at the start. This order also stops two tabs from pushing out each
+  // other's ids forever.
+  const news = missing.filter((id) => ourRuns.has(id));
+  const older = missing.filter((id) => !ourRuns.has(id));
+  return [...older, ...plan.deletedRuns, ...news].slice(-LIMITS.deletedRuns);
+}
+
+/** Sorts by time, then by id, so every tab gets the same order. */
+const byTime = (one, next) => Date.parse(one.at) - Date.parse(next.at) || (one.id < next.id ? -1 : 1);
+
+const isSameList = (one, other) => one.length === other.length && one.every((value, index) => value === other[index]);
+
 /**
- * Adds the runs that only `other` has. Use it for two copies of the same project.
- * Returns the same `plan` object if there is nothing to add.
+ * Combines the runs of two copies of the same project. Everything else comes from `plan`.
+ * Returns the same `plan` object if nothing changes, so the caller knows that it need not save.
  */
 export function mergeRuns(plan, other) {
   const known = new Set(plan.runs.map((run) => run.id));
-  const missing = other.runs.filter((run) => !known.has(run.id));
-  // Sort by time, then by id, so every tab gets the same order.
-  const sortKey = (run) => `${run.at} ${run.id}`;
-  const runs = [...plan.runs, ...missing]
-    .sort((one, next) => (sortKey(one) < sortKey(next) ? -1 : 1))
+  const deleted = new Set([...plan.deletedRuns, ...other.deletedRuns]);
+  const runs = [...plan.runs, ...other.runs.filter((run) => !known.has(run.id))]
+    .filter((run) => !deleted.has(run.id))
+    .sort(byTime)
     .slice(-LIMITS.runs);
-  return runs.some((run) => !known.has(run.id)) ? { ...plan, runs } : plan;
+  const deletedRuns = mergeDeleted(plan, other);
+
+  const nothingChanged = isSameList(runs, plan.runs) && isSameList(deletedRuns, plan.deletedRuns);
+  return nothingChanged ? plan : { ...plan, runs, deletedRuns };
 }
+
+// ---------- Planned and actual times ----------
+
+/** Someone who only clicks through the steps did not practise. A real run takes at least half of the planned time. */
+export function isFullRun(plan, run) {
+  return run.seconds >= totalSeconds(plan) / 2;
+}
+
+/** Compares each planned time with the average time in the complete runs of this version that worked. */
+export function stepTimes(plan) {
+  const current = fingerprint(plan);
+  // A run that broke or stopped early has steps with no real time, so it would teach us wrong times.
+  const goodRuns = plan.runs.filter((run) => run.outcome === "worked" && run.fingerprint === current && isFullRun(plan, run));
+  return plan.steps.map((step, index) => {
+    // An imported run can have fewer steps than the plan, so skip the missing ones.
+    const times = goodRuns.filter((run) => run.steps[index]).map((run) => run.steps[index].actual);
+    const total = times.reduce((sum, time) => sum + time, 0);
+    return {
+      planned: step.seconds,
+      actual: times.length > 0 ? Math.round(total / times.length) : null,
+      runs: times.length,
+    };
+  });
+}
+
+/** Rounds up to 5 seconds, because a plan that is a little too long is safer than one that is too short. */
+export function useActualTimes(plan) {
+  const times = stepTimes(plan);
+  if (times.every((time) => time.actual === null)) return plan;
+  const roundUp = (seconds) =>
+    cleanNumber(Math.ceil(seconds / 5) * 5, LIMITS.minStepSeconds, LIMITS.maxStepSeconds, DEFAULT_STEP_SECONDS);
+  const steps = plan.steps.map((step, index) =>
+    times[index].actual === null ? step : { ...step, seconds: roundUp(times[index].actual) });
+  return { ...plan, steps };
+}
+
+// ---------- Text ----------
 
 /** 75 becomes "1:15". Negative times start with a minus sign. */
 export function formatTime(seconds) {

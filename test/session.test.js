@@ -2,7 +2,7 @@
 // Times are plain numbers in milliseconds, so no test has to wait.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { goTo, markBroken, pause, readTimes, resume, startSession } from "../src/session.js";
+import { cueFor, goTo, markBroken, pause, readTimes, resume, startSession } from "../src/session.js";
 
 test("startSession starts on step 0 with no time spent", () => {
   assert.deepEqual(startSession(3, 1000), {
@@ -87,4 +87,21 @@ test("a clock that moves backwards does not remove time already saved", () => {
   let session = pause(startSession(1, 0), 4000);
   session = resume(session, 10000);
   assert.equal(readTimes(session, 6000).total, 4000);
+});
+
+test("cueFor gives a sound once, when the time crosses 10 and 0 seconds", () => {
+  const cues = [
+    [11, 10, "soon"],
+    [10.2, 9.9, "soon"],
+    [10, 9, null], // it was already at 10
+    [30, 20, null],
+    [1, 0, "end"],
+    [0.1, -0.1, "end"],
+    [0, -1, null], // it was already at 0
+    [-5, -6, null],
+    [12, -1, "end"], // a slow tab can jump over both
+    [-1, 20, null], // the presenter moved to another step
+    [5, 5, null],
+  ];
+  for (const [before, after, cue] of cues) assert.equal(cueFor(before, after), cue, `${before} to ${after}`);
 });

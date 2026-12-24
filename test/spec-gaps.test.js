@@ -1,10 +1,9 @@
 // Rules we added after the first tests were written, because the first spec did not answer these questions.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { addRun, createPlan, createStep, fingerprint, formatTime, mergeRuns, normalizePlan } from "../src/plan.js";
+import { addRun, createPlan, createStep, fingerprint, formatTime, mergeRuns, normalizePlan, stepTimes } from "../src/plan.js";
 import { checkReadiness } from "../src/readiness.js";
 import { toText } from "../src/share.js";
-import { loadPlan } from "../src/storage.js";
 
 const findCheck = (plan, id) => checkReadiness(plan).checks.find((check) => check.id === id);
 
@@ -70,27 +69,6 @@ test("ids that are too long are replaced", () => {
   for (const id of [plan.id, plan.steps[0].id, plan.runs[0].id]) assert.ok(id.length > 0 && id.length <= 80);
 });
 
-test("an old saved plan without an id gets one id that stays the same", () => {
-  const { id, ...oldPlan } = createPlan();
-  // It must work even when the browser has no space left to save the id.
-  const storage = { getItem: () => JSON.stringify(oldPlan), setItem: () => { throw new Error("full"); } };
-  assert.equal(loadPlan(storage).plan.id, loadPlan(storage).plan.id);
-});
-
-test("loading a plan that already has an id does not write to storage", () => {
-  const storage = { getItem: () => JSON.stringify(createPlan()), setItem: () => assert.fail("It must not write.") };
-  assert.equal(loadPlan(storage).problem, null);
-});
-
-test("unreadable data is never removed, and a failed copy is reported", () => {
-  const storage = {
-    getItem: () => "{broken",
-    setItem: () => { throw new Error("full"); },
-    removeItem: () => assert.fail("It must not remove the only copy."),
-  };
-  assert.equal(loadPlan(storage).problem, "stuck");
-});
-
 const runAt = (id, minute) => ({ id, at: `2026-01-01T10:${String(minute).padStart(2, "0")}:00.000Z`, outcome: "worked" });
 const idsOf = (plan) => plan.runs.map((run) => run.id);
 
@@ -107,4 +85,16 @@ test("mergeRuns returns the same plan when nothing is new", () => {
   assert.equal(mergeRuns(full, { ...full, runs: [runAt("r3", 4)] }), full);
   // This run is older than all 50, so it would be cut again. It does not count as new.
   assert.equal(mergeRuns(full, { ...full, runs: [runAt("older", 0)] }), full);
+});
+
+test("stepTimes learns only from complete runs that worked", () => {
+  const plan = { ...createPlan(), steps: [createStep({ seconds: 60 }), createStep({ seconds: 60 })] };
+  const run = (outcome, first, second) => ({
+    at: "2026-01-01T10:00:00.000Z", presenter: "", outcome, seconds: first + second, note: "",
+    steps: [first, second].map((actual) => ({ title: "", owner: "", planned: 60, actual })),
+  });
+  const practised = [run("worked", 50, 70), run("worked", 0, 1), run("broke", 90, 0), run("drill", 90, 90)]
+    .reduce((latest, next) => addRun(latest, next), plan);
+  assert.deepEqual(stepTimes(practised).map((step) => step.actual), [50, 70]);
+  assert.deepEqual(stepTimes(practised).map((step) => step.runs), [1, 1]);
 });

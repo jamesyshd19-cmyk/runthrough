@@ -1,8 +1,8 @@
 // These tests check the rules for src/share.js in docs/how-it-works.md.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { PlanError } from "../src/plan.js";
-import { fromFile, toFile, toText } from "../src/share.js";
+import { LIMITS, PlanError, createItem, createPlan, createQuestion, createStep, normalizePlan } from "../src/plan.js";
+import { fromFile, fromLink, toFile, toLink, toText } from "../src/share.js";
 
 function samplePlan() {
   return {
@@ -13,8 +13,8 @@ function samplePlan() {
     limitSeconds: 180,
     backup: { trigger: "The sensor is offline", action: "Play the video" },
     steps: [
-      { id: "s1", title: "Show the problem", owner: "Ana", seconds: 30 },
-      { id: "s2", title: "Show the plant", owner: "Ben", seconds: 60 },
+      { id: "s1", title: "Show the problem", owner: "Ana", seconds: 30, notes: "Private notes" },
+      { id: "s2", title: "Show the plant", owner: "Ben", seconds: 60, notes: "" },
     ],
     runs: [
       {
@@ -28,6 +28,9 @@ function samplePlan() {
         fingerprint: "abc",
       },
     ],
+    deletedRuns: ["r0"],
+    submission: { dueAt: "2026-01-11T12:00:00.000Z", items: [] },
+    questions: [{ id: "q1", text: "Who is it for?", answer: "Private answer", owner: "Ben" }],
   };
 }
 
@@ -52,14 +55,26 @@ test("toText numbers the steps in order", () => {
   assert.match(text, /^\s*2[.)].*Show the plant/m);
 });
 
-// The spec does not say how times look, so this test only checks that
-// a different time gives a different text.
-test("toText shows the time limit and the time of each step", () => {
-  const newLimit = { ...samplePlan(), limitSeconds: 240 };
-  const newStepTime = samplePlan();
-  newStepTime.steps[1].seconds = 75;
-  assert.notEqual(toText(newLimit), toText(samplePlan()));
-  assert.notEqual(toText(newStepTime), toText(samplePlan()));
+test("toText shows the time limit and the time of each step as m:ss", () => {
+  const plan = { ...samplePlan(), limitSeconds: 240 };
+  plan.steps[1].seconds = 75;
+  assert.match(toText(plan), /limit: 4:00/);
+  assert.match(toText(plan), /Show the plant \(Ben, 1:15\)/);
+});
+
+test("toText lists the written submission items with their owners", () => {
+  const plan = samplePlan();
+  plan.submission.items = [
+    createItem({ text: "Record\nthe video", owner: "Ana", done: true }),
+    createItem({ text: "Share the code" }),
+    createItem({ text: "  ", owner: "Nobody" }),
+  ];
+  const lines = toText(plan).split("\n").filter((line) => line.startsWith("- ["));
+  assert.deepEqual(lines, [
+    "- [x] Record the video (Ana)",
+    "- [ ] Share the code (not decided yet)",
+  ]);
+  assert.ok(!toText(samplePlan()).includes("- ["));
 });
 
 test("toText shows a placeholder for each empty field", () => {
@@ -82,8 +97,8 @@ test("toText shows a placeholder for each empty field", () => {
   assert.ok(toText({ ...samplePlan(), name: "" }).includes("Untitled demo"));
 });
 
-test("toText does not include practice runs", () => {
-  assert.equal(toText(samplePlan()), toText({ ...samplePlan(), runs: [] }));
+test("toText does not include practice runs, notes or questions", () => {
+  assert.doesNotMatch(toText(samplePlan()), /Private|Who is it for/);
 });
 
 test("toFile returns formatted JSON", () => {
@@ -100,4 +115,98 @@ test("fromFile throws PlanError when the text is not a plan", () => {
   for (const text of ["", "hello", '{"version": 1,', "null", '{"version": 2, "steps": []}']) {
     assert.throws(() => fromFile(text), PlanError);
   }
+});
+
+// Links
+
+const BASE = "https://example.com/app/?theme=dark";
+const hashOf = (link) => link.slice(link.indexOf("#"));
+const linkWith = (text) => `#plan=${Buffer.from(text).toString("base64url")}`;
+
+test("a plan opens again from its link, without the private parts", () => {
+  const expected = samplePlan();
+  expected.runs = [];
+  expected.deletedRuns = [];
+  expected.questions[0].answer = "";
+  const plan = samplePlan();
+  assert.deepEqual(fromLink(hashOf(toLink(plan, BASE))), expected);
+  assert.deepEqual(plan, samplePlan()); // the plan did not change
+});
+
+test("the private parts are not anywhere in the link", () => {
+  const data = hashOf(toLink(samplePlan(), BASE)).slice("#plan=".length);
+  const json = Buffer.from(data, "base64url").toString();
+  assert.doesNotMatch(json, /Private Presenter|Private note"|Private answer|"r0"|"r1"/);
+});
+
+test("toLink replaces an old # part and keeps the rest of the address", () => {
+  const link = toLink(samplePlan(), BASE);
+  assert.ok(link.startsWith(`${BASE}#plan=`));
+  assert.equal(toLink(samplePlan(), `${BASE}#plan=old#more`), link);
+});
+
+test("a link keeps every language and emoji, and uses only safe characters", () => {
+  // Names of different lengths, so that base64 needs 0, 1 and 2 padding characters.
+  for (const name of ["a", "ab", "abc", "植物の友", "نبتة", "🌱👩🏽‍💻", "ÿþ~?>", 'quote " \\ </script>']) {
+    const link = toLink({ ...samplePlan(), name }, BASE);
+    assert.match(hashOf(link), /^#plan=[A-Za-z0-9_-]+$/, name);
+    assert.equal(fromLink(hashOf(link)).name, name);
+  }
+});
+
+test("half an emoji in a field does not break the link", () => {
+  const link = toLink({ ...samplePlan(), name: "Pal \ud83c" }, BASE);
+  assert.equal(fromLink(hashOf(link)).name, "Pal");
+});
+
+test("a link that holds practice runs or answers does not bring them in", () => {
+  const plan = fromLink(linkWith(JSON.stringify(samplePlan())));
+  assert.deepEqual(plan.runs, []);
+  assert.deepEqual(plan.deletedRuns, []);
+  assert.equal(plan.questions[0].answer, "");
+});
+
+test("fromLink returns null when the hash is not a plan link", () => {
+  for (const hash of ["", "#", "#help", "#plan", "#plans=abc", "plan=abc", "#x#plan=abc"]) {
+    assert.equal(fromLink(hash), null, hash);
+  }
+});
+
+test("fromLink throws PlanError when the data is broken", () => {
+  const good = hashOf(toLink(samplePlan(), BASE));
+  const broken = {
+    empty: "#plan=",
+    "not base64": "#plan=%%%",
+    "cut short": good.slice(0, -10),
+    "not UTF-8": `#plan=${Buffer.from([0xff, 0xfe, 0x7b]).toString("base64url")}`,
+    "not JSON": linkWith("hello"),
+    "not a plan": linkWith("[]"),
+    "another version": linkWith('{"version":2,"steps":[]}'),
+  };
+  for (const [name, hash] of Object.entries(broken)) assert.throws(() => fromLink(hash), PlanError, name);
+});
+
+test("fromLink accepts 100,000 characters and refuses one more", () => {
+  // Spaces after the JSON are allowed, so we can make data of any length.
+  const json = JSON.stringify(createPlan());
+  const longest = linkWith(json.padEnd(75000));
+  assert.equal(longest.length, "#plan=".length + 100000);
+  assert.ok(fromLink(longest));
+  assert.throws(() => fromLink(linkWith(json.padEnd(75001))), PlanError);
+});
+
+test("the largest plan in plain letters fits in a link", () => {
+  const short = "a".repeat(LIMITS.shortText);
+  const long = "a".repeat(LIMITS.longText);
+  const fill = (count, create) => Array.from({ length: count }, create);
+  const plan = normalizePlan({
+    ...createPlan(),
+    name: short,
+    moment: long,
+    backup: { trigger: long, action: long },
+    steps: fill(LIMITS.steps, () => createStep({ title: long, owner: short, notes: long })),
+    submission: { dueAt: "", items: fill(LIMITS.items, () => createItem({ text: long, owner: short })) },
+    questions: fill(LIMITS.questions, () => createQuestion({ text: long, owner: short })),
+  });
+  assert.deepEqual(fromLink(hashOf(toLink(plan, BASE))), plan);
 });

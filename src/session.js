@@ -46,3 +46,12 @@ export function readTimes(session, now) {
     total: steps.reduce((total, time) => total + time, 0),
   };
 }
+
+const WARNING_SECONDS = 10;
+
+/** Compares the seconds left at the last check and now, so each sound plays once, when the time passes a mark. */
+export function cueFor(before, after) {
+  const crossed = (mark) => before > mark && after <= mark;
+  if (crossed(0)) return "end";
+  return crossed(WARNING_SECONDS) ? "soon" : null;
+}

@@ -1,14 +1,18 @@
 // The main idea of Runthrough: a demo is ready only if the team practised the version they have now.
-import { fingerprint, totalSeconds } from "./plan.js";
+import { fingerprint, isFullRun, totalSeconds } from "./plan.js";
+
+export { isFullRun };
 
 const GOOD_RUNS_NEEDED = 2;
 
 const isWritten = (text) => text.trim() !== "";
 
 /** Counts back from the newest live run, and stops at the first one that failed or was too long. */
-function countGoodRuns(runs, limitSeconds) {
-  const liveRuns = runs.filter((run) => run.outcome !== "drill").toReversed();
-  const firstBad = liveRuns.findIndex((run) => run.outcome !== "worked" || run.seconds > limitSeconds);
+function countGoodRuns(plan, runs) {
+  // A short run that worked says nothing, so we skip it. A short run that broke still counts as a failure.
+  const saysNothing = (run) => run.outcome === "drill" || (run.outcome === "worked" && !isFullRun(plan, run));
+  const liveRuns = runs.filter((run) => !saysNothing(run)).toReversed();
+  const firstBad = liveRuns.findIndex((run) => run.outcome !== "worked" || run.seconds > plan.limitSeconds);
   return firstBad === -1 ? liveRuns.length : firstBad;
 }
 
@@ -18,12 +22,12 @@ function runsOfThisVersion(plan) {
 }
 
 export function goodRunStreak(plan) {
-  return countGoodRuns(runsOfThisVersion(plan), plan.limitSeconds);
+  return countGoodRuns(plan, runsOfThisVersion(plan));
 }
 
 export function checkReadiness(plan) {
   const practisedBackup = (runs) => runs.some((run) => run.outcome !== "worked");
-  const ranWell = (runs) => countGoodRuns(runs, plan.limitSeconds) >= GOOD_RUNS_NEEDED;
+  const ranWell = (runs) => countGoodRuns(plan, runs) >= GOOD_RUNS_NEEDED;
 
   const planCheck = (id, ok) => ({ id, ok, stale: false });
   // "Stale" means the team did pass this check, and then changed the demo.

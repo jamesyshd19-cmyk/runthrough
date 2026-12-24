@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { addRun } from "../src/plan.js";
-import { checkReadiness, goodRunStreak } from "../src/readiness.js";
+import { checkReadiness, goodRunStreak, isFullRun } from "../src/readiness.js";
 
 // A complete plan with no practice runs yet. The planned total is 90 seconds.
 function samplePlan() {
@@ -173,4 +173,45 @@ test("goodRunStreak does not count runs from another version", () => {
   const changed = changeDemo(practise(samplePlan(), ["worked", "worked"]));
   assert.equal(goodRunStreak(changed), 0);
   assert.equal(goodRunStreak(practise(changed, ["worked"])), 1);
+});
+
+// Full runs
+
+test("a run is full if it took at least half of the planned time", () => {
+  const plan = samplePlan(); // the planned total is 90 seconds
+  assert.equal(isFullRun(plan, { seconds: 45 }), true);
+  assert.equal(isFullRun(plan, { seconds: 44 }), false);
+  assert.equal(isFullRun(plan, { seconds: 0 }), false);
+  plan.steps[1].seconds = 61; // half of 91 is 45.5
+  assert.equal(isFullRun(plan, { seconds: 45 }), false);
+  assert.equal(isFullRun(plan, { seconds: 46 }), true);
+});
+
+test("clicking through the steps does not make the demo ready", () => {
+  const plan = practise(practise(samplePlan(), ["drill"]), ["worked", "worked"], 0);
+  assert.equal(checkReadiness(plan).ready, false);
+  assert.deepEqual(getCheck(plan, "runs"), { id: "runs", ok: false, stale: false });
+  assert.equal(goodRunStreak(plan), 0);
+});
+
+test("a short run that worked neither counts nor breaks the streak", () => {
+  let plan = practise(samplePlan(), ["worked"]);
+  plan = practise(plan, ["worked"], 10);
+  assert.equal(goodRunStreak(plan), 1);
+  plan = practise(practise(plan, ["worked"]), ["worked"], 10);
+  assert.equal(goodRunStreak(plan), 2);
+  assert.equal(getCheck(plan, "runs").ok, true);
+});
+
+test("a short run that broke still breaks the streak and still practises the backup", () => {
+  const plan = practise(practise(samplePlan(), ["worked", "worked"]), ["broke"], 10);
+  assert.equal(goodRunStreak(plan), 0);
+  assert.equal(getCheck(plan, "runs").ok, false);
+  assert.equal(getCheck(plan, "drill").ok, true);
+  assert.equal(getCheck(practise(samplePlan(), ["drill"], 0), "drill").ok, true);
+});
+
+test("short runs of an old version do not make the runs check stale", () => {
+  const plan = changeDemo(practise(samplePlan(), ["worked", "worked"], 10));
+  assert.equal(getCheck(plan, "runs").stale, false);
 });

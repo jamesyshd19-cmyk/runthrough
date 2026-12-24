@@ -6,12 +6,19 @@ import {
   OUTCOMES,
   PlanError,
   addRun,
+  createItem,
   createPlan,
+  createQuestion,
   createStep,
+  deleteRun,
+  duplicatePlan,
   fingerprint,
   formatTime,
+  mergeRuns,
   normalizePlan,
+  stepTimes,
   totalSeconds,
+  useActualTimes,
 } from "../src/plan.js";
 
 // A complete plan with clean values. Each call returns a new object.
@@ -24,10 +31,16 @@ function samplePlan() {
     limitSeconds: 180,
     backup: { trigger: "The sensor is offline", action: "Play the video" },
     steps: [
-      { id: "s1", title: "Show the problem", owner: "Ana", seconds: 30 },
-      { id: "s2", title: "Show the plant", owner: "Ben", seconds: 60 },
+      { id: "s1", title: "Show the problem", owner: "Ana", seconds: 30, notes: "Plants die" },
+      { id: "s2", title: "Show the plant", owner: "Ben", seconds: 60, notes: "" },
     ],
     runs: [],
+    deletedRuns: ["gone"],
+    submission: {
+      dueAt: "2026-01-11T12:00:00.000Z",
+      items: [{ id: "i1", text: "Record the video", owner: "Ana", done: true }],
+    },
+    questions: [{ id: "q1", text: "Who is it for?", answer: "Busy people", owner: "Ben" }],
   };
 }
 
@@ -51,6 +64,9 @@ test("LIMITS and OUTCOMES have the values in the spec", () => {
   assert.deepEqual(LIMITS, {
     steps: 12,
     runs: 50,
+    items: 20,
+    questions: 20,
+    deletedRuns: 200,
     shortText: 80,
     longText: 400,
     minStepSeconds: 5,
@@ -70,17 +86,31 @@ test("createPlan returns the default plan with one empty step", () => {
     moment: "",
     limitSeconds: 180,
     backup: { trigger: "", action: "" },
-    steps: [{ id: plan.steps[0].id, title: "", owner: "", seconds: 30 }],
+    steps: [{ id: plan.steps[0].id, title: "", owner: "", seconds: 30, notes: "" }],
     runs: [],
+    deletedRuns: [],
+    submission: { dueAt: "", items: [] },
+    questions: [],
   });
 });
 
 test("createStep uses defaults, lets fields replace them, and makes unique ids", () => {
   const first = createStep();
   const second = createStep({ title: "Open the app", seconds: 45 });
-  assert.deepEqual(first, { id: first.id, title: "", owner: "", seconds: 30 });
-  assert.deepEqual(second, { id: second.id, title: "Open the app", owner: "", seconds: 45 });
+  assert.deepEqual(first, { id: first.id, title: "", owner: "", seconds: 30, notes: "" });
+  assert.deepEqual(second, { id: second.id, title: "Open the app", owner: "", seconds: 45, notes: "" });
   assert.notEqual(first.id, second.id);
+});
+
+test("createItem and createQuestion use defaults and let fields replace them", () => {
+  const item = createItem();
+  const question = createQuestion();
+  assert.deepEqual(item, { id: item.id, text: "", owner: "", done: false });
+  assert.deepEqual(question, { id: question.id, text: "", answer: "", owner: "" });
+  assert.equal(createItem({ text: "Video", done: true }).done, true);
+  assert.equal(createQuestion({ text: "Why?" }).text, "Why?");
+  assert.notEqual(item.id, createItem().id);
+  assert.notEqual(question.id, createQuestion().id);
 });
 
 // normalizePlan: the whole value
@@ -123,6 +153,9 @@ test("normalizePlan removes unknown fields at every level", () => {
   dirty.steps[0].extra = 1;
   dirty.runs[0].extra = 1;
   dirty.runs[0].steps[0].extra = 1;
+  dirty.submission.extra = 1;
+  dirty.submission.items[0].extra = 1;
+  dirty.questions[0].extra = 1;
   assert.deepEqual(normalizePlan(dirty), plan);
 });
 
@@ -135,6 +168,24 @@ test("normalizePlan ignores a __proto__ key in an imported file", () => {
   assert.equal(plan.hacked, undefined);
   assert.equal(plan.steps[0].hacked, undefined);
   assert.equal({}.hacked, undefined);
+});
+
+test("a plan from the first beta opens with empty new parts", () => {
+  const { deletedRuns, submission, questions, ...oldPlan } = samplePlan();
+  oldPlan.steps = oldPlan.steps.map(({ notes, ...step }) => step);
+  const plan = normalizePlan(oldPlan);
+  assert.deepEqual(plan.steps.map((step) => step.notes), ["", ""]);
+  assert.deepEqual(plan.deletedRuns, []);
+  assert.deepEqual(plan.submission, { dueAt: "", items: [] });
+  assert.deepEqual(plan.questions, []);
+});
+
+test("cleaning a clean plan again changes nothing", () => {
+  // The cut falls just after a space here, so the first cleaning must also trim the new end.
+  const name = `${"a".repeat(79)} and more`;
+  const once = normalizePlan({ ...samplePlan(), name, runs: [sampleRun()] });
+  assert.equal(once.name, "a".repeat(79));
+  assert.deepEqual(normalizePlan(once), once);
 });
 
 // normalizePlan: text
@@ -180,6 +231,28 @@ test("normalizePlan cuts long text to the short or the long limit", () => {
   ];
   for (const text of shortTexts) assert.equal(text.length, 80);
   for (const text of longTexts) assert.equal(text.length, 400);
+});
+
+test("normalizePlan uses the right limit for the new text fields", () => {
+  const long = "a".repeat(1000);
+  const plan = normalizePlan({
+    ...samplePlan(),
+    steps: [{ notes: long }],
+    submission: { items: [{ text: long, owner: long }] },
+    questions: [{ text: long, answer: long, owner: long }],
+  });
+  const [item] = plan.submission.items;
+  const [question] = plan.questions;
+  for (const text of [item.owner, question.owner]) assert.equal(text.length, 80);
+  for (const text of [plan.steps[0].notes, item.text, question.text, question.answer]) {
+    assert.equal(text.length, 400);
+  }
+});
+
+test("normalizePlan does not cut an emoji in half", () => {
+  // An emoji is two units long. Units 80 and 81 are one emoji here.
+  const plan = normalizePlan({ ...samplePlan(), name: "a".repeat(79) + "🌱" });
+  assert.equal(plan.name, "a".repeat(79));
 });
 
 // normalizePlan: numbers
@@ -288,6 +361,62 @@ test("normalizePlan turns a runs value that is not an array into an empty list",
   }
 });
 
+test("normalizePlan drops deleted runs before it counts the newest 50", () => {
+  const runs = Array.from({ length: 60 }, (_, i) => sampleRun({ id: `r${i}` }));
+  const plan = normalizePlan({ ...samplePlan(), runs, deletedRuns: ["r59", "r58"] });
+  assert.equal(plan.runs.length, 50);
+  assert.equal(plan.runs.at(-1).id, "r57");
+});
+
+test("normalizePlan keeps the last 200 usable deleted ids, without repeats", () => {
+  const ids = Array.from({ length: 205 }, (_, i) => `d${i}`);
+  const deletedRuns = [...ids, "", null, 7, "x".repeat(81), "d204"];
+  const plan = normalizePlan({ ...samplePlan(), deletedRuns });
+  assert.deepEqual(plan.deletedRuns, ids.slice(5));
+  for (const bad of [undefined, null, "d1", { 0: "d1" }]) {
+    assert.deepEqual(normalizePlan({ ...samplePlan(), deletedRuns: bad }).deletedRuns, []);
+  }
+});
+
+test("normalizePlan saves run times as ISO strings", () => {
+  const plan = normalizePlan({ ...samplePlan(), runs: [sampleRun({ at: "2026-01-10T12:00:00+02:00" })] });
+  assert.equal(plan.runs[0].at, "2026-01-10T10:00:00.000Z");
+});
+
+// normalizePlan: the submission and the questions
+
+test("normalizePlan keeps a deadline only if it is a date in text", () => {
+  const dueAt = (value) => normalizePlan({ ...samplePlan(), submission: { dueAt: value } }).submission.dueAt;
+  assert.equal(dueAt("2026-01-11T14:00:00+02:00"), "2026-01-11T12:00:00.000Z");
+  for (const bad of ["", "tomorrow", undefined, null, 5, {}, "2026-13-45"]) assert.equal(dueAt(bad), "");
+});
+
+test("done is true only for the value true", () => {
+  const items = [true, "true", 1, {}, false, undefined].map((done) => ({ text: "Video", done }));
+  const plan = normalizePlan({ ...samplePlan(), submission: { items } });
+  assert.deepEqual(plan.submission.items.map((item) => item.done), [true, false, false, false, false, false]);
+});
+
+test("normalizePlan cleans the item and question lists", () => {
+  const list = [null, "text", ["x"], { id: "same" }, { id: "same" }, ...Array(30).fill({ text: "More" })];
+  const plan = normalizePlan({ ...samplePlan(), submission: { items: list }, questions: list });
+  for (const entries of [plan.submission.items, plan.questions]) {
+    assert.equal(entries.length, 20); // broken entries do not use up places
+    assert.equal(entries[0].id, "same");
+    assert.equal(new Set(entries.map((entry) => entry.id)).size, 20);
+  }
+});
+
+test("normalizePlan replaces lists and parts of the wrong type", () => {
+  for (const bad of [undefined, null, "text", 5, [], { length: 3 }]) {
+    const plan = normalizePlan({ ...samplePlan(), submission: bad, questions: bad, backup: bad });
+    assert.deepEqual(plan.submission, { dueAt: "", items: [] });
+    assert.deepEqual(plan.questions, []);
+    assert.deepEqual(plan.backup, { trigger: "", action: "" });
+    assert.deepEqual(normalizePlan({ ...samplePlan(), submission: { items: bad } }).submission.items, []);
+  }
+});
+
 // totalSeconds
 
 test("totalSeconds adds the planned step times", () => {
@@ -316,12 +445,22 @@ test("fingerprint changes when any part of the demo changes", () => {
   }
 });
 
-test("fingerprint ignores the project name, step ids and runs", () => {
+test("fingerprint ignores everything that is not part of the demo", () => {
   const plan = samplePlan();
   plan.name = "Another name";
+  plan.id = "another-plan";
   plan.steps[0].id = "another-id";
+  plan.steps[0].notes = "Other words";
   plan.runs = [sampleRun()];
+  plan.deletedRuns = [];
+  plan.submission = { dueAt: "", items: [] };
+  plan.questions = [];
   assert.equal(fingerprint(plan), fingerprint(samplePlan()));
+});
+
+test("fingerprint gives the same code as the first beta", () => {
+  // Saved runs hold this code. If the recipe changes, every saved run looks old.
+  assert.equal(fingerprint(samplePlan()), "56d902d87009512e");
 });
 
 // addRun
@@ -375,4 +514,207 @@ test("formatTime starts negative times with a minus sign", () => {
 test("formatTime never returns -0:00", () => {
   assert.equal(formatTime(-0), "0:00");
   assert.equal(formatTime(-0.4), "0:00");
+});
+
+// deleteRun
+
+test("deleteRun removes the run and remembers its id", () => {
+  const plan = { ...samplePlan(), runs: [sampleRun(), sampleRun({ id: "r2" })] };
+  const before = structuredClone(plan);
+  const result = deleteRun(plan, "r1");
+  assert.deepEqual(result.runs.map((run) => run.id), ["r2"]);
+  assert.deepEqual(result.deletedRuns, ["gone", "r1"]);
+  assert.deepEqual(plan, before);
+});
+
+test("deleteRun returns the same plan for an unknown id", () => {
+  const plan = { ...samplePlan(), runs: [sampleRun()] };
+  assert.equal(deleteRun(plan, "unknown"), plan);
+  assert.equal(deleteRun(plan, "gone"), plan);
+});
+
+test("deleteRun remembers only the last 200 ids", () => {
+  const deletedRuns = Array.from({ length: 200 }, (_, i) => `d${i}`);
+  const result = deleteRun({ ...samplePlan(), runs: [sampleRun()], deletedRuns }, "r1");
+  assert.equal(result.deletedRuns.length, 200);
+  assert.equal(result.deletedRuns[0], "d1");
+  assert.equal(result.deletedRuns.at(-1), "r1");
+});
+
+// mergeRuns
+
+// A run made at the given second of one day. Larger numbers are newer.
+function runAt(id, second) {
+  return sampleRun({ id, at: new Date(Date.UTC(2026, 0, 1) + second * 1000).toISOString() });
+}
+const copyWith = (runs, deletedRuns = []) => ({ ...samplePlan(), runs, deletedRuns });
+const idsOf = (plan) => plan.runs.map((run) => run.id);
+
+test("mergeRuns gives the same runs in both directions", () => {
+  const many = (name, start) => Array.from({ length: 40 }, (_, i) => runAt(`${name}${i}`, start + i * 2));
+  const pairs = {
+    "different runs": [copyWith([runAt("a", 1), runAt("c", 3)]), copyWith([runAt("b", 2)])],
+    "runs at the same time": [copyWith([runAt("b", 1)]), copyWith([runAt("a", 1), runAt("c", 1)])],
+    "runs in the wrong order": [copyWith([runAt("c", 3), runAt("a", 1)]), copyWith([runAt("a", 1)])],
+    "deleted in one copy": [copyWith([runAt("a", 1), runAt("b", 2)]), copyWith([runAt("b", 2)], ["a"])],
+    "deleted in both copies": [copyWith([runAt("b", 2)], ["a"]), copyWith([runAt("a", 1)], ["b"])],
+    "more than 50 runs": [copyWith(many("a", 0)), copyWith(many("b", 1), ["a39", "a38"])],
+    "no runs": [copyWith([]), copyWith([])],
+  };
+  for (const [name, [one, two]] of Object.entries(pairs)) {
+    const forward = mergeRuns(one, two);
+    const back = mergeRuns(two, one);
+    assert.deepEqual(forward.runs, back.runs, name);
+    assert.deepEqual(forward.deletedRuns.toSorted(), back.deletedRuns.toSorted(), name);
+    // Two open tabs must agree after one exchange. If not, they would save forever.
+    assert.equal(mergeRuns(forward, back), forward, name);
+    assert.equal(mergeRuns(back, forward), back, name);
+  }
+});
+
+test("mergeRuns removes a run that either copy deleted", () => {
+  const withRun = copyWith([runAt("a", 1), runAt("b", 2)]);
+  const withoutRun = deleteRun(withRun, "a");
+  for (const merged of [mergeRuns(withRun, withoutRun), mergeRuns(withoutRun, withRun)]) {
+    assert.deepEqual(idsOf(merged), ["b"]);
+    assert.deepEqual(merged.deletedRuns, ["a"]);
+  }
+});
+
+test("mergeRuns drops deleted runs before it cuts the list to 50", () => {
+  const runs = Array.from({ length: 50 }, (_, i) => runAt(`r${i}`, i + 10));
+  const merged = mergeRuns(copyWith(runs), copyWith([runAt("older", 1)], ["r49"]));
+  assert.equal(merged.runs.length, 50);
+  assert.equal(merged.runs[0].id, "older");
+});
+
+test("mergeRuns keeps everything else from the first plan and changes no input", () => {
+  const one = { ...copyWith([runAt("a", 1)]), name: "Latest" };
+  const two = { ...copyWith([runAt("b", 2)], ["x"]), name: "Old", questions: [] };
+  const before = structuredClone([one, two]);
+  const { runs, deletedRuns, ...rest } = mergeRuns(one, two);
+  const { runs: _, deletedRuns: __, ...expected } = one;
+  assert.deepEqual(rest, expected);
+  assert.deepEqual([one, two], before);
+});
+
+test("full lists of deleted ids still remove runs, and two tabs still agree", () => {
+  const ids = (name) => Array.from({ length: 200 }, (_, i) => `${name}${i}`);
+  const one = copyWith([runAt("b5", 1), runAt("keep", 2)], ids("a"));
+  const two = copyWith([runAt("a7", 1), runAt("keep", 2)], ids("b"));
+  const forward = mergeRuns(one, two);
+  const back = mergeRuns(two, one);
+  assert.deepEqual(idsOf(forward), ["keep"]);
+  assert.deepEqual(idsOf(back), ["keep"]);
+  assert.equal(forward.deletedRuns.length, 200);
+  // The id that just removed a run is news, so it must not be the one that is cut.
+  assert.ok(forward.deletedRuns.includes("b5"));
+  assert.ok(back.deletedRuns.includes("a7"));
+  assert.equal(mergeRuns(forward, back), forward);
+  assert.equal(mergeRuns(back, forward), back);
+});
+
+// duplicatePlan
+
+test("duplicatePlan copies the content with new ids and no practice", () => {
+  const plan = { ...samplePlan(), runs: [sampleRun()] };
+  const before = structuredClone(plan);
+  const copy = duplicatePlan(plan);
+  assert.deepEqual(plan, before);
+  assert.equal(copy.name, "Plant Pal copy");
+  assert.deepEqual(copy.runs, []);
+  assert.deepEqual(copy.deletedRuns, []);
+
+  const entriesOf = (some) => [some, ...some.steps, ...some.submission.items, ...some.questions];
+  const oldEntries = entriesOf(plan);
+  entriesOf(copy).forEach((entry, i) => assert.notEqual(entry.id, oldEntries[i].id));
+  assert.equal(fingerprint(copy), fingerprint(plan));
+  assert.equal(copy.steps[0].notes, "Plants die");
+  assert.equal(copy.submission.dueAt, plan.submission.dueAt);
+  assert.equal(copy.submission.items[0].done, true);
+  assert.equal(copy.questions[0].answer, "Busy people");
+});
+
+test("a change to the duplicate does not reach the original", () => {
+  const plan = samplePlan();
+  const copy = duplicatePlan(plan);
+  copy.backup.trigger = "New";
+  copy.steps[0].title = "New";
+  copy.submission.items[0].text = "New";
+  copy.questions[0].text = "New";
+  assert.deepEqual(plan, samplePlan());
+});
+
+test("duplicatePlan keeps ` copy` on a long name and leaves an empty name empty", () => {
+  const nameOf = (name) => duplicatePlan({ ...samplePlan(), name }).name;
+  assert.equal(nameOf("a".repeat(80)), `${"a".repeat(75)} copy`);
+  assert.equal(nameOf(`${"a".repeat(74)}🌱🌱🌱`), `${"a".repeat(74)} copy`);
+  assert.equal(nameOf(""), "");
+  assert.equal(nameOf("  "), "");
+});
+
+// stepTimes and useActualTimes
+
+// Adds one run of the current version with these seconds for each step.
+function practise(plan, actual, outcome = "worked") {
+  const steps = plan.steps.map((step, i) => ({
+    title: step.title, owner: step.owner, planned: step.seconds, actual: actual[i],
+  }));
+  return addRun(plan, sampleRun({ outcome, steps }));
+}
+
+test("stepTimes gives null when there are no runs", () => {
+  assert.deepEqual(stepTimes(samplePlan()), [
+    { planned: 30, actual: null, runs: 0 },
+    { planned: 60, actual: null, runs: 0 },
+  ]);
+});
+
+test("stepTimes uses the average of good runs of this version", () => {
+  let plan = samplePlan();
+  plan = practise(plan, [40, 50]);
+  plan = practise(plan, [45, 52]);
+  plan = practise(plan, [90, 90], "broke"); // the backup took over, so these are not demo times
+  plan = practise(plan, [900, 900], "drill");
+  plan = { ...plan, runs: [...plan.runs, sampleRun()] }; // another version
+  assert.deepEqual(stepTimes(plan), [
+    { planned: 30, actual: 43, runs: 2 }, // 42.5, rounded
+    { planned: 60, actual: 51, runs: 2 },
+  ]);
+});
+
+test("stepTimes accepts an imported run with missing step times", () => {
+  const plan = practise(practise(samplePlan(), [40, 50]), [20, 70]);
+  plan.runs[0].steps.pop();
+  assert.deepEqual(stepTimes(plan), [
+    { planned: 30, actual: 30, runs: 2 },
+    { planned: 60, actual: 70, runs: 1 },
+  ]);
+});
+
+test("useActualTimes rounds up to 5 seconds and holds the limits", () => {
+  const secondsAfter = (...actual) => useActualTimes(practise(samplePlan(), actual)).steps.map((step) => step.seconds);
+  assert.deepEqual(secondsAfter(41, 45), [45, 45]);
+  assert.deepEqual(secondsAfter(0, 2000), [5, 900]);
+});
+
+test("useActualTimes changes only the step times, and only in a new plan", () => {
+  const plan = practise(samplePlan(), [41, 45]);
+  const before = structuredClone(plan);
+  const result = useActualTimes(plan);
+  assert.deepEqual(plan, before);
+  assert.equal(result.steps[0].title, "Show the problem");
+  assert.equal(result.steps[0].notes, "Plants die");
+  assert.equal(result.runs, plan.runs);
+});
+
+test("useActualTimes keeps the plan when there is nothing to use", () => {
+  const plan = samplePlan();
+  assert.equal(useActualTimes(plan), plan);
+  const onlyDrill = practise(plan, [10, 10], "drill");
+  assert.equal(useActualTimes(onlyDrill), onlyDrill);
+  // A step without any time stays the same.
+  const half = practise(plan, [41, 45]);
+  half.runs[0].steps.pop();
+  assert.deepEqual(useActualTimes(half).steps.map((step) => step.seconds), [45, 60]);
 });
