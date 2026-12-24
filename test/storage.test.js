@@ -1,12 +1,14 @@
 // These tests check the rules for src/storage.js in docs/how-it-works.md.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { PlanError, addRun, createPlan, deleteRun } from "../src/plan.js";
+import { PlanError, addRun, createPlan, deleteRun, stampEdits } from "../src/plan.js";
+import { toFile, toLink } from "../src/share.js";
 import {
   clearRunInProgress,
   listPlans,
   loadRunInProgress,
   loadSettings,
+  openCopy,
   openPlan,
   planKey,
   readSaved,
@@ -132,6 +134,22 @@ test("a run that either tab deleted does not come back with a save", () => {
     const { plan } = openPlan(storage, "p1");
     assert.deepEqual([plan.runs, plan.deletedRuns], [[], [start.runs[0].id]]);
   }
+});
+
+test("the times of the edits are saved, but an opened plan, a file and a link do not have them", () => {
+  const storage = fakeStorage();
+  const old = planNamed("Old", "p1");
+  storage.setItem(planKey("p1"), JSON.stringify(old)); // an older version saves no marks
+  assert.deepEqual(openPlan(storage, "p1").plan, old);
+  assert.equal("marks" in openCopy(storage, "p1").plan, false);
+
+  const next = stampEdits({ ...old, moment: "New" }, old, NOON);
+  assert.equal(savePlan(storage, next, NOON), true);
+  assert.deepEqual(openCopy(storage, "p1").plan.marks.times, { moment: NOON });
+  const { plan } = openPlan(storage, "p1");
+  assert.equal(plan.moment, "New");
+  for (const text of [JSON.stringify(plan), toFile(plan), toLink(plan, "https://example.com/")]) assert.doesNotMatch(text, /marks/);
+  assert.equal("marks" in readSaved(storage.getItem(planKey("p1"))), false);
 });
 
 test("savePlan never replaces saved text that it cannot read", () => {

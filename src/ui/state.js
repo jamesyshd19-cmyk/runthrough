@@ -1,11 +1,12 @@
 // The plan on the screen, and the only code that changes which plan that is.
 // It saves, keeps one Undo, and stays in step with other tabs.
-import { addEdits, changedParts, createPlan, mergePlans, stampEdits, takeParts } from "../plan.js";
-import { openPlan, planKey, readSaved, removePlan, savePlan, startPlan } from "../storage.js";
+import { changedParts, createPlan, markEdits, mergePlans, stampEdits, takeParts } from "../plan.js";
+import { openCopy, openPlan, planKey, readCopy, removePlan, savePlan, startPlan } from "../storage.js";
 import { $, ask, keepFocus } from "./dom.js";
 
 const TAB_KEY = "runthrough:tab"; // In sessionStorage, so each tab remembers its own plan.
 const MESSAGE_MS = 8000;
+const MAX_ANSWERS = 50;
 const CANNOT_SAVE = "This browser cannot save your plan. Use “Share or save” to save a file before you close the page.";
 
 const CANNOT_READ = "The saved copy of this plan cannot be read, so it was not replaced. Use “Share or save” to save your changes in a file.";
@@ -38,8 +39,11 @@ export const app = { plan: started.plan, running: false };
 let undo = null;     // { plan, parts } to put back what an edit changed, or { deleted } to restore a whole plan.
 let unsaved = false; // The last save failed, so the edits are only on this screen.
 let hiding = null;   // The timer that hides a message.
-let seen = structuredClone(app.plan); // The plan at the last save. It shows what the user changed since then.
 let isLate = false;  // Another tab saved while the user was typing here, so this screen is not up to date.
+let answers = 0;     // How often this tab saved again after a tab with an older version of the app, since the last edit here.
+// Both of these have `marks`, which say when each field was edited. `app.plan` never has them.
+let seen = withMarks(app.plan); // The plan at the last save. It shows what the user changed since then.
+let known = seen;    // Everything that this tab knows. It has more than the screen while the user types or practises.
 
 // ---------- Drawing ----------
 
@@ -83,38 +87,55 @@ export function say(text, { stay = false } = {}) {
 
 /** The saved copy of the plan on the screen, or null if there is nothing we can read. */
 function readStored() {
-  return openPlan(storage, app.plan.id).plan;
+  return openCopy(storage, app.plan.id).plan;
 }
 
-/** Makes `plan` the plan on this screen. Its edit times are right already. */
-function adopt(plan) {
+/** Finds the marks of a plan that opens now. A plan that is not saved here has none yet. */
+function withMarks(plan) {
+  const stored = openCopy(storage, plan.id).plan;
+  const isSaved = stored && changedParts(plan, stored).length === 0;
+  return markEdits(structuredClone(plan), isSaved ? stored : plan);
+}
+
+/** Makes `copy` the plan on this screen. Its edit times are right already. */
+function adopt(copy) {
+  seen = structuredClone(copy);
+  const { marks, ...plan } = copy;
   app.plan = plan;
-  seen = structuredClone(plan);
 }
 
 /** Saves the edits on this screen. Call it after each edit. */
 export function save() {
-  const now = Date.now(); // One time for both copies, or the clock could tick between them.
-  const joined = addEdits(app.plan, seen, readStored() ?? seen, now);
-  adopt(stampEdits(app.plan, seen, now));
-  sync(joined);
+  adopt(stampEdits(app.plan, seen, Date.now(), mergePlans(known, readStored() ?? known)));
+  answers = 0;
+  sync();
   rememberInTab();
 }
 
-/** Joins this screen with the saved copy, and with `other` if there is one. Then saves, if the saved copy misses something. */
+/**
+ * Joins this screen with all that this tab knows, with the saved copy, and with `other` if there is one.
+ * Then it saves, if the saved copy misses something. A tab can write over a save that did not reach it yet,
+ * and then each tab finds out here that its own edit is missing. It stops when the saved copy has everything.
+ */
 function sync(other = null) {
   const stored = readStored();
-  const joined = [stored, other].filter(Boolean).reduce(mergePlans, app.plan);
-  const isSaved = stored && mergePlans(stored, joined) === stored;
-  unsaved = !isSaved && !savePlan(storage, joined);
-  isLate = joined !== app.plan && isTyping();
-  if (joined !== app.plan && !isLate) {
-    dropOldUndo(changedParts(app.plan, joined));
-    adopt(joined);
+  const ours = { ...app.plan, marks: seen.marks };
+  known = [stored, known, other].filter(Boolean).reduce(mergePlans, ours);
+  const { marks, ...plain } = known;
+  const isSaved = stored && mergePlans(stored, stored.marks ? known : plain) === stored;
+  // An older version cannot see which edit of a field is newer. Without a limit, it could answer each save with another one forever.
+  const isOlder = [stored, other].some((copy) => copy && !copy.marks);
+  if (isOlder && !isSaved) answers += 1;
+  const mustSave = !isSaved && (!isOlder || answers <= MAX_ANSWERS);
+  unsaved = mustSave && !savePlan(storage, known);
+  isLate = known !== ours && (app.running || isTyping());
+  if (known !== ours && !isLate) {
+    dropOldUndo(changedParts(app.plan, known));
+    adopt(known);
     redrawAll();
   }
   // It also refuses to write over a saved copy that nobody can read.
-  if (unsaved) say(openPlan(storage, app.plan.id).problem === "unreadable" ? CANNOT_READ : CANNOT_SAVE, { stay: true });
+  if (unsaved && !app.running) say(openPlan(storage, app.plan.id).problem === "unreadable" ? CANNOT_READ : CANNOT_SAVE, { stay: true });
 }
 
 /** A redraw replaces the fields. That would break a word or a number that is only half there. */
@@ -194,7 +215,7 @@ export function joinWithUndo(other, text) {
   const next = mergePlans(app.plan, other);
   const parts = changedParts(app.plan, next);
   undo = parts.length > 0 ? { plan: app.plan, parts } : null;
-  adopt(next);
+  adopt(markEdits(next, seen));
   redrawAll();
   const nothingNew = parts.length === 0 && changedParts(next, other).length > 0;
   say(nothingNew ? `${text} No text in the file was newer, so your text stays.` : text);
@@ -206,7 +227,8 @@ export function switchTo(plan, text, { saveNow = false } = {}) {
   if (undo?.parts) undo = null; // It belongs to the plan we leave. A deleted plan can still come back.
   app.plan = plan;
   unsaved = false;
-  seen = structuredClone(plan);
+  seen = withMarks(plan);
+  known = seen;
   isLate = false;
   rememberInTab();
   redrawAll();
@@ -221,7 +243,7 @@ export function newPlan() {
 export function deletePlan(id, name) {
   const wasOpen = id === app.plan.id;
   // Undo must also bring back edits that could not be saved.
-  const text = wasOpen && unsaved ? JSON.stringify(app.plan) : readText(storage, planKey(id));
+  const text = wasOpen && unsaved ? JSON.stringify(known) : readText(storage, planKey(id));
   if (!removePlan(storage, id)) {
     say("This browser could not delete the plan.", { stay: true });
     return;
@@ -251,7 +273,7 @@ function restorePlan({ id, text, wasOpen }) {
   try {
     // Another tab may have saved the plan again. Then join the two copies, so that no practice run is lost.
     if (storage.getItem(planKey(id)) !== null) {
-      if (!savePlan(storage, { ...readSaved(text), id })) throw new Error("The copies could not be joined");
+      if (!savePlan(storage, { ...readCopy(text), id })) throw new Error("The copies could not be joined");
     } else if (text !== null) storage.setItem(planKey(id), text);
   } catch {
     say("This browser could not bring the plan back. Try Undo again.");
@@ -265,15 +287,18 @@ function restorePlan({ id, text, wasOpen }) {
 
 // ---------- Two tabs ----------
 
-/** Shows what another tab saved. `text` is what that tab wrote. A save at the same moment may have replaced it. */
-function showOtherTab(text = null) {
-  const before = app.plan;
-  let other = null;
+/** Reads what another tab wrote, or returns null if nobody can read it. */
+function readOther(text) {
   try {
-    if (text !== null) other = { ...readSaved(text), id: app.plan.id };
+    return { ...readCopy(text), id: app.plan.id };
   } catch {
-    // Then there is only the saved copy to look at.
+    return null; // Then there is only the saved copy to look at.
   }
+}
+
+/** Shows what another tab saved. `other` is what that tab wrote. A save at the same moment may have replaced it. */
+function showOtherTab(other = null) {
+  const before = app.plan;
   sync(other);
   if (app.plan !== before && !unsaved) say(undo ? $("message-text").textContent : "Updated from another tab.");
 }
@@ -281,7 +306,7 @@ function showOtherTab(text = null) {
 /** The newest copy of this plan, for a run that just ended. */
 export function newestPlan() {
   const stored = readStored();
-  if (stored) adopt(mergePlans(app.plan, stored));
+  adopt([stored, known].filter(Boolean).reduce(mergePlans, { ...app.plan, marks: seen.marks }));
   return app.plan;
 }
 
@@ -298,7 +323,9 @@ export function listenForOtherTabs() {
       if (!app.running) say("Another tab deleted this plan. It is still on this screen. Your next edit saves it again.", { stay: true });
       return;
     }
-    if (!app.running) showOtherTab(event.newValue); // During a run, wait until it ends.
+    // During a run, the screen waits until it ends. But an edit that got lost goes back at once.
+    if (app.running) sync(readOther(event.newValue));
+    else showOtherTab(readOther(event.newValue));
   });
   window.addEventListener("beforeunload", (event) => {
     if (unsaved) event.preventDefault();
