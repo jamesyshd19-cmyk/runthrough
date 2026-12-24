@@ -197,9 +197,13 @@ export function openBranches(git) {
   async function startCommands(task, earlier) {
     const { remote, base } = await check();
     const commands = [`git fetch ${remote}`];
-    if (await has(`refs/heads/${task.branch}`)) commands.push(`git switch ${task.branch}`);
-    else if (await has(`${remote}/${task.branch}`)) commands.push(`git switch -c ${task.branch} --track ${remote}/${task.branch}`);
+    const old = [`refs/heads/${task.branch}`, `${remote}/${task.branch}`];
+    const isHere = await has(old[0]), isThere = await has(old[1]);
+    if (isHere) commands.push(`git switch ${task.branch}`);
+    else if (isThere) commands.push(`git switch -c ${task.branch} --track ${remote}/${task.branch}`);
     else commands.push(`git switch -c ${task.branch} --no-track ${base}`);
+    // A task that opens again after a "squash and merge" would later conflict with its own first work.
+    if ((isHere || isThere) && !await git(["merge-base", "--is-ancestor", base, isHere ? old[0] : old[1]], { ok: true })) commands.push(`git merge --no-edit ${base}`);
     for (const { commit } of await missing(earlier, base)) commands.push(`git merge --no-edit ${commit}`);
     return { commands, push: `git push -u ${remote} ${task.branch}` };
   }
@@ -260,7 +264,10 @@ export function openBranches(git) {
     return lastLook.answer;
   }
 
-  return { check, startCommands, pushedWork, merged };
+  /** The name of the main branch on GitHub. */
+  const mainName = async () => main ?? (await refresh(), main);
+
+  return { check, startCommands, pushedWork, merged, mainName };
 }
 
 /** The page on GitHub that opens a pull request. Never contains a login from the address. */

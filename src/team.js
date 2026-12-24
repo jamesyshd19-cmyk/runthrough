@@ -111,7 +111,7 @@ function readTask(value, index, ids) {
   if (!title) refuse(`Task ${index + 1} has no title.`);
   const files = Array.isArray(value.files) ? value.files.map(readPlace) : [];
   if (files.length > TEAM_LIMITS.files) refuse(`"${title}" names ${files.length} places. Use folders, at most ${TEAM_LIMITS.files}.`);
-  if (!files.length) refuse(`"${title}" does not say which files or folders it changes. Without them, nobody can see if two tasks cross.`);
+  if (!files.length) refuse(`"${title}" does not say which files or folders it changes. Without them, nobody can see if two tasks cross. For work without code, name its own file, such as slides.md, and finish the task with withoutCode.`);
   const done = block(value.done);
   if (!done) refuse(`"${title}" does not say when it is done. Write a check that anyone can do.`);
   const minutes = ["number", "string"].includes(typeof value.minutes) ? Math.round(Number(value.minutes)) : NaN;
@@ -278,6 +278,9 @@ export function nextTask(team, name) {
   return mine.find((task) => task.state === "doing") ?? mine.find((task) => task.state === "todo" && !waitsFor(team, task).length) ?? null;
 }
 
+/** Every task is done, and the main branch has all the code. `merged` has the numbers of the merged tasks. */
+export const isAllMerged = (team, merged = []) => team.tasks.length > 0 && team.tasks.every((task) => task.state === "done" && (!task.commit || merged.includes(task.id)));
+
 /** One task at a time, only your own, and only when the work before it is done. */
 export function start(team, name, id, now) {
   const person = findPerson(team, name);
@@ -289,7 +292,7 @@ export function start(team, name, id, now) {
   if (open) refuse(`Finish ${open.id} first. Each person does one task at a time.`);
   const waits = waitsFor(team, task);
   if (waits.length) refuse(`${task.id} waits for ${list(waits.map((need) => `${need} (${findTask(team, need).owner})`))}.`);
-  return change(team, task.id, { state: "doing", startedAt: now, branch: task.branch || branchOf(task, team.planned), note: "" });
+  return change(team, task.id, { state: "doing", startedAt: now, branch: task.branch || branchOf(task, team.planned) }); // The note stays: it can say why the task is open again.
 }
 
 /**
