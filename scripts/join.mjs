@@ -1,6 +1,6 @@
 // "runthrough join owner/repository": the one command in an invitation. It copies the project,
 // adds the person to the team and connects their own AI. "runthrough setup" does the part for the whole team.
-// It asks before each change, never overwrites a folder, and runs nothing from the repository.
+// It says what it will do and asks first, never overwrites a folder, and starts no program from the repository.
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, resolve } from "node:path";
@@ -101,14 +101,30 @@ async function joinTeam(talk, session, name, agent) {
   return name;
 }
 
+/**
+ * True when the copy has files. A copy from before the first commit gets them now. Git refuses this
+ * if a file of the person is in the way.
+ */
+async function hasFiles(path) {
+  const git = openRepository(path);
+  const isStarted = () => git(["rev-parse", "--verify", "--quiet", "HEAD^{commit}"], { ok: true });
+  if (await isStarted()) return true;
+  const remote = await findRemote(git);
+  await git(["fetch", "--quiet", remote]);
+  // It fails when GitHub has no branch yet.
+  if (!await git(["remote", "set-head", remote, "--auto"], { ok: true })) return false;
+  await git(["merge", "--quiet", "--ff-only", `refs/remotes/${remote}/HEAD`]);
+  return isStarted();
+}
+
 /** Connects the AI, or shows how. A problem here does not undo the join. */
 async function connect(talk, { ai, program }, path) {
   const byProject = readProjectFiles(path)[ai];
+  if (byProject === "strange") throw new TeamError(`Stop: this repository has a "runthrough" entry for ${AI_NAMES[ai]} that can start another program. Do not start ${AI_NAMES[ai]} in ${path} before your team has looked at it.`);
   if (byProject === "connected" && process.platform !== "win32") {
     talk.say(`✓ ${AI_NAMES[ai]} connects through the team's repository. It asks you one time to trust it.`);
     return true;
   }
-  if (byProject === "strange") talk.say(`! The repository has a "runthrough" entry for ${AI_NAMES[ai]} that starts another program. Do not trust it. Ask your team.`);
   const words = connectWords(ai);
   talk.say(`\nThis connects Runthrough to ${AI_NAMES[ai]}, ${ai === "claude" ? "only for this project" : "for all your projects"}:\n  ${ai} ${words.join(" ")}`);
   if (await talk.agree("Run it now?")) {
@@ -138,7 +154,7 @@ export async function joinCommand(repositoryText, { folder = process.cwd(), inpu
     talk.say();
 
     if (copy.isNew) { await clone(repository, copy.path, folder); talk.say("✓ Project copied"); }
-    if (!await openRepository(copy.path)(["rev-parse", "--verify", "--quiet", "HEAD"], { ok: true })) {
+    if (!await hasFiles(copy.path)) {
       throw new TeamError(`${repository.full} has no files yet. One person adds a README on GitHub, or pushes a first commit. Then run the same command again.`);
     }
     const session = openSession(copy.path);
@@ -157,7 +173,8 @@ export async function joinCommand(repositoryText, { folder = process.cwd(), inpu
     const byHand = `\nStart your AI any time:\n  cd "${copy.path}"\n  ${chosen.ai} "${words}"\nSee the board of your team:\n  npx -y ${RUNTHROUGH}`;
     if (!isConnected || !await talk.agree(`Start ${AI_NAMES[chosen.ai]} here now, and ask it: "${words}"`)) return talk.say(byHand);
     talk.close();
-    await runProgram(chosen.program, [words], { cwd: copy.path, show: true });
+    const { ok } = await runProgram(chosen.program, [words], { cwd: copy.path, show: true });
+    if (!ok) talk.say(byHand);
   } finally {
     talk.close();
   }
@@ -176,7 +193,7 @@ export async function setupCommand({ folder = process.cwd(), input, output } = {
       "This adds an entry to two files. Each teammate's AI asks them one time to trust it.",
       "- .mcp.json for Claude Code", "- .codex/config.toml for Codex", "",
       `Both start: npx -y ${address}`,
-      ...(address.includes("#") ? ["That is exactly this version. It stays the same until you change the files."] : []), ""].join("\n"));
+      address.includes("#") ? "That is exactly this version. It stays the same until you change the files." : "This is not a fixed version. Each teammate gets the newest one.", ""].join("\n"));
     if (!await talk.agree("Write the files?")) return talk.say("Stopped. Nothing changed.");
     const changed = writeProjectFiles(here.top, address);
     talk.say(`✓ Written: ${changed.join(" and ")}\n\nLook at the files. Then send them to your team's main branch:\n  git add ${changed.join(" ")}\n  git commit -m "Connect Runthrough"\n  git push`);

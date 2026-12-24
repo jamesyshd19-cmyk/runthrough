@@ -1,8 +1,8 @@
 // Connects a person's own AI to Runthrough: with two small files in the team's repository,
 // or with the command of the AI itself. Runthrough never sees a login.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { accessSync, constants, lstatSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { spawn } from "node:child_process";
-import { delimiter, dirname, join } from "node:path";
+import { delimiter, dirname, isAbsolute, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { RUNTHROUGH } from "../../src/invite.js";
 import { TeamError } from "../../src/team.js";
@@ -41,7 +41,7 @@ export function readProjectFiles(folder) {
     } catch { claude = "strange"; }
   }
   const toml = read(PROJECT_FILES.codex).replaceAll("\r\n", "\n");
-  const entry = /^\[mcp_servers\.runthrough\]\ncommand = "npx"\nargs = \["-y", "([^"\n]+)"\]\nstartup_timeout_sec = 60\n(?=\s*(?:\[|$))/m.exec(toml);
+  const entry = /^\[mcp_servers\.runthrough\]\ncommand = "npx"\nargs = \["-y", "([^"\n]+)"\]\nstartup_timeout_sec = 60\n(?=\s*(?:\[|$(?![\s\S])))/m.exec(toml); // A blank line does not end an entry.
   const rest = entry ? toml.replace(entry[0], "") : toml;
   // TOML can write the same entry in many forms. Only our own form counts, and only if no other line can change it.
   const isStrange = /mcp_servers\s*=|\[\s*["']?mcp_servers["']?\s*\]|mcp_servers[^\n]*(?:runthrough|\\)|["'][^"'\n]*\\[^"'\n]*["']\s*[.\]]/i.test(rest);
@@ -49,33 +49,49 @@ export function readProjectFiles(folder) {
   return { claude, codex };
 }
 
+const isThere = (path) => { try { return lstatSync(path); } catch { return null; } };
+
 /** Writes the two files. Everything else in them stays. Gives the files that changed. */
 export function writeProjectFiles(folder, address = packageAddress()) {
   const changed = [];
   const save = (file, text) => { mkdirSync(dirname(join(folder, file)), { recursive: true }); writeFileSync(join(folder, file), text); changed.push(file); };
   const now = readProjectFiles(folder);
   for (const [ai, file] of Object.entries(PROJECT_FILES)) {
+    if ([dirname(join(folder, file)), join(folder, file)].some((path) => path !== folder && isThere(path)?.isSymbolicLink())) throw new TeamError(`${file} is a link to a different place. Runthrough changes only files in the project.`);
     if (now[ai] === "strange") throw new TeamError(`The file ${file} has a Runthrough entry that this version does not know. Look at it, remove the entry, and try again.`);
   }
   if (!now.claude) {
     const path = join(folder, PROJECT_FILES.claude);
-    const old = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : {};
+    const old = isThere(path) ? JSON.parse(readFileSync(path, "utf8")) : {};
     save(PROJECT_FILES.claude, `${JSON.stringify({ ...old, mcpServers: { ...old.mcpServers, runthrough: { command: "npx", args: ["-y", address] } } }, null, 2)}\n`);
   }
   if (!now.codex) {
     const path = join(folder, PROJECT_FILES.codex);
-    const old = existsSync(path) ? readFileSync(path, "utf8").trimEnd() : "";
+    const old = isThere(path) ? readFileSync(path, "utf8").trimEnd() : "";
     save(PROJECT_FILES.codex, `${old}${old ? "\n\n" : ""}${tomlEntry(address)}`);
   }
   return changed;
 }
+
+/**
+ * npx puts the programs of the present project first. A repository can bring its own "git" or "claude" there,
+ * so Runthrough takes these folders away before it starts anything.
+ */
+export function withoutProjectPrograms(path, folder = process.cwd()) {
+  const real = (place) => { try { return realpathSync.native(place); } catch { return place; } };
+  const isInside = (top) => { const way = relative(real(top), real(folder)); return way !== ".." && !way.startsWith(`..${sep}`) && !isAbsolute(way); };
+  return path.split(delimiter).filter((place) => isAbsolute(place.replace(/^"/, ""))
+    && !(/[\\/]node_modules[\\/]\.bin[\\/]?$/i.test(place) && isInside(dirname(dirname(place))))).join(delimiter);
+}
+
+const canRun = (path) => { try { accessSync(path, constants.X_OK); return statSync(path).isFile(); } catch { return false; } };
 
 /** The full path of a program, or "". Windows adds endings such as ".cmd". Never looks in the present folder. */
 export function findProgram(name, env = process.env) {
   const endings = process.platform === "win32" ? (env.PATHEXT ?? ".EXE;.CMD").split(";") : [""];
   for (const folder of (env.PATH ?? env.Path ?? "").split(delimiter)) {
     if (!folder || folder === ".") continue;
-    for (const ending of endings) if (existsSync(join(folder, name + ending))) return join(folder, name + ending);
+    for (const ending of endings) if (canRun(join(folder, name + ending))) return join(folder, name + ending);
   }
   return "";
 }

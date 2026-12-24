@@ -22,7 +22,7 @@ Your team needs one GitHub repository with a first commit, and each person must 
 npx -y github:jamesyshd19-cmyk/runthrough join ana/plant-pal
 ```
 
-The command copies the project, adds you to the team and connects your AI. It asks you before each change. This downloads and runs code from this repository, and you can [use one fixed version](docs/connect-your-ai.md#terminal-setup-for-claude-code-or-codex).
+The command copies the project, adds you to the team and connects your AI. It shows you what it will do and asks you first. This downloads and runs code from this repository, and you can [use one fixed version](docs/connect-your-ai.md#terminal-setup-for-claude-code-or-codex).
 
 **2. One person gives the plan.** Wait until everyone has joined. Then open the page in the folder of the project:
 

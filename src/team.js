@@ -358,10 +358,10 @@ export function hand(team, id, name, merged = []) {
   return next;
 }
 
-/** Tasks of others that this person could get now: nobody started them, and the work would not cross. The ones that are ready come first. */
-export function spareTasks(team, name) {
-  const finished = team.tasks.filter((task) => task.state === "done").map((task) => task.commit);
-  const fits = (task) => { try { return Boolean(hand(team, task.id, name, finished)); } catch { return false; } };
+/** Tasks of others that this person could get now: nobody started them, and the work would not cross. The ones that are ready come first. `merged` has the numbers of the finished tasks that are in the main branch. */
+export function spareTasks(team, name, merged = []) {
+  const commits = team.tasks.filter((task) => merged.includes(task.id)).map((task) => task.commit);
+  const fits = (task) => { try { return Boolean(hand(team, task.id, name, commits)); } catch { return false; } };
   const waits = (task) => (waitsFor(team, task).length ? 1 : 0);
   return team.tasks.filter((task) => task.state === "todo" && !same(task.owner, name) && fits(task)).sort((a, b) => waits(a) - waits(b));
 }
