@@ -37,6 +37,31 @@ git clone shared.git ben
 For screen changes, add a case in `e2e/`. Use visible controls when possible.
 Describe the change and your checks in the pull request. Use fictional demo data in examples and screenshots.
 
+## Code map
+
+| Path | Purpose |
+| --- | --- |
+| `index.html`, `styles.css` | App layout and appearance |
+| `src/app.js`, `src/ui/` | Screen updates and user actions |
+| `src/plan.js`, `src/starters.js` | Plan data, limits and examples |
+| `src/session.js`, `src/readiness.js` | Timing and readiness checks |
+| `src/submission.js` | Checklist progress and deadline |
+| `src/team.js`, `src/team-example.js` | Rules for the team's tasks and messages, and the example team |
+| `scripts/team/` | The shared plan and the branches in Git |
+| `src/share.js`, `src/storage.js` | Files, links and browser storage |
+| `src/assist.js` | Prompts and AI answers |
+| `scripts/cli.mjs`, `scripts/mcp/` | The command, and the tools for Claude Code and Codex |
+| `scripts/mcp.mjs` | The demo tools for Claude Desktop |
+| `site/` | Project website |
+| `scripts/` | Local server and build |
+
+## Tests and build
+
+- `npm test` runs the rule tests in `test/`.
+- `npm run test:browser` runs the app tests in `e2e/` with an installed Chrome, Chromium or Edge. It skips them if it finds none. Set `CHROME_PATH` to the browser executable if needed.
+- `npm run build` replaces `dist/` with the website and the app in `dist/app/`. The command does not publish it.
+- The website runs on Vercel. `vercel.json` has the settings. A maintainer publishes it with `vercel --prod`.
+
 ## First tasks to try
 
 - Tell us how building together went with your own team, on Windows, macOS or Linux. This helps the most now.

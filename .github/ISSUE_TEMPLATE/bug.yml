@@ -1,6 +1,17 @@
 name: Bug report
 description: Tell us how to repeat a problem.
 body:
+  - type: dropdown
+    id: part
+    attributes:
+      label: Which part?
+      options:
+        - Connect an AI or join a team
+        - Plan or build together
+        - Practise the demo
+        - Website or guides
+    validations:
+      required: true
   - type: textarea
     id: steps
     attributes:
@@ -17,4 +28,9 @@ body:
   - type: input
     id: browser
     attributes:
-      label: Browser, version and operating system
+      label: Operating system and browser
+  - type: input
+    id: ai
+    attributes:
+      label: Your AI and your Node.js version, if you build together
+      placeholder: Claude Code 2.1, Node.js 24
