@@ -213,6 +213,7 @@ export function openBranches(git) {
     return { commands, push: `git push -u ${remote} ${task.branch}`, isThere: Boolean(await findRef(git, remote, old[0])), base };
   }
 
+  const ASIDE = "Files of other tasks"; // The page finds them again by this name.
   const MANY = 10; // More files of other tasks than this do not fit in one line of a terminal, or in the window.
   const isOnGitHub = async (task) => Boolean(await findRef(git, await findRemote(git), `refs/heads/${task.branch}`));
 
@@ -247,10 +248,10 @@ export function openBranches(git) {
     const elsewhere = [];
     const names = counts ? (await git(["for-each-ref", "--count=100", "--sort=-committerdate", "--format=%(refname:lstrip=2)", "refs/heads"])).split("\n") : [];
     for (const name of names) if (name && ![here, branch, ...saves].includes(name) && !await isSent(`refs/heads/${name}`, files)) elsewhere.push(name);
-    let others = [], left = [], isStuck = false, aside = "";
+    let others = [], left = [], isStuck = false, aside = "", bringBack = "";
     const answer = (commands, conflicts = []) => ({
       isMine: counts || !isLocalSent || waiting.length > 0 || left.length > 0, isThere, here: isOn ? "" : here,
-      isSafe: !commands.length && !conflicts.length && !elsewhere.length && !left.length && !isStuck, conflicts, elsewhere, others: others.slice(0, MANY), left: left.slice(0, MANY), isStuck, aside, commands,
+      isSafe: !commands.length && !conflicts.length && !elsewhere.length && !left.length && !isStuck, conflicts, elsewhere, others: others.slice(0, MANY), left: left.slice(0, MANY), isStuck, aside, back: bringBack, commands,
     });
 
     const conflicts = counts ? (await git(["diff", "--name-only", "--diff-filter=U", "-z"])).split("\0").filter(Boolean) : [];
@@ -258,11 +259,13 @@ export function openBranches(git) {
     const isMerging = await has("MERGE_HEAD");
     // No lock: the assistant can use Git in this folder at the same moment. The other two options keep a personal setting out.
     const open = (await git(["--no-optional-locks", "status", "--porcelain", "-z", "--no-renames", "--untracked-files=all", "--ignore-submodules=dirty"]))
-      .split("\0").filter(Boolean).map((row) => ({ file: row.slice(3), isOpen: row[1] !== " " }));
+      .split("\0").filter(Boolean).map((row) => ({ file: row.slice(3), isOpen: row[1] !== " ", isRemoved: row.startsWith("D ") }));
     // In the middle of a merge, the files that Git has ready come from the merge, so they are no work of this person.
     if (counts) others = foreign(open.filter(({ isOpen }) => isOpen || !isMerging).map(({ file }) => file));
     if (!isMerging && !counts) left = findLeft(open.map(({ file }) => file));
     const otherNames = new Set(others.map(({ file }) => file)), isOther = ({ file }) => otherNames.has(file);
+    const apart = counts ? (await git(["stash", "list", "--format=%gs"])).split("\n").findIndex((name) => name.endsWith(`: ${ASIDE}`)) : -1;
+    if (apart >= 0) bringBack = `git stash pop --index${apart ? ` "stash@{${apart}}"` : ""}`;
     const isDirty = counts && (isMerging || !open.every(isOther));
     const isHereSent = !counts || (!isDirty && await isSent("HEAD"));
     if (isHereSent && isLocalSent && !waiting.length) return answer([]);
@@ -272,7 +275,11 @@ export function openBranches(git) {
     isStuck = isDirty && !isPlain;
     if (isStuck) return answer([]);
     // Open files can stop Git at a change of the branch or at a merge. This line keeps their prepared and their open version apart, and touches nothing else.
-    if (others.length && isPlain) aside = `git stash push -u -- ${others.map(({ file }) => `":(top,literal)${file}"`).join(" ")}`;
+    // Git cannot find a file that "git rm" took away. So this change is no longer prepared first.
+    if (others.length && isPlain) {
+      const place = ({ file }) => `":(top,literal)${file}"`, removed = open.filter((item) => item.isRemoved && isOther(item));
+      aside = `${removed.length ? `git reset -q -- ${removed.map(place).join(" ")} && ` : ""}git stash push -u -m "${ASIDE}" -- ${others.map(place).join(" ")}`;
+    }
     const only = others.length ? ` -- ":(top)" ${others.map(({ file }) => `":(top,literal,exclude)${file}"`).join(" ")}` : "";
     // The commit names the files too. So a file of another task that somebody prepared with "git add" stays as it is. Git does not take names in the middle of a merge.
     const commit = isDirty ? [`git add -A${only}`, `git commit -m "Unfinished work on ${id}"${isMerging ? "" : only}`] : [];
