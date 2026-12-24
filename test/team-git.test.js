@@ -465,6 +465,18 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     assert.match(await a.git("status", "--porcelain"), /^ ?D b$/m);
     await a.git("checkout", "-q", "HEAD", "--", "b");
 
+    // Two such stashes, and only the older one has a file of T1.
+    const aside = (file) => a.git("stash", "push", "-q", "-u", "-m", "Files of other tasks", "--", file);
+    await aside("a");
+    a.write("b", "changed by Ana");
+    await aside("b");
+    const lower = await a.work("T1");
+    assert.deepEqual([lower.isSafe, lower.apart, lower.back], [false, ["a"], 'git stash pop --index "stash@{1}"']);
+    assert.equal(await wayBack(), "git stash pop --index");
+    await type(a, [await wayBack()]);
+    await a.git("checkout", "-q", "HEAD", "--", "b");
+    await type(a, [(await a.work("T1")).back]);
+
     // A name that a terminal can read as a command gets no lines.
     await a.update((team) => ({ ...team, tasks: team.tasks.map((item) => (item.id === "T3" ? { ...item, files: ["b", "docs"] } : item)) }));
     mkdirSync(join(a.folder, "docs"));
@@ -473,6 +485,21 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     const stuck = await a.work("T2");
     assert.deepEqual([stuck.isStuck, stuck.isSafe, stuck.commands], [true, false, []]);
     assert.equal(savedWords({ ok: true, ...stuck }, "T2").title, "Move the files of other tasks first");
+  });
+
+  test("a prepared version that is only in a stash is not safe", async () => {
+    const { a, clone } = await repo();
+    const b = await clone("Ben");
+    await b.act("join", { name: "Ben" });
+    await begin(a, [task("Ana", "a"), task("Ben", "b")]);
+    await a.commit("a", "old");
+    await a.git("push", "-q", "origin", T1);
+    a.write("a", "newer");
+    await a.git("add", "a");
+    a.write("a", "old"); // The open file is as before. Only the prepared one is newer.
+    await a.git("stash", "push", "-q", "-m", "Files of other tasks");
+    const found = await a.work("T1");
+    assert.deepEqual([found.isSafe, found.apart, found.back], [false, ["a"], "git stash pop --index"]);
   });
 
   test("work for the task on another own branch is named, also after the person went back", async () => {
