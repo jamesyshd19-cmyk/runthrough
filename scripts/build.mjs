@@ -6,15 +6,17 @@ import { buildBundle } from "./bundle.mjs";
 
 const root = new URL("../", import.meta.url);
 const app = ["index.html", "styles.css", "src", "assets"];
+const licenses = ["THIRD-PARTY.md", "LICENSE", "licenses"]; // The website gives away parts of other projects, so their licenses go with it.
 
 /** Replaces the folder. Its address must end with "/". */
 export async function build(dist = new URL("dist/", root)) {
-  for (const file of ["site/index.html", "site/join/index.html", ...app]) await access(new URL(file, root));
+  for (const file of ["site/index.html", "site/join/index.html", ...app, ...licenses]) await access(new URL(file, root));
   await rm(dist, { recursive: true, force: true });
   await cp(new URL("site/", root), dist, { recursive: true });
   for (const file of app) {
     await cp(new URL(file, root), new URL("app/" + file, dist), { recursive: true });
   }
+  for (const file of licenses) await cp(new URL(file, root), new URL(file, dist), { recursive: true });
   await preload(new URL("app/", dist));
   await buildBundle(new URL("runthrough.mcpb", dist));
 }

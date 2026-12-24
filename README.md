@@ -116,4 +116,10 @@ cd runthrough
 npm start
 ```
 
-[Changes](CHANGELOG.md) · [MIT license](LICENSE) · Made by James Yoshida
+## License
+
+Runthrough is free and open source under the [MIT license](LICENSE). You can use, change and sell it. Keep the copyright line and the license text in your copy. [Some parts](THIRD-PARTY.md) come from other projects and have their own licenses.
+
+If you publish a changed version, please give it a different name and icon, so that people do not mix them up.
+
+[Changes](CHANGELOG.md) · Made by James Yoshida
