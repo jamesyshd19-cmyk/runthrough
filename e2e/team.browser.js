@@ -834,11 +834,18 @@ scenario("a person who leaves gives all open tasks in one step, and a person who
     if (width < 960) assert.ok(await p.evaluate('document.querySelector("#task-rest").offsetHeight') >= 44, width);
   });
   // Another person changes the board now. The tick was a yes for the tasks from before, so the person decides again.
-  const before = leaving.state.team;
-  leaving.state.team = release(before, "T2");
-  await until(async () => !await p.evaluate('document.querySelector("#task-all").checked'), "The tick stayed");
+  const before = leaving.state.team, untick = (why) => until(async () => !await p.evaluate('document.querySelector("#task-all").checked'), why);
+  leaving.state.team = start(release(before, "T2"), "Ben", "T3", Date.now()); // The task of this window started, too.
+  await untick("The tick stayed after T3 started");
+  await p.click("#task-all");
+  leaving.state.team = release(leaving.state.team, "T3");
+  await untick("The tick stayed after T3 stopped");
+  await p.click("#task-all");
+  leaving.state.team = start(leaving.state.team, "Ben", "T3", Date.now() + 1); // Only the task of this window changes.
+  await untick("The tick stayed after only T3 started");
   assert.equal(await p.text("#task-give"), "Give it");
   leaving.state.team = before;
+  await until(async () => !await p.visible("#task-release"), "The window does not show that T3 stopped");
   await until(async () => {
     if (!await p.evaluate('document.querySelector("#task-all").checked')) await p.click("#task-all");
     return p.visible("#task-note"); // Only when the page knows that T2 is in progress again.

@@ -337,7 +337,7 @@ function drawTaskDialog() {
   $("task-hand").hidden = state === "done" || !others.length;
   const rest = restOf(task);
   // The tick is a yes for exactly the tasks that the person sees. If they change on the board, the person decides again.
-  const all = $("task-all"), seen = `${task.owner}: ${rest.map((item) => `${item.id} ${item.state}`).join()}`;
+  const all = $("task-all"), seen = `${task.owner}: ${[task, ...rest].map((item) => `${item.id} ${item.state} ${item.startedAt}`).join()}`;
   if (all.dataset.seen !== seen) all.checked = false;
   all.dataset.seen = seen;
   const isAll = all.checked && rest.length > 0;
