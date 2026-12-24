@@ -404,6 +404,12 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
       assert.deepEqual((await work(branch, one)).files, files);
     }
 
+    // A Git before 2.38 has no such merge. The work of a person must still count, and the merged work must not.
+    const git = openRepository(a.folder);
+    const old = (args, options) => args[0] === "merge-tree" ? Promise.reject(new TeamError("usage: git merge-tree")) : git(args, options);
+    assert.deepEqual((await openBranches(old).pushedWork({ branch: "both" }, [{ commit: one }])).files, ["base", "d"]);
+    assert.deepEqual((await openBranches(old).pushedWork({ branch: "hers" }, [{ commit: one }])).files, ["d"]);
+
     // There, back, and there again. To put it back a second time is no work.
     const put = await from("p1", "t1", lines("Put", "5"));
     const back = await from("p2", "p1", lines("1", "5"));

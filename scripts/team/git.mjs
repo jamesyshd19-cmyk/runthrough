@@ -224,8 +224,9 @@ export function openBranches(git) {
 
   /**
    * The files as they were before this branch had its own work: the main branch at that time, with the finished earlier
-   * tasks that it got. Git makes this version in the same way as "git merge". `unclear` has the files that conflict.
+   * tasks that it got. Git makes this version in the same way as "git merge". `isUnclear` is true for the files that conflict.
    * A person merged those by hand, so they count as work only if they differ from each of the `versions`.
+   * Git before 2.38 cannot do this. Then every file is unclear.
    */
   async function builtOn(started, ref, commits) {
     const isIn = (one, other) => git(["merge-base", "--is-ancestor", one, other], { ok: true });
@@ -237,19 +238,20 @@ export function openBranches(git) {
       // In this order: work that puts everything back looks as if it is in the main branch, but it comes after other work.
       if (!isOld.includes(true) && !await isMerged(commit, started)) tops.push(commit);
     }
-    const unclear = new Set();
+    const versions = [started, ...tops];
+    const conflicts = new Set();
     let version = started, tree = started;
     for (const [index, commit] of tops.entries()) {
       const answer = await git(["merge-tree", "--write-tree", "--no-messages", "--name-only", "-z", version, commit]).catch((error) => {
-        if (/^[0-9a-f]{40,64}\0/.test(error.output ?? "")) return error.output; // They conflict. Git still gives the files.
-        throw error;
+        return /^[0-9a-f]{40,64}\0/.test(error.output) ? error.output : ""; // When they conflict, Git still gives the files.
       });
-      const [made, ...conflicts] = answer.split("\0").filter(Boolean);
+      if (!answer) return { tree: started, isUnclear: () => true, versions };
+      const [made, ...files] = answer.split("\0").filter(Boolean);
       tree = made;
-      for (const file of conflicts) unclear.add(file);
+      for (const file of files) conflicts.add(file);
       if (index < tops.length - 1) version = await git(["commit-tree", tree, "-p", version, "-p", commit, "-m", "Runthrough"], { env: AUTHOR });
     }
-    return { tree, unclear, versions: [started, ...tops] };
+    return { tree, isUnclear: (file) => conflicts.has(file), versions };
   }
 
   /** What the pushed branch of a task changed, without the work that it got from other branches. */
@@ -266,11 +268,11 @@ export function openBranches(git) {
     const [lost] = await missing(await missing(earlier, base), ref);
     if (lost) throw new TeamError(`Your branch does not have the finished work of ${lost.id} (${lost.owner}). Run: git merge --no-edit ${lost.commit}`);
     const started = await git(["merge-base", base, ref]).catch(() => base);
-    const { tree, unclear, versions: from } = await builtOn(started, ref, earlier.map((item) => item.commit).filter(Boolean));
+    const { tree, isUnclear, versions: from } = await builtOn(started, ref, earlier.map((item) => item.commit).filter(Boolean));
     const between = async (one, other) => new Set((await git(["diff", "--name-only", "--no-renames", "-z", one, other])).split("\0").filter(Boolean));
-    const [changed, inMain, notInMain, ...others] = await Promise.all([[tree, ref], [started, base], [base, ref], ...(unclear.size ? from : []).map((version) => [version, ref])].map((pair) => between(...pair)));
+    const [changed, inMain, notInMain, ...others] = await Promise.all([[tree, ref], [started, base], [base, ref], ...from.map((version) => [version, ref])].map((pair) => between(...pair)));
     const files = [...changed].filter((file) => !(inMain.has(file) && !notInMain.has(file)) // This work is in the main branch already.
-      && (!unclear.has(file) || others.every((other) => other.has(file))));
+      && (!isUnclear(file) || others.every((other) => other.has(file))));
     if (!files.length) throw new TeamError(`The branch ${task.branch} on GitHub has no new work. Commit and push it first. If this task has no files, or its work is in the main branch already, finish it with withoutCode.`);
     return { files, commit: ref, link: pullRequestLink(await git(["remote", "get-url", remote]), base.slice(remote.length + 1), task.branch) };
   }
