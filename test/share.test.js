@@ -29,6 +29,7 @@ function samplePlan() {
       },
     ],
     deletedRuns: ["r0"],
+    keptRuns: [],
     submission: { dueAt: "2026-01-11T12:00:00.000Z", items: [] },
     questions: [{ id: "q1", text: "Who is it for?", answer: "Private answer", owner: "Ben" }],
     edited: { name: 5 },
@@ -212,6 +213,19 @@ test("a link that holds practice runs or answers does not bring them in", () => 
   assert.deepEqual(plan.runs, []);
   assert.deepEqual(plan.deletedRuns, []);
   assert.equal(plan.questions[0].answer, "");
+});
+
+test("a file keeps the decisions about the runs and what the team practised, and a link does not", () => {
+  const practised = { moment: "Private moment", limitSeconds: 180, backup: { trigger: "", action: "" }, stepIds: ["s1"] };
+  const keptRuns = [{ from: "0123456789abcdef", to: "fedcba9876543210", at: 5, kept: true }];
+  const plan = { ...samplePlan(), keptRuns };
+  plan.runs[0].practised = practised;
+  assert.deepEqual(fromFile(toFile(plan)), plan);
+  for (const hash of [hashOf(toLink(plan, BASE)), linkWith(JSON.stringify(plan))]) {
+    const opened = fromLink(hash);
+    assert.deepEqual([opened.runs, opened.keptRuns], [[], []]);
+  }
+  assert.doesNotMatch(Buffer.from(hashOf(toLink(plan, BASE)).slice("#plan=".length), "base64url").toString(), /Private moment|0123456789abcdef/);
 });
 
 test("fromLink returns null when the hash is not a plan link", () => {

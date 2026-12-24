@@ -55,6 +55,7 @@ A new look:
 - The website is new too. Its words stay free of the marble run on wide, low and turned screens.
 - “Start a team” has links to the programs that you need, and to a page with each step. On a phone, it says that you need a computer, and sends you the link.
 - The page behind an invitation shows one step at a time, and says "Done" only for a step that you confirmed.
+- If you only correct words of the demo, you can keep your practice runs. The page shows the old and the new words and asks first. Before, one corrected letter cancelled all runs.
 
 A new license:
 

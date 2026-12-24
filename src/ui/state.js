@@ -1,6 +1,6 @@
 // The plan on the screen, and the only code that changes which plan that is.
 // It saves, keeps one Undo, and stays in step with other tabs.
-import { changedParts, createPlan, markEdits, mergePlans, stampEdits, takeParts } from "../plan.js";
+import { changedParts, createPlan, fingerprint, markEdits, mergePlans, stampEdits, takeParts } from "../plan.js";
 import { openCopy, openPlan, planKey, readCopy, removePlan, savePlan, startPlan } from "../storage.js";
 import { $, ask, keepFocus } from "./dom.js";
 
@@ -51,7 +51,7 @@ const started = startPlan(storage, readText(tabStorage, TAB_KEY));
 /** `app.plan` is the plan on the screen. `app.running` is true during a practice run. */
 export const app = { plan: started.plan, running: false };
 
-let undo = null;     // { plan, parts } to put back what an edit changed, or { deleted } to restore a whole plan.
+let undo = null;     // { plan, parts } to put back what an edit changed, { decide, isYes } for a decision, or { deleted } to restore a whole plan.
 let unsaved = false; // The last save failed, so the edits are only on this screen.
 let cameFrom = "";   // Where the keyboard was when the message came.
 let hiding = null;   // The timer that hides a message.
@@ -152,7 +152,7 @@ function sync(other = null) {
   unsaved = !isSaved && (isTooMuch || !savePlan(storage, known));
   isLate = known !== ours && (app.running || isTyping());
   if (known !== ours && !isLate) {
-    dropOldUndo(changedParts(app.plan, known));
+    dropOldUndo(known);
     adopt(known);
     redrawAll();
   }
@@ -172,9 +172,12 @@ function catchUpLater() {
   if (isLate) setTimeout(() => { if (isLate && !app.running) showOtherTab(); }, 300);
 }
 
-/** Undo must not remove an edit from another tab, so it forgets the parts that the other tab changed. */
-function dropOldUndo(parts) {
+/** Undo must not remove an edit from another tab, so it forgets what the other tab changed. `next` is the plan with that edit. */
+function dropOldUndo(next) {
+  const aboutRuns = (plan) => JSON.stringify([fingerprint(plan), plan.keptRuns]);
+  if (undo?.decide && aboutRuns(next) !== aboutRuns(app.plan)) undo = null;
   if (!undo?.parts) return;
+  const parts = changedParts(app.plan, next);
   const left = undo.parts.filter((part) => !parts.includes(part));
   undo = left.length > 0 ? { ...undo, parts: left } : null;
 }
@@ -227,6 +230,15 @@ export function replaceWithUndo(next, text, before = app.plan) {
   save();
 }
 
+/** For a decision that stays in the plan with its date. `decide(plan, isYes)` returns the plan with it. Undo is a newer decision, so it also wins in other tabs. */
+export function decideWithUndo(decide, text, isYes = true) {
+  undo = { decide, isYes };
+  app.plan = decide(app.plan, isYes);
+  redrawAll();
+  say(text);
+  save();
+}
+
 /** Shows this plan after it was joined with a copy from a file. The parts keep the times of their edits, so an old text never looks new. */
 export function joinWithUndo(other, text) {
   const next = mergePlans(app.plan, other);
@@ -241,7 +253,7 @@ export function joinWithUndo(other, text) {
 
 /** Shows another plan. The plan that was open does not change. */
 export function switchTo(plan, text, { saveNow = false } = {}) {
-  if (undo?.parts) undo = null; // It belongs to the plan we leave. A deleted plan can still come back.
+  if (!undo?.deleted) undo = null; // It belongs to the plan we leave. A deleted plan can still come back.
   unsaved = false;
   metOld = false;
   answers = 0;
@@ -275,6 +287,7 @@ export function deletePlan(id, name) {
 export function undoLast() {
   if (!undo) return;
   if (undo.deleted) restorePlan(undo.deleted);
+  else if (undo.decide) decideWithUndo(undo.decide, "Undone.", !undo.isYes);
   else swapPlans(undo);
 }
 

@@ -58,6 +58,86 @@ scenario("plan, rehearse the backup by keyboard, get ready and change the demo",
   assert.match(await p.text("#runs"), /Second/);
 });
 
+/** A demo with one backup practice and two good runs. The clock jumps, so nobody waits for the steps. */
+async function openReady(open) {
+  const p = controls(await open(() => {
+    const now = performance.now.bind(performance);
+    window.elapsed = 0;
+    performance.now = () => now() + window.elapsed;
+  }));
+  const texts = { "#name": "Garden", "#moment": "Show the dry soil alrt", '[id^="title-"]': "Disconnect the sensor", '[id^="owner-"]': "Alex", "#backup-trigger": "No alert", "#backup-action": "Play the recording" };
+  for (const [field, text] of Object.entries(texts)) await p.fill(field, text);
+  for (const isBackup of [true, false, false]) {
+    await p.start();
+    if (isBackup) await p.key("b");
+    await p.evaluate("window.elapsed += 30000");
+    await p.save("");
+  }
+  assert.match(await p.text("#verdict"), /^Ready/);
+  return p;
+}
+const KEEP = /^Only fixed the wording\? Keep your runs$/;
+
+scenario("after a corrected word, the team can keep its runs by keyboard, and undo it", async open => {
+  const p = await openReady(open);
+  await p.fill("#moment", "Show the dry soil alert");
+  assert.match(await p.text("#verdict"), /Practise the backup/);
+  assert.match(await p.text("#start-hint"), /The demo changed/);
+  await p.wait(KEEP);
+  const focus = () => p.evaluate("document.activeElement.id || document.activeElement.innerText");
+  const openWindow = async () => {
+    await p.evaluate('document.querySelector("#keep-runs").focus()');
+    await p.key("Enter");
+    await p.wait("#keep-dialog");
+  };
+  await openWindow();
+  assert.match(await p.text("#keep-dialog"), /Did you only fix the wording\? The demo must work the same way\.\s+The goal\s+Before\s+Show the dry soil alrt\s+Now\s+Show the dry soil alert\s/);
+  // The first button is the one that changes nothing.
+  assert.equal(await focus(), "No, practise again");
+  await p.key("Enter");
+  await until(async () => !await p.visible("#keep-dialog"), "The window stayed open");
+  assert.match(await p.text("#verdict"), /Practise the backup/);
+  assert.equal(await focus(), "keep-runs");
+  await openWindow();
+  await p.click(/^Keep my runs$/);
+  await until(async () => /^Ready/.test(await p.text("#verdict")), "The runs did not count");
+  assert.match(await p.text("#proof"), /0:3\d\s+0:3\d/);
+  assert.equal(await p.text("#message-text"), "Runs kept. You said that only the words changed.");
+  assert.equal(await p.visible(KEEP), false);
+  assert.equal(await focus(), "start");
+  await p.click(/^Undo$/);
+  assert.match(await p.text("#verdict"), /Practise the backup/);
+  await p.wait(KEEP);
+  await p.click(/^Undo$/);
+  await p.go();
+  assert.match(await p.text("#verdict"), /^Ready/);
+  // Another person is more than another word.
+  await p.fill('[id^="owner-"]', "Ben");
+  assert.match(await p.text("#verdict"), /Practise the backup/);
+  assert.equal(await p.visible(KEEP), false);
+});
+
+scenario("the offer to keep the runs follows another tab, and its window closes", async open => {
+  const a = await openReady(open);
+  const b = controls(await open());
+  await a.fill("#moment", "Show the dry soil alert");
+  await b.wait(KEEP);
+  await a.send("Page.bringToFront");
+  await a.click(KEEP);
+  await a.wait("#keep-dialog");
+  await b.fill('[id^="title-"]', "Unplug the sensor");
+  await until(async () => !await a.visible("#keep-dialog"), "The window kept the old words");
+  await a.click(KEEP);
+  assert.match(await a.text("#keep-words"), /alert[^]*Step 1[^]*Disconnect the sensor[^]*Unplug the sensor/);
+  await b.fill("#backup-action", "Show pictures");
+  await until(async () => !await a.visible("#keep-dialog") && !await a.visible(KEEP), "The offer stayed after a real change");
+  await b.fill("#backup-action", "Play the recording");
+  await b.send("Page.bringToFront"); // A window in a hidden tab does not say that it closed.
+  await b.click(KEEP);
+  await b.click(/^Keep my runs$/);
+  await until(async () => /^Ready/.test(await a.text("#verdict")), "The decision did not reach the other tab");
+});
+
 scenario("a run that broke after a few seconds is too short, and still ends the row of good runs", async open => {
   const p = controls(await open());
   await p.fill('[id^="title-"]', "Disconnect the sensor");

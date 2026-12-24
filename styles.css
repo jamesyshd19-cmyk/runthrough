@@ -143,6 +143,7 @@ input.project:is(:hover, :focus, :placeholder-shown) { border-color: var(--ink);
 .now .actions:not(:has(button:not([hidden]))) { display: none; }
 .now .primary { min-height: 3.4rem; padding-inline: 1.7rem; font-size: 1.125rem; }
 .now .actions > :not(.primary) { min-height: 3.4rem; }
+#keep-runs { text-wrap: balance; } /* On a phone, each of its two sentences gets a line. */
 #team-copied:not(:empty) { margin-top: .8rem; font-weight: 700; }
 .lead { max-width: 40em; font-size: 1.125rem; overflow-wrap: anywhere; }
 
@@ -430,6 +431,12 @@ dialog .actions { position: sticky; bottom: calc(-1 * var(--pad)); z-index: 1; m
 .close { margin: -.25rem -.5rem 0 0; background: var(--soft); }
 fieldset { display: grid; min-width: 0; border: 0; }
 legend { font-weight: 800; }
+/* The old and the new words: side by side, or one below the other in a small window. */
+.keep-words { display: grid; gap: .6rem; }
+.keep-words li { padding: .9rem 1.2rem; background: #fff; border-radius: 22px; }
+.keep-words dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr)); gap: .4rem 1.25rem; margin-top: .3rem; }
+.keep-words dt { color: var(--muted); font-size: .9375rem; font-weight: 700; }
+.keep-words dd { white-space: pre-wrap; overflow-wrap: anywhere; } /* An extra space can be the only change. */
 .last-fix { padding: .9rem 1.2rem; background: #fff; border-radius: 22px; overflow-wrap: anywhere; }
 
 /* One task opens at the side, so that the lanes stay in view. */
