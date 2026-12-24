@@ -58,7 +58,11 @@ function nextThing(check) {
       };
     }
     default:
-      return { title: "Ready to show", hint: "If you change the demo, practise it again." };
+      return {
+        title: "Ready to show",
+        hint: "If you change the demo, practise it again.",
+        button: app.plan.questions.length ? "" : "Add questions",
+      };
   }
 }
 
@@ -80,7 +84,7 @@ function drawRail() {
   const { ready, checks } = checkReadiness(app.plan);
   const done = checks.filter((check) => check.ok).length;
   const next = checks.find((check) => !check.ok);
-  const { title, hint = "", button } = nextThing(next);
+  const { title, hint = "", button = "" } = nextThing(next);
 
   // The run that made the demo ready just ended, and the focus is back on "Start a run". Show the good news.
   const isNews = ready && !$("rail").classList.contains("ready") && document.activeElement === $("start");
@@ -97,7 +101,7 @@ function drawRail() {
   $("start-hint").textContent = hint;
   $("start-hint").hidden = !hint;
   $("fix").hidden = !button;
-  $("fix").textContent = button ?? "";
+  $("fix").textContent = button;
 
   const isPractice = (check) => PRACTICE_CHECKS.includes(check.id);
   $("checks-plan").replaceChildren(...checks.filter((check) => !isPractice(check)).map(drawCheck));
@@ -123,6 +127,8 @@ export function connectRail() {
   $("fix").addEventListener("click", () => {
     const next = checkReadiness(app.plan).checks.find((check) => !check.ok);
     if (next) goToCheck(next.id);
+    // The demo is ready, so the judges' questions are what is left.
+    else openView("questions", "add-common-questions");
   });
 
   // On a small screen the list starts closed, so the plan itself is near the top.

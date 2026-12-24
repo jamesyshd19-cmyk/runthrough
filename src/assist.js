@@ -352,7 +352,7 @@ function draftPrompt(plan, about, includeNotes) {
       `- "goal" is one result that a judge can check with their own eyes. Show it as early as you can.`,
       `- Each "title" is an action that a judge can see, such as "Reserve the last meal, and show zero left on a second phone". Never write only "Intro", "Features" or "Tech stack".`,
       `- "owner" is one person from my team. If you do not know a name, use "".`,
-      `- "notes" has only the words that the owner says during the step, in simple language. No stage directions. Not more than two words for each second of the step.`,
+      `- "notes" has only the words that the owner says during the step, in simple language. No stage directions, with one exception in the next rule. Not more than two words for each second of the step.`,
       `- The backup must be real. "when" is a sign that everyone can see, with a number of seconds. "then" says who does what on stage, in 25 words or fewer, because the team reads it in the middle of the demo. It must work without the part that broke. For example, a recorded video or a second device. If we must prepare it, start the "notes" of step 1 with one short "Before the demo:" line. That line is not spoken, so it does not count as words.`,
       `- Add 3 to 5 difficult questions that a judge may ask about this project.`,
       `- ${ONLY_FACTS}`,

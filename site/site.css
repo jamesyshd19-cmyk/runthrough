@@ -16,7 +16,7 @@
   --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 12.5 4 4 8-9'/%3E%3C/svg%3E");
   --display: "Avenir Next Condensed", "Bahnschrift", "Roboto Condensed", "sans-serif-condensed", "Arial Narrow", sans-serif;
   --body: "Avenir Next", "Segoe UI", system-ui, sans-serif;
-  /* One spacing scale: 8, 16, 24, 40, 64 and the space between sections. */
+  /* One spacing scale: 8, 16, 24, 40 and the space between sections. */
   --s1: 0.5rem; --s2: 1rem; --s3: 1.5rem; --s4: 2.5rem;
   --section: clamp(2.5rem, 7vw, 6rem);
 }

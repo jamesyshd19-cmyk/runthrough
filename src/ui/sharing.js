@@ -149,6 +149,6 @@ export function connectSharing() {
 
   // A link to a copy that runs on this computer does not open on another one.
   if (isLocal()) {
-    $("link-hint").append(` It opens only on a computer that is running Runthrough at ${location.host}.`);
+    $("link-hint").append(` The link opens only on a computer that is running Runthrough at ${location.host}.`);
   }
 }

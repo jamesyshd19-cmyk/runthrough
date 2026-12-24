@@ -227,7 +227,8 @@ button:disabled:hover { background: var(--page); }
 .block b { overflow: hidden; font: 700 1.375rem/1.15 var(--display); white-space: nowrap; }
 .block span { font-size: 0.9375rem; line-height: 1.3; font-variant-numeric: tabular-nums; }
 @container (max-width: 2rem) { .block b, .block span { display: none; } }
-.limit-line { position: absolute; top: 0; bottom: 0; width: 4px; margin-left: -2px; background: var(--text); outline: 2px solid var(--page); }
+/* Stripes under the part after the time limit. They cover no name and no time. */
+.too-long { position: absolute; right: 0; bottom: 0; height: 0.5rem; background: repeating-linear-gradient(135deg, var(--text) 0 6px, var(--page) 6px 12px); }
 .timeline-text { margin: 0.5rem 0 1rem; color: var(--muted); font-size: 0.9375rem; font-variant-numeric: tabular-nums; }
 .timeline-text.over { color: var(--alert); font-weight: 600; }
 
@@ -246,6 +247,10 @@ button:disabled:hover { background: var(--page); }
 .step-notes .link { min-height: 1.75rem; color: var(--muted); font-size: 0.875rem; font-weight: 500; }
 .step-head { display: grid; gap: 0.75rem; padding-bottom: 0.35rem; color: var(--muted); font-size: 0.875rem; font-weight: 500; }
 .step-head span:first-child { grid-column: 2; }
+/* A small laptop: the title gets the space that the name and the seconds do not need. */
+@media (min-width: 60.01rem) and (max-width: 75rem) {
+  .step, .step-head { grid-template-columns: var(--control) minmax(0, 1fr) 7rem 4.5rem calc(3 * var(--control)); column-gap: 0.5rem; }
+}
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: 0.75rem; }
 
 /* The first line of these rows has labels, so the tile and the button start one label lower. */
@@ -356,7 +361,8 @@ legend { padding: 0; font-weight: 600; }
 .ai-steps label { font-size: 0.9375rem; }
 .ai details summary { width: fit-content; min-height: var(--control); padding: calc((var(--control) - 1.5rem) / 2) 0; font-size: 0.9375rem; font-weight: 500; cursor: pointer; }
 #ai-see { margin-top: 0.25rem; }
-#ai-about { min-height: 6rem; } /* Safari does not count the lines of the hint. */
+#ai-about { min-height: 4.625rem; } /* Safari does not count the lines of the hint. */
+#ai-sends { margin-top: 0.375rem; }
 #ai-prompt { font-size: 0.875rem; }
 .ai-problem { margin-top: 0.75rem; padding: 0.75rem 1rem; color: var(--alert); background: var(--panel); border-radius: var(--radius); font-weight: 500; overflow-wrap: anywhere; }
 /* Two ways to use an assistant. They are radio buttons that look like one switch. */
@@ -511,6 +517,7 @@ dialog th { color: var(--muted); font-size: 0.875rem; font-weight: 500; }
   .pair { grid-template-columns: 1fr; }
   .pair textarea:placeholder-shown { min-height: 4.5rem; } /* Safari does not count the lines of the hint. */
   #ai-copy { flex: 1 0 100%; }
+  #ai-about { min-height: 6rem; }
   #ai-step-prompt .button { flex: 1; text-align: center; }
   #ai-prompt { font-size: 1rem; } /* iPhones zoom in on smaller text. */
 
