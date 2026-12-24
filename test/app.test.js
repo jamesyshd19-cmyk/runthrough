@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { ALERT, desktopEntry, findServer, icns, ico, infoPlist, lastingNode, lastingPath, launchScript, placesFor, serveWindows, shellWord, shortcut, windowCommand } from "../scripts/app.mjs";
+import { ALERT, desktopEntry, findServer, icns, ico, infoPlist, lastingNode, lastingPath, launchScript, placesFor, putBack, serveWindows, shellWord, shortcut, windowCommand } from "../scripts/app.mjs";
 import { projectKey, serve } from "../scripts/serve.mjs";
 
 const cli = fileURLToPath(new URL("../scripts/cli.mjs", import.meta.url));
@@ -234,16 +234,30 @@ describe("the real launcher of this system", { concurrency: 1 }, () => {
 
   test("it never takes away a file of a person", async () => {
     assert.equal((await run(cli, [])).status, 0);
-    writeFileSync(join(places.data, "notes.txt"), "mine");
-    for (const words of [[], ["--remove"]]) {
-      const { status, stderr } = await run(cli, words);
-      assert.equal(status, 1);
-      assert.match(stderr, /did not make: notes\.txt\. Nothing has changed/);
-      assert.equal(readFileSync(join(places.data, "notes.txt"), "utf8"), "mine");
-      assert.ok(existsSync(installed()));
+    for (const place of [places.data, join(places.data, "app"), dirname(places.launch ?? installed())]) { // Also deep inside.
+      const notes = join(place, "notes.txt");
+      writeFileSync(notes, "mine");
+      for (const words of [[], ["--remove"]]) {
+        const { status, stderr } = await run(cli, words);
+        assert.equal(status, 1);
+        assert.match(stderr, /did not make: .*notes\.txt\. Nothing has changed/);
+        assert.equal(readFileSync(notes, "utf8"), "mine");
+        assert.ok(existsSync(installed()));
+      }
+      rmSync(notes);
     }
-    rmSync(join(places.data, "notes.txt"));
+    if (places.entry) rmSync(places.top, { recursive: true }); // Only the entry in the menu is left, and it goes away too.
     assert.equal((await run(cli, ["--remove"])).status, 0);
+    for (const path of [places.top, places.entry].filter(Boolean)) assert.ok(!existsSync(path), path);
+  });
+
+  test("when the app from before cannot come back, it stays, and the person hears where", async () => {
+    const before = join(top, "before");
+    mkdirSync(before);
+    await assert.rejects(putBack(before, join(top, "no folder", "app"), Error("No space.")), (error) => error.message.startsWith("No space.") && error.message.endsWith(before));
+    assert.ok(existsSync(before));
+    await putBack(before, join(top, "app"), Error("No space."));
+    assert.ok(existsSync(join(top, "app")) && !existsSync(before));
   });
 
   test("it is made, starts one server for the project, and goes away with it", async () => {
