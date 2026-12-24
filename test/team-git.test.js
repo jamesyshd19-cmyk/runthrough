@@ -377,6 +377,7 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     await a.commit("a", "part 1");
     await a.git("push", "-q", "origin", T1);
     await a.git("switch", "-q", "-c", "try-it");
+    await a.git("tag", "try-it", "main"); // A tag with the same name does not stop the look.
     await a.commit("a", "part 2");
     await a.git("switch", "-q", "-c", "notes", "main");
     await a.commit("notes", "no file of this task");
@@ -384,7 +385,7 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     const found = await a.work("T1");
     assert.deepEqual([found.isSafe, found.elsewhere, found.commands], [false, ["try-it"], []]);
     assert.match(savedWords({ ok: true, ...found }, "T1").about, /^“try-it” is a branch in this folder with changes in the files of T1/);
-    await a.git("merge", "-q", "try-it");
+    await a.git("merge", "-q", "refs/heads/try-it");
     await type(a, (await a.work("T1")).commands);
     assert.deepEqual((({ isSafe, elsewhere }) => [isSafe, elsewhere])(await a.work("T1")), [true, []]);
   });
