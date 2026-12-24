@@ -66,7 +66,7 @@ export function nextThing(view, now) {
   if (isAllMerged(team, view.merged)) return { title: "Everything is in the main branch", hint: `Get it with “git switch ${view.main || "main"}” and “git pull”. If you have work that is not committed, save it first. Try the whole project, then practise the demo.`, act: "demo", button: "Go to the demo" };
   if (team.tasks.every((item) => item.state === "done")) {
     const branches = openToMerge(team, view.merged);
-    return { title: `Merge ${count(branches.length, "branch", "branches")}`, hint: "All tasks are done. Bring the branches together in the order that Build shows, and then practise the demo.", ...(repositoryName(view.repository) && branches[0]?.branch && { act: "merge", button: "Open the first one" }) };
+    return { title: `Merge ${count(branches.length, "branch", "branches")}`, hint: "All tasks are done. Bring the branches together in the order that Build shows, and then practise the demo.", ...(repositoryName(view.repository) && branches[0]?.branch && { act: "merge", button: `Open ${branches[0].id} on GitHub` }) };
   }
   const take = (item) => `Nobody works on “${item.title}” now. ${item.owner} can open it here and give it to you.`;
   const [help] = helpTasks(team, me, view.merged);
@@ -76,7 +76,7 @@ export function nextThing(view, now) {
   const waiting = mine.find((item) => blockers(item).length && blockers(item).length === waits[item.id].length);
   if (waiting) {
     const first = blockers(waiting);
-    return { title: `You wait for ${listNames([...new Set(first.map((item) => item.owner))])}`, hint: `${listNames(first.map((item) => `“${item.title}”`))} must be done first. Then you can start “${waiting.title}”.${more}` };
+    return { title: `You wait for ${listNames([...new Set(first.map((item) => item.owner))])}`, hint: `${listNames(first.map((item) => `“${item.title}”`))} must be done first. Then you can start “${waiting.title}”.${more}`, act: "write", to: first[0].owner, button: `Write to ${first[0].owner}` };
   }
   if (mine.length) return { title: "Your tasks are done", hint: `${count(team.tasks.filter((item) => item.state !== "done").length, "task")} of the team ${team.tasks.filter((item) => item.state !== "done").length === 1 ? "is" : "are"} still open.${more}` };
   const [spare] = spareTasks(team, me, view.merged);

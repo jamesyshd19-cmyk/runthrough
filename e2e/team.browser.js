@@ -259,6 +259,12 @@ scenario("a new team: join, see the steps, then the plan arrives", async open =>
   assert.deepEqual(await filled(), []); // One main button at the top: first the friends, then the plan.
   assert.deepEqual(empty.state.posts.at(-1), { body: { do: "join", name: "Maya", agent: "Codex" }, header: "1", type: "application/json" });
 
+  // Build without a plan shows the empty lanes.
+  await p.click(/^Build$/);
+  await see(p, "#team-people", /Maya[^]*No task yet/);
+  assert.equal(await p.visible("#team-start"), false);
+  await p.click(/^Plan$/);
+
   // The plan: the page gives one text for the AI, and a plan with HTML stays text.
   await p.click("#team-act"); // Maya is alone, so the first thing is the invitation.
   await see(p, "#invite-status", /^Copied/);
@@ -331,8 +337,11 @@ ${plan}
   assert.equal(await p.visible("#team-build"), true);
   assert.equal(await p.evaluate('document.querySelector("#demo-example").hidden'), true);
 
-  // The demo is empty, so it can start with this team. The board does not change.
+  // The demo is empty, so it starts with this team. After “Undo” a button does the same.
   await p.click('.views a[href="#demo"]');
+  assert.equal(await p.value("#moment"), "Water the plant");
+  assert.equal(await p.visible("#team-demo"), false);
+  await p.click("#undo");
   await p.click("#team-to-demo");
   assert.equal(await p.value("#moment"), "Water the plant");
   assert.equal(await p.value('[id^="owner-"]'), "Maya");
@@ -383,7 +392,7 @@ scenario("the board has your row first, and only a person can hand over or put b
   await p.click("#team-check");
   await see(p, "#team-verdict", /^Merge 1 branch$/);
   await p.evaluate('window.opened = ""; document.querySelector("#merge-list a").addEventListener("click", (event) => { event.preventDefault(); window.opened = event.currentTarget.href; })');
-  await p.click(/^Open the first one$/);
+  await p.click(/^Open T\d on GitHub$/);
   assert.match(await p.evaluate("window.opened"), /compare\/t4-connect/);
   assert.match(await p.text("#merge-list"), /T4|Connect the sensor to the server/);
   assert.equal(await p.evaluate('document.querySelector("#merge-list a").href'), "https://github.com/team/garden/compare/t4-connect-the-sensor-to-the-server?expand=1");
@@ -825,7 +834,7 @@ scenario("when an AI stops in the middle, the page shows how to save the work, t
   await see(p, "#save-title", /^Save your work first$/);
   assert.equal(await p.text("#save-lines"), lines.join("\n"));
   assert.match(await p.text("#save-about"), /^You need no AI for this\. First take passwords and keys out.*Then run these lines in a new terminal window, and press Enter at the end\. .*branch of T2\.$/);
-  assert.match(await p.text("#task-ways"), /^How to go on\s+Wait\..*Do my next Runthrough task[^]*Use another AI on this computer[^]*Give the task to a teammate/);
+  assert.match(await p.text("#task-ways"), /^How to go on\s+Wait\..*Do my next Runthrough task[^]*Use another AI on this computer[^]*Give it to a teammate/);
   await p.click("#copy-save");
   await see(p, "#save-status", /^Copied\.$/);
   assert.equal(await p.evaluate("window.copied"), lines.join("\n"));
@@ -917,6 +926,8 @@ scenario("a person who leaves gives all open tasks in one step, and a person who
   const p = controls(await open());
   await p.go(p.url);
   await see(p, "#team-verdict", /^You wait for Ana$/);
+  await p.click(/^Write to Ana$/);
+  assert.deepEqual(await p.evaluate('[document.activeElement.id, document.querySelector("#say-to").value]'), ["say-text", "Ana"]);
   assert.match(await p.text("#team-hint"), / must be done first\. Then you can start “Slides”\. Nobody works on “[^”]+” now\. Ana can open it here and give it to you\.$/);
 
   // One task alone would cross with the other one, and the window says what to do.

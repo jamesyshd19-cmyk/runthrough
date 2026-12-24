@@ -18,9 +18,10 @@
 </head>
 <body>
   <div id="planner" class="planner" data-view="build" data-part="team">
+    <p id="not-started" class="notice not-started">Runthrough did not start. Reload the page.</p>
 
     <header class="top">
-      <h1 id="wordmark" class="wordmark"><img src="assets/icon.svg" alt="" width="40" height="40"><span>Runthrough</span></h1>
+      <h1 id="wordmark" class="wordmark"><img src="assets/mark.svg" alt="" width="40" height="40"><span>Runthrough</span></h1>
       <nav class="views" aria-label="Parts of Runthrough">
         <a href="#plan">Plan</a>
         <a href="#build">Build</a>
@@ -175,16 +176,16 @@
 
         <!-- Build: one lane for each person. What is ready goes into the tube, and that is the main branch. -->
         <div id="view-build" class="view">
+          <section id="team-merge" aria-labelledby="merge-heading" hidden>
+            <h2 id="merge-heading">Merge in this order</h2>
+            <ol id="merge-list" class="merge-list"></ol>
+          </section>
           <section id="team-build" aria-label="Who does what" hidden>
             <div class="board">
               <ol id="team-people" class="lanes"></ol>
               <div class="tube" aria-hidden="true"><div id="team-tube"></div><b>main</b></div>
             </div>
             <p id="team-alone" class="hint"></p>
-          </section>
-          <section id="team-merge" aria-labelledby="merge-heading" hidden>
-            <h2 id="merge-heading">Merge in this order</h2>
-            <ol id="merge-list" class="merge-list"></ol>
           </section>
         </div>
 
@@ -463,9 +464,9 @@
     <section id="task-ways" class="task-save" aria-labelledby="ways-title" hidden>
       <h3 id="ways-title">How to go on</h3>
       <ul class="ways">
-        <li><b>Wait.</b> When your AI works again, say “Do my next Runthrough task.” It goes on with this one.</li>
-        <li><b>Use another AI on this computer,</b> Claude Code or Codex. Connect it with “Connect your AI”, start it in the same folder, and say the same words.</li>
-        <li><b>Give the task to a teammate</b> who has usage left. Their AI goes on from the work on GitHub.</li>
+        <li><b>Wait.</b> Later, say “Do my next Runthrough task.” Your AI goes on with this one.</li>
+        <li><b>Use another AI</b> on this computer. Connect it, start it in the same folder, and say the same words.</li>
+        <li><b>Give it to a teammate</b> here. Their AI goes on from the work on GitHub.</li>
       </ul>
     </section>
     <p id="task-there" class="hint" role="status"></p>
