@@ -1,5 +1,5 @@
 // How the board says things: times, states, the next thing for one person, and the words for an AI. No page and no clock here.
-import { inbox, spareTasks } from "../team.js";
+import { inbox, spareTasks, waitsFor } from "../team.js";
 
 export const listNames = (names) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 export const count = (number, one, many = `${one}s`) => `${number} ${number === 1 ? one : many}`;
@@ -47,6 +47,20 @@ export function stateOf({ team, merged = [], waits = {} }, task, now) {
   }
   if (waits[task.id]?.length) return { kind: "waits", text: `Waits for ${withOwners(team, waits[task.id])}` };
   return { kind: "ready", text: "Ready" };
+}
+
+/** What one person does now, in a few words. */
+export function nowOf(team, name) {
+  const mine = team.tasks.filter((task) => task.owner === name);
+  const open = mine.filter((task) => task.state !== "done");
+  if (!open.length) return mine.length ? "Done" : "No task yet";
+  const doing = open.filter((task) => task.state === "doing");
+  if (doing.length) return `Working on ${listNames(doing.map((task) => task.id))}`;
+  const next = open.find((task) => !waitsFor(team, task).length);
+  if (next) return `${next.id} is ready`;
+  // A task can wait for another one of the same person. The first in that line waits only for others.
+  const owners = open.map((task) => waitsFor(team, task).map((id) => team.tasks.find((item) => item.id === id)?.owner)).find((names) => !names.includes(name)) ?? [];
+  return `Waits for ${listNames([...new Set(owners)])}`;
 }
 
 export function progress({ team, waits = {} }) {
