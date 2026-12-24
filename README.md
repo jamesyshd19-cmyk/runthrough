@@ -29,7 +29,7 @@ The app opens in your browser. If it does not, open the address that the termina
 1. **Plan.** Write the one thing judges must see. Give each step an owner, a time and notes on what to say.
 2. **Decide on a backup.** Write when you switch to it and what you show then.
 3. **Practise.** Start a run. Press **It broke** to practise the backup. After each run, compare the planned times with the real times.
-4. **Get ready.** The side panel fills with green as you pass six checks:
+4. **Get ready.** The side panel shows six checks. When all six pass, it turns green:
 
 | Check | It passes when |
 | --- | --- |

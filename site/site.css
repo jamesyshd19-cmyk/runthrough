@@ -5,6 +5,7 @@
   --good: #0b6b47;
   --blue: #2447d8;
   --red: #c2361e;
+  --late: #b32d17;
   --green: #0b7450;
   --display: "Avenir Next Condensed", "Bahnschrift", "Roboto Condensed", "sans-serif-condensed", "Arial Narrow", sans-serif;
   --text: "Avenir Next", "Segoe UI", "Helvetica Neue", sans-serif;
@@ -59,7 +60,8 @@ main:focus { outline: none; }
 .hero { --owner: var(--blue); --front: #fff; --back: var(--ink); position: relative; display: flex; flex-direction: column; min-height: 100svh; overflow: hidden; color: var(--front); background: var(--back); }
 /* Over time: a white screen and a red clock, as in the app. */
 .hero.is-over { --front: var(--ink); --back: #fff; }
-.is-over :is(.stage-time, .stage-state) { color: var(--red); }
+.is-over :is(.stage-time, .stage-state) { color: var(--late); }
+.is-over .fill { visibility: hidden; }
 .hero button { color: var(--front); background: var(--back); border-color: var(--front); }
 .hero button:hover { background: color-mix(in srgb, var(--back) 88%, var(--front)); }
 .hero .button { color: var(--back); background: var(--front); border-color: var(--front); }
@@ -85,11 +87,12 @@ main:focus { outline: none; }
 .stage-buttons { grid-area: buttons; }
 .stage-hint { margin-bottom: 0.75rem; padding-bottom: 0.75rem; border-bottom: 3px solid; font-size: clamp(1.125rem, 1.5vw, 1.3125rem); font-weight: 600; line-height: 1.35; }
 .stage-count { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1.5rem; font-variant-numeric: tabular-nums; }
+.stage-count .over { padding: 0 0.6rem; color: var(--back); background: var(--front); font-weight: 600; }
 .stage-owner { margin-top: 0.5rem; font: 700 clamp(2.5rem, 5vw, 4.5rem)/1.05 var(--display); }
 .stage-title { font-size: clamp(1.25rem, 1.9vw, 1.75rem); line-height: 1.25; }
 .stage-title { min-height: 2.5em; }
 .stage-backup { margin-top: 0.5rem; padding: 0.75rem 1rem; color: var(--back); background: var(--front); border-radius: 6px; }
-.stage-state { min-height: 1.5em; margin-bottom: 0.5rem; font-weight: 600; }
+.stage-state { min-height: 1.2em; margin-bottom: 0.5rem; font: 700 clamp(1.5rem, 2.4vw, 2.25rem)/1.2 var(--display); }
 .controls { display: flex; flex-wrap: wrap; gap: 0.6rem; }
 #next { min-width: 8rem; }
 #pause { min-width: 7rem; }
@@ -125,16 +128,20 @@ picture img { width: 100%; }
 .backup .wrap { padding-bottom: clamp(1rem, 3vw, 2.5rem); background: var(--ink); }
 .backup .lead { margin-top: 1.25rem; max-width: 42rem; }
 
-/* "Ready" drains away in the same way as the side panel of the app. */
-.ready { position: relative; overflow: hidden; color: #fff; background: var(--ink); padding-block: var(--space); }
-.ready-fill { position: absolute; inset: 0; background: var(--good); transform-origin: bottom; transition: transform 700ms cubic-bezier(0.3, 0, 0.2, 1); }
-.ready .wrap { position: relative; }
+.ready { color: #fff; background: var(--ink); padding-block: var(--space); transition: background-color 500ms; }
+.is-ready { background: var(--good); }
 .ready .lead { margin-top: 1.5rem; }
 .edit { margin-top: 2.5rem; max-width: 34rem; }
 .edit label { font-weight: 600; }
 .edit textarea { display: block; width: 100%; margin: 0.5rem 0 0.75rem; padding: 0.75rem 1rem; color: var(--ink); background: #fff; border: 0; border-radius: 4px; font-size: 1.25rem; line-height: 1.4; resize: vertical; }
 .verdict-count { font-size: clamp(1.125rem, 1.5vw, 1.375rem); font-weight: 600; }
-.verdict { font: 700 min(6.6vw, 6.5rem)/1.05 var(--display); }
+.meter { display: grid; grid-template-columns: repeat(6, 1fr); gap: 0.375rem; margin-block: 0.75rem 0.5rem; }
+.meter span { height: clamp(2.25rem, 4vw, 3.5rem); color: var(--ink); background: #fff; border: 3px solid #fff; font-size: clamp(1.25rem, 2.2vw, 2rem); font-weight: 700; line-height: calc(clamp(2.25rem, 4vw, 3.5rem) - 6px); text-align: center; }
+.meter span::before { content: "✓"; }
+.meter .todo { background: transparent; }
+.meter .todo::before { content: none; }
+/* Two lines, so nothing moves when the words change. */
+.verdict { display: grid; align-content: center; min-height: 2.1em; font: 700 min(5.2vw, 5.25rem)/1.05 var(--display); text-wrap: balance; }
 .checks { display: grid; margin-top: 1.5rem; font-size: clamp(1.125rem, 1.5vw, 1.375rem); }
 .checks li { display: grid; grid-template-columns: 2.25rem 1fr; padding: 0.7rem 0; border-top: 1px solid rgb(255 255 255 / 0.5); line-height: 1.35; }
 .checks li::before { content: "✓" / "Done:"; font-weight: 700; }
@@ -196,7 +203,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 0.75rem 2rem; align-items: c
   .stage { grid-template: "now" "time" "buttons" / minmax(0, 1fr); gap: 0.75rem; }
   .stage-time { justify-self: start; padding-top: 0.08em; font-size: min(38vw, 40svh); }
   .is-broken .stage-time { font-size: 24vw; }
-  .verdict { font-size: min(13.5vw, 6rem); }
+  .verdict { font-size: min(11vw, 5rem); }
 }
 @media (max-width: 40rem) {
   .top { gap: 0 1rem; padding-block: 0.375rem; }
@@ -220,6 +227,6 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 0.75rem 2rem; align-items: c
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
-  .fill, .ready-fill { transition: none; }
+  .fill, .ready { transition: none; }
   button:active, .button:active { transform: none; }
 }

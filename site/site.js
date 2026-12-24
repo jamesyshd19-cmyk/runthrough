@@ -61,10 +61,11 @@ function draw() {
   setText("time", formatTime(finished ? used : left));
   setText("count", finished ? "Run finished" : `Step ${index + 1} of ${STEPS.length}`);
   setText("total", totalLeft < 0 ? `${formatTime(-totalLeft)} over the limit` : `${formatTime(totalLeft)} left in total`);
+  $("total").classList.toggle("over", totalLeft < 0);
   setText("owner", finished ? "Finished" : step.owner);
   setText("step", finished ? `${used > LIMIT ? "Too long" : "On time"}. Fix one thing, then go again.` : step.title);
   setText("hint", `This sample ${finished ? "run is finished" : paused ? "run is paused" : "plays by itself"}. The colour is the time left.`);
-  setText("state", finished ? "" : paused ? "Paused" : isOver ? "Over time. Move on." : "");
+  setText("state", finished ? "" : paused ? "Paused" : !isOver ? "" : index === STEPS.length - 1 ? "Over time. Finish." : "Over time. Move on.");
   setText("next", finished ? "Restart" : index === STEPS.length - 1 ? "Finish" : "Next");
   setText("pause", paused ? "Continue" : "Pause");
   $("back").disabled = finished || index === 0;
@@ -137,16 +138,17 @@ const practised = $("moment").defaultValue;
 function drawReady() {
   const moment = $("moment").value.trim();
   const same = moment === practised;
-  const done = 6 - (same ? 0 : 2) - (moment ? 0 : 1);
-  // The app fills its side panel in the same way.
-  $("ready-fill").style.transform = `scaleY(${done / 6})`;
   for (const check of document.querySelectorAll("[data-check=run]")) {
     check.classList.toggle("todo", !same);
     check.classList.toggle("stale", !same);
   }
   document.querySelector("[data-check=moment]").classList.toggle("todo", !moment);
-  setText("verdict-count", same ? "All six checks done" : `${done} of 6 checks done`);
-  setText("verdict", same ? "Ready to show" : "Not ready yet");
+  const checks = [...$("checks").children];
+  const done = checks.filter((check) => !check.classList.contains("todo")).length;
+  [...$("meter").children].forEach((part, index) => part.classList.toggle("todo", checks[index].classList.contains("todo")));
+  $("ready").classList.toggle("is-ready", done === checks.length);
+  setText("verdict-count", same ? "All six checks done" : `Not ready yet: ${done} of 6 done`);
+  setText("verdict", same ? "Ready to show" : moment ? "Practise the backup" : "Decide the one thing judges must see");
   $("restore").disabled = same;
 }
 
