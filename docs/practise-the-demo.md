@@ -2,16 +2,18 @@
 
 This part needs only a browser. It works without an AI and without GitHub. Look at the [example demo](https://runthrough-app.vercel.app/app/#example) first.
 
-![A practice run after someone pressed “It broke”. The backup is on the screen, Ben has 37 seconds left, and his colour drains as the time runs out.](practice-run.png)
+![A practice run after someone pressed “It broke”. The backup plan is on the screen. Ben has 37 seconds left, and the colour goes down with the time.](images/practice-run.jpg)
 
-1. **Plan.** Write the one thing judges must see. Give each step an owner, a time and notes on what to say.
+Open **Demo** at the top of the page. It has four parts: **Steps**, **Practice**, **Questions** and **Submission**.
+
+1. **Plan.** In **Steps**, write the one thing judges must see. Give each step an owner, a time and notes on what to say.
 2. **Decide on a backup.** Write when you switch to it and what you show then.
-3. **Practise.** Start a run. Press **It broke** to practise the backup. After each run, compare the planned times with the real times.
-4. **Get ready.** The side panel shows six checks. When all six pass, it turns green:
+3. **Practise.** Press **Start a run** at the top. Press **It broke** to practise the backup. After a full run that worked, **Practice** shows the planned times next to the real times.
+4. **Get ready.** The top of **Demo** says what to do next, and shows six checks. When all six pass, it turns green and says **Ready to show**:
 
 | Check | It passes when |
 | --- | --- |
-| The one thing to see | You wrote it down |
+| The goal | You wrote down the one thing that judges must see |
 | Steps and owners | Each step has a title and an owner |
 | Fits the time limit | The planned time is within the limit |
 | A backup plan | You wrote when to switch and what to do |
@@ -20,11 +22,11 @@ This part needs only a browser. It works without an AI and without GitHub. Look 
 
 If you change the demo, the two practice checks start again. A run of the old version proves nothing about the new one.
 
-The app also has a submission list with a deadline, questions that judges can ask with a practice mode, and a run sheet to print.
+**Questions** has questions that judges can ask, with a practice mode. **Submission** has a list with a deadline. **Share or save** has a run sheet to print.
 
 ## Let your AI write the demo plan
 
-- **Copy and paste, with any assistant.** Select **Use your AI** in the app and copy the prompt. Paste the answer back, look at the draft, and open it as a new plan.
+- **Copy and paste, with any assistant.** Go to **Demo**, select **Use your AI** and copy the prompt. Paste the answer back, look at the draft, and open it as a new plan.
 - **Ask Claude Code or Codex.** The connection from [Quick start](../README.md#quick-start) also makes demo plans. Your AI gives you a link that opens the draft.
 - **Claude Desktop** has a [file to install](https://runthrough-app.vercel.app/runthrough.mcpb). It makes demo plans only. It does not have the team tools.
 
