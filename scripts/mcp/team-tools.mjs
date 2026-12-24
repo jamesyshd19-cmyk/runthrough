@@ -209,14 +209,14 @@ const calls = {
   },
   async finish_task(session, values) {
     const { team, task, link, unplanned } = await session.finishTask(values);
-    const me = await session.me();
+    const { me, merged, main } = await session.view(team);
     const free = team.tasks.filter((other) => other.state === "todo" && other.needs.includes(task.id) && !waitsFor(team, other).length);
     return [
       `${task.id} is done.`,
       free.length && `Ready now: ${free.map((other) => `${other.id} (${other.owner})`).join(", ")}.`,
       unplanned.length && `These files were in no task: ${unplanned.slice(0, 10).join(", ")}. Tell the user.`,
       link && `The user can open a pull request here: ${link}\nThe best way to merge it is “Create a merge commit”. After “Squash and merge”, a branch that builds on this work can conflict.`,
-      headline(team, me), await news(session, team, me),
+      headline(team, me, merged, main), await news(session, team, me),
     ];
   },
   async send_message(session, values) {

@@ -202,8 +202,12 @@ export function openBranches(git) {
     if (isHere) commands.push(`git switch ${task.branch}`);
     else if (isThere) commands.push(`git switch -c ${task.branch} --track ${remote}/${task.branch}`);
     else commands.push(`git switch -c ${task.branch} --no-track ${base}`);
-    // A task that opens again after a "squash and merge" would later conflict with its own first work.
-    if ((isHere || isThere) && !await git(["merge-base", "--is-ancestor", base, isHere ? old[0] : old[1]], { ok: true })) commands.push(`git merge --no-edit ${base}`);
+    // The old branch gets what it does not have: the work of another person on the same task, and the main branch.
+    // Without the main branch, a task that opens again after a "squash and merge" would conflict with its own first work.
+    const start = isHere ? old[0] : isThere ? old[1] : "";
+    for (const newer of start ? [...(isThere ? [old[1]] : []), base] : []) {
+      if (!await git(["merge-base", "--is-ancestor", newer, start], { ok: true })) commands.push(`git merge --no-edit ${newer}`);
+    }
     for (const { commit } of await missing(earlier, base)) commands.push(`git merge --no-edit ${commit}`);
     return { commands, push: `git push -u ${remote} ${task.branch}` };
   }
