@@ -28,11 +28,20 @@ scenario("plan, rehearse the backup by keyboard, get ready and change the demo",
   await p.finish();
   // The app asked for backup practice, so that is the answer it suggests.
   assert.equal(await p.evaluate('document.querySelector("[value=drill]").checked'), true);
+  // The form says what each answer means for the checks.
+  assert.match(await p.text("#finish-result"), /counts as backup practice\.$/);
+  await p.click('[name="outcome"][value="worked"]');
+  assert.match(await p.text("#finish-result"), /^Too short to count/);
+  await p.click('[name="outcome"][value="broke"]');
+  assert.match(await p.text("#finish-result"), /start again/);
+  await p.click('[name="outcome"][value="drill"]');
   await p.save("Backup ready");
   for (const note of ["First", "Second"]) {
     assert.match(await p.text("#verdict"), /good run/i);
     await p.start();
     await p.evaluate("window.elapsed += 30000");
+    await p.finish();
+    assert.match(await p.text("#finish-result"), /^This is a good run, with 2:\d\d to spare/);
     await p.save(note);
     if (note === "First") assert.match(await p.evaluate('document.getElementById("checks-practice").textContent'), /1 of 2 good runs/);
   }
@@ -47,6 +56,34 @@ scenario("plan, rehearse the backup by keyboard, get ready and change the demo",
   await p.click(/^Practice/i);
   await p.wait("#runs");
   assert.match(await p.text("#runs"), /Second/);
+});
+
+scenario("an empty part says what it is for and has one strong button", async open => {
+  const p = controls(await open());
+  const strong = view => p.evaluate(`[...document.querySelectorAll("#view-${view} .primary")].filter(button => button.checkVisibility()).map(button => button.innerText)`);
+  const firstOf = view => p.evaluate(`document.querySelector("#view-${view} .actions button").innerText`);
+  const go = view => p.click(`.views a[href="#${view}"]`);
+  await go("practice");
+  assert.match(await p.text("#no-runs"), /out loud[^]*who speaks[^]*needs a title/);
+  assert.equal(await p.visible("#all-runs"), false);
+  assert.deepEqual(await strong("practice"), ["Write step 1"]);
+  await go("questions");
+  assert.match(await p.text("#questions-text"), /who answers/);
+  assert.deepEqual(await strong("questions"), ["Add common questions"]);
+  assert.equal(await firstOf("questions"), "Add common questions");
+  // With questions on the list, to practise them is the strong button, and one new question comes first.
+  await p.click(/^Add a question$/);
+  await p.fill('[id^="question-"]:is(textarea)', "What does it cost?");
+  assert.equal(await p.text("#questions-text"), "0 of 1 has an answer.");
+  await p.fill('#questions-list [id^="answer-"]', "Five dollars");
+  assert.equal(await p.text("#questions-text"), "1 of 1 has an answer.");
+  assert.deepEqual(await strong("questions"), ["Practise the questions"]);
+  assert.equal(await firstOf("questions"), "Add a question");
+  await go("submission");
+  assert.deepEqual(await strong("submission"), ["Add the usual items"]);
+  await p.click(/^Add the usual items$/);
+  assert.equal(await firstOf("submission"), "Add an item");
+  assert.deepEqual(await strong("submission"), []);
 });
 
 scenario("open a downloaded file and treat markup in a file as text", async open => {

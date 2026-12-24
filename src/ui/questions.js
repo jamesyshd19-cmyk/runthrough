@@ -1,11 +1,16 @@
 // The Questions part: what judges may ask, who answers, and a way to practise.
 import { LIMITS, createQuestion } from "../plan.js";
 import { COMMON_QUESTIONS, addMissing } from "../starters.js";
-import { $, field, lineBox, make, makeButton } from "./dom.js";
+import { $, field, lineBox, make, makeButton, orderAddButtons } from "./dom.js";
 import { app, changed, onDraw, replacePlan, replaceWithUndo } from "./state.js";
 import { paint } from "./people.js";
 
 const written = () => app.plan.questions.filter((question) => question.text.trim());
+
+/** On a wide screen this line replaces the labels of the first line. A screen reader still reads the labels. */
+const questionHead = make("div", { className: "step-head question-head", "aria-hidden": "true" }, [
+  make("span", { text: "Question" }), make("span", { text: "Who answers" }),
+]);
 
 function drawQuestions() {
   const { questions } = app.plan;
@@ -18,10 +23,13 @@ function drawQuestions() {
 function drawResults() {
   const { questions } = app.plan;
   document.querySelectorAll("#questions-list > li").forEach((row, index) => paint(row, questions[index].owner));
-  $("no-questions").hidden = questions.length > 0;
+  const answered = written().filter((question) => question.answer.trim()).length;
+  $("questions-text").textContent = !written().length ? "Decide who answers each one, and what they say. Then practise with your team."
+    : `${answered} of ${written().length} ${written().length === 1 ? "has" : "have"} an answer.`;
+  questionHead.hidden = questions.length === 0;
   $("questions-count").textContent = written().length || "";
   $("quiz-start").hidden = written().length === 0;
-  $("add-common-questions").classList.toggle("primary", questions.length === 0);
+  orderAddButtons($("add-common-questions"), $("add-question"), questions.length === 0);
   $("add-common-questions").hidden = addCommon().length === questions.length;
 }
 
@@ -101,12 +109,14 @@ function askNext() {
   asking = text;
   $("quiz-question").textContent = text;
   $("quiz-answer").replaceChildren();
+  $("quiz-hint").hidden = false;
   $("quiz-change").hidden = true;
   $("quiz-next").textContent = "Show the answer";
 }
 
 function showAnswer() {
   isAnswered = true;
+  $("quiz-hint").hidden = true;
   $("quiz-next").textContent = toAsk.length ? "Next question" : "Start again";
   const question = findQuestion(current);
   const news = showNewText(question);
@@ -154,6 +164,7 @@ function writeAnswer(text = "") {
 }
 
 export function connectQuestions() {
+  $("questions-list").before(questionHead);
   onDraw({ full: drawQuestions, results: drawResults });
 
   $("add-question").addEventListener("click", () => {
