@@ -20,6 +20,11 @@ Joining and the website:
 - The window for the link says first that the owner adds each friend on GitHub, and that the team behind it is an example.
 - The page behind the link names the project and its owner. It shows how to open a terminal before it asks you to type in one, and how to get Node.js and Git on your system.
 
+The page of a team:
+
+- The first steps are clearer: join, connect your AI, invite your friends, give the plan, ask for a task. A finished step has a check, and one filled button shows what to do first. **Connect your AI** begins with the line for your AI and has a sentence that tests the connection.
+- The board shows the difference between work in progress, tasks that are ready to start and tasks that wait. The names of files and branches are one step away, so the board is shorter.
+
 When an AI stops in the middle, for example because it has no usage left:
 
 - The **Build** page has **My AI stopped**. It shows if your work is on GitHub. If not, it shows the exact lines that save it without an AI.

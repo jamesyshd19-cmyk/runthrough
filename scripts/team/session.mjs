@@ -2,7 +2,7 @@
 // The assistant's tools and the page on this computer both use it, so they always agree.
 import { createHash } from "node:crypto";
 import {
-  TeamError, addTask, checkName, findPerson, findTask, finish, hand, isAllMerged, isFileOf, join, leave, list, nextTask, isPackageFile, numbersOf, packagesOfOthers, release, removeTask, reopen, say, setPlan, start, startersOf, strayFiles, under, waitsFor,
+  TeamError, addTask, checkName, checkSeen, findPerson, findTask, finish, hand, isAllMerged, isFileOf, join, leave, list, nextTask, isPackageFile, numbersOf, packagesOfOthers, release, removeTask, reopen, say, setPlan, start, startersOf, strayFiles, under, waitsFor,
 } from "../../src/team.js";
 import { findRemote, openBranches, openProject, openRepository, pullRequestLink } from "./git.mjs";
 
@@ -124,18 +124,16 @@ export function openSession(folder = process.cwd()) {
         return tell(next, from, [owner], id, `You have a new task, ${id}: ${title}.`, at);
       }, "Add a task");
     },
-    remove: async ({ task }) => { await me(); return project.update((team) => removeTask(theTeam(team), task), "Remove a task"); },
+    remove: async ({ task, seen }) => { await me(); return project.update((team) => { checkSeen(theTeam(team), seen); return removeTask(team, task); }, "Remove a task"); },
     /**
      * `task` is one number, or a list of tasks that move in one step. `stopped` is true only when a person says that the work on a
      * started task stopped, for example because an AI has no usage left. In a list, `stopped` has the numbers of these tasks.
-     * `owner` is the person who had all of them when somebody decided this. If one has another owner now, nothing moves.
      */
-    async hand({ task, to, note = "", stopped = false, owner: seen = "" }) {
+    async hand({ task, to, note = "", stopped = false, seen }) {
       const merged = await mergedNow(), from = await me(), at = Date.now();
       return project.update((old) => {
+        checkSeen(theTeam(old), seen);
         const tasks = [...new Set([task].flat().map((id) => findTask(theTeam(old), id)))], ids = tasks.map(({ id }) => id);
-        const other = tasks.find(({ owner }) => seen && owner !== seen);
-        if (other) throw new TeamError(`${other.id} is ${other.owner}'s task now. Nothing moved. Look at the board, and decide again.`);
         const halted = tasks.filter(({ id }) => stopped === true || [stopped].flat().includes(id));
         const next = hand(halted.reduce((team, { id }) => release(team, id, note), old), ids, to, merged, note), now = findPerson(next, to).name;
         const isOne = ids.length === 1, about = isOne ? ids[0] : "";
@@ -147,16 +145,18 @@ export function openSession(folder = process.cwd()) {
       }, "Hand a task over");
     },
     leave: async ({ name }) => { await me(); return project.update((team) => leave(theTeam(team), name), "Take a person out"); },
-    async release({ task, note = "" }) {
+    async release({ task, note = "", seen }) {
       const from = await me(), at = Date.now();
       return project.update((old) => {
+        checkSeen(theTeam(old), seen);
         const { id, owner } = findTask(theTeam(old), task);
         return tell(release(old, id, note), from, [owner], id, `${id} is not in progress any more. ${note}`, at);
       }, "Put a task back");
     },
-    async reopen({ task, note = "" }) {
+    async reopen({ task, note = "", seen }) {
       const merged = await mergedNow(), from = await me(), at = Date.now();
       return project.update((old) => {
+        checkSeen(theTeam(old), seen);
         const { id, owner } = findTask(theTeam(old), task);
         return tell(reopen(old, id, note, merged), from, [owner], id, `${id} is open again. ${note}`, at);
       }, "Open a task again");

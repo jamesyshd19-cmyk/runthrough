@@ -1363,8 +1363,12 @@ test("the tasks of a person who leaves move in one step, with one message for ea
   await refused(c.act("hand", { task: ["T2", "T3"], to: "Ana" }), /T2 is in progress, so it stays with Ben/);
   await refused(c.act("hand", { task: ["T2", "T3"], to: "Ana", stopped: ["T3"] }), /T3 is not in progress/);
   const before = await a.git("ls-remote", "origin", ref);
-  await refused(c.act("hand", { task: ["T2", "T3"], to: "Ana", owner: "Cleo", stopped: ["T2"] }), /T2 is Ben's task now\. Nothing moved/);
-  await c.act("hand", { task: ["T2", "T3"], to: "ana", owner: "Ben", note: "Ben went home", stopped: ["T2"] });
+  // Ben starts T2 again after somebody looked at the board. An old decision may not stop the new work.
+  const { tasks, planned } = await c.read(), seen = tasks.slice(1, 3).map(({ id, owner, state, startedAt }) => ({ id, owner, state, startedAt, planned }));
+  for (const old of [{ owner: "Cleo" }, { state: "todo" }, { startedAt: seen[0].startedAt - 1 }, { planned: planned - 1 }]) {
+    for (const action of ["hand", "release", "remove", "reopen"]) await refused(c.act(action, { task: "T2", to: "Ana", stopped: true, seen: [{ ...seen[0], ...old }] }), /T2 changed in the meantime, so nothing is saved/);
+  }
+  await c.act("hand", { task: ["T2", "T3"], to: "ana", seen, note: "Ben went home", stopped: ["T2"] });
   const team = await a.read();
   assert.equal(await a.git("rev-parse", `${(await a.git("ls-remote", "origin", ref)).split(/\s/)[0]}^`), before.split(/\s/)[0], "It is one save");
   assert.deepEqual(team.tasks.map(({ owner, state }) => `${owner} ${state}`), ["Ana todo", "Ana todo", "Ana todo", "Cleo todo"]);

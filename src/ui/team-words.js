@@ -47,7 +47,7 @@ export function stateOf({ team, merged = [], waits = {} }, task, now) {
     return { kind: "doing", text: !task.startedAt || minutes < 1 ? "Working, just started" : `Working for ${duration(minutes)}` };
   }
   if (waits[task.id]?.length) return { kind: "waits", text: `Waits for ${withOwners(team, waits[task.id])}` };
-  return { kind: "ready", text: "Ready" };
+  return { kind: "ready", text: "Ready to start" };
 }
 
 /** What one person does now, in a few words. */
@@ -58,7 +58,7 @@ export function nowOf(team, name) {
   const doing = open.filter((task) => task.state === "doing");
   if (doing.length) return `Working on ${listNames(doing.map((task) => task.id))}`;
   const next = open.find((task) => !waitsFor(team, task).length);
-  if (next) return `${next.id} is ready`;
+  if (next) return `Can start ${next.id}`;
   // A task can wait for another one of the same person. The first in that line waits only for others.
   const owners = open.map((task) => waitsFor(team, task).map((id) => team.tasks.find((item) => item.id === id)?.owner)).find((names) => !names.includes(name)) ?? [];
   return `Waits for ${listNames([...new Set(owners)])}`;
@@ -70,7 +70,7 @@ export function progress({ team, waits = {} }) {
   const doing = tasks.filter((task) => task.state === "doing").length;
   const waiting = tasks.filter((task) => task.state === "todo" && waits[task.id]?.length).length;
   const ready = tasks.length - done - doing - waiting;
-  const rest = [[doing, "in progress"], [ready, "ready"], [waiting, waiting === 1 ? "waits" : "wait"]].filter(([number]) => number);
+  const rest = [[doing, "in progress"], [ready, "ready to start"], [waiting, "waiting"]].filter(([number]) => number);
   return { done, total: tasks.length, text: `${done} of ${count(tasks.length, "task")} done.`, rest: rest.map(([number, word]) => `${number} ${word}`).join(", ") };
 }
 
@@ -84,7 +84,7 @@ export function nextThing(view, now) {
   if (!team.tasks.length) return { title: "Make the plan together", hint: `${isAlone ? "The others are not here yet. " : ""}When everyone is here, one person gives the plan to their AI.`, act: "plan", button: "Paste your plan" };
   const task = team.tasks.find((item) => item.id === next);
   if (task?.state === "doing") return { title: `${task.id}: ${task.title}`, hint: `Your AI has this task. ${stateOf(view, task, now).text}.`, act: "stopped", button: "My AI stopped" };
-  if (task) return { title: `Next: ${task.id}, ${task.title}`, hint: "It is ready. Copy the words, and give them to your AI.", act: "next", button: "Copy “Do my next task”" };
+  if (task) return { title: `Next: ${task.id}, ${task.title}`, hint: "You can start it now. Copy the words, and paste them into your AI.", act: "next", button: "Copy “Do my next task”" };
   if (isAllMerged(team, view.merged)) return { title: "Everything is in the main branch", hint: `Get it with “git switch ${view.main || "main"}” and “git pull”. Try the whole project, then practise the demo.`, act: "demo", button: "Go to the demo" };
   if (team.tasks.every((item) => item.state === "done")) return { title: "All tasks are done", hint: "Merge the branches on GitHub. Then practise the demo.", act: "demo", button: "Go to the demo" };
   const take = (item) => `Nobody works on ${item.id} now. ${item.owner} can press “Change” at ${item.id} on the board and give it to ${me}.`;
