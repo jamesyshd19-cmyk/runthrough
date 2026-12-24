@@ -1,4 +1,4 @@
-// Small things on the page. The marble run is a large file, so it comes last and the page does not wait for it.
+// Small things on the page. The marble run comes last, and the page does not wait for it.
 
 // ---------- One plan for a team of any size ----------
 
@@ -66,7 +66,5 @@ broke.addEventListener("click", () => {
 document.getElementById("broke").replaceWith(broke); // Without JavaScript, the link to the example stays.
 broke.id = "broke";
 
-// Without 3D in the browser, the large file stays away, and one marble looks at the visitor. The run uses the same context.
-const has3D = document.getElementById("run").getContext("webgl2");
-// Both files at once, because the run asks for the large one only when it is here.
-(has3D ? Promise.all([import("./run.js"), import("./vendor/three.js")]) : Promise.reject()).catch(() => { document.getElementById("still").removeAttribute("hidden"); });
+// The page asks for the files of the run early, but it shows its words first. Without 3D in the browser, one marble looks at the visitor.
+import("./run.js").catch(() => { document.getElementById("still").removeAttribute("hidden"); });

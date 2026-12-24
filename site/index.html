@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <!-- The page may only load its own files. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'inline-speculation-rules'; style-src 'self'; font-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
   <title>Runthrough: hack together, each with your own AI</title>
   <meta name="description" content="The free app for hackathon teams. Paste one plan, and everyone’s own AI builds its part in its own lane.">
   <meta name="theme-color" content="#ffc83a">
@@ -22,7 +22,11 @@
   <link rel="icon" href="app/assets/icon.svg">
   <link rel="preload" href="app/assets/figtree.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="site.css">
+  <link rel="modulepreload" href="run.js" fetchpriority="low">
+  <link rel="modulepreload" href="vendor/three.js" fetchpriority="low">
   <script type="module" src="site.js"></script>
+  <!-- When the mouse is on a link to the app, the browser opens the app out of sight. Then it shows at once after the click. -->
+  <script type="speculationrules">{ "prerender": [{ "where": { "href_matches": "/app/*" }, "eagerness": "moderate" }] }</script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to the main text</a>

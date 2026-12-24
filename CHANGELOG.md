@@ -21,7 +21,7 @@ A new look:
 - The parts of the demo stay in one place at the top, and the time to the deadline never lies under a button.
 - A name never breaks in the middle on a tablet, or on a phone when something broke in a practice run.
 - “See an example” asks first when your plan has only a backup, a note or a question.
-- The first start downloads about half as much.
+- The website and the app on it start faster, most of all on slow internet. The page needs fewer files, and the marble run is complete in its first picture. In Chrome and Edge, the app is ready when you point at its button.
 - The tools of your AI are faster, most of all on slow Wi-Fi: a start of a task waits for GitHub 2 times and not 6 times, and an end 3 times and not 7 times.
 - A plan that only version 0.1.0 saved does not move to the new format any more.
 - A screen reader says when your next step changed, when a message came, and how a check ended. The keyboard keeps its place after each action.
