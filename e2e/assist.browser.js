@@ -245,3 +245,20 @@ scenario("the dialog says when the prompt holds the plan, and a question from th
   await p.click("#ask-ai");
   assert.equal(await p.visible("#ai-sends"), true);
 });
+
+scenario("text about one project never goes into the prompt of another plan", async open => {
+  const p = assistant(await open(goodClipboard));
+  await p.type("#moment", "Plan A");
+  await p.click("#ask-ai");
+  await p.type("#ai-about", "Secret A");
+  await p.paste("#ai-answer", answerWith(DRAFT));
+  await p.click("#ai-dialog .close");
+  await p.click("#ask-ai");
+  assert.equal(await p.value("#ai-about"), "Secret A"); // The same plan keeps its text.
+  await p.click("#ai-dialog .close");
+  await p.click("#plans");
+  await p.click("#new-plan");
+  await p.click("#ask-ai");
+  assert.equal(await p.value("#ai-about") + await p.value("#ai-answer"), "");
+  assert.doesNotMatch(await p.prompt(), /Secret A|Plan A/);
+});

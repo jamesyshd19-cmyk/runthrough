@@ -12,7 +12,7 @@
 - A practice run continues after a reload.
 - Optional sounds with 10 seconds left and at zero.
 - Stricter checks: a run that is too short or skips a step does not count, and an empty plan passes nothing.
-- Help from your own AI: copy a prompt and paste the answer, or connect Claude Code or Codex.
+- Help from your own AI: copy a prompt and paste the answer, or connect Claude Desktop, Claude Code or Codex.
 - A new design for computers and phones, with a dark theme.
 - A website, with the app to try online: https://runthrough-app.vercel.app/
 

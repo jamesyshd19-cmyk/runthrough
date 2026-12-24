@@ -274,11 +274,14 @@ export function readAnswer(text, list = "steps") {
     } else if (isWanted) {
       best = best && list === "questions" ? { ...best, questions: [...best.questions, ...value.questions] } : value;
       isDamaged = false;
-    } else if (value) other ??= value;
-    else if (hasList.test(answer.slice(start, end))) isDamaged = true;
+    } else if (value) {
+      other ??= value;
+      if (Object.hasOwn(value, list)) isDamaged = true; // The list is not a list.
+    } else if (hasList.test(answer.slice(start, end))) isDamaged = true;
     // The plan can be inside another object, so look there too.
     start = answer.indexOf("{", isWanted ? end : start + 1);
   }
+  if (start !== -1) isDamaged = true; // It is too much to read, so a newer draft can be in the rest.
   // Never use an older draft in place of a newer one that is broken.
   if (isDamaged) throw new PlanError("Part of this answer is missing or damaged. Copy the whole answer, or ask your AI to send it again.");
   if (best) return best;

@@ -69,6 +69,7 @@ function connectCommand(name, message) {
 let promptStatus;
 let fixStatus;
 let prompt = "";
+let planId = ""; // The plan that the description and the answer belong to.
 let problem = ""; // The reason in the message that asks the AI for a repair.
 
 function drawPrompt() {
@@ -97,8 +98,17 @@ function showProblem(text, canFix = false) {
   fixStatus.textContent = "";
 }
 
+/** Text about one project must not go into the prompt or the plan of another one. */
+function forgetOtherPlan() {
+  if (planId === app.plan.id) return;
+  planId = app.plan.id;
+  $("ai-about").value = "";
+  $("ai-answer").value = "";
+}
+
 function openAssistant(chosen = null) {
   if (app.running) return;
+  forgetOtherPlan();
   if (chosen) {
     chooseWay("copy");
     document.querySelector(`[name="ai-job"][value="${chosen}"]`).checked = true;
@@ -203,5 +213,9 @@ export function connectAssistant() {
   $("ai-use").addEventListener("click", useAnswer);
 
   // Another tab can change the plan while the dialog is open.
-  onDraw({ results: () => { if ($("ai-dialog").open) drawPrompt(); } });
+  onDraw({ results: () => {
+    if (!$("ai-dialog").open) return;
+    forgetOtherPlan();
+    drawPrompt();
+  } });
 }

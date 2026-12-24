@@ -164,6 +164,9 @@ test("an older draft never opens in place of a newer one that is damaged", () =>
   const cut = JSON.stringify(draft()).slice(0, -20);
   refuses(() => readAnswer(`${old}\nHere is a better one:\n${cut}`), /missing or damaged/);
   refuses(() => readAnswer(`${old}\n{"steps": [{"title": "New" "seconds": 5}]}`), /missing or damaged/);
+  refuses(() => readAnswer(`${old}\n{"name": "New", "steps": null}`), /missing or damaged/);
+  refuses(() => readAnswer(`${old}\n{"name": "New", "steps": {}}`), /missing or damaged/);
+  refuses(() => readAnswer(`${old}\n${"{".repeat(3000)}\n${JSON.stringify(draft())}`), /missing or damaged/); // Too much to read.
   assert.equal(readAnswer(`${cut}\nSorry, here it is again:\n${old}`).steps[0].title, "Old");
 });
 
