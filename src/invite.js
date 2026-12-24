@@ -3,6 +3,8 @@ import { TeamError } from "./team.js";
 
 export const RUNTHROUGH = "github:jamesyshd19-cmyk/runthrough";
 const JOIN = "https://runthrough-app.vercel.app/join/";
+/** How to connect an AI that Runthrough cannot connect itself. */
+export const OTHER_AIS = "https://github.com/jamesyshd19-cmyk/runthrough/blob/main/docs/other-ais.md";
 
 /** "owner/name" or the address on GitHub. Everything else is refused, because it goes into a command. */
 export function readRepository(value = "") {
@@ -35,7 +37,7 @@ export function invitation({ repository, from = "" }) {
     `${from.trim() ? `${from.trim()} invites you` : "You are invited"} to build ${full} together. This page shows you each step:`,
     joinPage(full),
     "",
-    "Each person uses their own AI, Claude Code or Codex.",
+    "Each person uses their own AI: Claude Code, Codex or a different one.",
     "",
     "Do you have Node.js 22 or newer, Git, your AI and access on GitHub? Then run this in a terminal (on Windows, Command Prompt):",
     joinCommand(full),

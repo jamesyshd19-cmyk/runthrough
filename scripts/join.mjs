@@ -1,11 +1,11 @@
 // "runthrough join owner/repository": the one command in an invitation. It copies the project,
-// adds the person to the team and connects their own AI. "runthrough setup" does the part for the whole team.
+// adds the person to the team and connects their own AI, or shows how. "runthrough setup" does the part for the whole team.
 // It says what it will do and asks first, never overwrites a folder, and looks for Git and the AI outside of the repository.
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, resolve } from "node:path";
 import { createInterface } from "node:readline";
-import { RUNTHROUGH, joinPage, readRepository, repositoryName } from "../src/invite.js";
+import { OTHER_AIS, RUNTHROUGH, joinPage, readRepository, repositoryName } from "../src/invite.js";
 import { NAME_TAKEN, TeamError, nextTask } from "../src/team.js";
 import { AI_NAMES, connectWords, findProgram, packageAddress, readProjectFiles, runProgram, writeProjectFiles } from "./team/connect.mjs";
 import { findRemote, openRepository } from "./team/git.mjs";
@@ -79,20 +79,23 @@ async function clone(repository, address, path, folder) {
   }
 }
 
-/** Without an AI, the plan would give this person tasks that nobody does. So this comes before anything changes. */
-function findAis() {
-  const programs = Object.fromEntries(Object.keys(AI_NAMES).map((ai) => [ai, findProgram(ai)]).filter(([, path]) => path));
-  if (Object.keys(programs).length) return programs;
-  throw new TeamError(["Claude Code and Codex are not on this computer. Install one of them, then run the same command again. Nothing changed.",
-    "- Claude Code: https://code.claude.com/docs/en/overview", "- Codex: https://developers.openai.com/codex/"].join("\n"));
-}
+const INSTALL = { claude: "https://code.claude.com/docs/en/overview", codex: "https://developers.openai.com/codex/" };
 
-async function chooseAi(talk, programs) {
-  const found = Object.keys(programs);
-  if (found.length < 2) return { ai: found[0], program: programs[found[0]] };
-  const answer = await talk.ask("Your AI: 1 Claude Code, 2 Codex [1] ");
-  const ai = /^(2|co)/i.test(answer) ? "codex" : "claude";
-  return { ai, program: programs[ai] };
+/** Without an AI, the plan would give this person tasks that nobody does. So this comes before anything changes. */
+async function chooseAi(talk) {
+  const programs = { claude: findProgram("claude"), codex: findProgram("codex") };
+  const usual = programs.claude ? "1" : programs.codex ? "2" : "";
+  if (!usual) talk.say("\nClaude Code and Codex are not on this computer. A different AI must work in the files on your computer and use MCP tools.\nRunthrough gives no AI usage. You need your own AI.");
+  let answer = "";
+  while (!/^[123]$/.test(answer)) answer = await talk.ask(`Your AI: 1 Claude Code, 2 Codex, 3 a different one${usual && ` [${usual}]`} `) || usual;
+  if (answer === "3") {
+    let name = "";
+    while (!name) name = await talk.ask("Which one? For example GitHub Copilot: ");
+    return { ai: "", name, program: "" };
+  }
+  const ai = answer === "1" ? "claude" : "codex";
+  if (!programs[ai]) throw new TeamError(`${AI_NAMES[ai]} is not on this computer. Install it, then run the same command again. Nothing changed.\n  ${INSTALL[ai]}`);
+  return { ai, name: AI_NAMES[ai], program: programs[ai] };
 }
 
 async function joinTeam(talk, session, name, agent) {
@@ -130,8 +133,15 @@ async function hasFiles(path) {
 }
 
 /** Connects the AI, or shows how. A problem here does not undo the join. */
-async function connect(talk, { ai, program }, path) {
-  const byProject = readProjectFiles(path)[ai];
+async function connect(talk, { ai, name, program }, path) {
+  const files = readProjectFiles(path);
+  if (!ai) {
+    // Other AIs read these files too, so a strange entry in one of them counts here.
+    if ([files.claude, files.codex].includes("strange")) throw new TeamError(`Stop: this repository has a "runthrough" entry that can start another program. Do not start ${name} in ${path} before your team has looked at it.`);
+    talk.say(`\nYou connect ${name} yourself. Add a local MCP server with the name "runthrough" and this command:\n  npx -y ${packageAddress()}\nThis guide shows where, for GitHub Copilot, Cursor and others:\n  ${OTHER_AIS}`);
+    return false;
+  }
+  const byProject = files[ai];
   if (byProject === "strange") throw new TeamError(`Stop: this repository has a "runthrough" entry for ${AI_NAMES[ai]} that can start another program. Do not start ${AI_NAMES[ai]} in ${path} before your team has looked at it.`);
   if (byProject === "connected" && process.platform !== "win32") {
     talk.say(`✓ ${AI_NAMES[ai]} connects through the team's repository. It asks you one time to trust it.`);
@@ -153,17 +163,16 @@ export async function joinCommand(repositoryText, { folder = process.cwd(), inpu
   const repository = readRepository(repositoryText);
   const talk = openTalk(input, output);
   try {
-    const programs = findAis();
     const copy = await findCopy(repository, folder);
     talk.say([`Join ${repository.full}`, "", "This will:",
       copy.isNew ? `- copy the project to ${copy.path}` : `- use your copy in ${copy.path}`,
       "- check that GitHub lets you push. If you are not signed in, it helps you",
       "- add your name to the team's list on GitHub",
-      "- connect Runthrough to your own AI. It asks you first.", "",
+      "- connect Runthrough to Claude Code or Codex. It asks you first. For a different AI, it shows you how", "",
       "Continue only if you know the people of this repository.", ""].join("\n"));
     let name = "";
     while (!name) name = await talk.ask(copy.name ? `Your first name [${copy.name}]: ` : "Your first name: ") || copy.name;
-    const chosen = await chooseAi(talk, programs);
+    const chosen = await chooseAi(talk);
     if (!await talk.agree("Continue?")) return talk.say("Stopped. Nothing changed.");
     talk.say();
 
@@ -175,7 +184,7 @@ export async function joinCommand(repositoryText, { folder = process.cwd(), inpu
     }
     const session = openSession(copy.path);
     // Joining writes to GitHub, so it also shows now that the person can push.
-    name = await joinTeam(talk, session, name, AI_NAMES[chosen.ai]);
+    name = await joinTeam(talk, session, name, chosen.name);
     const team = await session.read();
     talk.say(`✓ You are in the team: ${team.people.map((person) => person.name).join(", ")}`);
 
@@ -186,7 +195,8 @@ export async function joinCommand(repositoryText, { folder = process.cwd(), inpu
     const words = task ? "Do my next Runthrough task." : "Show the Runthrough team status.";
     talk.say(`\n${task ? `Your next task is ${task.id}, ${task.title}.` : team.tasks.length ? "The plan has no task for you that is ready. Tell your team that you are here." : "There is no plan yet. Tell your team that you are here."}`);
     talk.say(`\nThe board of your team opens in the browser with these two commands:\n  cd "${copy.path}"\n  npx -y ${RUNTHROUGH}`);
-    const byHand = `\nStart your AI in the same folder at any time:\n  ${chosen.ai} "${words}"`;
+    const byHand = chosen.ai ? `\nStart your AI in the same folder at any time:\n  ${chosen.ai} "${words}"`
+      : `\nWhen it is connected, open this folder in ${chosen.name}:\n  ${copy.path}\nThen say to it:\n  ${words}`;
     if (!isConnected || !await talk.agree(`Start ${AI_NAMES[chosen.ai]} here now, and ask it: "${words}"`)) return talk.say(byHand);
     talk.close();
     const { ok } = await runProgram(chosen.program, [words], { cwd: copy.path, show: true });
