@@ -40,9 +40,9 @@ Use **Share or save → Save file** to keep a JSON copy with runs and answers.
 Use **Your plans → Open file** to restore it. If you have that plan already, you can join the two: the newest edit of each part stays, and so do the newest 50 runs. So two laptops can work on one plan.
 You can also print a run sheet.
 
-A share link contains a copy of the plan, including notes. It leaves out runs and answers.
-Anyone with the link can read it. Check the contents before you share it.
-A link to 127.0.0.1 only works if the recipient also runs the app at that address.
+A share link contains a copy of the demo: the goal, steps, names, times and backup. It leaves out runs and answers.
+It has your speaker notes, questions and submission only if you tick that.
+It opens on the website as a separate copy, so later changes do not reach it. Anyone with the link can read it.
 
 There is no account, and demo plans do not sync between devices. Each plan keeps up to 50 runs.
 Runthrough relies on your report of what worked. It cannot test your demo or record your screen.

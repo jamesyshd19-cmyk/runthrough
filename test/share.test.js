@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIMITS, PlanError, createItem, createPlan, createQuestion, createStep, normalizePlan } from "../src/plan.js";
-import { fromFile, fromLink, toFile, toLink, toText } from "../src/share.js";
+import { forTeam, fromFile, fromLink, toFile, toLink, toText } from "../src/share.js";
 
 function samplePlan() {
   return {
@@ -159,6 +159,15 @@ test("a plan opens again from its link, without the private parts", () => {
   const plan = samplePlan();
   assert.deepEqual(fromLink(hashOf(toLink(plan, BASE))), expected);
   assert.deepEqual(plan, samplePlan()); // the plan did not change
+});
+
+test("a link for the team has the demo, and leaves the notes, questions and submission here", () => {
+  const plan = samplePlan(), copy = fromLink(hashOf(toLink(forTeam(plan), BASE)));
+  const demo = ({ name, moment, limitSeconds, backup, steps }) => ({ name, moment, limitSeconds, backup, steps: steps.map(({ title, owner, seconds }) => ({ title, owner, seconds })) });
+  assert.deepEqual(demo(copy), demo(plan));
+  assert.ok(copy.steps.every((step) => step.notes === "") && plan.steps.some((step) => step.notes));
+  assert.deepEqual([copy.questions, copy.submission], [[], { dueAt: "", items: [] }]);
+  assert.deepEqual(plan, samplePlan());
 });
 
 test("the private parts are not anywhere in the link", () => {

@@ -1,6 +1,6 @@
 // Copying, saving a file, and links that contain a whole plan.
 import { createPlan, fingerprint, formatTime, isUntouched, totalSeconds } from "../plan.js";
-import { fromLink, toFile, toLink, toText } from "../share.js";
+import { PUBLIC_APP, forTeam, fromLink, toFile, toLink, toText } from "../share.js";
 import { $, download, make } from "./dom.js";
 import { examplePlan } from "../starters.js";
 import { app, readyToLeave, say, switchTo } from "./state.js";
@@ -30,14 +30,14 @@ async function copy(text, message) {
 function copyLink() {
   let link;
   try {
-    link = toLink(app.plan, location.href);
+    link = toLink($("link-all").checked ? app.plan : forTeam(app.plan), isLocal() ? PUBLIC_APP : location.href);
   } catch (error) {
     // The plan is too big for a link.
     $("share-dialog").close();
     say(error.message, { stay: true });
     return;
   }
-  copy(link, isLocal() ? "Link copied. It opens only on a computer that runs Runthrough." : "Link copied. Send it to your team.");
+  copy(link, "Link copied. Send it to your team.");
 }
 
 function saveFile() {
@@ -154,15 +154,11 @@ function drawSharedPlan(plan) {
 export function connectSharing() {
   $("share").addEventListener("click", () => {
     $("copy-fallback").hidden = true;
+    $("link-all").checked = false; // Each time, sharing more is a new decision.
     $("share-dialog").showModal();
   });
   $("copy").addEventListener("click", () => copy(toText(app.plan), "Copied. Paste it into your team chat."));
   $("copy-link").addEventListener("click", copyLink);
   $("export").addEventListener("click", saveFile);
   window.addEventListener("hashchange", openSharedLink);
-
-  // A link to a copy that runs on this computer does not open on another one.
-  if (isLocal()) {
-    $("link-hint").append(` The link opens only on a computer that is running Runthrough at ${location.host}.`);
-  }
 }
