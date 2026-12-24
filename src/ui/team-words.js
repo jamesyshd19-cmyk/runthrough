@@ -108,13 +108,14 @@ export function aloneNote({ team, me }) {
 export function savedWords(work, id) {
   if (!work) return { title: "Looking at your work…", about: "", lines: "" };
   if (!work.ok) return { title: "Runthrough cannot see if your work is on GitHub", about: work.problem, lines: "" };
-  const { isThere, isSafe, here, folder = "", conflicts = [], elsewhere = [], others: foreign = [], left = [], isStuck = false, aside = "", commands } = work;
+  const { isThere, isSafe, here, folder = "", conflicts = [], elsewhere = [], others: foreign = [], left = [], isStuck = false, aside = "", back = "", apart = [], commands } = work;
   if (conflicts.length) return {
     title: "Repair these files first", lines: "", place: conflicts.join("\n"),
     about: "They have two versions that do not fit together. Open each file. Keep the lines that you want, and remove the lines that start with <<<<<<<, ======= or >>>>>>>. Then run “git add” with the names of only these files, in the folder of your project. After that, this window shows the next lines.",
   };
   const names = (items) => `${items.slice(0, 5).join(", ")}${items.length > 5 ? " and more" : ""}`;
-  const theirs = foreign.length ? ` This folder also has open files of other tasks: ${names(foreign.map(({ file, id: other, owner }) => `${file} (${other}, ${owner})`))}. ${isStuck ? "" : "They are not saved with this task. "}If such a task is not yours, send the files to that person, and then undo your changes to them here.${aside && commands.some((line) => /^git (switch|merge)/.test(line)) ? ` If Git refuses a line because of these files, run ${aside} in the folder of your project. Git then keeps them apart. Open this window again and save your work. At the end, git stash pop --index brings the files back. If that fails, Git still has them. Do not remove the stash, and ask your team or an AI for help.` : ""}` : "";
+  const openOnes = foreign.length ? ` This folder also has open files of other tasks: ${names(foreign.map(({ file, id: other, owner }) => `${file} (${other}, ${owner})`))}. ${isStuck ? "" : "They are not saved with this task. "}If such a task is not yours, send the files to that person, and then undo your changes to them here.${aside && commands.some((line) => /^git (switch|merge)/.test(line)) ? ` If Git refuses a line because of these files, run ${aside} in the folder of your project. Git then keeps them apart. Open this window again: it shows how to go on, and how to get the files back.` : ""}` : "";
+  const theirs = `${openOnes}${back ? ` Git keeps files of ${apart.length ? `${id}` : "other tasks"} apart in this folder${apart.length ? `: ${names(apart)}. The next person does not get them` : ""}. When your ${apart.length ? "other " : ""}work is saved, run ${back} there to bring them back. If that fails, Git still has them. Do not remove the stash, and ask your team or an AI for help.` : ""}`;
   if (isStuck) return { title: "Move the files of other tasks first", about: `${theirs.trim()} After that, this window shows the lines that save your own work.`, lines: "" };
   if (isSafe) return isThere
     ? { title: "Your work is on GitHub", about: `The work in this folder is there. The next person can go on from it.${theirs}`, lines: "" }
@@ -122,7 +123,7 @@ export function savedWords(work, id) {
   const leftOver = left.length ? `You work on another task now, but this folder still has open files of ${id}: ${names(left)}. The next person on ${id} does not get them. Send the files to that person, and then undo your changes to them here.` : "";
   const branchesToo = elsewhere.length ? `${elsewhere.map((name) => `“${name}”`).join(", ")} ${elsewhere.length === 1 ? "is a branch" : "are branches"} in this folder with changes in the files of ${id} that the next person does not get. If you need them, merge them into the branch of ${id} and push it.` : "";
   const others = [branchesToo, leftOver].filter(Boolean).join(" ");
-  if (!commands.length) return { title: elsewhere.length ? "Look at your other branches first" : `Files of ${id} are only in this folder`, about: others, lines: "" };
+  if (!commands.length) return { title: elsewhere.length ? "Look at your other branches first" : `Files of ${id} are only in this folder`, about: `${others}${theirs}`.trim(), lines: "" };
   return {
     title: "Save your work first", lines: commands.join("\n"), place: folder,
     about: `You need no AI for this. First take passwords and keys out of the files, because everyone who can read the repository can read the branch. Then open a new terminal window${folder ? ", and go to the folder of your project. Its name is below. Run these lines only in that folder" : " and run these lines"}. Press Enter after the last one. They put your work on GitHub, on the branch of ${id}.${here ? ` Now this folder is on “${here}”.` : ""}${others && ` ${others}`}${theirs}`,
