@@ -126,7 +126,7 @@ function draw() {
   $("team-build").hidden = $("team-plan").hidden = !hasTasks;
   $("team-alone").textContent = isLive && hasTasks ? aloneNote(view) : "";
   $("team-invite").hidden = !isMember;
-  $("team-messages").hidden = !team?.messages.length && currentView() !== "build";
+  $("team-messages").hidden = currentView() !== "build" && (hasTasks || !team?.messages.length);
   $("team-line").hidden = !isLive || !view;
   $("say-form").hidden = !isLive || !isMember;
   drawDemoLink();
@@ -150,10 +150,15 @@ function drawSteps(team) {
   for (const id of ["step-connect", "step-invite"]) $(id).classList.toggle("is-later", !me);
   $("step-plan").classList.toggle("is-later", !me || isAlone);
   $("step-build").classList.add("is-later"); // With a plan, the board replaces these steps.
-  for (const id of ["start-connect", "invite-place", "plan-place", "start-words"]) $(id).hidden = !me;
+  for (const id of ["start-connect", "invite-place", "plan-fold"]) $(id).hidden = !me;
+  // Alone, the invitation comes first, and its button is at the top. The plan stays closed until somebody wants it.
+  const fold = $("plan-fold"), isEarly = String(isAlone);
+  if (fold.dataset.early !== isEarly) fold.open = !isAlone || Boolean($("plan-text").value);
+  fold.dataset.early = isEarly;
   // One filled button at a time: first the friends, then the plan.
   const hasTasks = Boolean(team?.tasks.length);
-  $("copy-invite").classList.toggle("primary", !isLive || hasTasks || isAlone);
+  $("copy-invite").classList.toggle("primary", !isLive || hasTasks);
+  $("copy-invite").hidden = isLive && !hasTasks && isAlone; // The large button at the top does the same.
   $("copy-plan").classList.toggle("primary", isLive && !hasTasks && !isAlone);
 }
 
@@ -223,11 +228,10 @@ function drawTeam(team, hasTasks) {
   $("team-progress").textContent = hasTasks ? progress(team) : "";
   drawBoard(view, openTaskDialog);
   drawMerge(view);
-  drawPlan(view);
+  drawPlan(view, openTaskDialog);
   drawPeople(view);
   drawMessages(view, showAll);
   fillSelect($("say-to"), [["", "Everyone"], ...team.people.filter(({ name }) => name !== view.me).map(({ name }) => [name, name])]);
-  fillSelect($("say-task"), [["", "None"], ...team.tasks.map(({ id, title }) => [id, `${id}: ${title}`])]);
 }
 
 /** Keeps the choice of the user, if it is still there. */
@@ -556,7 +560,8 @@ function leaveStart() {
 function act() {
   switch ($("team-act").dataset.act) {
     case "plan": openView("plan", "plan-text"); break;
-    case "invite": openView("plan", "copy-invite"); copyInvitation(); break;
+    case "invite": openView("plan"); copyInvitation(); break;
+    case "merge": $("merge-list").querySelector("a")?.click(); break;
     case "next": copy(NEXT, $("team-copied")); break;
     case "demo": isLive && isNewDemo(app.plan) ? planDemo() : openView("demo"); break;
     case "check": check(); break;
@@ -602,7 +607,7 @@ function connectForms() {
     event.preventDefault();
     const text = $("say-text").value;
     $("say-status").textContent = "";
-    if (!(await send($("say-form"), "say-problem", { do: "say", to: $("say-to").value, text, task: $("say-task").value })).ok) return;
+    if (!(await send($("say-form"), "say-problem", { do: "say", to: $("say-to").value, text })).ok) return;
     if ($("say-text").value === text) $("say-text").value = ""; // The user may have written more in the meantime.
     $("say-status").textContent = "Sent.";
   });
@@ -620,7 +625,6 @@ function connectForms() {
 export function connectTeam() {
   connectForms();
   connectInvite();
-  connectCopy("copy-next", "start-next", NEXT, "start-status");
   connectCopy("copy-run", "setup-run", RUN, "setup-status");
   connectCopy("copy-app", "app-command", `${RUN} app`, "app-status");
   connectCopy("copy-claude", "setup-claude", CONNECT_COMMANDS.claude, "setup-status");
@@ -635,7 +639,10 @@ export function connectTeam() {
   $("team-act").addEventListener("click", act);
   $("team-check").addEventListener("click", check);
   $("team-to-demo").addEventListener("click", planDemo);
-  $("team-unread").addEventListener("click", () => $("messages-heading").focus());
+  $("team-unread").addEventListener("click", () => {
+    openView("build");
+    $("messages-heading").focus();
+  });
   $("messages-older").addEventListener("click", () => { showAll = true; draw(); });
 
   if (!isLive) {

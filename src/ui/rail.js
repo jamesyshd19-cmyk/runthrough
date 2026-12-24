@@ -129,10 +129,4 @@ export function connectRail() {
     // The demo is ready, so the judges' questions are what is left.
     else openView("questions", "add-common-questions");
   });
-
-  // On a small screen the list starts closed, so the plan itself is near the top.
-  const wide = window.matchMedia("(min-width: 60.01rem)");
-  const fit = () => { $("check-list").open = wide.matches; };
-  wide.addEventListener("change", fit);
-  fit();
 }

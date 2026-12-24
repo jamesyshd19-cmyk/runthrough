@@ -244,7 +244,7 @@ scenario("a new team: join, see the steps, then the plan arrives", async open =>
   assert.equal(await p.visible("#team-build"), false);
   assert.equal(await p.visible("#team-use"), false);
   // Before you join, the later steps only say what they are for.
-  for (const id of ["#start-connect", "#plan-text", "#copy-next"]) assert.equal(await p.visible(id), false, id);
+  for (const id of ["#start-connect", "#plan-text", "#plan-fold"]) assert.equal(await p.visible(id), false, id);
   await p.fill("#join-name", "Everyone");
   await p.click(/^Join the team$/);
   await see(p, "#join-problem", /Use another name/);
@@ -254,16 +254,16 @@ scenario("a new team: join, see the steps, then the plan arrives", async open =>
   await see(p, "#team-joined", /Maya \(you\), with Codex/);
   assert.equal(await p.visible("#join-form"), false);
   assert.equal(await p.text("#step-join-title"), "You are in the team as Maya");
-  for (const id of ["#start-connect", "#plan-text", "#copy-next"]) assert.equal(await p.visible(id), true, id);
+  for (const [id, isThere] of [["#start-connect", true], ["#plan-fold", true], ["#plan-text", false], ["#copy-invite", false]]) assert.equal(await p.visible(id), isThere, id);
   const filled = () => p.evaluate('[...document.querySelectorAll("#team-start .primary")].filter(button => button.checkVisibility()).map(button => button.id)');
-  assert.deepEqual(await filled(), ["copy-invite"]); // One main button: first the friends, then the plan.
+  assert.deepEqual(await filled(), []); // One main button at the top: first the friends, then the plan.
   assert.deepEqual(empty.state.posts.at(-1), { body: { do: "join", name: "Maya", agent: "Codex" }, header: "1", type: "application/json" });
 
   // The plan: the page gives one text for the AI, and a plan with HTML stays text.
   await p.click("#team-act"); // Maya is alone, so the first thing is the invitation.
-  assert.equal(await p.evaluate("document.activeElement.id"), "copy-invite");
   await see(p, "#invite-status", /^Copied/);
   await p.evaluate("window.copied = undefined");
+  await p.click("#plan-fold summary"); // A person alone can still write the plan.
   await p.fill("#plan-text", "x".repeat(20_001));
   await p.click("#copy-plan");
   await see(p, "#plan-problem", /20,001 letters. The most is 20,000/);
@@ -297,7 +297,7 @@ ${plan}
   await p.click("#open-T1"); // The lane has the title and the state. The rest is one step away.
   assert.match(await p.text("#task-facts"), /^Done when\s*A value prints\.\s*Files\s*sensor\/$/);
   await p.key("Escape");
-  assert.match(await p.text("#team-verdict"), /Next: T1/);
+  assert.match(await p.text("#team-verdict"), /^Next: Read the sensor$/);
   await p.click("#team-act");
   await until(() => p.evaluate('window.copied === "Do my next Runthrough task."'), "The words were not copied");
 
@@ -378,7 +378,10 @@ scenario("the board has your row first, and only a person can hand over or put b
   busy.state.team.tasks = busy.state.team.tasks.map((item) => ({ ...item, state: "done", finishedAt: 1, commit: "abc1234", branch: item.branch || "t4-connect-the-sensor-to-the-server" }));
   busy.state.merged = ["T1", "T2", "T3"];
   await p.click("#team-check");
-  await see(p, "#team-verdict", /All tasks are done/);
+  await see(p, "#team-verdict", /^Merge 1 branch$/);
+  await p.evaluate('window.opened = ""; document.querySelector("#merge-list a").addEventListener("click", (event) => { event.preventDefault(); window.opened = event.currentTarget.href; })');
+  await p.click(/^Open the first one$/);
+  assert.match(await p.evaluate("window.opened"), /compare\/t4-connect/);
   assert.match(await p.text("#merge-list"), /T4|Connect the sensor to the server/);
   assert.equal(await p.evaluate('document.querySelector("#merge-list a").href'), "https://github.com/team/garden/compare/t4-connect-the-sensor-to-the-server?expand=1");
   busy.state.merged = ["T1", "T2", "T3", "T4"];
@@ -410,7 +413,7 @@ scenario("text of the team stays text, a message arrives, and a typed one is not
   await p.click(/^Send$/);
   await see(p, "#say-status", /Sent/);
   assert.equal(await p.value("#say-text"), "");
-  assert.deepEqual(hostile.state.posts.at(-1).body, { do: "say", to: markup, text: markup, task: "" });
+  assert.deepEqual(hostile.state.posts.at(-1).body, { do: "say", to: markup, text: markup });
   assert.equal(await text(p, ".message-words"), markup);
 
   hostile.state.team = say(hostile.state.team, { from: markup, to: "Ana", text: "Newest", task: "T1" }, Date.now());
@@ -482,6 +485,8 @@ scenario("a teammate's plan arrives while a person writes one, and a blocked cop
     Object.defineProperty(navigator, "clipboard", { value: { writeText: async () => { throw Error("Blocked"); } } });
   }));
   await p.go(p.url);
+  await p.wait("#plan-fold");
+  await p.click("#plan-fold summary");
   await p.fill("#plan-text", "word ".repeat(3000));
   for (const width of [320, 390, 1440]) {
     await p.send("Emulation.setDeviceMetricsOverride", { width, height: 800, deviceScaleFactor: 1, mobile: false });
@@ -588,7 +593,7 @@ scenario("a team of one and a repository without files hear it early, and a late
   await p.go(p.url);
   await p.wait("#team-empty");
   assert.match(await p.text("#team-empty"), /no files yet\. One person adds a README on GitHub, or pushes a first commit/);
-  assert.match(await p.text("#plan-note"), /others are not here yet\. You can plan now.*new division/);
+  assert.match(await text(p, "#plan-note"), /others are not here yet\. You can plan now.*new division/);
   assert.match(await p.text("#team-hint"), /others are not here yet/);
   await p.click("#team-act");
   await until(async () => /^Ana invites you to build team\/garden/.test(await p.evaluate("window.copied")), "The invitation was not copied");
@@ -608,7 +613,7 @@ scenario("a team of one and a repository without files hear it early, and a late
   single.state.me = "Ben";
   await p.click("#team-check");
   await see(p, "#team-verdict", /You have no task yet/);
-  assert.match(await p.text("#team-hint"), /Nobody works on T2 now\. Ana can open T2 on the board and give it to Ben/);
+  assert.match(await p.text("#team-hint"), /Nobody works on “[^”]+” now\. Ana can open it on the board and give it to Ben/);
   assert.equal(await text(p, ".person .no-tasks"), "No task yet.");
 }, single.serve);
 
@@ -684,10 +689,11 @@ scenario("the first step invites friends, and after the plan a button opens the 
   assert.equal(await p.visible("#team-invite"), false);
   await p.fill("#join-name", "Maya");
   await p.click(/^Join the team$/);
-  await p.wait("#copy-invite");
+  await p.wait("#invite-actions");
   assert.match(await p.text("#invite-note"), /gives no access by itself.*GitHub/);
   assert.deepEqual(await p.evaluate('(({ href, target, rel }) => [href, target, rel])(document.querySelector("#invite-access"))'), ["https://github.com/team/garden/settings/access", "_blank", "noopener"]);
-  await p.click("#copy-invite");
+  await p.click("#team-act"); // The large button at the top is the only one with these words.
+  assert.equal(await p.visible("#copy-invite"), false);
   await see(p, "#invite-status", /^Copied\. Send it to your team chat\.$/);
   assert.equal(await p.evaluate("window.copied"), invitation({ repository: "team/garden", from: "Maya" }));
   await p.click("#copy-invite-link");
@@ -696,7 +702,7 @@ scenario("the first step invites friends, and after the plan a button opens the 
   await sizes(p);
 
   // A plan arrives while the keyboard is on the invitation: it moves to the button that has it now.
-  await p.evaluate('document.querySelector("#copy-invite").focus()');
+  await p.evaluate('document.querySelector("#copy-invite-link").focus()');
   inviting.state.team = setPlan(inviting.state.team, { goal: "Water the plant", tasks: [{ title: "Read the sensor", files: ["sensor/"], done: "It runs." }] });
   await p.evaluate('document.querySelector("#team-check").click()');
   await p.wait("#team-invite");
@@ -738,7 +744,7 @@ const blocked = teamServer({ team: join(emptyTeam("Garden"), { name: "Maya", age
 scenario("a blocked copy shows the invitation with its text selected", async open => {
   const p = controls(await open(blockedClipboard));
   await p.go(p.url);
-  await p.click("#copy-invite");
+  await p.click("#team-act");
   await see(p, "#invite-status", /blocked the copy.*selected/);
   assert.equal(await p.evaluate("getSelection().toString()"), invitation({ repository: "team/garden", from: "Maya" }));
   await p.click("#copy-invite-link");
@@ -758,7 +764,7 @@ scenario("the marble of each person shows if their AI has a task, and the finish
   column.state.team = join(finish(team, "Ana", "T2", { note: "" }, Date.now()), { name: markup, agent: "Codex" });
   await p.click("#team-check");
   await until(async () => (await faces(p)).length === 4, "The new person did not show");
-  assert.deepEqual(await faces(p), ["Ben You asleep", "Ana asleep", "Chloe happy", `${markup} asleep`]); // T5 of Ana waits for T4 of Ben.
+  assert.deepEqual(await faces(p), ["Ben You awake", "Ana asleep", "Chloe happy", `${markup} asleep`]); // T5 of Ana waits for T4 of Ben.
   assert.equal(await inMain(p), 3); // Work without code needs no merge.
   assert.equal(await p.evaluate('Boolean(window.ran || document.querySelector(".band img, .desk img"))'), false);
   await sizes(p);
@@ -794,7 +800,7 @@ scenario("when an AI stops in the middle, the page shows how to save the work, t
   stopped.state.work = { ...work, folder: "/home/ana/cash $5", commands: lines.slice(1) };
   await p.evaluate('document.dispatchEvent(new Event("visibilitychange"))');
   await see(p, "#save-place", /^\/home\/ana\/cash \$5$/);
-  assert.match(await p.text("#save-about"), /and go to the folder of your project\. Its name is below\. Run these lines only in that folder\./);
+  assert.match(await p.text("#save-about"), /run these lines in a new terminal window, in the folder below/);
   assert.equal(await p.text("#save-lines"), lines.slice(1).join("\n"));
   await p.key("Escape");
   await until(async () => !await p.visible("#task-dialog"), "The dialog stayed open");
@@ -811,8 +817,7 @@ scenario("when an AI stops in the middle, the page shows how to save the work, t
   await p.click("#team-act");
   await see(p, "#save-title", /^Save your work first$/);
   assert.equal(await p.text("#save-lines"), lines.join("\n"));
-  assert.match(await p.text("#save-about"), /^You need no AI for this\. First take passwords and keys out.*Then open a new terminal window and run these lines\. .*branch of T2\.$/);
-  assert.match(await p.text("#save-about"), /Press Enter after the last one\./);
+  assert.match(await p.text("#save-about"), /^You need no AI for this\. First take passwords and keys out.*Then run these lines in a new terminal window, and press Enter at the end\. .*branch of T2\.$/);
   assert.match(await p.text("#task-ways"), /^How to go on\s+Wait\..*Do my next Runthrough task[^]*Use another AI on this computer[^]*Give the task to a teammate/);
   await p.click("#copy-save");
   await see(p, "#save-status", /^Copied\.$/);
@@ -904,8 +909,8 @@ const leaving = (() => {
 scenario("a person who leaves gives all open tasks in one step, and a person who waits sees where to help", async open => {
   const p = controls(await open());
   await p.go(p.url);
-  await see(p, "#team-verdict", /^You wait for T1 \(Ana\)$/);
-  assert.match(await p.text("#team-hint"), /^Then you can start T4, Slides\. Nobody works on T5 now\. Ana can open T5 on the board and give it to Chloe\.$/);
+  await see(p, "#team-verdict", /^You wait for Ana$/);
+  assert.match(await p.text("#team-hint"), / must be done first\. Then you can start “Slides”\. Nobody works on “[^”]+” now\. Ana can open it on the board and give it to Chloe\.$/);
 
   // One task alone would cross with the other one, and the window says what to do.
   await p.click("#open-T3");

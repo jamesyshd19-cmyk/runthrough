@@ -42,10 +42,10 @@ export function everyone({ team, me }) {
 
 const tasksOf = (team, name) => team.tasks.filter((task) => task.owner === name);
 
-/** Open eyes for a started task, closed eyes for a person who waits, and a smile for one who is ready. It never says that an AI is running. */
-export function moodOf({ team }, name) {
+/** Open eyes for a person who has something to do, closed eyes for one who waits, and a smile for one who is ready. It never says that an AI is running. */
+export function moodOf({ team, waits = {} }, name) {
   const tasks = tasksOf(team, name);
-  if (tasks.some((task) => task.state === "doing")) return "awake";
+  if (tasks.some((task) => task.state === "doing" || (task.state === "todo" && !waits[task.id]?.length))) return "awake";
   return tasks.length && tasks.every((task) => task.state === "done") ? "happy" : "asleep";
 }
 
@@ -136,7 +136,7 @@ export function taskFacts(team, task) {
   ];
 }
 
-export function drawPlan(view) {
+export function drawPlan(view, onOpen) {
   const { people, colours } = everyone(view), { team } = view;
   $("plan-goal").textContent = team.goal || "What we build";
   $("plan-people").replaceChildren(...people.filter(({ name }) => tasksOf(team, name).length).map((person) => {
@@ -144,10 +144,11 @@ export function drawPlan(view) {
     return paint(make("li", {}, [
       drawName(view, person, colours.get(person.name), "awake"),
       make("p", { className: "plan-time", text: `${count(tasks.length, "task")}, ${duration(tasks.reduce((sum, task) => sum + task.minutes, 0))}` }),
-      make("ul", {}, tasks.map((task) => make("li", {}, [
-        make("h4", {}, [make("b", { className: "task-number", text: task.id }), ` ${task.title}`]),
-        make("dl", { className: "facts" }, [...taskFacts(team, task), fact("Time", duration(task.minutes))]),
-      ]))),
+      make("ul", {}, tasks.map((task) => {
+        const more = make("button", { type: "button", className: "link", text: task.title });
+        more.addEventListener("click", () => onOpen(task.id));
+        return make("li", {}, [make("h4", {}, [more]), make("span", { text: duration(task.minutes) }), make("p", { text: task.done })]);
+      })),
     ]), person.name, colours.get(person.name));
   }));
 }
