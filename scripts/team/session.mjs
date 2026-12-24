@@ -72,7 +72,8 @@ export function openSession(folder = process.cwd()) {
     if (!tasks.length) return [];
     hasFinished = true;
     const merged = [...await branches.merged(tasks, options)];
-    return [...merged, ...await branches.within(tasks, merged)];
+    const isIn = ({ commit }) => merged.includes(commit);
+    return [...merged, ...await branches.within(tasks.filter((task) => !isIn(task)), tasks.filter(isIn))];
   }
 
   /** The commits of finished tasks that are in the main branch, also inside the work of another task. */
@@ -221,7 +222,7 @@ export function openSession(folder = process.cwd()) {
       return next;
     }, `Start ${wanted}`);
     const task = findTask(team, wanted);
-    const commands = await branches.startCommands(task, under(team, wanted), look);
+    const commands = await branches.startCommands(task, under(team, wanted), finished(team), look);
     const packages = packagesOfOthers(team, wanted, await branches.filesNamed(isPackageFile), await mergedCommits(team, { found: look }));
     return { team, task, again, before: earlier(team, task), packages, ...commands };
   }
