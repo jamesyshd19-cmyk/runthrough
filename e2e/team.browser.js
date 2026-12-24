@@ -594,6 +594,9 @@ scenario("a teammate's plan arrives while a person writes one, and a blocked cop
   await p.wait("#team-plan"); // The page does not go to Build while somebody writes.
   assert.equal(await p.visible("#plan-text"), true);
   assert.deepEqual(await p.evaluate('[document.activeElement.id, document.activeElement.selectionStart, document.activeElement.value]'), ["plan-text", 2, "My plan"]);
+  await p.go(`${p.url}?again#plan`); // Nobody copied it, so the draft is still there.
+  await p.wait("#plan-text");
+  assert.equal(await p.value("#plan-text"), "My plan");
 }, alone.serve);
 
 const late = teamServer({ team: exampleTeam(Date.now()) });
@@ -977,7 +980,8 @@ scenario("when an AI stops in the middle, the page shows how to save the work, t
   await until(async () => /Ready/.test(await task(p, "T2")), "The board did not change");
 }, stopped.serve);
 
-const reader = teamServer({ team: say(exampleTeam(Date.now()), { from: "Ben", text: "Look at this" }, Date.now()), me: "Ana", merged: ["T1"] });
+const talk = (team, count) => Array.from({ length: count }).reduce((now, _, i) => say(now, { from: "Ben", text: `Look at ${i}` }, Date.now()), team);
+const reader = teamServer({ team: talk(exampleTeam(Date.now()), 7), me: "Ana", merged: ["T1"] });
 scenario("a message that was on the screen is not new any more, and half written words stay after a reload", async open => {
   const p = controls(await open());
   const reload = async () => {
@@ -990,16 +994,17 @@ scenario("a message that was on the screen is not new any more, and half written
   await p.go(p.url);
   await see(p, "#team-unread", /new message/);
   const before = await marks();
-  assert.ok(before > 0);
+  assert.ok(before > 6); // All of them show, also when there are more than five.
   await p.click("#team-unread");
   await until(async () => !await p.visible("#team-unread"), "The button stayed after the person saw the messages");
   assert.equal(await marks(), before); // The marks stay as long as the person reads.
   assert.ok(reader.state.team.messages.every(({ from, seen }) => from === "Ana" || !seen.includes("Ana"))); // Their AI still gets them.
   await p.fill("#say-text", "I am half");
+  await p.fill("#say-to", "Ben");
   await reload();
   assert.equal(await p.visible("#team-unread"), false);
   assert.equal(await marks(), 0);
-  assert.equal(await p.value("#say-text"), "I am half");
+  assert.deepEqual([await p.value("#say-text"), await p.value("#say-to")], ["I am half", "Ben"]);
   await p.click(/^Send$/);
   await see(p, "#say-status", /^Sent/);
   reader.state.team = say(reader.state.team, { from: "Ben", text: "One more" }, Date.now());
@@ -1040,6 +1045,25 @@ scenario("a demo from another project never looks like the demo of this team", a
   await until(async () => !await p.visible("#plans-dialog"), "Back did not close the window");
   assert.equal(await p.visible("#view-build"), true);
 }, finished.serve);
+
+const forgetful = teamServer({ team: talk(exampleTeam(Date.now()), 1), me: "Ana", merged: ["T1"] });
+scenario("with blocked storage, the page still knows during the visit what the person read and answered", async open => {
+  const p = controls(await open(() => {
+    for (const name of ["localStorage", "sessionStorage"]) Object.defineProperty(window, name, { get() { throw Error("blocked"); } });
+  }));
+  await p.go(p.url);
+  await p.wait("#team-build");
+  await p.evaluate('document.querySelector("#messages").scrollIntoView()');
+  await until(async () => !await p.visible("#team-unread"), "The button stayed after the person saw the messages");
+  await p.click('.views a[href="#demo"]');
+  await p.fill("#name", "Our demo");
+  assert.equal(await p.visible("#team-demo"), false);
+  await p.click("#plans");
+  await p.click("#new-plan");
+  await p.click(/^Leave without saving$/);
+  await p.click("#team-to-demo");
+  assert.equal(await p.visible("#team-demo"), false);
+}, forgetful.serve);
 
 const absent = teamServer({ team: exampleTeam(Date.now()), me: "Ben", merged: ["T1"] });
 scenario("a teammate sees if the stopped work is on GitHub, and the page is fine when it cannot know", async open => {

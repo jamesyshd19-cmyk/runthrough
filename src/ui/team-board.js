@@ -177,7 +177,8 @@ export function drawMessages(view, { showAll, newFrom }) {
   const all = [...team.messages].reverse();
   const news = new Set(unread(view, newFrom).map((message) => message.number));
   lines.messages = [];
-  $("messages").replaceChildren(...(showAll ? all : all.slice(0, FEW_MESSAGES)).map((message) => drawMessage(message, { me, colours, news })));
+  const few = Math.max(FEW_MESSAGES, all.findLastIndex(({ number }) => news.has(number)) + 1); // A new message is never behind the button.
+  $("messages").replaceChildren(...(showAll ? all : all.slice(0, few)).map((message) => drawMessage(message, { me, colours, news })));
   $("no-messages").hidden = all.length > 0;
-  $("messages-older").hidden = showAll || all.length <= FEW_MESSAGES;
+  $("messages-older").hidden = showAll || all.length <= few;
 }
