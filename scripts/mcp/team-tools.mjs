@@ -154,6 +154,12 @@ async function news(session, team, me) {
     ...(more ? [`${more} more. Call team_status to read them.`] : [])].join("\n");
 }
 
+/**
+ * The present state after a change that is saved. If GitHub does not answer now, the change still counts.
+ * An error here would make the assistant do it a second time.
+ */
+const look = (session, team) => session.view(team).catch(async () => ({ me: await session.me(), merged: [], main: "" }));
+
 const calls = {
   async team_status(session) {
     const { team, me, repository, merged, empty, main } = await session.view();
@@ -191,7 +197,7 @@ const calls = {
     const { team, task, commands, push, again } = await session.startTask(id);
     const me = await session.me();
     if (!task) {
-      const { merged, main } = await session.view(team);
+      const { merged, main } = await look(session, team);
       return [headline(team, me, merged, main), await news(session, team, me)];
     }
     const earlier = task.needs.map((need) => findTask(team, need)).filter((need) => need.note);
@@ -209,7 +215,7 @@ const calls = {
   },
   async finish_task(session, values) {
     const { team, task, link, unplanned } = await session.finishTask(values);
-    const { me, merged, main } = await session.view(team);
+    const { me, merged, main } = await look(session, team);
     const free = team.tasks.filter((other) => other.state === "todo" && other.needs.includes(task.id) && !waitsFor(team, other).length);
     return [
       `${task.id} is done.`,
@@ -229,7 +235,7 @@ const calls = {
     if (change === "remove_person" && !to) throw new TeamError("Say which person, with to.");
     if (!["add", "remove_person"].includes(change) && !task) throw new TeamError("Say which task, for example T2.");
     const team = await session.act(action, { task: change === "add" ? added : task, to, name: to, note });
-    const { me, merged } = await session.view(team);
+    const { me, merged } = await look(session, team);
     return ["The plan changed:", board(team, me, merged), await news(session, team, me)];
   },
 };
