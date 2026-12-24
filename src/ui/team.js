@@ -379,7 +379,7 @@ function checkRepository() {
 
 /** The repository for a copy. Without one, the keyboard goes to the field. */
 function repositoryToCopy() {
-  if (isLive) return view.repository;
+  if (isLive) return nameOf(view.repository);
   const repository = checkRepository();
   if (!repository) $("setup-repository").focus();
   return repository;
