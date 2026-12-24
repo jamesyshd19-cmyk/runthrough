@@ -77,8 +77,9 @@ Runthrough relies on your report of what worked. It cannot test your demo or rec
 - `npm test` runs the rule tests in `test/`.
 - `npm run test:browser` runs the app tests in `e2e/` with an installed Chrome, Chromium or Edge. It skips them if it finds none. Set `CHROME_PATH` to the browser executable if needed.
 - `npm run build` replaces `dist/` with the website and the app in `dist/app/`. The output is ready for static hosting such as GitHub Pages. The command does not publish it.
+- The **Publish the website** workflow puts that build on GitHub Pages. It runs only when a maintainer starts it.
 
-See [How it works](docs/how-it-works.md) and [Contributing](CONTRIBUTING.md).
+See [How it works](docs/how-it-works.md), [Contributing](CONTRIBUTING.md) and [Changes](CHANGELOG.md).
 
 ## License
 
