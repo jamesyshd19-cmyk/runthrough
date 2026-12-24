@@ -8,7 +8,7 @@ import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { readRepository } from "../scripts/join.mjs";
+import { accessPage, invitation, joinCommand, readRepository } from "../src/invite.js";
 import { packageAddress, readProjectFiles, writeProjectFiles } from "../scripts/team/connect.mjs";
 
 const cli = fileURLToPath(new URL("../scripts/cli.mjs", import.meta.url));
@@ -75,6 +75,15 @@ test("only the name of a repository on GitHub is accepted", () => {
   }
 });
 
+test("an invitation has everything that a friend needs, and only plain names", () => {
+  const text = invitation({ repository: "https://github.com/ana/plant-pal", from: "Ana" });
+  assert.match(text, /^Ana invites you to build ana\/plant-pal together\./);
+  for (const part of ["https://github.com/ana/plant-pal/invitations", "Node.js 22", "npx -y github:jamesyshd19-cmyk/runthrough join ana/plant-pal\n"]) assert.ok(text.includes(part), part);
+  assert.match(invitation({ repository: "ana/plant-pal" }), /^You are invited to build/);
+  assert.equal(accessPage("ana/plant-pal"), "https://github.com/ana/plant-pal/settings/access");
+  for (const make of [invitation, ({ repository }) => joinCommand(repository), ({ repository }) => accessPage(repository)]) assert.throws(() => make({ repository: "ana/x; rm -rf ~" }), /owner\/name/);
+});
+
 describe("runthrough join", { concurrency: 1 }, () => {
   test("a friend gets the project, is in the team, and the AI starts", async () => {
     project("plant-pal");
@@ -126,6 +135,14 @@ describe("runthrough join", { concurrency: 1 }, () => {
     const empty = await run("ben", ["join", "ana/empty"], ["Ben", "1", "y"]);
     assert.equal(empty.code, 1);
     assert.match(empty.text, /ana\/empty has no files yet\. One person adds a README/);
+    project("readonly");
+    const hook = join(root, "hub", "ana", "readonly.git", "hooks", "pre-receive");
+    mkdirSync(dirname(hook), { recursive: true });
+    writeFileSync(hook, "#!/bin/sh\necho 'Permission to ana/readonly.git denied to ben.' >&2\nexit 1\n");
+    chmodSync(hook, 0o755);
+    const readonly = await run("ben", ["join", "ana/readonly"], ["Ben", "1", "y"]);
+    assert.equal(readonly.code, 1);
+    assert.match(readonly.text, /You can read this project, but you cannot push to it/);
   });
 
   test("an entry of the repository that starts another program is not trusted", async () => {

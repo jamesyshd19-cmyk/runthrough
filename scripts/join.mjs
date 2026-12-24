@@ -5,17 +5,11 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, resolve } from "node:path";
 import { createInterface } from "node:readline";
+import { RUNTHROUGH, readRepository } from "../src/invite.js";
 import { TeamError, nextTask } from "../src/team.js";
 import { AI_NAMES, connectWords, findProgram, packageAddress, readProjectFiles, runProgram, writeProjectFiles } from "./team/connect.mjs";
 import { findRemote, openRepository } from "./team/git.mjs";
 import { openSession } from "./team/session.mjs";
-
-/** "owner/name" or the address on GitHub. Everything else is refused, because it goes into a command. */
-export function readRepository(value = "") {
-  const found = /^(?:https:\/\/github\.com\/)?([A-Za-z0-9][A-Za-z0-9-]{0,38})\/([A-Za-z0-9_][A-Za-z0-9_.-]{0,99}?)(?:\.git)?\/?$/.exec(value.trim());
-  if (!found) throw new TeamError('Write the repository as owner/name, for example "ana/plant-pal". It is in your invitation.');
-  return { owner: found[1], name: found[2], full: `${found[1]}/${found[2]}` };
-}
 
 /** The same repository, whatever form its address has. */
 const isSame = (address, { full }) => {
@@ -93,6 +87,9 @@ async function joinTeam(talk, session, name, agent) {
   try {
     await session.act("join", { name, agent });
   } catch (error) {
+    if (error.message.startsWith("GitHub refused the access")) {
+      throw new TeamError("You can read this project, but you cannot push to it. Accept the invitation from GitHub, or ask the owner to let you write. Then run the same command again.");
+    }
     if (error.code !== "name-taken") throw error;
     talk.say(`\n${name} is in the team already.`);
     if (!await talk.agree(`Are you ${name}, on another computer?`, false)) {
@@ -157,7 +154,7 @@ export async function joinCommand(repositoryText, { folder = process.cwd(), inpu
     const task = nextTask(team, name);
     const words = task ? "Do my next Runthrough task." : "Show the Runthrough team status.";
     talk.say(`\n${task ? `Your next task is ${task.id}, ${task.title}.` : team.tasks.length ? "The plan has no task for you that is ready. Tell your team that you are here." : "There is no plan yet. Tell your team that you are here."}`);
-    const byHand = `\nStart your AI any time:\n  cd "${copy.path}"\n  ${chosen.ai} "${words}"`;
+    const byHand = `\nStart your AI any time:\n  cd "${copy.path}"\n  ${chosen.ai} "${words}"\nSee the board of your team:\n  npx -y ${RUNTHROUGH}`;
     if (!isConnected || !await talk.agree(`Start ${AI_NAMES[chosen.ai]} here now, and ask it: "${words}"`)) return talk.say(byHand);
     talk.close();
     await runProgram(chosen.program, [words], { cwd: copy.path, show: true });

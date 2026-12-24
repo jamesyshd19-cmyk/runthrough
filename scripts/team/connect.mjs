@@ -4,9 +4,9 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { RUNTHROUGH } from "../../src/invite.js";
 import { TeamError } from "../../src/team.js";
 
-const HOME = "github:jamesyshd19-cmyk/runthrough";
 const PROJECT_FILES = { claude: ".mcp.json", codex: ".codex/config.toml" };
 export const AI_NAMES = { claude: "Claude Code", codex: "Codex" };
 
@@ -15,13 +15,13 @@ export function packageAddress(folder = fileURLToPath(new URL("../..", import.me
   try {
     const lock = JSON.parse(readFileSync(join(folder, "..", ".package-lock.json"), "utf8"));
     const commit = /#([0-9a-f]{40})$/.exec(lock.packages["node_modules/runthrough"].resolved)?.[1];
-    if (commit) return `${HOME}#${commit}`;
+    if (commit) return `${RUNTHROUGH}#${commit}`;
   } catch { /* Not started by npx. */ }
-  return HOME;
+  return RUNTHROUGH;
 }
 
 const isOurs = (command, args) => command === "npx" && args?.length === 2 && args[0] === "-y"
-  && (args[1] === HOME || new RegExp(`^${HOME}#(?:[0-9a-f]{40}|v\\d+\\.\\d+\\.\\d+)$`).test(args[1]));
+  && (args[1] === RUNTHROUGH || new RegExp(`^${RUNTHROUGH}#(?:[0-9a-f]{40}|v\\d+\\.\\d+\\.\\d+)$`).test(args[1]));
 
 const tomlEntry = (address) => `[mcp_servers.runthrough]\ncommand = "npx"\nargs = ["-y", "${address}"]\nstartup_timeout_sec = 60\n`;
 
