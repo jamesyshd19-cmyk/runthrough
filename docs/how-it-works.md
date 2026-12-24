@@ -213,3 +213,7 @@ A run in progress survives a reload. It uses `sessionStorage` (`tabStorage` belo
 - **The address `#start`** opens the example team with the setup for your own team. On the page of a team it opens the Build page.
 - **The address `#example`** opens the example plan for a new visitor. Someone who has a plan sees a preview first.
 - Text from a plan is always added as text, never as HTML.
+
+## Parts from other projects
+
+The typeface and the 3D code of the website come from other projects. [Parts from other projects](../THIRD-PARTY.md) has their licenses and says where each part goes.
