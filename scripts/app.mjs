@@ -272,16 +272,17 @@ function check({ top, data, entry }) {
   return found.some(([, state]) => state === "ours");
 }
 
-const OURS = new Set(["app", "launcher.json", "launch", `${NAME}.ico`, `${NAME}.icns`, "Contents", "Info.plist", "MacOS", "Resources", NAME, ".DS_Store", "desktop.ini"]);
+/** The files in a folder, as the system writes their paths, without the ones that macOS and Windows add. */
+const filesIn = async (folder) => (await readdir(folder, { recursive: true, withFileTypes: true }))
+  .filter((file) => !file.isDirectory() && ![".DS_Store", "desktop.ini"].includes(file.name))
+  .map((file) => (WINDOWS ? win32 : posix).relative(folder, (WINDOWS ? win32 : posix).join(file.parentPath, file.name)));
 
-/** We take the whole folder away, so nothing of another person may be in it. */
+/** We take the whole folder away, so each file in it must be on our own list. */
 async function checkInside({ top, data }) {
-  const { dirname } = WINDOWS ? win32 : posix;
-  for (const place of new Set([top, dirname(data), data])) {
-    if (!place.startsWith(top) || !existsSync(place)) continue;
-    const other = (await readdir(place)).find((name) => !OURS.has(name));
-    if (other) throw new TeamError(`${place} has something that Runthrough did not make: ${other}. Nothing has changed. Move it to another place first.`);
-  }
+  if (!existsSync(top)) return;
+  const { files = [] } = JSON.parse(await readFile(`${data}/launcher.json`, "utf8")), ours = new Set(files);
+  const other = (await filesIn(top)).find((file) => !ours.has(file));
+  if (other) throw new TeamError(`${top} has a file that Runthrough did not make: ${other}. Nothing has changed. Move that file to another place first.`);
 }
 
 /** Windows holds a folder for a moment after its program stops. */
@@ -315,7 +316,8 @@ async function make(places, folder) {
     const data = inWork(places.data), { files, version } = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
     // The files of npx are in a cache that npm can empty, so the app has its own.
     for (const file of [...files, "package.json", "LICENSE"]) await cp(join(root, file), join(data, "app", file), { recursive: true });
-    await writeFile(join(data, "launcher.json"), `${JSON.stringify({ madeBy: MARK, folder }, null, 2)}\n`);
+    const about = join(data, "launcher.json");
+    await writeFile(about, "");
     const picture = (size) => readFile(join(root, "assets", `icon-${size}.png`));
     const node = lastingNode(process.execPath, process.env.PATH ?? "");
     if (places.launch) {
@@ -328,6 +330,8 @@ async function make(places, folder) {
     }
     if (WINDOWS) await writeFile(join(data, `${NAME}.ico`), ico(await picture(192), 192));
 
+    await writeFile(about, `${JSON.stringify({ madeBy: MARK, folder, files: await filesIn(work) }, null, 2)}\n`);
+
     await stopOld(places.data);
     if (existsSync(places.top)) await move(places.top, before);
     await move(work, places.top);
@@ -338,15 +342,19 @@ async function make(places, folder) {
         ...process.env, RUNTHROUGH_ENTRY: places.entry, RUNTHROUGH_TARGET: target, RUNTHROUGH_WORDS: words, RUNTHROUGH_ICON: icon, RUNTHROUGH_MARK: MARK } });
     } else if (places.entry) await writeFile(places.entry, desktopEntry({ launch: places.launch, icon: join(places.data, "app", "assets", "icon-512.png") }));
   } catch (error) {
-    // The app from before comes back.
-    if (existsSync(before)) {
-      await rm(places.top, { recursive: true, force: true, maxRetries: 5 });
-      await move(before, places.top);
-    }
+    await rm(work, { recursive: true, force: true, maxRetries: 5 });
+    if (existsSync(before)) await putBack(before, places.top, error);
     throw error;
-  } finally {
-    for (const folder of [work, before]) await rm(folder, { recursive: true, force: true, maxRetries: 5 });
   }
+  await rm(before, { recursive: true, force: true, maxRetries: 5 });
+}
+
+/** The app from before comes back. If even that fails, it stays where it is, and the person hears where. */
+export async function putBack(before, top, { message }) {
+  try {
+    await rm(top, { recursive: true, force: true, maxRetries: 5 });
+    await move(before, top);
+  } catch { throw new TeamError(`${message}\nThe app from before is still there, with another name: ${before}`); }
 }
 
 async function remove(places) {
@@ -355,6 +363,7 @@ async function remove(places) {
   await stopOld(places.data);
   if (places.entry) await rm(places.entry, { force: true });
   // First another name. If a file cannot go away yet, the app is still gone, and a new one can come.
+  if (!existsSync(places.top)) return true; // Only the entry in the menu was left.
   const { join, dirname } = WINDOWS ? win32 : posix, work = await mkdtemp(join(dirname(places.top), ".runthrough-"));
   await move(places.top, join(work, "old"));
   await rm(work, { recursive: true, force: true, maxRetries: 10 });
