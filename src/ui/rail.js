@@ -1,6 +1,6 @@
 // The left side: the next thing to do, all the checks, and the way to start a run.
-import { formatTime, totalSeconds } from "../plan.js";
-import { checkReadiness, goodRunStreak } from "../readiness.js";
+import { fingerprint, formatTime, totalSeconds } from "../plan.js";
+import { checkReadiness, goodRunStreak, isFullRun } from "../readiness.js";
 import { $, make, makeButton } from "./dom.js";
 import { app, onDraw } from "./state.js";
 import { openView } from "./views.js";
@@ -79,16 +79,23 @@ function drawRail() {
   const next = checks.find((check) => !check.ok);
   const { title, hint = "", button } = nextThing(next);
 
+  // The run that made the demo ready just ended, and the focus is back on "Start a run". Show the good news.
+  const isNews = ready && !$("rail").classList.contains("ready") && document.activeElement === $("start");
   $("rail").classList.toggle("ready", ready);
+  if (isNews) window.scrollTo(0, 0);
   $("meter").replaceChildren(...checks.map(({ ok }) => make("span", { className: ok ? "done" : "", text: ok ? "✓" : "" })));
+  drawProof(ready);
   $("next-count").textContent = ready ? "All six checks done" : `Not ready yet: ${done} of ${checks.length} done`;
   $("verdict").textContent = title;
   $("bar-state").textContent = ready ? "Ready to show" : `${done} of ${checks.length} done`;
 
-  const canStart = app.plan.steps.every((step) => step.title.trim());
-  $("start").disabled = !canStart;
+  // Until every step is written, the way to a run is the first empty step. It has the place of "Start a run".
+  const untitled = app.plan.steps.findIndex((step) => !step.title.trim()) + 1;
+  $("start").hidden = untitled > 0;
   $("start").classList.toggle("strong", !button);
-  $("start-hint").textContent = hint || (canStart ? "" : "You can start a run when every step has a title.");
+  $("write-step").hidden = !untitled || next.id === "steps";
+  $("write-step").textContent = `Write step ${untitled}`;
+  $("start-hint").textContent = hint || (untitled ? `To start a run, fill in “What the judges see” in step ${untitled}.` : "");
   $("start-hint").hidden = !$("start-hint").textContent;
   $("fix").hidden = !button;
   $("fix").textContent = button ?? "";
@@ -98,8 +105,22 @@ function drawRail() {
   $("checks-practice").replaceChildren(...checks.filter(isPractice).map(drawCheck));
 }
 
+/** The two good runs that made the demo ready, as large as a clock. */
+function drawProof(ready) {
+  $("proof").hidden = !ready;
+  if (!ready) return;
+  const { plan } = app;
+  const good = plan.runs.filter((run) => run.outcome === "worked" && isFullRun(plan, run) && run.fingerprint === fingerprint(plan));
+  $("proof").replaceChildren(
+    make("span", { text: "Your last two runs" }),
+    ...good.slice(-2).map((run) => make("b", { text: formatTime(run.seconds) })),
+    make("span", { text: `Both worked, inside the ${formatTime(plan.limitSeconds)} limit.` }),
+  );
+}
+
 export function connectRail() {
   onDraw({ results: drawRail });
+  $("write-step").addEventListener("click", () => goToCheck("steps"));
   $("fix").addEventListener("click", () => {
     const next = checkReadiness(app.plan).checks.find((check) => !check.ok);
     if (next) goToCheck(next.id);

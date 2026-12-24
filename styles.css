@@ -18,6 +18,7 @@
   --action-hover: #2b3d35;
   --on-action: #ffffff;
   --alert: #b32d17;
+  --pass: #0b6b47;
   --late: #b32d17;         /* The clock over time, on white. The same in both themes. */
   --focus: #2447d8;
   --owner-0: #2447d8;
@@ -44,6 +45,7 @@
     --action-hover: #ffffff;
     --on-action: #14201b;
     --alert: #ff9a86;
+    --pass: #6fd0a6;
     --focus: #9db2ff;
   }
 }
@@ -122,6 +124,8 @@ button:disabled:hover { background: var(--page); }
 .rail :focus-visible { outline-color: #fff; }
 .wordmark { font: 700 1.5rem/1 var(--display); }
 
+.tagline { margin-top: 0.4rem; }
+
 .next-up { display: grid; gap: 0.6rem; }
 .next-count { font-weight: 500; }
 /* One part for each check. */
@@ -130,6 +134,10 @@ button:disabled:hover { background: var(--page); }
 .meter .done { color: var(--ink); background: #fff; }
 .next-up h2 { font: 700 2.5rem/1.02 var(--display); overflow-wrap: anywhere; }
 .ready .next-up h2 { font-size: 4.5rem; line-height: 0.95; }
+.ready .check-list { display: none; }
+.proof { display: grid; grid-template-columns: auto 1fr; column-gap: 1.5rem; margin-top: 0.5rem; padding-top: 0.6rem; border-top: 2px solid; }
+.proof span { grid-column: 1 / -1; }
+.proof b { font: 700 3.5rem/1.1 var(--display); font-variant-numeric: tabular-nums; }
 .rail-buttons { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; }
 .bar-state { display: none; }
 
@@ -169,7 +177,9 @@ button:disabled:hover { background: var(--page); }
 .view { display: grid; gap: 3.5rem; }
 .view[hidden] { display: none; }
 .view > section { min-width: 0; }
+#moment-label { font-size: clamp(1.75rem, 3.6vw, 3.25rem); line-height: 1.05; }
 .moment { margin: 0.9rem 0 0.5rem; padding: 0.75rem 0.9rem; font-size: 1.375rem; line-height: 1.35; }
+#example { margin-top: 0.5rem; }
 .empty { max-width: 44ch; margin: 0.75rem 0 0; font-size: 1.125rem; }
 
 .heading-row { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; align-items: center; justify-content: space-between; }
@@ -179,9 +189,9 @@ button:disabled:hover { background: var(--page); }
 /* Each block is one step. Its width is its share of the time. */
 .timeline { position: relative; display: flex; height: 5.5rem; margin-top: 1rem; background: var(--panel); border-radius: 4px; overflow: hidden; }
 .block { display: flex; flex: none; flex-direction: column; justify-content: flex-end; padding: 0.55rem 0.7rem; color: #fff; background: var(--owner); border-right: 2px solid var(--page); container-type: inline-size; overflow: hidden; }
-.block b { overflow: hidden; font: 700 1.5rem/1.1 var(--display); text-overflow: ellipsis; white-space: nowrap; }
+.block b { overflow: hidden; font: 700 1.5rem/1.1 var(--display); white-space: nowrap; }
 .block span { font-variant-numeric: tabular-nums; }
-@container (max-width: 2rem) { .block > * { display: none; } }
+@container (max-width: 2rem) { .block span { display: none; } }
 .limit-line { position: absolute; top: 0; bottom: 0; width: 4px; margin-left: -2px; background: var(--text); outline: 2px solid var(--page); }
 .timeline-text { margin: 0.5rem 0 1.25rem; font-variant-numeric: tabular-nums; }
 .timeline-text.over { color: var(--alert); font-weight: 600; }
@@ -199,7 +209,7 @@ button:disabled:hover { background: var(--page); }
 
 .step, .step-head { grid-template-columns: 2.75rem minmax(0, 1fr) 9rem 5.5rem 8.75rem; }
 .step-notes { grid-column: 2 / 5; }
-.step-notes .link { min-height: 2rem; font-size: 0.9375rem; font-weight: 500; color: var(--muted); }
+.step-notes .link { font-size: 0.9375rem; font-weight: 500; color: var(--muted); }
 .step-head { display: grid; gap: 0.75rem; padding-bottom: 0.35rem; color: var(--muted); font-size: 0.9375rem; font-weight: 500; }
 .step-head span:first-child { grid-column: 2; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; margin-top: 0.9rem; }
@@ -228,6 +238,7 @@ button:disabled:hover { background: var(--page); }
 }
 
 /* Practice */
+.lesson { margin: 0.5rem 0; font: 700 clamp(2rem, 4vw, 3rem)/1.05 var(--display); text-wrap: balance; }
 .compare { margin: 1rem 0; }
 .compare thead th { color: var(--muted); font-size: 0.9375rem; font-weight: 500; }
 .compare tbody th { padding-right: 1.5rem; font-weight: 500; }
@@ -244,6 +255,7 @@ button:disabled:hover { background: var(--page); }
 .run-time { font: 700 2rem/1 var(--display); font-variant-numeric: tabular-nums; }
 .run-text { overflow-wrap: anywhere; }
 .run-outcome { font-weight: 600; }
+.run.good .run-time, .run.good .run-outcome { color: var(--pass); }
 .run.old .run-time, .run.old .run-outcome { color: var(--muted); }
 .run summary { display: list-item; width: fit-content; min-height: 2.75rem; padding: 0.6rem 0; cursor: pointer; }
 .run-steps { padding-bottom: 0.5rem; font-variant-numeric: tabular-nums; }
@@ -351,6 +363,7 @@ th:not(:first-child), td:not(:first-child) { width: 5.5rem; text-align: right; }
   :root { scroll-padding-bottom: 6rem; }
   .planner { grid-template-columns: minmax(0, 1fr); }
   .rail { position: relative; height: auto; }
+  .tagline { display: none; }
   .rail-body { gap: 1rem; height: auto; padding: 1rem clamp(1rem, 4vw, 4rem) 0.5rem; }
   .next-up h2 { max-width: 20ch; }
   .ready .next-up h2 { font-size: 3.5rem; }
@@ -433,7 +446,10 @@ th:not(:first-child), td:not(:first-child) { width: 5.5rem; text-align: right; }
 /* A small laptop: all six checks fit without scrolling. */
 @media (max-height: 48rem) and (min-width: 60.01rem) {
   .rail-body { gap: 0.9rem; padding-block: 1.25rem; }
+  .tagline { display: none; }
   .ready .next-up h2 { font-size: 3.25rem; }
+}
+@media (max-height: 48rem) and (min-width: 60.01rem) and (pointer: fine) {
   .check { min-height: 2rem; }
 }
 @media (max-width: 60rem) and (orientation: portrait) {
@@ -476,14 +492,20 @@ th:not(:first-child), td:not(:first-child) { width: 5.5rem; text-align: right; }
   body { color: #000; background: #fff; font-size: 11pt; line-height: 1.35; }
   body > *:not(.print-sheet) { display: none !important; }
   .print-sheet { display: block; }
-  .print-sheet h1 { font: 700 26pt/1.1 var(--display); }
-  .print-sheet h2 { font-size: 14pt; }
-  .print-moment { margin: 2mm 0 5mm; font-size: 13pt; }
+  .print-sheet h1 { font: 600 16pt/1.1 var(--display); }
+  .print-sheet h2 { font: 700 22pt/1.1 var(--display); }
+  .print-moment { margin: 1mm 0 6mm; font: 700 26pt/1.05 var(--display); }
   .print-sheet th, .print-sheet td { width: auto; padding: 2mm 3mm 2mm 0; text-align: left; border-color: #888; }
   .print-sheet tr { break-inside: avoid; }
   .print-sheet .tile { width: 8mm; height: 8mm; font-size: 12pt; line-height: 8mm; print-color-adjust: exact; }
   .print-sheet table { margin-bottom: 3mm; }
-  .print-backup { margin-top: 5mm; padding: 4mm; border: 2px solid #000; break-inside: avoid; overflow-wrap: anywhere; }
+  /* Large enough to read from the other side of a table. */
+  .print-sheet td { font-size: 1.1em; }
+  .print-sheet td:nth-child(2), .print-sheet td:nth-child(3) { font: 700 2em/1 var(--display); }
+  .print-sheet td:nth-child(3) { max-width: 45mm; }
+  .print-sheet :is(th, td):is(:nth-child(2), :nth-child(3), :last-child) { overflow-wrap: break-word; }
+  .print-sheet td b { font-size: 1.3em; }
+  .print-backup { margin-top: 5mm; padding: 4mm; font-size: 1.3em; border: 1.2mm solid #000; break-inside: avoid; overflow-wrap: anywhere; }
   .dense { font-size: 9pt; }
   .dense th, .dense td { padding-block: 1mm; }
 }

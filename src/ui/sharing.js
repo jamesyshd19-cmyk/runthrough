@@ -2,6 +2,7 @@
 import { createPlan, formatTime } from "../plan.js";
 import { fromLink, toFile, toLink, toText } from "../share.js";
 import { $, download, make } from "./dom.js";
+import { examplePlan } from "../starters.js";
 import { app, readyToLeave, say, switchTo } from "./state.js";
 
 async function copy(text, message) {
@@ -56,16 +57,45 @@ export function openSharedLink() {
   if (!plan) return;
 
   document.querySelectorAll("dialog[open]").forEach((dialog) => dialog.close());
+  showPlan(plan, {
+    title: "Open this plan?",
+    hint: "Someone shared it with a link. It becomes a new plan. Your own plans do not change.",
+    open: "Open this plan",
+    close: "No, thanks",
+    message: "The shared plan is open.",
+    onClose: forgetLink,
+  });
+}
+
+/** For a team that gets stuck in the middle of its own plan. */
+export function showExample() {
+  showPlan(examplePlan(), {
+    title: "An example plan",
+    hint: "This is what a finished plan looks like. Your own plan does not change.",
+    open: "Open as another plan",
+    close: "Back to my plan",
+    message: "This is an example. Your own plan is in “Your plans”.",
+  });
+  $("shared-close").focus({ preventScroll: true });
+}
+
+/** Shows what is inside a plan. If the user opens it, it becomes another plan. */
+function showPlan(plan, { title, hint, open, close, message, onClose = () => {} }) {
+  $("shared-title").textContent = title;
+  $("shared-hint").textContent = hint;
+  $("shared-open").textContent = open;
+  $("shared-close").textContent = close;
   drawSharedPlan(plan);
   const dialog = $("shared-dialog");
   dialog.returnValue = "cancel";
   dialog.onclose = async () => {
-    forgetLink();
+    onClose();
     // Always a new id, so it can never replace a plan that is already here.
     if (dialog.returnValue !== "open" || !await readyToLeave()) return;
-    switchTo({ ...plan, id: createPlan().id }, "The shared plan is open.", { saveNow: true });
+    switchTo({ ...plan, id: createPlan().id }, message, { saveNow: true });
   };
   dialog.showModal();
+  dialog.scrollTop = 0; // The first button gets the focus, but the text starts at the top.
 }
 
 function drawSharedPlan(plan) {
@@ -79,7 +109,8 @@ function drawSharedPlan(plan) {
     make("p", { text: plan.moment || "It does not say what judges must see." }),
     make("ol", {}, plan.steps.map((step) => make("li", {
       text: `${step.title || "Untitled step"} (${step.owner || "no owner"}, ${formatTime(step.seconds)})`,
-    }))),
+    }, step.notes ? [make("p", { className: "hint", text: step.notes })] : []))),
+    make("p", { text: `If it breaks: ${plan.backup.action || "not decided yet"}` }),
     ...(extras ? [make("p", { className: "hint", text: `Also inside: ${extras}.` })] : []),
   );
 }

@@ -7,6 +7,8 @@ import { paint } from "./people.js";
 
 const OUTCOME_TEXT = { worked: "The live demo worked", broke: "It broke, backup used", drill: "Backup practice" };
 
+const CLOSE = 5; // Seconds. A smaller difference is not worth a change.
+
 /** 12 becomes "0:12 over". */
 function difference(planned, actual) {
   if (actual === planned) return "On time";
@@ -16,7 +18,7 @@ function difference(planned, actual) {
 /** Says why a run is too short for the checks, or returns "". */
 export function whyTooShort(plan, run) {
   if (run.outcome === "worked") {
-    return isFullRun(plan, run) ? "" : "Too short to count: a good run takes at least half of the planned time.";
+    return isFullRun(plan, run) ? "" : "Too short to count: a good run takes at least half of the planned time, and skips no step.";
   }
   return run.seconds >= MIN_BACKUP_SECONDS ? ""
     : `Too short to count: backup practice takes at least ${MIN_BACKUP_SECONDS} seconds.`;
@@ -32,6 +34,12 @@ function drawCompare() {
 
   const source = runs === 1 ? "From the one run that worked" : `The average of the ${runs} runs that worked`;
   $("compare-text").textContent = `${source} since the last change. The outline is the plan. The solid bar is the actual time.`;
+
+  const late = times.map(({ planned, actual }) => (actual ?? 0) - planned);
+  const most = Math.max(...late);
+  $("lesson").textContent = most >= CLOSE
+    ? `Step ${late.indexOf(most) + 1} takes ${formatTime(most)} too long. Cut it, or give it more time.`
+    : "Every step is close to its planned time.";
 
   const longest = Math.max(...times.map(({ planned, actual }) => Math.max(planned, actual ?? 0)));
   $("compare-rows").replaceChildren(...app.plan.steps.map((step, index) => {
@@ -76,11 +84,14 @@ function drawRuns() {
 function drawRun(run, old, open) {
   const when = new Date(run.at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
   const over = run.seconds - app.plan.limitSeconds;
+  const tooShort = whyTooShort(app.plan, run);
+  const isGood = run.outcome === "worked" && over <= 0 && !tooShort && !old;
+  const outcome = isGood ? `Good run, ${formatTime(-over)} to spare`
+    : `${OUTCOME_TEXT[run.outcome]}${over > 0 ? `, ${formatTime(over)} over the limit` : ""}`;
   const details = make("div", { className: "run-text" }, [
-    make("p", { className: "run-outcome", text: `${OUTCOME_TEXT[run.outcome]}${over > 0 ? `, ${formatTime(over)} over the limit` : ""}` }),
+    make("p", { className: "run-outcome", text: outcome }),
     make("p", { className: "hint", text: `${run.presenter ? `${run.presenter}, ` : ""}${when}${old ? ". Before the last change" : ""}` }),
   ]);
-  const tooShort = whyTooShort(app.plan, run);
   if (tooShort) details.append(make("p", { className: "too-short", text: tooShort }));
   if (run.note) details.append(make("p", { text: `To fix: ${run.note}` }));
   if (run.steps.length) {
@@ -93,7 +104,7 @@ function drawRun(run, old, open) {
     steps.dataset.run = run.id;
     details.append(steps);
   }
-  return make("li", { className: old ? "run old" : "run" }, [
+  return make("li", { className: `run${old ? " old" : ""}${isGood ? " good" : ""}` }, [
     make("span", { className: "run-time", text: formatTime(run.seconds) }),
     details,
     make("div", { className: "row-buttons" }, [

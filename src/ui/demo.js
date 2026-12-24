@@ -4,6 +4,7 @@ import { examplePlan } from "../starters.js";
 import { $, connectNumber, field, lineBox, make, makeButton } from "./dom.js";
 import { app, changed, onDraw, readyToLeave, replacePlan, replaceWithUndo, switchTo } from "./state.js";
 import { paint, people } from "./people.js";
+import { showExample } from "./sharing.js";
 
 // ---------- Drawing ----------
 
@@ -25,9 +26,15 @@ function drawResults() {
   document.querySelectorAll("#steps > li").forEach((row, index) => paint(row, app.plan.steps[index].owner));
   $("people").replaceChildren(...people().map((name) => make("option", { value: name })));
   document.title = app.plan.name.trim() ? `${app.plan.name.trim()} - Runthrough` : "Runthrough";
+  const empty = isEmpty();
+  $("example").textContent = empty ? "Open a filled-in example" : "See an example";
+  $("example").classList.toggle("link", !empty);
+}
+
+/** Nobody has written anything in this plan yet. */
+function isEmpty() {
   const { name, moment, steps, runs } = app.plan;
-  $("example").hidden = Boolean(name.trim() || moment.trim() || runs.length
-    || steps.some((step) => step.title.trim() || step.owner.trim()));
+  return !(name.trim() || moment.trim() || runs.length || steps.some((step) => step.title.trim() || step.owner.trim()));
 }
 
 function drawStep(step, index, steps) {
@@ -89,7 +96,7 @@ function drawTimeline() {
   const scale = Math.max(total, limitSeconds);
   const blocks = steps.map((step, index) => {
     const block = make("div", { className: "block" }, [
-      make("b", { text: step.owner.trim() || `Step ${index + 1}` }),
+      make("b", { title: step.owner.trim() || `Step ${index + 1}` }),
       make("span", { text: formatTime(step.seconds) }),
     ]);
     block.style.width = `${(step.seconds / scale) * 100}%`;
@@ -103,9 +110,18 @@ function drawTimeline() {
     blocks.push(line);
   }
   $("timeline").replaceChildren(...blocks);
+  fitNames();
   $("timeline-text").classList.toggle("over", over > 0);
   const spare = over > 0 ? `${formatTime(over)} too long` : `${formatTime(-over)} spare`;
   $("timeline-text").textContent = `${formatTime(total)} planned of ${formatTime(limitSeconds)}. ${spare}.`;
+}
+
+/** A name that does not fit in its block becomes the step number. */
+function fitNames() {
+  document.querySelectorAll("#timeline b").forEach((name, index) => {
+    name.textContent = name.title;
+    if (name.scrollWidth > name.clientWidth) name.textContent = index + 1;
+  });
 }
 
 // ---------- Editing ----------
@@ -151,7 +167,12 @@ export function connectDemo() {
     replacePlan({ ...app.plan, steps: [...app.plan.steps, step] });
     $(`title-${step.id}`).focus();
   });
+  new ResizeObserver(fitNames).observe($("timeline"));
   $("example").addEventListener("click", async () => {
+    if (!isEmpty()) {
+      showExample();
+      return;
+    }
     if (!await readyToLeave()) return;
     switchTo(examplePlan(), "This is an example. Change it to match your demo.", { saveNow: true });
     $("moment").focus();

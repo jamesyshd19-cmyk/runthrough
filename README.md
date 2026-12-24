@@ -42,7 +42,7 @@ The app opens in your browser. If it does not, open the address that the termina
 
 If you change the demo, the two practice checks start again. A run of the old version proves nothing about the new one.
 
-The app also has a submission list with a deadline, questions that judges can ask with a practice mode, and a run sheet to print. Select **Show me a filled-in example** to look around first.
+The app also has a submission list with a deadline, questions that judges can ask with a practice mode, and a run sheet to print. Select **Open a filled-in example** to look around first.
 
 ## Saving and sharing
 

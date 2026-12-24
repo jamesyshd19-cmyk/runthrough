@@ -19,15 +19,20 @@
     <!-- Left side: what to do next. All of it turns green when the six checks are done. -->
     <aside id="rail" class="rail" aria-labelledby="verdict">
       <div class="rail-body">
-        <h1 class="wordmark">Runthrough</h1>
+        <div>
+          <h1 class="wordmark">Runthrough</h1>
+          <p class="tagline">Practise your demo until it is ready to show.</p>
+        </div>
         <div class="next-up">
           <p id="next-count" class="next-count"></p>
           <div id="meter" class="meter" aria-hidden="true"></div>
           <h2 id="verdict"></h2>
           <p id="start-hint"></p>
+          <p id="proof" class="proof" hidden></p>
           <div class="rail-buttons">
             <p id="bar-state" class="bar-state" aria-hidden="true"></p>
             <button type="button" id="fix" class="on-colour strong"></button>
+            <button type="button" id="write-step" class="on-colour"></button>
             <button type="button" id="start" class="on-colour strong" aria-describedby="start-hint">Start a run</button>
           </div>
         </div>
@@ -70,7 +75,7 @@
             <h2><label id="moment-label" for="moment">What is the one thing judges must see?</label></h2>
             <textarea id="moment" class="moment grow" rows="2" maxlength="400" aria-describedby="moment-hint"></textarea>
             <p id="moment-hint" class="hint">Write something a judge can check with their own eyes. For example: “I reserve the last meal, and a second phone shows zero left.”</p>
-            <button type="button" id="example" class="link">Show me a filled-in example</button>
+            <button type="button" id="example"></button>
           </section>
 
           <section aria-labelledby="steps-heading">
@@ -106,6 +111,7 @@
         <div id="view-practice" class="view" hidden>
           <section id="compare" aria-labelledby="compare-heading">
             <h2 id="compare-heading">Planned and actual times</h2>
+            <p id="lesson" class="lesson"></p>
             <p id="compare-text" class="hint"></p>
             <table class="compare">
               <thead><tr>
@@ -208,12 +214,12 @@
 
   <dialog id="shared-dialog" aria-labelledby="shared-title">
     <form method="dialog">
-      <h2 id="shared-title">Open this plan?</h2>
-      <p class="hint">Someone shared it with a link. It becomes a new plan. Your own plans do not change.</p>
+      <h2 id="shared-title"></h2>
+      <p id="shared-hint" class="hint"></p>
       <div id="shared-plan" class="shared-plan"></div>
       <div class="actions">
-        <button type="submit" value="open" class="primary">Open this plan</button>
-        <button type="submit" value="cancel">No, thanks</button>
+        <button type="submit" value="open" id="shared-open" class="primary"></button>
+        <button type="submit" value="cancel" id="shared-close"></button>
       </div>
     </form>
   </dialog>
@@ -233,7 +239,7 @@
     <form method="dialog">
       <h2 id="start-title">Start a practice run</h2>
       <p id="last-fix" class="last-fix" hidden></p>
-      <label for="presenter">Who is presenting?</label>
+      <label for="presenter">Who is presenting? (optional)</label>
       <input id="presenter" maxlength="80" autocomplete="off" list="people" aria-describedby="presenter-hint">
       <p id="presenter-hint" class="hint">Pick someone who did not build the feature. If they can run it, anyone on the team can.</p>
       <label class="tick"><input type="checkbox" id="sound"> Play a sound with 10 seconds left, and at zero</label>
