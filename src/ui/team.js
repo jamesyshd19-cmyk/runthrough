@@ -19,6 +19,7 @@ const RUN = CONNECT_COMMANDS.claude.split(" -- ")[1]; // The command that the as
 const PLAN_LETTERS = 20_000;
 const GIVE = "Paste it into your AI, in the folder of your project. It shows you the division before it saves it.";
 const NEXT = "Do my next Runthrough task.";
+const TEST = "Show the Runthrough team status.";
 
 let view = null;      // The last answer of the server, or the example.
 let problem = "";     // Why the last check failed. The board stays as it was.
@@ -129,6 +130,7 @@ function draw() {
   $("team-messages").hidden = !hasTasks && !team?.messages.length;
   $("say-form").hidden = !isLive || !isMember;
   drawDemoLink();
+  drawSteps(team);
   drawPlanForm(team, isMember);
   drawInvite(hasTasks, isMember);
 
@@ -136,6 +138,22 @@ function draw() {
   drawRail();
   drawChecked();
   drawTaskDialog();
+}
+
+/** The steps before there is a plan. A step that must wait shows only what it is for. */
+function drawSteps(team) {
+  const me = view?.me ?? "";
+  const isAlone = (team?.people.length ?? 0) < 2;
+  setText("step-join-title", me ? `You are in the team as ${me}` : "Join the team");
+  $("step-join").classList.toggle("is-finished", Boolean(me));
+  for (const id of ["step-connect", "step-invite"]) $(id).classList.toggle("is-later", !me);
+  $("step-plan").classList.toggle("is-later", !me || isAlone);
+  $("step-build").classList.add("is-later"); // With a plan, the board replaces these steps.
+  for (const id of ["start-connect", "plan-place", "start-words"]) $(id).hidden = !me;
+  // One filled button at a time: first the friends, then the plan.
+  const hasTasks = Boolean(team?.tasks.length);
+  $("copy-invite").classList.toggle("primary", !isLive || hasTasks || isAlone);
+  $("copy-plan").classList.toggle("primary", isLive && !hasTasks && !isAlone);
 }
 
 /** One field for the plan. It moves with its text: to the first steps, under the board, or to the setup of the website. */
@@ -584,6 +602,7 @@ export function connectTeam() {
   connectCopy("copy-claude", "setup-claude", CONNECT_COMMANDS.claude, "setup-status");
   connectCopy("copy-codex", "setup-codex", CONNECT_COMMANDS.codex, "setup-status");
   connectCopy("copy-board", "setup-board", RUN, "setup-status");
+  connectCopy("copy-test", "setup-test", TEST, "setup-status");
   connectCopy("copy-setup-next", "setup-next", NEXT, "setup-status");
   for (const id of ["team-use", "team-connect", "start-connect"]) $(id).addEventListener("click", openSetup);
   $("setup-dialog").addEventListener("close", () => { if (!$("setup-dialog").open) leaveStart(); });

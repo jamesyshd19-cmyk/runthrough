@@ -222,6 +222,8 @@ scenario("a new team: join, see the steps, then the plan arrives", async open =>
   assert.equal(await p.evaluate('Boolean(document.querySelector("#wordmark a"))'), false); // There is no website next to this page.
   assert.equal(await p.visible("#team-build"), false);
   assert.equal(await p.visible("#team-example"), false);
+  // Before you join, the later steps only say what they are for.
+  for (const id of ["#start-connect", "#plan-text", "#copy-next"]) assert.equal(await p.visible(id), false, id);
   await p.fill("#join-name", "Everyone");
   await p.click(/^Join the team$/);
   await see(p, "#join-problem", /Use another name/);
@@ -230,6 +232,10 @@ scenario("a new team: join, see the steps, then the plan arrives", async open =>
   await p.click(/^Join the team$/);
   await see(p, "#team-joined", /Maya \(you\), with Codex/);
   assert.equal(await p.visible("#join-form"), false);
+  assert.equal(await p.text("#step-join-title"), "You are in the team as Maya");
+  for (const id of ["#start-connect", "#plan-text", "#copy-next"]) assert.equal(await p.visible(id), true, id);
+  const filled = () => p.evaluate('[...document.querySelectorAll("#team-start .primary")].filter(button => button.checkVisibility()).map(button => button.id)');
+  assert.deepEqual(await filled(), ["copy-invite"]); // One main button: first the friends, then the plan.
   assert.deepEqual(empty.state.posts.at(-1), { body: { do: "join", name: "Maya", agent: "Codex" }, header: "1", type: "application/json" });
 
   // The plan: the page gives one text for the AI, and a plan with HTML stays text.
@@ -247,6 +253,7 @@ scenario("a new team: join, see the steps, then the plan arrives", async open =>
   empty.state.team = join(empty.state.team, { name: "Ben", agent: "Codex" });
   await p.click("#team-check"); // A check that brings news does not touch the text or the cursor.
   await see(p, "#team-joined", /Ben/);
+  assert.deepEqual(await filled(), ["copy-plan"]);
   assert.equal(await p.value("#plan-text"), plan);
   assert.equal(await p.evaluate("document.activeElement.id"), "plan-text");
   await p.click("#copy-plan");
@@ -265,7 +272,11 @@ ${plan}
   empty.state.team = setPlan(empty.state.team, { goal: "Water the plant", tasks: [{ title: "Read the sensor", files: ["sensor/"], done: "A value prints." }] });
   await p.click("#team-check");
   await p.wait("#team-build");
-  assert.match(await task(p, "T1"), /Ready/);
+  assert.match(await task(p, "T1"), /Ready to start/);
+  assert.match(await p.text(".task .facts"), /^Done when\s*A value prints\.$/); // The files are one step away.
+  assert.equal(await p.visible("#more-T1 dl"), false);
+  await p.click("#more-T1 summary");
+  assert.match(await p.text("#more-T1 dl"), /sensor\//);
   assert.match(await p.text("#team-verdict"), /Next: T1/);
   await p.click("#team-act");
   await until(() => p.evaluate('window.copied === "Do my next Runthrough task."'), "The words were not copied");
@@ -669,7 +680,7 @@ scenario("the left column shows what each person does now, and a phone leaves it
   await p.click("#team-check");
   await until(async () => (await railPeople(p)).length === 4, "The new person did not show");
   // T5 of Ana waits for T4 of Ben.
-  assert.deepEqual(await railPeople(p), ["Ben You Codex; T4 is ready", "Ana Claude Code; Waits for Ben", "Chloe Claude Code; Done", `${markup} Codex; No task yet`]);
+  assert.deepEqual(await railPeople(p), ["Ben You Codex; Can start T4", "Ana Claude Code; Waits for Ben", "Chloe Claude Code; Done", `${markup} Codex; No task yet`]);
   assert.equal(await p.evaluate('Boolean(window.ran || document.querySelector("#rail img"))'), false);
   await sizes(p, async width => assert.equal(await p.visible("#rail-team"), width > 960, width));
   await p.click('.views a[href="#demo"]');
