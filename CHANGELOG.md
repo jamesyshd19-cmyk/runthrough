@@ -43,7 +43,7 @@ A new look:
 - If somebody removes your task, you get a message. If somebody takes a person out, the whole team gets one.
 - The join command does not use a copy that was stopped in the middle. Before, the next commit could delete all files for the team.
 - An old Node.js, a wrong port or a computer without a browser gives one clear sentence. `--help` shows the commands.
-- `open`, `app` and `setup` take the folder of the project, for example `runthrough open plant-pal`. So npx does not start inside the project, where files of the team can change what runs.
+- `open`, `app` and `setup` take the folder of the project, for example `runthrough open plant-pal`. So npx does not start inside the project, where files of the team can change what runs. The page of your team shows them with the real name of your folder.
 - A very large plan does not stop the page for seconds any more.
 - Small faults of the look are gone: cut focus lines, clock digits that touched, arrows on the edge of a field, names that broke at a bad place, and lines that did not stand level.
 - The guide has a new part, [Stop using Runthrough](docs/build-together.md#stop-using-runthrough).

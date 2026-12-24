@@ -140,7 +140,7 @@ function draw() {
   $("team-problem").hidden = !problem;
   $("team-problem").textContent = problem && view ? `The last check failed, so this board can be old. ${problem}` : problem;
   $("team-empty").hidden = !view?.empty;
-  if (isLive) drawFolder(view?.repository);
+  if (isLive) drawFolder(view?.repository, view?.folder);
   const name = team?.name || view?.repository?.split("/").at(-1) || "";
   $("team-name").textContent = name || "Your team";
   nameProject("team", name);
@@ -676,9 +676,9 @@ function writeCommand(id, text) {
 }
 
 /** These commands end with the folder of the project. Without a name, it is the one of the example. */
-function drawFolder(repository) {
+function drawFolder(repository, folder) {
   const known = repositoryName(repository) || "ana/plant-pal";
-  for (const [id, word] of [["setup-run", "open"], ["setup-board", "open"], ["app-command", "app"]]) writeCommand(id, folderCommand(word, known));
+  for (const [id, word] of [["setup-run", "open"], ["setup-board", "open"], ["app-command", "app"]]) writeCommand(id, folderCommand(word, known, folder));
 }
 
 function openSetup() {

@@ -1,10 +1,11 @@
 // One person, in one repository: joins the rules in src/team.js to Git.
 // The assistant's tools and the page on this computer both use it, so they always agree.
 import { createHash } from "node:crypto";
+import { basename } from "node:path";
 import {
   TeamError, addTask, checkBranch, checkName, checkSeen, findPerson, findTask, finish, hand, isAllMerged, isFileOf, join, leave, list, nextTask, isPackageFile, numbersOf, packagesOfOthers, release, removeTask, reopen, say, setPlan, start, startersOf, strayFiles, under, waitsFor,
 } from "../../src/team.js";
-import { linesTo } from "./connect.mjs";
+import { folderWord, linesTo } from "./connect.mjs";
 import { findRemote, openBranches, openProject, openRepository, repositoryOf } from "./git.mjs";
 
 const ME = "runthrough.me";
@@ -21,6 +22,8 @@ export function openSession(folder = process.cwd()) {
     if (!name) throw new TeamError("Join the team first. Say who you are, for example Maya.");
     return name;
   }
+  let folderName;
+  const nameOfFolder = async () => folderName ??= folderWord(basename(await git(["rev-parse", "--show-toplevel"])));
   const theTeam = (team) => team ?? (() => { throw new TeamError("This repository has no team yet. The first person joins, then the others."); })();
 
   /**
@@ -51,15 +54,15 @@ export function openSession(folder = process.cwd()) {
   let hasFinished = false;
   const readAll = async () => (hasFinished ? both() : { team: await project.read() });
 
-  /** All that the board needs. `maxAge` allows an older answer about merges. `merged` has the finished tasks whose work is in the main branch, and `newer` the ones that would be there too, but with newer work on the branch. `inside` has the open ones that come with the branch of another open task. `empty` is true when nobody can start yet. */
+  /** All that the board needs. `maxAge` allows an older answer about merges. `merged` has the finished tasks whose work is in the main branch, and `newer` the ones that would be there too, but with newer work on the branch. `inside` has the open ones that come with the branch of another open task. `empty` is true when nobody can start yet. `folder` is the name of this copy for a command, and it can be different from the name on GitHub. */
   async function view(known, { maxAge = 0 } = {}) {
     const { team, look } = known || maxAge ? { team: known ?? await project.read() } : await readAll();
     const name = await who();
     const remote = await findRemote(git), address = await git(["remote", "get-url", remote]);
     const isMember = Boolean(team?.people.some((person) => person.name === name));
-    const [{ merged, newer, inside }, empty] = await Promise.all([mergedTasks(team, { maxAge, found: look }), isEmpty()]);
+    const [{ merged, newer, inside }, empty, inThisFolder] = await Promise.all([mergedTasks(team, { maxAge, found: look }), isEmpty(), nameOfFolder()]);
     return {
-      me: isMember ? name : "", repository: repositoryOf(address), team,
+      me: isMember ? name : "", repository: repositoryOf(address), folder: inThisFolder, team,
       merged, newer, inside, empty, main: team && isAllMerged(team, merged) ? await branches.mainName() : "",
       waits: Object.fromEntries((team?.tasks ?? []).map((task) => [task.id, waitsFor(team, task)]).filter(([, needs]) => needs.length)),
       next: team && isMember ? nextTask(team, name)?.id ?? "" : "",

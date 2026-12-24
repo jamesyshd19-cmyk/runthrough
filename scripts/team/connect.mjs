@@ -116,6 +116,13 @@ export function linesIn(folder, ...commands) {
   return `with these lines${way.length ? "" : `, in the folder ${folder}`}:\n  ${[...way, ...commands].join("\n  ")}`;
 }
 
+/** The name of a folder as exactly one word of a command, for the page. Inside of these quotation marks, a terminal changes nothing. (The Command Prompt of Windows still reads a name such as %TEMP%.) */
+export function folderWord(name, isWindows = process.platform === "win32") {
+  if (/^\w[\w.-]*$/.test(name)) return name;
+  const path = name.startsWith("-") ? `./${name}` : name; // A folder with the name "--remove" is not an option.
+  return isWindows ? `"${path}"` : `'${path.replaceAll("'", "'\\''")}'`;
+}
+
 /** How a person opens the board by hand. Never from inside the project: npx reads settings of the folder in which it starts, and a teammate can push them. */
 export function boardLines(folder) {
   const name = basename(folder), canType = linesTo(name).length > 0;

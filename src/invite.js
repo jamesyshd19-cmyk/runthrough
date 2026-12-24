@@ -21,8 +21,8 @@ export function repositoryName(value) {
 
 export const joinCommand = (repository) => `npx -y ${RUNTHROUGH} join ${readRepository(repository).full}`;
 
-/** For the folder in which the person joined. The copy in it has the name of the project. `word` is "open" or "app". */
-export const folderCommand = (word, repository) => `npx -y ${RUNTHROUGH} ${word} ${readRepository(repository).name}`;
+/** For the place where the folder of the project is. The join command gives it the name of the project; the page of a team knows its real name. `word` is "open" or "app". */
+export const folderCommand = (word, repository, folder = readRepository(repository).name) => `npx -y ${RUNTHROUGH} ${word} ${folder}`;
 
 /**
  * The page that shows a friend each step. A browser does not send the part after "#", so no server learns the

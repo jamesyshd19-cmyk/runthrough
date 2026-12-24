@@ -3,7 +3,7 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { checkName, checkSeen, emptyTeam, finish, hand, join, nextTask, reopen, release, removeTask, say, seenTask, setPlan, start, waitsFor } from "../src/team.js";
-import { folderCommand, invitation, joinCommand, joinPage } from "../src/invite.js";
+import { invitation, joinCommand, joinPage } from "../src/invite.js";
 import { exampleTeam } from "../src/team-example.js";
 import { scenario, until } from "./browser.js";
 import { controls } from "./controls.js";
@@ -11,8 +11,8 @@ import { controls } from "./controls.js";
 const root = new URL("../", import.meta.url);
 
 /** The page as the server on a person's computer gives it, and /api/team with the real rules but without Git. `website` gives the public page. */
-function teamServer({ team = null, me = "", merged = [], empty = false, website = false, repository = "team/garden" } = {}) {
-  const state = { team, me, merged, empty, repository, problem: "", gets: 0, posts: [], work: { isMine: false, isThere: true, isSafe: true, here: "", commands: [] } };
+function teamServer({ team = null, me = "", merged = [], empty = false, website = false, repository = "team/garden", folder = "garden" } = {}) {
+  const state = { team, me, merged, empty, repository, folder, problem: "", gets: 0, posts: [], work: { isMine: false, isThere: true, isSafe: true, here: "", commands: [] } };
   const actions = {
     join: ({ name, agent, again }) => { checkName(state.team ?? emptyTeam(), name, { before: state.me, again }); state.team = join(state.team ?? emptyTeam("Garden"), { name, agent }); state.me = name; },
     say: (values) => { state.team = say(state.team, { from: state.me, ...values }, Date.now()); },
@@ -22,7 +22,7 @@ function teamServer({ team = null, me = "", merged = [], empty = false, website 
     remove: ({ task }) => { state.team = removeTask(state.team, task); },
   };
   const answer = () => state.problem ? { ok: false, problem: state.problem } : {
-    ok: true, me: state.me, repository: state.repository, team: state.team, merged: state.merged, empty: state.empty, isPublic: state.isPublic, checkedAt: Date.now(),
+    ok: true, me: state.me, repository: state.repository, folder: state.folder, team: state.team, merged: state.merged, empty: state.empty, isPublic: state.isPublic, checkedAt: Date.now(),
     waits: Object.fromEntries((state.team?.tasks ?? []).map(task => [task.id, waitsFor(state.team, task)]).filter(([, needs]) => needs.length)),
     next: state.me ? nextTask(state.team, state.me)?.id ?? "" : "",
   };
@@ -843,7 +843,7 @@ scenario("on a phone, the setup of the website sends its link to a computer firs
   assert.equal(await copying.evaluate("window.copied"), `${copying.url}#start`);
 }, visitor.serve);
 
-const inviting = teamServer();
+const inviting = teamServer({ folder: "my-copy" });
 scenario("the first step invites friends, and after the plan a button opens the same invitation", async open => {
   const p = controls(await open(goodClipboard));
   await p.go(p.url);
@@ -893,8 +893,8 @@ scenario("the first step invites friends, and after the plan a button opens the 
   // The team's page keeps the commands that connect an AI by hand.
   await p.click("#team-connect");
   assert.equal(await p.visible("#setup-repository"), false);
-  assert.equal(await p.text("#setup-run"), folderCommand("open", "team/garden")); // The project of this team, and not of the example.
-  assert.equal(await p.evaluate('document.querySelector("#app-command").textContent'), folderCommand("app", "team/garden"));
+  assert.equal(await p.text("#setup-run"), "npx -y github:jamesyshd19-cmyk/runthrough open my-copy"); // The real folder: not the example, and not the name on GitHub.
+  assert.equal(await p.evaluate('document.querySelector("#app-command").textContent'), "npx -y github:jamesyshd19-cmyk/runthrough app my-copy");
   await p.click("#copy-codex");
   await until(() => p.evaluate('/^codex mcp add runthrough/.test(window.copied)'), "The command was not copied");
 }, inviting.serve);
