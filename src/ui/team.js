@@ -318,6 +318,7 @@ function openTaskDialog(id) {
   $("task-all").checked = false;
   $("task-problem").hidden = true;
   $("save-status").textContent = "";
+  showSave(false);
   drawTaskDialog();
   $("task-dialog").showModal();
 }
@@ -339,16 +340,29 @@ function drawWork() {
   const isOpen = task && task.state !== "done";
   const isMyTurn = Boolean(isOpen && task.state === "doing" && task.owner === view.me);
   const isMine = Boolean(isOpen && work?.isMine) || isMyTurn;
-  $("task-save").hidden = !isMine;
+  // Known before the answer, so that the answer moves nothing.
+  const hasWork = Boolean(isOpen && (task.state === "doing" || task.branch));
+  if (!hasWork) showSave(false);
+  $("task-save").hidden = !hasWork;
   $("task-ways").hidden = !isMyTurn;
-  const { title, about, lines, place = "" } = isMine ? savedWords(work, task.id) : { title: "", about: "", lines: "" };
+  const { title, about, lines = "", place = "" } = !hasWork ? { title: "", about: "" } : isMine ? savedWords(work, task.id) : theirWork(work, task);
+  const isUnsaved = Boolean(work?.ok && !(isMine ? work.isSafe : work.isThere));
+  $("task-save").classList.toggle("is-unsaved", isUnsaved);
+  $("save-show").classList.toggle("primary", isUnsaved && $("save-more").hidden);
+  $("save-show").disabled = !work;
+  setText("save-show", $("save-more").hidden ? isUnsaved || !work ? "Show how" : "Read more" : "Back");
   if ($("save-lines").textContent !== lines) $("save-status").textContent = "";
   setText("save-title", title);
   setText("save-about", about);
   setText("save-lines", lines);
   setText("save-place", place);
   $("save-box").hidden = !lines;
-  setText("task-there", isOpen && work?.ok && !isMine && task.state === "doing" ? theirWork(work, task) : "");
+}
+
+/** The rest of the window goes away in the meantime: a later answer can then move no button under a finger. */
+function showSave(isShown) {
+  $("save-more").hidden = !isShown;
+  for (const id of ["task-facts", "task-ways", "task-form"]) $(id).classList.toggle("is-away", isShown);
 }
 
 /** The other open tasks of the same person. A person who leaves can give them all in one step. */
@@ -381,6 +395,7 @@ function drawTaskDialog() {
   const others = view.team.people.filter(({ name }) => name !== task.owner).map(({ name }) => [name, name]);
   fillSelect($("task-to"), others);
   $("task-hand").hidden = state === "done" || !others.length;
+  $("way-give").hidden = !others.length;
   const rest = restOf(task);
   // The tick is a yes for exactly the tasks that the person sees. If they change on the board, the person decides again.
   const all = $("task-all"), seen = `${task.owner}: ${[task, ...rest].map((item) => `${item.id} ${item.state} ${item.startedAt}`).join()}`;
@@ -632,6 +647,12 @@ function connectForms() {
   $("task-all").addEventListener("change", () => {
     $("task-problem").hidden = true; // It was about the other choice.
     drawTaskDialog();
+  });
+  $("save-show").addEventListener("click", () => {
+    showSave($("save-more").hidden);
+    drawWork();
+    $("task-dialog").scrollTop = 0;
+    if (!$("save-more").hidden) $("save-about").focus(); // A screen reader reads it, and the next Tab goes to “Copy”.
   });
   $("copy-save").addEventListener("click", () => copy($("save-lines").textContent, $("save-status"), $("save-lines")));
   $("task-dialog").addEventListener("close", () => { if (!$("task-dialog").open) openTask = ""; });

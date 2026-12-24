@@ -127,10 +127,15 @@ export function savedWords(work, id) {
   };
 }
 
-/** The same for a task of somebody else. */
-export const theirWork = ({ isThere }, { id, owner }) => (isThere
-  ? `GitHub has a branch for this task. The next person goes on from it. Newer work can still be only on the computer of ${owner}.`
-  : `GitHub has no branch for this task yet. Ask ${owner} first to open their Build page and open ${id}. It shows how to save the work without an AI. If that is not possible, the next person can decide to begin again.`);
+/** The same for a task that is not on this computer. */
+export function theirWork(work, { id, owner, state }) {
+  if (!work) return { title: "Looking at the work…", about: "" };
+  if (!work.ok) return { title: "Runthrough cannot see if the work is on GitHub", about: work.problem };
+  const who = state === "doing" ? owner : "the person who started it";
+  return work.isThere
+    ? { title: "GitHub has a branch for this task", about: `The next person goes on from it. Newer work can still be only on the computer of ${who}.` }
+    : { title: "GitHub has no branch for this task yet", about: `Ask ${who} first to open their Build page and open ${id}. It shows how to save the work without an AI. If that is not possible, the next person can decide to begin again.` };
+}
 
 /** “T2 is ready” belongs to T2. The first name of a task in a message counts. A name without a number, for example UI, can also be a normal word, so it needs its capitals. */
 export const taskIn = (text, tasks) => (text.match(/[a-z0-9]+/gi) ?? [])

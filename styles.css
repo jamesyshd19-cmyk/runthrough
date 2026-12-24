@@ -423,19 +423,26 @@ legend { font-weight: 800; }
   #task-dialog[open] { animation-name: slide; }
   @keyframes slide { from { opacity: 0; transform: translateX(4rem); } }
 }
-#task-form, .task-save { margin-top: 1.5rem; }
+#task-dialog { margin-top: .75rem; } /* From the top, so that a longer text moves nothing above it. */
+#task-form, .task-ways { margin-top: 1.5rem; }
+.is-away { display: none !important; }
+/* The title has space for the longest answer. */
+.task-save { display: grid; grid-template-columns: minmax(0, 1fr) 7.5rem; gap: .6rem 1rem; align-items: center; margin-block: 1rem; padding: .75rem .75rem .75rem 1.2rem; background: #fff; border-radius: 1.75rem; }
+.task-save.is-unsaved { background: var(--sun); }
+#save-words { display: grid; align-items: center; min-height: 2.7rem; }
 /* A long window goes on below its edge, and the last line fades there. */
 dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after { position: sticky; bottom: calc(-1 * var(--pad)); display: block; height: 2.25rem; margin: 0 calc(-1 * var(--pad)) calc(-1 * var(--pad)); background: linear-gradient(transparent, var(--cream)); content: ""; pointer-events: none; }
 #task-form .actions { position: static; margin: 0; padding: 0; background: none; } /* Above these buttons is the choice of the person, so nothing may cover it. */
-:is(.task-save, #save-words) > * + *:not(:empty) { margin-top: .5rem; }
+:is(.task-ways, #save-more) > * + *:not(:empty) { margin-top: .5rem; }
 .task-hand { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .6rem; align-items: end; }
-.task-rest, .task-rest:not([hidden]) + button { grid-column: 1 / -1; justify-self: start; } /* The button comes after the last choice. */
+.task-rest, .task-rest:not([hidden]) + button { grid-column: 1 / -1; justify-self: start; }
+.task-hand > div:has(+ :not([hidden])) { grid-column: 1 / -1; } /* The button comes after the last choice. */
 #save-box { flex-wrap: wrap; align-items: start; border-radius: 22px; }
 #save-lines { flex: 1 1 16rem; padding-block: .7rem; white-space: pre-line; }
 #save-place { font: var(--mono); white-space: pre-line; overflow-wrap: anywhere; }
-#save-about { overflow-wrap: anywhere; } /* It can have names of files. */
+#save-about, #task-about, .message-top b { overflow-wrap: anywhere; } /* A name of a file or a person can be one long word. */
+#task-to { text-overflow: ellipsis; }
 .ways { display: grid; gap: .5rem; }
-#task-there:not(:empty) { margin-top: .6rem; }
 
 .plan-list, .choices { display: grid; gap: .6rem; }
 .plan-list li { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; justify-content: space-between; padding: 1rem 1.15rem; background: #fff; border-radius: 24px; }
@@ -616,6 +623,9 @@ dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after {
 
   dialog { --pad: 1.25rem; border-radius: 28px; }
   dialog .actions button { padding-inline: 1rem; }
+  #task-dialog h2 { font-size: 1.5rem; }
+  #task-face .marble { width: 2.75rem; }
+  .task-save { grid-template-columns: minmax(0, 1fr); padding: 1rem; }
 
   .keys { display: none; }
   .stage-top { font-size: 1.0625rem; }
@@ -629,6 +639,9 @@ dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after {
 }
 @media (max-width: 40rem) and (max-height: 45rem) { .stage-next:not(.stage-trigger) { -webkit-line-clamp: 1; } } /* The words to say need the space. */
 @media (max-width: 24rem) {
+  /* The title of a task gets the full width, so that no normal word breaks. */
+  #task-dialog .dialog-top { flex-wrap: wrap; gap: .5rem; }
+  #task-dialog h2 { flex-basis: 100%; order: 1; padding: 0; }
   .parts a { padding-inline: .3rem; font-size: .875rem; }
   .tube div:has(> :nth-child(5)) :is(.marble, i) { width: 1.65rem; height: 1.65rem; }
   .stage-actions button { font-size: .9375rem; white-space: nowrap; }
