@@ -462,8 +462,8 @@ export function spareTasks(team, name, merged = []) {
 /** What is weak in a division, although no work crosses: uneven time, many tasks for one person, and people who cannot start. People decide if it is good. */
 export function weakPoints(team) {
   const rows = team.people.map(({ name }) => ({ name, minutes: minutesOf(team, name), tasks: team.tasks.filter((task) => same(task.owner, name)) })).filter(({ tasks }) => tasks.length);
-  if (rows.length < 2) return [];
-  const [least, ...more] = [...rows].sort((a, b) => a.minutes - b.minutes), most = more.at(-1);
+  if (team.people.length < 2 || !rows.length) return []; // A person alone has every task. The assistant says that in other words.
+  const byTime = [...rows].sort((a, b) => a.minutes - b.minutes), least = byTime[0], most = byTime.at(-1);
   const many = rows.filter(({ tasks }) => tasks.length > 2), late = rows.filter(({ tasks }) => tasks.every((task) => task.needs.length));
   return [
     ...(most.minutes - least.minutes >= 30 && most.minutes > least.minutes * 1.5 ? [`The time is not even: ${most.name} has ${most.minutes} minutes, and ${least.name} has ${least.minutes}.`] : []),
