@@ -76,6 +76,7 @@ before(() => {
   writeFileSync(env.GIT_CONFIG_GLOBAL, `[user]\n name = Test\n email = test@example.com\n[init]\n defaultBranch = main\n[url "${pathToFileURL(join(root, "hub")).href}/"]\n insteadOf = https://github.com/\n`);
   program("claude");
   program("codex");
+  program("npx"); // The real one would download Runthrough.
 });
 after(() => rm(root, { recursive: true, force: true, maxRetries: 10 }));
 
@@ -129,7 +130,7 @@ describe("runthrough join", { concurrency: 1 }, () => {
     assert.deepEqual(people("plant-pal"), ["Ben, Claude Code"]);
     const copy = join(root, "ben", "plant-pal");
     assert.equal(readFileSync(join(copy, "README.md"), "utf8").trim(), "Plants");
-    assert.deepEqual(ben.calls, [["claude", copy, "mcp", "add", "--scope", "local", "runthrough", "--", ...start], ["claude", copy, "Show the Runthrough team status."]]);
+    assert.deepEqual(ben.calls, [["claude", copy, "mcp", "add", "--scope", "local", "runthrough", "--", ...start], ["npx", root, "-y", address, "help"], ["claude", copy, "Show the Runthrough team status."]]);
   });
 
   test("the same command again uses the same copy and remembers the name", async () => {
@@ -144,6 +145,8 @@ describe("runthrough join", { concurrency: 1 }, () => {
   test("Codex gets its command outside the project, so that it reads no settings of the repository", async () => {
     const { calls: [call] } = await run("ben", ["join", "ana/plant-pal"], ["", "2", "y", "y", "n"]);
     assert.deepEqual(call, ["codex", root, "mcp", "add", "runthrough", "--", ...start]);
+    const { calls: started } = await run("ben", ["join", "ana/plant-pal"], ["", "2", "y", "y", "y"]);
+    assert.deepEqual(started.at(-1), ["codex", join(root, "ben", "plant-pal"), "-c", "mcp_optional_startup_grace_ms=0", "Show the Runthrough team status."]); // It waits for the tools of the team.
   });
 
   test("nothing changes before the person agrees", async () => {
@@ -346,7 +349,7 @@ describe("runthrough join", { concurrency: 1 }, () => {
     for (const name of ["git", "claude", "codex"]) program(name, { folder: own, label: `the ${name} of the repository` });
     const { text, calls } = await run("ben/plant-pal", ["join", "ana/plant-pal"], ["Ben", "1", "y", "y", "y"], { PATH: [own, "node_modules/.bin", env.PATH].join(delimiter) });
     assert.match(text, /You are in the team/);
-    assert.deepEqual(calls.map(([name]) => name), ["claude", "claude"]);
+    assert.deepEqual(calls.map(([name]) => name), ["claude", "npx", "claude"]);
     const place = (...names) => join(root, ...names, "node_modules", ".bin");
     const kept = [place("cache", "_npx", "1"), join(root, "bin")];
     assert.equal(withoutProjectPrograms([place("ben", "plant-pal"), place("ben"), ".", "", ...kept].join(delimiter), join(root, "ben", "plant-pal")), kept.join(delimiter));
@@ -676,7 +679,7 @@ describe("runthrough setup", () => {
     git("made/setup", "push", "-q", "origin", "HEAD:main");
     // On Windows, Claude Code needs its own command.
     const friend = await run("dan", ["join", "ana/setup"], ["Dan", "1", "y", "n"]);
-    if (!isWindows) { assert.match(friend.text, /connects through the team's repository/); assert.deepEqual(friend.calls, []); }
+    if (!isWindows) { assert.match(friend.text, /connects through the team's repository/); assert.deepEqual(friend.calls.map(([name]) => name), ["npx"]); }
   });
 
   test("if one AI is connected already, the other one gets the same version", async () => {

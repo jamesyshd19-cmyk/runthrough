@@ -142,6 +142,17 @@ async function hasFiles(path) {
   return isStarted();
 }
 
+/** An AI waits only some seconds for its tools. On slow Wi-Fi, the first download takes longer. So it comes now, and a problem here changes nothing. */
+async function prepare(talk, address) {
+  const npx = findProgram("npx");
+  if (!npx) return;
+  talk.say("Getting the tools for your AI. On slow Wi-Fi this takes a minute.");
+  await runProgram(npx, ["-y", address, "help"], { cwd: homedir(), timeout: 120_000 });
+}
+
+/** Without this, Codex starts after one second, also when the tools of the team are not there yet. */
+const START = { claude: [], codex: ["-c", "mcp_optional_startup_grace_ms=0"] };
+
 /** Connects the AI, or shows how. A problem here does not undo the join. */
 async function connect(talk, { ai, name, program }, path) {
   const files = readProjectFiles(path);
@@ -154,7 +165,9 @@ async function connect(talk, { ai, name, program }, path) {
   const byProject = files[ai];
   if (byProject === "strange") throw new TeamError(`Stop: this repository has a "runthrough" entry for ${AI_NAMES[ai]} that can start another program. Do not start ${AI_NAMES[ai]} in ${path} before your team has looked at it.`);
   if (byProject === "connected" && process.platform !== "win32") {
-    talk.say(`✓ ${AI_NAMES[ai]} connects through the team's repository, with this command:\n  npx -y ${ai === "claude" ? files.addresses[0] : files.addresses.at(-1)}\n  At the first start, it asks if you trust the folder and what it starts.`);
+    const address = ai === "claude" ? files.addresses[0] : files.addresses.at(-1);
+    await prepare(talk, address);
+    talk.say(`✓ ${AI_NAMES[ai]} connects through the team's repository, with this command:\n  npx -y ${address}\n  At the first start, it asks if you trust the folder and what it starts.`);
     return true;
   }
   const words = connectWords(ai);
@@ -162,7 +175,7 @@ async function connect(talk, { ai, name, program }, path) {
   if (await talk.agree("Run it now?")) {
     // Codex runs outside the project, so that it reads no settings of the repository.
     const { ok, text } = await runProgram(program, words, { cwd: ai === "claude" ? path : homedir() });
-    if (ok) { talk.say(`✓ ${AI_NAMES[ai]} is connected`); return true; }
+    if (ok) { await prepare(talk, packageAddress()); talk.say(`✓ ${AI_NAMES[ai]} is connected`); return true; }
     if (/already exists/i.test(text)) { talk.say(`✓ ${AI_NAMES[ai]} has an entry with the name "runthrough" already. To see what it starts: ${ai} mcp get runthrough`); return true; }
     talk.say(`! ${AI_NAMES[ai]} did not take it: ${text.trim().split("\n").at(-1).slice(0, 200)}`);
   }
@@ -224,7 +237,7 @@ export async function joinCommand(repositoryText, { folder = process.cwd(), inpu
     }
     if (!isConnected || !await talk.agree(`Start ${AI_NAMES[chosen.ai]} here now, and ask it: "${words}"`)) return talk.say(byHand);
     talk.close();
-    const { ok } = await runProgram(chosen.program, [words], { cwd: copy.path, show: true });
+    const { ok } = await runProgram(chosen.program, [...START[chosen.ai], words], { cwd: copy.path, show: true });
     if (!ok) talk.say(byHand);
   } finally {
     talk.close();

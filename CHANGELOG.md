@@ -37,6 +37,8 @@ A new look:
 - A person whose task went to somebody else hears how to save their work.
 - `plan_work` gives a hint if no task has the package file.
 - A link to your demo plan opens for each teammate, also when you copy it on the page of your own computer. It has your speaker notes, questions and submission only if you tick that.
+- On slow Wi-Fi, Codex could start without the team tools. Now the join command gets them first, and Codex waits for them.
+- When a task ends, the AI hears which planned files its branch does not have.
 - The guides say what the team tools read and send, that old messages and removed tasks stay in Git, and how to bring back a shared plan that nobody can read.
 - The page says if GitHub shows your repository to everyone, and so who can read the plan. The guide has a new part, [At a hackathon, on the same Wi-Fi](docs/build-together.md#at-a-hackathon-on-the-same-wi-fi).
 - When you come back to the page after a merge, it shows the merge at once.

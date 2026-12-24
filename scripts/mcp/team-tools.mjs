@@ -274,7 +274,7 @@ const calls = {
   async finish_task(session, values) {
     // An old session of the same person could finish a new task by mistake.
     if (!values.task) throw new TeamError("Say which task is done, for example T2.");
-    const { team, task, link, others, unplanned, open } = await session.finishTask(values);
+    const { team, task, link, others, unplanned, open, absent } = await session.finishTask(values);
     const { me, ...code } = await look(session, team);
     const free = team.tasks.filter((other) => other.state === "todo" && other.needs.includes(task.id) && !waitsFor(team, other).length);
     return [
@@ -282,6 +282,7 @@ const calls = {
       free.length && `Ready now: ${free.map((other) => `${other.id} (${other.owner})`).join(", ")}.`,
       task.commit && `The team uses exactly the commit ${task.commit.slice(0, 7)} of ${task.branch}. A later commit on this branch does not reach the next tasks. For a repair, ask the user, and then use change_task: open_again, or add if another task builds on ${task.id} already.`,
       open.length && `These files are not committed, so they are only on this computer: ${some(open)}. Tell the user. The team does not have them.`,
+      absent.length && `The plan names these files for ${task.id}, but the branch does not have them: ${some(absent)}. Tell the user. If the team needs them, use change_task: open_again.`,
       others.length && `This branch also changes files of other tasks: ${others.slice(0, 10).map(({ file, id, owner }) => `${filesOf([file])} (${id}, ${owner})`).join(", ")}. Tell the user${others.some(({ owner }) => owner !== me) ? ", and tell the owner with send_message" : ""}.`,
       unplanned.length && `These files were in no task: ${some(unplanned)}. Tell the user.`,
       link && `The user can open a pull request here: ${link}\nThe best way to merge it is “Create a merge commit”. After “Squash and merge”, a branch that builds on this work can conflict.`,
