@@ -22,6 +22,7 @@ const GIVE = "Paste it into your AI, in the folder of your project. It shows you
 const NEXT = "Do my next Runthrough task.";
 const TEST = "Show the Runthrough team status.";
 
+let demoIsPlanned = false;
 let view = null;      // The last answer of the server, or the example.
 let problem = "";     // Why the last check failed. The board stays as it was.
 let isChecking = false;
@@ -117,16 +118,18 @@ function draw() {
     : "This is an example. The page sends nothing.";
 
   // The form keeps its text, because it only moves between the first step and its own place.
-  const place = team && hasTasks ? $("team-join") : $("join-place");
-  $("team-join").hidden = !view || isMember || !hasTasks;
+  const hasLanes = hasTasks || currentView() === "build";
+  const place = hasLanes ? $("team-join") : $("join-place");
+  $("team-join").hidden = !view || isMember || !hasLanes;
   if ($("join-form").parentElement !== place) keepFocus(() => place.append($("join-form")));
   $("join-form").hidden = isMember;
   $("team-start").hidden = !view || hasTasks;
   $("team-joined").hidden = !isLive || !team?.people.length;
-  $("team-build").hidden = $("team-plan").hidden = !hasTasks;
-  $("team-alone").textContent = isLive && hasTasks ? aloneNote(view) : "";
+  $("team-plan").hidden = !hasTasks;
+  $("team-build").hidden = !team?.people.length;
+  $("team-alone").textContent = !hasTasks ? "Each person has a lane. The tasks come with the plan." : isLive ? aloneNote(view) : "";
   $("team-invite").hidden = !isMember;
-  $("team-messages").hidden = currentView() !== "build" && (hasTasks || !team?.messages.length);
+  $("team-messages").hidden = hasTasks ? currentView() !== "build" : !team?.messages.length;
   $("team-line").hidden = !isLive || !view;
   $("say-form").hidden = !isLive || !isMember;
   drawDemoLink();
@@ -279,20 +282,24 @@ function drawChecked() {
   else $("team-checked").textContent = "";
 }
 
-/** A team with people and a demo plan with nothing in it: one button joins the two. */
+/** A demo plan with nothing in it starts with the goal and the people of the team. After “Undo”, a button does the same. */
 function drawDemoLink() {
-  $("team-demo").hidden = !isLive || currentView() !== "demo" || !view?.team?.tasks.length || !isNewDemo(app.plan);
+  const isEmpty = isLive && currentView() === "demo" && Boolean(view?.team?.tasks.length) && isNewDemo(app.plan);
+  $("team-demo").hidden = !isEmpty;
+  if (!isEmpty || demoIsPlanned) return;
+  demoIsPlanned = true;
+  fillDemo();
 }
 
 /** Nobody changed anything in this demo, also no time and no number of steps. */
 const isNewDemo = (plan) => !hasContent(plan) && !plan.runs.length && plan.steps.every((step, index) => index === 0 && step.seconds === createStep().seconds);
 
-function planDemo() {
+function fillDemo() {
   const { team } = view;
   const steps = team.people.slice(0, LIMITS.steps).map(({ name }) => createStep({ owner: name }));
   replaceWithUndo({ ...app.plan, name: team.name.slice(0, LIMITS.shortText), moment: team.goal.slice(0, LIMITS.longText), steps }, "The demo has the goal and the people of the team.");
-  openView("demo", `title-${steps[0].id}`);
 }
+
 
 // ---------- One task ----------
 
@@ -524,7 +531,7 @@ function connectInvite() {
 }
 
 function connectCopy(buttonId, sourceId, text, statusId) {
-  $(sourceId).textContent = text;
+  $(sourceId).replaceChildren(...text.split(/( )/).map((word) => (word.length > 1 && word.length < 12 ? make("span", { className: "whole", text: word }) : word))); // “-y” never breaks into two lines.
   $(buttonId).addEventListener("click", () => copy(text, $(statusId), $(sourceId)));
 }
 
@@ -554,7 +561,7 @@ export function openApp() {
 
 /** After the setup, a reload shows the board. It is not a new step in the history, so Back leaves the page. */
 function leaveStart() {
-  if (["#start", "#install"].includes(location.hash)) history.replaceState(null, "", `${location.pathname}${location.search}#build`);
+  if (["#start", "#install"].includes(location.hash)) history.replaceState(null, "", `${location.pathname}${location.search}${view?.team?.tasks.length ? "#build" : ""}`);
 }
 
 function act() {
@@ -563,7 +570,12 @@ function act() {
     case "invite": openView("plan"); copyInvitation(); break;
     case "merge": $("merge-list").querySelector("a")?.click(); break;
     case "next": copy(NEXT, $("team-copied")); break;
-    case "demo": isLive && isNewDemo(app.plan) ? planDemo() : openView("demo"); break;
+    case "demo": openView("demo"); break;
+    case "write":
+      openView("build");
+      $("say-to").value = nextThing(view, Date.now()).to;
+      $("say-text").focus();
+      break;
     case "check": check(); break;
     case "stopped": openTaskDialog(view.next); break;
   }
@@ -639,7 +651,10 @@ export function connectTeam() {
   $("app-remove").textContent = "--remove";
   $("team-act").addEventListener("click", act);
   $("team-check").addEventListener("click", check);
-  $("team-to-demo").addEventListener("click", planDemo);
+  $("team-to-demo").addEventListener("click", () => {
+    fillDemo();
+    $(`title-${app.plan.steps[0].id}`).focus();
+  });
   $("team-unread").addEventListener("click", () => {
     openView("build");
     $("messages-heading").focus();

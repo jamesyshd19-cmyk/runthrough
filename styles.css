@@ -50,6 +50,7 @@ p { text-wrap: pretty; }
 a { color: inherit; text-decoration-thickness: 2px; text-underline-offset: .2em; }
 b { font-weight: 800; }
 code { font: var(--mono); overflow-wrap: anywhere; }
+.whole { white-space: nowrap; }
 
 button, input, textarea, select { font: inherit; color: inherit; }
 label { font-weight: 700; }
@@ -99,6 +100,8 @@ button:disabled { opacity: .5; cursor: not-allowed; transform: none; }
 .top { display: flex; gap: 1rem; align-items: center; justify-content: space-between; padding: 1.1rem var(--side) 0; background: var(--sun); }
 .wordmark { font-size: 1.5rem; font-weight: 900; letter-spacing: -.05em; }
 .wordmark, .wordmark a { display: flex; gap: .55rem; align-items: center; text-decoration: none; }
+.not-started { position: absolute; inset: 7rem var(--side) auto; animation: appear 0s 5s backwards; } /* Only if a file did not arrive in five seconds. */
+@keyframes appear { from { visibility: hidden; } }
 .wordmark img { width: 2.75rem; height: 2.75rem; }
 .views, .parts { display: flex; gap: .15rem; padding: .25rem; background: var(--soft); border-radius: 99px; }
 :is(.views, .parts) a { display: flex; gap: .4rem; align-items: center; min-height: var(--control); padding: 0 1.25rem; font-weight: 800; text-decoration: none; border-radius: 99px; }
@@ -240,7 +243,7 @@ summary { width: fit-content; min-height: var(--control); padding-block: calc((v
 #team-start { max-width: 46rem; }
 
 /* Steps with a number. A finished step has a check. A step that must wait is only its title. */
-.ai-steps { display: grid; gap: 1.5rem; counter-reset: step; }
+.ai-steps { display: grid; gap: 1.5rem; margin-top: 1.75rem; counter-reset: step; }
 .ai-steps > li { position: relative; min-width: 0; padding-left: 3.5rem; counter-increment: step; }
 .ai-steps > li::before { position: absolute; top: -.3rem; left: 0; width: 2.4rem; height: 2.4rem; color: #fff; background: var(--ink); border-radius: 50%; font-weight: 900; line-height: 2.4rem; text-align: center; content: counter(step); }
 .ai-steps h3 { font-size: 1.25rem; line-height: 1.8rem; }
@@ -382,7 +385,7 @@ th, td { padding: .6rem .6rem .6rem 0; text-align: left; vertical-align: top; bo
 /* Undo is easy to reach, and never on top of the field in use. */
 .message-bar { position: fixed; right: 0; bottom: calc(1rem + env(safe-area-inset-bottom)); left: 0; z-index: 5; display: grid; justify-items: center; padding-inline: 1rem; pointer-events: none; }
 .message { display: flex; gap: .5rem; align-items: center; max-width: 100%; padding: .35rem .35rem .35rem 1.35rem; color: #fff; background: var(--ink); border-radius: 1.9rem; box-shadow: 0 12px 34px -10px rgb(27 20 48 / .55); font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; pointer-events: auto; }
-.message #undo { color: var(--ink); background: var(--sun); }
+.message #undo { flex: none; white-space: nowrap; color: var(--ink); background: var(--sun); }
 .message :focus-visible { outline-color: var(--sun); }
 :root:has(#message:not([hidden])) { scroll-padding-bottom: 7rem; }
 
@@ -415,6 +418,8 @@ legend { font-weight: 800; }
   @keyframes slide { from { opacity: 0; transform: translateX(4rem); } }
 }
 #task-form, .task-save { margin-top: 1.5rem; }
+/* A long window goes on below its edge, and the last line fades there. */
+dialog:not(:has(.actions))::after, #task-dialog::after { position: sticky; bottom: calc(-1 * var(--pad)); display: block; height: 2.25rem; margin: 0 calc(-1 * var(--pad)) calc(-1 * var(--pad)); background: linear-gradient(transparent, var(--cream)); content: ""; pointer-events: none; }
 #task-form .actions { position: static; margin: 0; padding: 0; background: none; } /* Above these buttons is the choice of the person, so nothing may cover it. */
 :is(.task-save, #save-words) > * + *:not(:empty) { margin-top: .5rem; }
 .task-hand { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .6rem; align-items: end; }
