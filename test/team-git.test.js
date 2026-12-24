@@ -1336,11 +1336,13 @@ test("a person who looks after a merge sees it at once", async (t) => {
   const { server, url } = await serve(0, a.folder);
   t.after(() => server.close());
   const merged = async (more = "", headers = {}) => (await (await fetch(`${url}api/team${more}`, { headers })).json()).merged;
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() }); // The clock stands still, so a slow computer does not lose the short memory.
   assert.deepEqual(await merged(), []);
   await a.git("push", "-q", "origin", `${branch}:main`);
   assert.deepEqual(await merged(), []); // The checks in the background get a short memory.
-  assert.deepEqual(await merged("?now", { "Sec-Fetch-Site": "cross-site" }), []);
-  assert.deepEqual(await merged("?now"), ["T1"]);
+  assert.deepEqual(await merged("?now"), []);
+  for (const site of ["cross-site", "same-site", "none"]) assert.deepEqual(await merged("?now", { "Sec-Fetch-Site": site }), [], site);
+  assert.deepEqual(await merged("?now", { "Sec-Fetch-Site": "same-origin" }), ["T1"]); // Our own page.
 });
 
 // Keep the fake clock out of the concurrent cases. Even if the payload and second

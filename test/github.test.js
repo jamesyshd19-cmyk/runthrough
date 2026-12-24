@@ -19,7 +19,7 @@ test("only a clear answer of GitHub makes a repository public or private", async
   assert.equal(asked[0], "https://github.com/ana/plant-pal/info/refs?service=git-upload-pack");
 });
 
-test("the board never waits for the look at GitHub, and the look repeats after ten minutes", async () => {
+test("the board never waits for the look at GitHub, and the look repeats after a minute", async () => {
   let time = 0, count = 0, isOpen = true;
   const look = openLook(async () => { count += 1; return isOpen; }, () => time);
   assert.equal(look(""), null); // No address on GitHub, so no question.
@@ -28,7 +28,7 @@ test("the board never waits for the look at GitHub, and the look repeats after t
   await null;
   assert.equal(look("ana/plant-pal"), true);
   isOpen = false;
-  time = 600_000;
+  time = 60_000;
   assert.equal(look("ana/plant-pal"), true);
   assert.equal(count, 1);
   time += 1;
@@ -41,7 +41,7 @@ test("the board never waits for the look at GitHub, and the look repeats after t
 
 test("the page says who can read the plan", () => {
   assert.match(whoReads({ repository: "ana/plant-pal", isPublic: true }), /^ana\/plant-pal is public\. Everyone on the internet/);
-  assert.match(whoReads({ repository: "ana/plant-pal", isPublic: false }), /^ana\/plant-pal is private\. Only people with access/);
+  assert.match(whoReads({ repository: "ana/plant-pal", isPublic: false }), /^Without a login, GitHub did not show ana\/plant-pal at the last look\./);
   assert.match(whoReads({ repository: "ana/plant-pal", isPublic: null }), /Everyone who can read the repository/);
   assert.match(whoReads(), /your team’s Git repository/);
 });

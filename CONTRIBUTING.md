@@ -5,7 +5,7 @@ Run `npm start` in the project folder. No install step is needed.
 
 ## Who decides
 
-James Yoshida started Runthrough and maintains it. Everyone can suggest a change with a pull request, and James decides what goes in. No one else can change the main branch. Your name stays on your commits, and GitHub shows you in the list of contributors.
+James Yoshida started Runthrough and maintains it. Everyone can suggest a change with a pull request, and James decides what goes in. Your name stays on your commits.
 
 ## Follow a change through the code
 
@@ -86,7 +86,7 @@ Check open issues first. For a new feature, open an idea before you start coding
 
 ## License of your contribution
 
-You keep the copyright of your work. Runthrough has the [PolyForm Shield license](LICENSE): everyone can use and change it, but nobody can offer a competing copy.
+You keep the copyright of your work. Runthrough has the [PolyForm Shield license](LICENSE): everyone can use and change it, but not to offer something that competes with it.
 
 When you send a pull request, you say yes to this: James Yoshida may use, change and publish your work as a part of Runthrough, under this license or a different one, now and later, for free. Without this, one old change could stop a new license for the whole project.
 
