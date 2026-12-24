@@ -2,7 +2,7 @@
 // The assistant's tools and the page on this computer both use it, so they always agree.
 import { createHash } from "node:crypto";
 import {
-  TeamError, addTask, checkName, findPerson, findTask, finish, hand, isAllMerged, isFileOf, join, leave, nextTask, release, removeTask, reopen, say, setPlan, start, startersOf, strayFiles, under, waitsFor,
+  TeamError, addTask, checkName, findPerson, findTask, finish, hand, isAllMerged, isFileOf, join, leave, list, nextTask, release, removeTask, reopen, say, setPlan, start, startersOf, strayFiles, under, waitsFor,
 } from "../../src/team.js";
 import { findRemote, openBranches, openProject, openRepository, pullRequestLink } from "./git.mjs";
 
@@ -104,14 +104,31 @@ export function openSession(folder = process.cwd()) {
       await git(["config", "--local", ME, known]);
       return team;
     },
-    add: async ({ task }) => { const merged = await mergedNow(); return project.update((team) => addTask(theTeam(team), task, merged), "Add a task"); },
+    /** The new owner hears it, because Runthrough chooses a person when the task names nobody. */
+    async add({ task }) {
+      const merged = await mergedNow(), from = await me(), at = Date.now();
+      return project.update((old) => {
+        const next = addTask(theTeam(old), task, merged), { id, owner, title } = next.tasks.at(-1);
+        return tell(next, from, [owner], id, `You have a new task, ${id}: ${title}.`, at);
+      }, "Add a task");
+    },
     remove: async ({ task }) => { await me(); return project.update((team) => removeTask(theTeam(team), task), "Remove a task"); },
-    /** `stopped` is true only when a person says that the work on a started task stopped, for example because an AI has no usage left. */
+    /**
+     * `task` is one number, or a list of tasks that move in one step. `stopped` is true only when a person says that the work on a
+     * started task stopped, for example because an AI has no usage left. In a list, `stopped` has the numbers of these tasks.
+     */
     async hand({ task, to, note = "", stopped = false }) {
       const merged = await mergedNow(), from = await me(), at = Date.now();
       return project.update((old) => {
-        const { id, owner } = findTask(theTeam(old), task), next = hand(stopped === true ? release(old, id, note) : old, id, to, merged, note), { owner: now, title } = findTask(next, id);
-        return tell(tell(next, from, [owner], id, `${now} has ${id} now. Do not work on it any more. ${note}`, at), from, [now], id, `You have ${id} now: ${title}. ${stopped === true ? `${owner} started it. ` : ""}${note}`, at);
+        const tasks = [...new Set([task].flat().map((id) => findTask(theTeam(old), id)))], ids = tasks.map(({ id }) => id);
+        const halted = tasks.filter(({ id }) => stopped === true || [stopped].flat().includes(id));
+        const next = hand(halted.reduce((team, { id }) => release(team, id, note), old), ids, to, merged, note), now = findPerson(next, to).name;
+        const isOne = ids.length === 1, about = isOne ? ids[0] : "";
+        const told = [...new Set(tasks.map(({ owner }) => owner))].reduce((team, owner) => {
+          const theirs = tasks.filter((item) => item.owner === owner).map(({ id }) => id);
+          return tell(team, from, [owner], about, `${now} has ${list(theirs)} now. Do not work on ${theirs.length === 1 ? "it" : "them"} any more. ${note}`, at);
+        }, next);
+        return tell(told, from, [now], about, `You have ${list(ids)} now${isOne ? `: ${tasks[0].title}` : ""}. ${halted.map(({ id, owner }) => `${owner} started ${isOne ? "it" : id}. `).join("")}${note}`, at);
       }, "Hand a task over");
     },
     leave: async ({ name }) => { await me(); return project.update((team) => leave(theTeam(team), name), "Take a person out"); },
