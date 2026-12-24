@@ -263,7 +263,9 @@ scenario("a new team: join, see the steps, then the plan arrives", async open =>
   await p.click(/^Build$/);
   await see(p, "#team-people", /Maya[^]*No task yet/);
   assert.equal(await p.visible("#team-start"), false);
-  assert.equal(await p.visible("#say-form"), true); // A team talks before there is a plan.
+  await p.fill("#say-text", "I can bring a sensor."); // A team talks before there is a plan.
+  await p.click(/^Send$/);
+  await see(p, "#messages", /I can bring a sensor\./);
   await p.evaluate("history.back()"); // The address without a name: Plan now, and Build when the tasks arrive.
   await p.wait("#team-start");
 
@@ -294,7 +296,7 @@ Give each person one or two tasks and about the same time.
 --- Our plan starts here ---
 ${plan}
 --- Our plan ends here ---`);
-  assert.equal(empty.state.posts.length, 2); // The two tries to join. The plan is not sent.
+  assert.equal(empty.state.posts.length, 3); // The two tries to join, and the message. The plan is not sent.
   assert.equal(await p.evaluate('JSON.stringify([{ ...localStorage }, { ...sessionStorage }]).includes("Garden")'), false);
   assert.equal(await p.visible("#plan-fold summary"), false); // With friends the field stays open, so the button at the top always finds it.
   await p.click("#team-act");
@@ -304,6 +306,7 @@ ${plan}
   empty.state.team = setPlan(empty.state.team, { goal: "Water the plant", tasks: [{ title: "Read the sensor", files: ["sensor/"], done: "A value prints." }] });
   await p.click("#team-check");
   await p.wait("#team-build");
+  await see(p, "#messages", /I can bring a sensor\./); // The plan keeps the messages.
   assert.match(await task(p, "T1"), /Ready to start/);
   await p.click("#open-T1"); // The lane has the title and the state. The rest is one step away.
   assert.match(await p.text("#task-facts"), /^Done when\s*A value prints\.\s*Files\s*sensor\/$/);
