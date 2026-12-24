@@ -413,12 +413,27 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     const behind = await a.work("T2");
     assert.ok(behind.commands.some((line) => line.startsWith("git merge")));
     await assert.rejects(type(a, behind.commands));
-    const again = await a.work("T2");
-    const [, aside, back] = /run (git stash push .+) in the folder of your project\. Git then keeps them apart\. Open this window again and save your work\. At the end, (git stash pop --index) brings the files back/.exec(savedWords({ ok: true, ...again }, "T2").about);
-    await type(a, [aside]);
+    const aboutT2 = async () => savedWords({ ok: true, ...await a.work("T2") }, "T2").about;
+    const wayOut = async () => /because of these files, run (git .+) in the folder of your project\. Git then keeps them apart\./.exec(await aboutT2())[1];
+    const wayBack = async () => /Git keeps files of other tasks apart in this folder\. When your work is saved, run (git .+) there to bring them back\./.exec(await aboutT2())?.[1];
+    assert.equal(await wayBack(), undefined);
+    await type(a, [await wayOut()]);
     await type(a, (await a.work("T2")).commands);
     assert.equal((await a.work("T2")).isSafe, true);
+    // An own stash on top does not mix with it.
+    a.write("c", "an idea");
+    await a.git("stash", "-q");
+    // The window of T1 never says "safe" while Git keeps a file of T1 apart.
+    const kept = await a.work("T1");
+    assert.deepEqual([kept.isMine, kept.isSafe, kept.apart], [true, false, ["a"]]);
+    const { title, about } = savedWords({ ok: true, ...kept }, "T1");
+    assert.equal(title, "Files of T1 are only in this folder");
+    assert.match(about, /^Git keeps files of T1 apart in this folder: a\. The next person does not get them\. When your other work is saved, run git stash pop --index "stash@\{1\}" there/);
+    const back = await wayBack();
+    assert.equal(back, 'git stash pop --index "stash@{1}"');
     await type(a, [back]); // Both versions are still there.
+    assert.equal(await wayBack(), undefined);
+    await a.git("stash", "drop", "-q");
     assert.deepEqual([await a.git("show", ":a"), readFileSync(join(a.folder, "a"), "utf8")], ["half, and ready for a commit", "half, and newer"]);
     await a.git("rm", "-q", "--cached", "-f", "a");
     await b.git("switch", "-q", "main");
@@ -433,6 +448,35 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     await type(a, merging.commands);
     assert.deepEqual([await a.git("status", "--porcelain"), await a.git("show", `origin/${second.task.branch}:b`), (await a.work("T2")).isSafe], ["?? a", "finished work of Ben", true]);
 
+    // The same with a file of T3 that "git rm" took away.
+    await a.git("rm", "-q", "b");
+    await b.git("switch", "-q", second.task.branch);
+    await b.commit("more of Ben", "y");
+    await b.git("fetch", "-q");
+    await b.git("merge", "-q", "--no-edit", `origin/${second.task.branch}`);
+    await b.git("push", "-q", "origin", second.task.branch);
+    a.write("c", "even newer work on T2");
+    await assert.rejects(type(a, (await a.work("T2")).commands));
+    assert.match(await wayOut(), /^git reset -q -- ":\(top,literal\)b" && git stash push/);
+    await type(a, [await wayOut()]);
+    await type(a, (await a.work("T2")).commands);
+    assert.equal((await a.work("T2")).isSafe, true);
+    await type(a, [await wayBack()]);
+    assert.match(await a.git("status", "--porcelain"), /^ ?D b$/m);
+    await a.git("checkout", "-q", "HEAD", "--", "b");
+
+    // Two such stashes, and only the older one has a file of T1.
+    const aside = (file) => a.git("stash", "push", "-q", "-u", "-m", "Files of other tasks", "--", file);
+    await aside("a");
+    a.write("b", "changed by Ana");
+    await aside("b");
+    const lower = await a.work("T1");
+    assert.deepEqual([lower.isSafe, lower.apart, lower.back], [false, ["a"], 'git stash pop --index "stash@{1}"']);
+    assert.equal(await wayBack(), "git stash pop --index");
+    await type(a, [await wayBack()]);
+    await a.git("checkout", "-q", "HEAD", "--", "b");
+    await type(a, [(await a.work("T1")).back]);
+
     // A name that a terminal can read as a command gets no lines.
     await a.update((team) => ({ ...team, tasks: team.tasks.map((item) => (item.id === "T3" ? { ...item, files: ["b", "docs"] } : item)) }));
     mkdirSync(join(a.folder, "docs"));
@@ -441,6 +485,21 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     const stuck = await a.work("T2");
     assert.deepEqual([stuck.isStuck, stuck.isSafe, stuck.commands], [true, false, []]);
     assert.equal(savedWords({ ok: true, ...stuck }, "T2").title, "Move the files of other tasks first");
+  });
+
+  test("a prepared version that is only in a stash is not safe", async () => {
+    const { a, clone } = await repo();
+    const b = await clone("Ben");
+    await b.act("join", { name: "Ben" });
+    await begin(a, [task("Ana", "a"), task("Ben", "b")]);
+    await a.commit("a", "old");
+    await a.git("push", "-q", "origin", T1);
+    a.write("a", "newer");
+    await a.git("add", "a");
+    a.write("a", "old"); // The open file is as before. Only the prepared one is newer.
+    await a.git("stash", "push", "-q", "-m", "Files of other tasks");
+    const found = await a.work("T1");
+    assert.deepEqual([found.isSafe, found.apart, found.back], [false, ["a"], "git stash pop --index"]);
   });
 
   test("work for the task on another own branch is named, also after the person went back", async () => {

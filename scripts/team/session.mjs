@@ -203,6 +203,7 @@ export function openSession(folder = process.cwd()) {
     const merged = await mergedCommits(team, { maxAge: 60_000 });
     const found = await branches.unsaved(task, {
       isMine, finished: finished(team),
+      isOwn: (file) => isFileOf(task, file),
       foreign: (files) => strayFiles(team, id, files, merged).taken,
       // This person works on another task now. Open files of this one get no lines, but nobody may lose them from view.
       left: (files) => (isBusy && task.starters.includes(name) ? files.filter((file) => isFileOf(task, file) && !isFileOf(now, file)) : []),
