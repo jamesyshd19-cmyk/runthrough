@@ -39,7 +39,7 @@ let lastLook = 0;
 let demoWasOpen = false;
 let draftTo = "";      // The person that a message was for, before a reload.
 let emptyDemo = "";    // The empty demo that this page showed last. What a person writes into it is for this team.
-let isReading = false; // The messages are on the screen.
+const onScreen = new Set(); // The numbers of the messages that were on the screen during this visit.
 let newFrom = null;    // Messages after this number have the mark "New". It stays the same during one visit of Build.
 
 // ---------- Asking the server ----------
@@ -147,10 +147,7 @@ function draw() {
   drawInvite(hasTasks, isMember);
 
   if (hasTasks && readText(tabStorage, draftKey("copied"))) forgetDraft("plan-text"); // The AI has it, and the team has its tasks.
-  if (team) {
-    drawTeam(team, hasTasks);
-    readMessages();
-  }
+  if (team) drawTeam(team, hasTasks);
   drawNow();
   drawChecked();
   drawTaskDialog();
@@ -249,6 +246,7 @@ function drawTeam(team, hasTasks) {
   drawPlan(view, openTaskDialog);
   drawPeople(view);
   drawMessages(view, { showAll, newFrom });
+  if (isLive) watchMessages();
   fillSelect($("say-to"), [["", "Everyone"], ...team.people.filter(({ name }) => name !== view.me).map(({ name }) => [name, name])]);
   if (draftTo && [...$("say-to").options].some(({ value }) => value === draftTo)) $("say-to").value = draftTo; // Only if this person is still in the team.
   draftTo = "";
@@ -263,8 +261,22 @@ function lastRead() {
   return number <= newest() ? number : 0; // Another team can have this address now, and its numbers begin again.
 }
 
-function readMessages() {
-  if (isLive && isReading && document.visibilityState === "visible" && lastRead() !== newest()) writeText(storage, readKey(), String(newest()));
+const unseen = () => unread(view, lastRead()).filter(({ number }) => !onScreen.has(number));
+
+/** A message counts when half of it was on the screen, or when a long one filled half of the screen. One that arrives above or below the screen stays new. */
+const watch = isLive && new IntersectionObserver((entries) => {
+  for (const { target, intersectionRatio, intersectionRect } of entries) {
+    if (intersectionRatio >= .5 || intersectionRect.height > innerHeight / 2) onScreen.add(Number(target.dataset.number));
+  }
+  const [first] = unseen();
+  const last = first ? first.number - 1 : newest(); // After a reload, only what comes after the last message without a gap is new.
+  if (last > lastRead()) writeText(storage, readKey(), String(last));
+  drawNow();
+}, { threshold: [.1, .2, .3, .4, .5] });
+
+function watchMessages() {
+  watch.disconnect();
+  for (const row of $("messages").children) watch.observe(row);
 }
 
 // A plan or a message that is only half written stays after a reload, but only in this tab.
@@ -294,7 +306,7 @@ function drawNow() {
   $("team-act").hidden = !act;
   $("team-act").classList.toggle("primary", act !== "stopped"); // Work that goes well needs no button.
   $("team-use").hidden = isLive;
-  const news = isLive && view ? unread(view, lastRead()).length : 0;
+  const news = isLive && view ? unseen().length : 0;
   $("team-unread").hidden = !news;
   $("team-unread").textContent = count(news, "new message", "new messages");
 
@@ -710,6 +722,7 @@ function connectForms() {
     if (!(await send($("say-form"), "say-problem", { do: "say", to: $("say-to").value, text, task: about })).ok) return;
     if ($("say-text").value === text) $("say-text").value = ""; // The user may have written more in the meantime.
     saveDraft("say-text");
+    if (!$("say-text").value) writeText(tabStorage, draftKey("say-to"), "");
     $("say-status").textContent = about ? `Sent, about ${about}.` : "Sent.";
   });
   $("plan-form").addEventListener("submit", copyPlan);
@@ -781,10 +794,6 @@ export function connectTeam() {
     if (!isChecking) drawChecked();
   }, 1000);
   if (!isLive) return;
-  new IntersectionObserver((entries) => {
-    isReading = entries.at(-1).isIntersecting;
-    if (view) { readMessages(); drawNow(); }
-  }, { rootMargin: "0px 0px -20%" }).observe($("messages"));
   document.addEventListener("visibilitychange", () => (document.visibilityState === "visible" ? check(true) : clearTimeout(timer)));
   check();
 }

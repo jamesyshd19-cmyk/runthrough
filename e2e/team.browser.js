@@ -996,6 +996,11 @@ scenario("a message that was on the screen is not new any more, and half written
   const before = await marks();
   assert.ok(before > 6); // All of them show, also when there are more than five.
   await p.click("#team-unread");
+  const scroll = where => p.evaluate(`document.querySelector("#messages").${where}ElementChild.scrollIntoView({ block: "center", behavior: "instant" })`);
+  await scroll("first");
+  await see(p, "#team-unread", /^[1-6] new messages?$/); // The rest is still below the screen.
+  await scroll("last");
+  for (let row = before; row > 0; row--) await p.evaluate(`document.querySelector("#messages").children[${row - 1}].scrollIntoView({ block: "center", behavior: "instant" }); new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))`);
   await until(async () => !await p.visible("#team-unread"), "The button stayed after the person saw the messages");
   assert.equal(await marks(), before); // The marks stay as long as the person reads.
   assert.ok(reader.state.team.messages.every(({ from, seen }) => from === "Ana" || !seen.includes("Ana"))); // Their AI still gets them.
@@ -1007,10 +1012,15 @@ scenario("a message that was on the screen is not new any more, and half written
   assert.deepEqual([await p.value("#say-text"), await p.value("#say-to")], ["I am half", "Ben"]);
   await p.click(/^Send$/);
   await see(p, "#say-status", /^Sent/);
+  // One that arrives above the screen is not read.
+  await p.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 260, deviceScaleFactor: 1, mobile: false });
+  await scroll("last");
   reader.state.team = say(reader.state.team, { from: "Ben", text: "One more" }, Date.now());
+  await p.evaluate('document.querySelector("#team-check").click()');
+  await see(p, "#team-unread", /^1 new message$/);
   await p.evaluate("scrollTo(0, 0)");
   await reload();
-  assert.equal(await p.value("#say-text"), "");
+  assert.deepEqual([await p.value("#say-text"), await p.value("#say-to")], ["", ""]);
   await see(p, "#team-unread", /^1 new message$/);
 }, reader.serve);
 
