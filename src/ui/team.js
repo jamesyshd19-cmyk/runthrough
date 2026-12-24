@@ -36,7 +36,7 @@ let openTask = "";
 let work = null;      // Is the work on the open task on GitHub? The last answer about it.
 let looks = 0;        // Each question about the work gets a number, so that an old answer never replaces a newer one.
 let lastLook = 0;
-let looked = {};      // { facts, at }: what the page knew about the open task at the last look, and when.
+let looked = {};      // { task, at }: the open task at the last look, and when that was.
 let demoWasOpen = false;
 let draftTo = "";      // The person that a message was for, before a reload.
 let emptyDemo = "";    // The empty demo that this page showed last. What a person writes into it is for this team.
@@ -507,8 +507,9 @@ function drawTaskDialog() {
   $("task-remove").hidden = state !== "todo";
   drawWork();
   // This also draws after a tick in the window and after each check of the board. The files need a new look only sometimes: it starts many Git commands.
-  if (state === "done" || (facts === looked.facts && Date.now() - looked.at < 30_000)) return;
-  looked = { facts, at: Date.now() };
+  const now = JSON.stringify(task);
+  if (state === "done" || (now === looked.task && Date.now() - looked.at < 30_000)) return;
+  looked = { task: now, at: Date.now() };
   checkWork();
 }
 

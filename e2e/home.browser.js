@@ -147,7 +147,7 @@ const resize = async (p, width, height) => {
 };
 
 /** The words, names and buttons that the marble run goes behind, on the whole page. It looks at the real picture. */
-const onTrack = async () => {
+const onTrack = async (y) => {
   const run = document.getElementById("run"), copy = document.createElement("canvas"), pen = copy.getContext("2d", { willReadFrequently: true });
   const words = [...document.querySelectorAll(".part .in :is(h1, h2, p, a, b, button, .crew span)")].filter((part) => part.checkVisibility());
   const boxes = (part) => {
@@ -156,28 +156,26 @@ const onTrack = async () => {
     text.selectNodeContents(part);
     return [...text.getClientRects()];
   };
-  const found = new Set(), end = document.documentElement.scrollHeight - innerHeight;
+  const found = new Set();
   [copy.width, copy.height] = [innerWidth, innerHeight];
-  for (let y = 1; y <= end; y = y < end ? Math.min(end, y + Math.round(innerHeight / 2)) : end + 1) {
-    // A picture with 3D can only be read in the moment after it is drawn. The run draws first, because it listened first.
-    await new Promise((done) => {
-      addEventListener("scroll", () => requestAnimationFrame(() => {
-        pen.clearRect(0, 0, copy.width, copy.height);
-        pen.drawImage(run, 0, 0, copy.width, copy.height);
-        done();
-      }), { once: true });
-      scrollTo({ top: y, behavior: "instant" });
-    });
-    const { data } = pen.getImageData(0, 0, copy.width, copy.height);
-    for (const part of words) {
-      let hits = 0;
-      for (const { left, right, top, bottom } of boxes(part)) {
-        for (let v = Math.max(0, Math.round(top)); v < Math.min(bottom, innerHeight); v += 2) for (let u = Math.max(0, Math.round(left)); u < Math.min(right, innerWidth); u += 2) {
-          if (data[(v * copy.width + u) * 4 + 3] > 128) hits++; // The shadow is lighter than this.
-        }
+  // A picture with 3D can only be read in the moment after it is drawn. The run draws first, because it listened first.
+  await new Promise((done) => {
+    addEventListener("scroll", () => requestAnimationFrame(() => {
+      pen.clearRect(0, 0, copy.width, copy.height);
+      pen.drawImage(run, 0, 0, copy.width, copy.height);
+      done();
+    }), { once: true });
+    scrollTo({ top: y, behavior: "instant" });
+  });
+  const { data } = pen.getImageData(0, 0, copy.width, copy.height);
+  for (const part of words) {
+    let hits = 0;
+    for (const { left, right, top, bottom } of boxes(part)) {
+      for (let v = Math.max(0, Math.round(top)); v < Math.min(bottom, innerHeight); v += 2) for (let u = Math.max(0, Math.round(left)); u < Math.min(right, innerWidth); u += 2) {
+        if (data[(v * copy.width + u) * 4 + 3] > 128) hits++; // The shadow is lighter than this.
       }
-      if (hits > 40) found.add(part.textContent.trim().slice(0, 40));
     }
+    if (hits > 40) found.add(part.textContent.trim().slice(0, 40));
   }
   return [...found];
 };
@@ -190,7 +188,11 @@ page("no words, names or buttons lie on the track, also in a low window", async 
   await until(() => p.evaluate('document.getElementById("stop").hasAttribute("aria-pressed")'), "The marble run did not start");
   for (const [width, height] of [[1280, 720], [1366, 640], [1440, 789], [844, 390], [390, 844]]) {
     await resize(p, width, height);
-    assert.deepEqual(await p.evaluate(`(${onTrack})()`), [], `${width}x${height}`);
+    const end = await p.evaluate("document.documentElement.scrollHeight - innerHeight");
+    // One question for each place of the page: a computer without a graphics card draws slowly.
+    for (let y = 1; y <= end; y = y < end ? Math.min(end, y + Math.round(height / 2)) : end + 1) {
+      assert.deepEqual(await p.evaluate(`(${onTrack})(${y})`), [], `${width}x${height} at ${y}`);
+    }
   }
 });
 
