@@ -49,7 +49,7 @@ claude mcp add --scope user runthrough -- npx -y github:jamesyshd19-cmyk/runthro
 claude mcp list
 ```
 
-To remove it, run `claude mcp remove --scope user runthrough`.
+To remove it, run `claude mcp remove --scope user runthrough`. If you used the join command, run `claude mcp remove --scope local runthrough` in the folder of the project instead.
 
 ### [Codex](https://developers.openai.com/codex/mcp/)
 

@@ -11,6 +11,7 @@ Joining and the website:
 
 - `runthrough join owner/name` brings a friend into the team with one command: it copies the project, adds the name and connects their Claude Code or Codex. It shows what it will do and asks first.
 - The join command checks first that you can push to the project. If you are not signed in to GitHub, it asks and then starts GitHub's own sign-in in your browser. It says if the access is missing, if the account can only read, or if there is no connection. Runthrough does not see your password.
+- If Git is new on your computer, the join command shows how to set your name, and how to keep your email address private.
 - `runthrough setup` writes two files for the team's repository that connect the AI of each teammate.
 - One short link invites a friend, for example `https://runthrough-app.vercel.app/join/#ana/plant-pal`. The page shows each step, from GitHub to the first task, with the words for Mac, Windows or Linux. On a phone, it sends the link to a computer. The website does not learn the name of the project.
 - The **Build** page has **Copy the invitation**: a short message for the team chat with this link in it. The left column shows what each person does now.

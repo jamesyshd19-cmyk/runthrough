@@ -40,6 +40,8 @@ The command shows what it will do and asks you first. It asks again before it ch
 4. It connects Runthrough to your Claude Code or Codex. For a different AI, it shows you the command and [the guide](other-ais.md).
 5. It offers to start Claude Code or Codex in the project. You open a different AI yourself.
 
+If Git does not know your name and your email address yet, the command shows the two lines that set them. Everyone who can see the project sees both. GitHub gives you [a private address](https://github.com/settings/emails) for this.
+
 You can run it again at any time, for example after a mistake or to change your AI.
 
 **If you are not signed in to GitHub,** the command helps you before it copies anything. The password of your GitHub account does not work in a terminal.
@@ -110,7 +112,7 @@ Use **Create a merge commit**. After **Squash and merge**, Git does not know tha
 
 When a merge conflicts, repair the files, commit, and go on. Often two people added the same new file, for example `.gitignore`. Give such a file to one task.
 
-**When everything is in the main branch,** each person gets the finished project with `git switch main` and `git pull`. Try the whole project before the demo.
+**When everything is in the main branch,** each person gets the finished project with `git switch main` and `git pull`. Save work that is not committed first. Try the whole project before the demo.
 
 ### When an AI stops in the middle
 
@@ -168,7 +170,7 @@ Then plan and practise the demo in the same page. The [guide for the demo](pract
 | A second task while your first one is open | Finish the first one |
 | A finished task whose branch is not on GitHub | Push the branch |
 | A branch that changed files of another person's task | Undo those changes. Ask the owner to make them, or add a task for them that needs the owner's task |
-| A new package (`npm install`), when `package.json` belongs to another person's task | Undo the change, but do not finish without the package. Ask the owner to add it and to finish their task. If the task is done already, open it again first, or add a new one. Then merge their finished branch into yours |
+| A new package (`npm install`), when `package.json` belongs to another person's task | Undo the change, but do not finish without the package. Ask the owner to add it and to finish their task. If the task is done already, add a new task for the file that needs the finished one. Then merge their finished branch into yours |
 
 If a branch changed files that are in no task, Runthrough accepts it and tells your AI.
 

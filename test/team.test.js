@@ -874,6 +874,11 @@ test("open branches have the order in which they ended, without the merged ones 
   for (const [name, id, commit, at] of [["Ben", "T2", "c2", 5], ["Ana", "T1", "c1", 9], ["Ben", "T3", "", 7]]) team = finish(start(team, name, id, at), name, id, { commit }, at);
   assert.deepEqual(openToMerge(team).map(({ id }) => id), ["T2", "T1"]);
   assert.deepEqual(openToMerge(team, ["T2"]).map(({ id }) => id), ["T1"]);
+  // T3 needs T2 and T1, but its computer has a clock that is late.
+  const chain = plan([task({ owner: "Ana" }), task({ owner: "Ben", files: ["b/"], needs: ["T1"] }), task({ owner: "Ana", files: ["c/"], needs: ["T2"] })]);
+  const ended = { ...chain, tasks: chain.tasks.map((item, index) => ({ ...item, state: "done", commit: `c${index}`, finishedAt: 9 - index })) };
+  assert.deepEqual(openToMerge(ended).map(({ id }) => id), ["T1", "T2", "T3"]);
+  assert.deepEqual(openToMerge(ended, ["T2"]).map(({ id }) => id), ["T1", "T3"]);
 });
 
 test("a decision about a task does not count for a new task with the same number", () => {

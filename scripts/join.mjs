@@ -191,6 +191,11 @@ export async function joinCommand(repositoryText, { folder = process.cwd(), inpu
 
     if (team.people.length === 1) talk.say(`\nYou are the first. Send your friends this page. It shows them each step:\n  ${joinPage(repository.full)}`);
 
+    // Without these, the first commit of the AI fails, or Git makes up an address from the name of the computer.
+    const git = openRepository(copy.path);
+    const known = await Promise.all(["user.name", "user.email"].map((key) => git(["config", "--get", key]).catch(() => "")));
+    if (!known.every(Boolean)) talk.say("\nGit does not know your name and your email address yet, so it cannot save your work well. Run these two lines with your own name and address before you start:\n  git config --global user.name \"Your Name\"\n  git config --global user.email \"you@example.com\"\nEveryone who can see the project sees both. To keep your address private, use the one that GitHub gives you on https://github.com/settings/emails");
+
     const isConnected = await connect(talk, chosen, copy.path);
     const task = nextTask(team, name);
     const words = task ? "Do my next Runthrough task." : "Show the Runthrough team status.";
