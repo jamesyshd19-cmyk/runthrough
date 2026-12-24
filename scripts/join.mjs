@@ -6,7 +6,7 @@ import { homedir } from "node:os";
 import { basename, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { OTHER_AIS, RUNTHROUGH, joinPage, readRepository, repositoryName } from "../src/invite.js";
-import { NAME_TAKEN, TeamError, nextTask } from "../src/team.js";
+import { NAME_TAKEN, TEAM_LIMITS, TeamError, nextTask } from "../src/team.js";
 import { AI_NAMES, connectWords, findProgram, packageAddress, readProjectFiles, runProgram, writeProjectFiles } from "./team/connect.mjs";
 import { findRemote, openRepository } from "./team/git.mjs";
 import { openSession } from "./team/session.mjs";
@@ -90,7 +90,8 @@ async function chooseAi(talk) {
   while (!/^[123]$/.test(answer)) answer = await talk.ask(`Your AI: 1 Claude Code, 2 Codex, 3 a different one${usual && ` [${usual}]`} `) || usual;
   if (answer === "3") {
     let name = "";
-    while (!name) name = await talk.ask("Which one? For example GitHub Copilot: ");
+    // The plan keeps the same short, clean form. This command prints the name too.
+    while (!name) name = (await talk.ask("Which one? For example GitHub Copilot: ")).replace(/[\p{Cc}\p{Cf}]+/gu, " ").trim().slice(0, TEAM_LIMITS.name).trim();
     return { ai: "", name, program: "" };
   }
   const ai = answer === "1" ? "claude" : "codex";

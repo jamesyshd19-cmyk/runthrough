@@ -14,7 +14,7 @@ Runthrough gives no AI usage. You use your own AI, with its own limits and price
 5. When a task is ready for you, say: **Do my next Runthrough task.** The sentence is the same for each AI.
 
 The first start downloads Runthrough and can be slow. If it fails, start your AI again.
-The join command shows the start line with a long number after `#`. That is exactly the version that you ran. Use that line if you do not want a newer version later.
+If the start line that the join command shows ends in `#` and a long number, it is exactly the version that you ran. Use that line if you do not want a newer version later.
 
 ## What we tested
 
@@ -102,7 +102,7 @@ opencode mcp list
 
 The list must show `runthrough` as connected. The first time, run the second line again if the list is empty.
 
-**opencode does not ask before it uses a tool or runs a command.** That is its normal setting. You can [change it](https://opencode.ai/docs/permissions/).
+**opencode normally runs commands and MCP tools without a question.** It asks only for a few things, for example before it reads most `.env` files. You can [change this](https://opencode.ai/docs/permissions/).
 It also starts the servers that a file in the project names, without a question. So open only projects of people you know.
 
 The program is open source. You need an AI model for it. Some models are free for a limited time.
