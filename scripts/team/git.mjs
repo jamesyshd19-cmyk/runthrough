@@ -132,7 +132,27 @@ export function openBranches(git) {
   /** Everything on the branch is in the main branch, also after a "squash and merge". */
   async function isMerged(branch, base) {
     if (await git(["merge-base", "--is-ancestor", branch, base], { ok: true })) return true;
-    try { return await git(["merge-tree", "--write-tree", base, branch]) === await git(["rev-parse", `${base}^{tree}`]); } catch { return false; }
+    if (await addsNothing(branch, base)) return true;
+    // Later work can change the same lines again. Then only the moment of the squash shows that the work went in.
+    const started = await git(["merge-base", base, branch]).catch(() => "");
+    if (!started) return false;
+    const files = (await git(["diff", "--name-only", "--no-renames", "-z", started, branch])).split("\0").filter(Boolean).slice(0, 50);
+    if (!files.length) return false;
+    const moments = await git(["rev-list", "--first-parent", "--max-count=200", `${started}..${base}`, "--", ...files.map((file) => `:(top,literal)${file}`)]);
+    for (const moment of moments.split("\n").filter(Boolean)) if (await addsNothing(branch, moment)) return true;
+    return false;
+  }
+
+  /** A merge of the branch into this commit would change nothing. Two commits never change, so each answer stays true. */
+  const answers = new Map();
+  async function addsNothing(branch, version) {
+    const pair = `${branch} ${await git(["rev-parse", version])}`;
+    if (!answers.has(pair)) {
+      // Git ends with an error when the two versions conflict.
+      const result = await git(["merge-tree", "--write-tree", version, branch]).catch(() => "");
+      answers.set(pair, result !== "" && result === await git(["rev-parse", `${version}^{tree}`]));
+    }
+    return answers.get(pair);
   }
 
   /** Refuses early if nobody can start yet, because there is nothing to start from. */

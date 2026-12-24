@@ -124,3 +124,18 @@ test("the page on this computer reads the team, and other websites cannot", asyn
   const status = await new Promise((resolve) => request(team, { headers: { Host: "evil.example" } }, (answer) => { answer.resume(); resolve(answer.statusCode); }).end());
   assert.equal(status, 403);
 });
+
+test("a person can take out their own name, and work without code does not wait for a merge", async (t) => {
+  git("", "clone", "-q", "hub.git", "zed");
+  const zed = await assistant(t, "zed");
+  await zed.call("join_team", { name: "Zde", agent: "Codex" });
+  const gone = await zed.call("change_task", { change: "remove_person", to: "Zde" });
+  assert.equal(gone.isError, false, gone.text);
+  assert.doesNotMatch(gone.text, /Zde/);
+
+  await zed.call("join_team", { name: "Zed", agent: "Codex" });
+  await zed.call("change_task", { change: "add", new_task: { title: "Slides", owner: "Zed", files: ["slides.md"], minutes: 20, done: "Three slides" } });
+  assert.match((await zed.call("start_task")).text, /Slides/);
+  assert.match((await zed.call("finish_task", { note: "In the shared folder", withoutCode: true })).text, /is done/);
+  assert.match((await zed.call("team_status")).text, /Slides: done, without code on a branch\. Files/);
+});

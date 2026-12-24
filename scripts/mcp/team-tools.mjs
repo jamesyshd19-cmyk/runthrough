@@ -88,7 +88,8 @@ const ago = (then, now) => {
 };
 
 function stateOf(team, task, merged, now) {
-  if (task.state === "done") return merged.includes(task.id) ? "done, in the main branch" : `done, on branch ${task.branch || "(no code)"}, not merged yet`;
+  if (task.state === "done" && !task.commit) return "done, without code on a branch";
+  if (task.state === "done") return merged.includes(task.id) ? "done, in the main branch" : `done, on branch ${task.branch}, not merged yet`;
   if (task.state === "doing") return `in progress on ${task.branch}, started ${ago(task.startedAt, now)}`;
   const waits = waitsFor(team, task);
   return waits.length ? `waits for ${waits.map((id) => `${id} (${findTask(team, id).owner})`).join(", ")}` : "ready to start";
@@ -120,6 +121,7 @@ function headline(team, me) {
 
 /** New messages for this person. They count as read only after this answer has them. */
 async function news(session, team, me) {
+  if (!team.people.some((person) => person.name === me)) return ""; // This person just left the team.
   const fresh = inbox(team, me);
   if (!fresh.length) return "";
   // The oldest first. The rest stays new, so that nobody misses a message.

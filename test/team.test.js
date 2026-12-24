@@ -124,9 +124,9 @@ test("two tasks cannot have the same number, also in another case or against a g
   refused(() => plan([task({ id: "T2" }), task({ files: ["x"] })]), /Two tasks have the number T2/);
 });
 
-test("a task number has only letters, numbers and hyphens", () => {
-  for (const id of ["T 1", "T/1", "é", "..", "T1;ls"]) refused(() => planOne({ id }), /not a task number/);
-  assert.equal(planOne({ id: 7 }).id, "7");
+test("a task number has starts with a letter and has only letters and numbers", () => {
+  for (const id of ["T 1", "T/1", "é", "..", "T1;ls", "T-1", 7]) refused(() => planOne({ id }), /not a task number/);
+  assert.equal(planOne({ id: "api2" }).id, "API2");
 });
 
 test("an owner of the wrong type never gives the task to somebody else in silence", () => {
@@ -341,9 +341,9 @@ test("a branch with files of another person's open task cannot finish", () => {
 test("a finished task keeps its files until its branch is merged", () => {
   assert.deepEqual(strayFiles(working(), "T1", ["SERVER/a.js", "slides.md", "README.md"]),
     { taken: [{ file: "slides.md", id: "T3", owner: "Cleo" }], unplanned: ["README.md"] });
-  const done = finish(start(working(), "Cleo", "T3", NOW), "Cleo", "T3", {}, NOW);
+  const done = finish(start(working(), "Cleo", "T3", NOW), "Cleo", "T3", { commit: "c3" }, NOW);
   assert.equal(strayFiles(done, "T1", ["slides.md"]).taken[0].id, "T3");
-  assert.deepEqual(strayFiles(done, "T1", ["slides.md"], ["T3"]), { taken: [], unplanned: ["slides.md"] });
+  assert.deepEqual(strayFiles(done, "T1", ["slides.md"], ["c3"]), { taken: [], unplanned: ["slides.md"] });
 });
 
 test("a task may change the files of a task that it needs", () => {
@@ -376,9 +376,9 @@ test("a hand over that makes the work cross is refused", () => {
 
 test("a hand over looks at finished work until it is merged", () => {
   let team = plan([task({ owner: "Ana", files: ["server/"] }), task({ owner: "Ana", files: ["server/x.js"] })]);
-  team = finish(start(team, "Ana", "T1", NOW), "Ana", "T1", {}, NOW);
+  team = finish(start(team, "Ana", "T1", NOW), "Ana", "T1", { commit: "c1" }, NOW);
   refused(() => hand(team, "T2", "Ben"), /T1 and T2 both change server/);
-  assert.equal(findTask(hand(team, "T2", "Ben", ["T1"]), "T2").owner, "Ben");
+  assert.equal(findTask(hand(team, "T2", "Ben", ["c1"]), "T2").owner, "Ben");
 });
 
 test("a finished task opens again only if no started task builds on it", () => {
@@ -390,9 +390,9 @@ test("a finished task opens again only if no started task builds on it", () => {
 });
 
 test("a finished task cannot open again in the place of new work", () => {
-  let team = finish(start(working(), "Cleo", "T3", NOW), "Cleo", "T3", {}, NOW);
-  team = addTask(team, task({ owner: "Ben", files: ["slides.md"] }), ["T3"]);
-  refused(() => reopen(team, "T3", "", ["T3"]), /T3 and T5 both change slides\.md/);
+  let team = finish(start(working(), "Cleo", "T3", NOW), "Cleo", "T3", { commit: "c3" }, NOW);
+  team = addTask(team, task({ owner: "Ben", files: ["slides.md"] }), ["c3"]);
+  refused(() => reopen(team, "T3", "", ["c3"]), /T3 and T5 both change slides\.md/);
 });
 
 test("a new task joins a started plan with a free number and does not cross", () => {
@@ -636,11 +636,13 @@ test("a new task may not cross with finished work that is not merged, unless it 
   let team = join(join(emptyTeam(), { name: "Ana" }), { name: "Ben" });
   const task = { title: "One", owner: "Ana", files: ["x"], minutes: 10, done: "It works" };
   team = setPlan(team, { tasks: [task] });
-  team = finish(start(team, "Ana", "T1", 1), "Ana", "T1", { changed: ["x"] }, 2);
+  team = finish(start(team, "Ana", "T1", 1), "Ana", "T1", { changed: ["x"], commit: "c1" }, 2);
   const next = { ...task, title: "Two", owner: "Ben" };
   assert.throws(() => addTask(team, next), /T1 and T2 both change x/);
   assert.equal(addTask(team, { ...next, needs: ["T1"] }).tasks.length, 2);
-  assert.equal(addTask(team, next, ["T1"]).tasks.length, 2);
+  assert.equal(addTask(team, next, ["c1"]).tasks.length, 2);
+  // Somebody opened T1 again after the look at GitHub, so it counts again.
+  assert.throws(() => addTask(reopen(team, "T1", "", ["c1"]), next, ["c1"]), /T1 and T2 both change x/);
 });
 
 test("a new task never gets the number of a removed task", () => {
@@ -658,4 +660,12 @@ test("only a person without tasks can go", () => {
   const team = plan([task({ owner: "Ana" })]);
   assert.throws(() => leave(team, "Ana"), /Ana has T1/);
   assert.deepEqual(leave(team, "ben").people.map(({ name }) => name), ["Ana", "Cleo"]);
+});
+
+test("a new plan never continues on a branch of an old plan", () => {
+  const first = release(start(plan([task({ title: "Build", owner: "Ana" })]), "Ana", "T1", NOW), "T1");
+  assert.equal(findTask(first, "T1").branch, "t1-build");
+  assert.equal(findTask(start(first, "Ana", "T1", NOW), "T1").branch, "t1-build");
+  const second = setPlan(first, { tasks: [task({ title: "Build", owner: "Ben" })] });
+  assert.equal(findTask(start(second, "Ben", "T1", NOW), "T1").branch, "2-t1-build");
 });

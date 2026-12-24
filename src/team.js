@@ -3,7 +3,7 @@
 // with a sentence that an agent or a person can act on. Nothing here reads a clock, a file or Git.
 
 export const TEAM_LIMITS = { people: 8, tasks: 60, files: 20, needs: 10, messages: 300, name: 40, title: 120, text: 2000, minutes: 600 };
-const TASK_NUMBER = /^[A-Z0-9]+$/;
+const TASK_NUMBER = /^[A-Z][A-Z0-9]*$/;
 const SMALLEST_TASK = 5;
 const DEFAULT_MINUTES = 30;
 
@@ -164,7 +164,7 @@ export function setPlan(team, value) {
   if (twice) refuse(`Two tasks have the number ${twice}.`);
   // No "-" in a number: the branch is the number, a "-" and the title, and two tasks may never get the same branch.
   const odd = ids.find((id) => !TASK_NUMBER.test(id));
-  if (odd) refuse(`"${odd}" is not a task number. Use letters and numbers, for example T1.`);
+  if (odd) refuse(`"${odd}" is not a task number. Start with a letter and use only letters and numbers, for example T1.`);
 
   const tasks = divide(value.tasks.map((task, index) => readTask(task, index, ids)), team.people.map((person) => person.name));
   const circle = tasks.find((task) => before(tasks, task.id).has(task.id));
@@ -176,7 +176,7 @@ export function setPlan(team, value) {
 /** The highest number that a task of this team ever had. A new task never gets an old number, because the old branch can still exist. */
 const highestNumber = (team, tasks) => Math.max(team.highest, ...tasks.map((task) => Number(/^T(\d+)$/.exec(task.id)?.[1] ?? 0)));
 
-/** Adds one task to a plan that the team already works on. `merged` has the finished tasks whose work is in the main branch. */
+/** Adds one task to a plan that the team already works on. `merged` has the commits that are in the main branch. */
 export function addTask(team, value, merged = []) {
   if (team.tasks.length >= TEAM_LIMITS.tasks) refuse(`A plan has at most ${TEAM_LIMITS.tasks} tasks.`);
   const highest = highestNumber(team, team.tasks) + 1;
@@ -198,11 +198,17 @@ export function removeTask(team, id) {
 }
 
 /**
+ * True when the work of this task is in the main branch. It looks at the exact commit, because
+ * somebody can open the task again between the look at GitHub and the change.
+ */
+const isIn = (merged, task) => task.state === "done" && (!task.commit || merged.includes(task.commit));
+
+/**
  * A finished task still counts until its work is in the main branch. Until then, a new task
  * in the same place must need it, or it starts from old code.
  */
 function refuseCrossing(tasks, id = "", merged = []) {
-  const crossed = crossings(tasks.filter((task) => !merged.includes(task.id))).filter(({ a, b }) => !id || a === id || b === id);
+  const crossed = crossings(tasks.filter((task) => !isIn(merged, task))).filter(({ a, b }) => !id || a === id || b === id);
   if (!crossed.length) return;
   refuse(`The work crosses. ${crossed.slice(0, 5).map(({ a, b, place }) => `${a} and ${b} both change ${place}.`).join(" ")} Give both to one person, split the files, or let one need the other.`);
 }
@@ -240,7 +246,8 @@ export function readTeam(value) {
 
 const change = (team, id, values) => ({ ...team, tasks: team.tasks.map((task) => (task.id === id ? { ...task, ...values } : task)) });
 export const waitsFor = (team, task) => task.needs.filter((id) => findTask(team, id).state !== "done");
-export const branchOf = ({ id, title }) => `${id}-${title}`.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").slice(0, 48).replace(/^-+|-+$/g, "");
+/** From the second plan on, the number of the plan comes first. A new plan never continues on a branch of an old one. */
+export const branchOf = ({ id, title }, plan = 1) => `${plan > 1 ? `${plan}-` : ""}${id}-${title}`.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").slice(0, 48).replace(/^-+|-+$/g, "");
 
 /** What this person does now: the task they are on, or the first of their tasks that is free to start. */
 export function nextTask(team, name) {
@@ -260,7 +267,7 @@ export function start(team, name, id, now) {
   if (open) refuse(`Finish ${open.id} first. Each person does one task at a time.`);
   const waits = waitsFor(team, task);
   if (waits.length) refuse(`${task.id} waits for ${list(waits.map((need) => `${need} (${findTask(team, need).owner})`))}.`);
-  return change(team, task.id, { state: "doing", startedAt: now, branch: branchOf(task), note: "" });
+  return change(team, task.id, { state: "doing", startedAt: now, branch: task.branch || branchOf(task, team.planned), note: "" });
 }
 
 /**
@@ -275,14 +282,14 @@ export function under(team, id) {
 
 /**
  * Files that this task changed but that belong to another person's task, and files that are in no task.
- * A finished task still owns its files until its branch is in the main branch (`merged` has those numbers).
+ * A finished task still owns its files until its commit is in the main branch (`merged` has those commits).
  */
 export function strayFiles(team, id, changed, merged = []) {
   const task = findTask(team, id);
   const needed = before(team.tasks, task.id);
   const outside = changed.filter((file) => !task.files.some((place) => placesMeet(file, place)));
   const taken = outside.flatMap((file) => {
-    const other = team.tasks.find((item) => !same(item.owner, task.owner) && !needed.has(item.id) && !merged.includes(item.id) && item.files.some((place) => placesMeet(file, place)));
+    const other = team.tasks.find((item) => !same(item.owner, task.owner) && !needed.has(item.id) && !isIn(merged, item) && item.files.some((place) => placesMeet(file, place)));
     return other ? [{ file, id: other.id, owner: other.owner }] : [];
   });
   return { taken, unplanned: outside.filter((file) => !taken.some((item) => item.file === file)) };
@@ -305,7 +312,7 @@ export function reopen(team, id, note = "", merged = []) {
   const later = team.tasks.filter((other) => other.state !== "todo" && before(team.tasks, other.id).has(task.id));
   if (later.length) refuse(`${list(later.map((other) => other.id))} already builds on ${task.id}. Add a new task for the change.`);
   const next = change(team, task.id, { state: "todo", finishedAt: 0, note: block(note) });
-  refuseCrossing(next.tasks, task.id, merged.filter((other) => other !== task.id));
+  refuseCrossing(next.tasks, task.id, merged);
   return next;
 }
 

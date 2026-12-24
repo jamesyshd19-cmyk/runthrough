@@ -137,6 +137,7 @@ To change the files, the check or the time of a task that nobody started, remove
 - **Your demo plan** stays in your browser until you share it.
 
 Git keeps the shared plan under the name `refs/runthrough/state`. It is not a branch.
+It also keeps the code commit of each finished task, so the next person can get the work after somebody deletes the branch. So a deleted branch does not remove a secret from GitHub. If you push a secret by mistake, make that secret invalid at once.
 To remove the plan for the whole team, run `git push origin --delete refs/runthrough/state`. You cannot undo this in Runthrough.
 
 ## Limits
@@ -176,6 +177,6 @@ Your AI chooses the tool. You do not have to know the names.
 | `start_task` | Gives you your next task that is ready |
 | `finish_task` | Checks the branch and marks the task as done |
 | `send_message` | Sends a message to one person or to everyone |
-| `change_task` | Adds, gives, puts back, opens again or removes a task |
+| `change_task` | Adds, gives, puts back, opens again or removes a task. Takes out a person who has no tasks |
 
 The rules are in [`src/team.js`](../src/team.js). The part that uses Git is in [`scripts/team/`](../scripts/team/).

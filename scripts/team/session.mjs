@@ -38,22 +38,28 @@ export function openSession(folder = process.cwd()) {
     };
   }
 
+  const finished = (team) => team.tasks.filter((task) => task.state === "done" && task.commit);
+
+  /** The commits of finished tasks that are in the main branch. */
+  async function mergedCommits(team, options) {
+    const commits = finished(team).map((task) => task.commit);
+    return commits.length ? [...await branches.merged(commits, options)] : [];
+  }
+
   async function mergedTasks(team, options) {
-    const done = team.tasks.filter((task) => task.state === "done" && task.commit);
-    if (!done.length) return [];
-    const merged = await branches.merged(done.map((task) => task.commit), options);
-    return done.filter((task) => merged.has(task.commit)).map((task) => task.id);
+    const merged = await mergedCommits(team, options);
+    return finished(team).filter((task) => merged.includes(task.commit)).map((task) => task.id);
   }
 
   async function mergedNow() {
     await me();
-    return mergedTasks(theTeam(await project.read()));
+    return mergedCommits(theTeam(await project.read()));
   }
 
-  /** The division that a plan would give now, with a code for exactly this division in exactly this team. */
+  /** The division that a plan would give now, with a code for exactly this division in exactly this team and its present plan. */
   function dividePlan(team, plan) {
     const next = setPlan(theTeam(team), plan);
-    const code = createHash("sha256").update(JSON.stringify([next.planned, next.people.map((person) => person.name), next.name, next.goal, next.tasks])).digest("hex").slice(0, 8);
+    const code = createHash("sha256").update(JSON.stringify([team.tasks, next.planned, next.people.map((person) => person.name), next.name, next.goal, next.tasks])).digest("hex").slice(0, 8);
     return { team: next, code, replaces: theTeam(team).tasks.length };
   }
 
@@ -110,7 +116,7 @@ export function openSession(folder = process.cwd()) {
     finish(old, name, wanted, {}, 0);
     const work = withoutCode ? { files: [], commit: "", link: "" } : await branches.pushedWork(task, under(old, wanted));
     const now = Date.now();
-    const merged = await mergedTasks(old);
+    const merged = await mergedCommits(old);
     const team = await project.update((current) => {
       const next = finish(theTeam(current), name, wanted, { note, changed: work.files, commit: work.commit, merged }, now);
       // The people whose work waited for this hear it from their own AI.

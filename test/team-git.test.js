@@ -212,6 +212,32 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     assert.equal(await b.git("show", "HEAD:a"), "Ana's code");
   });
 
+  test("a plan that somebody saw before a new task came is refused", async () => {
+    const { a } = await repo();
+    await a.act("join", { name: "Ana" });
+    await a.plan({ tasks: [task("Ana", "a")] });
+    const next = { tasks: [task("Ana", "b")] };
+    const { code } = await a.previewPlan(next);
+    await a.act("add", { task: task("Ana", "c") });
+    await refused(a.savePlan(next, code), /not the division that the user agreed to/);
+    assert.equal((await a.read()).tasks.length, 2);
+  });
+
+  test("a squash merge still counts after later work changes the same lines", async () => {
+    const { a, clone } = await repo();
+    const c = await clone("Cleo");
+    const branch = await begin(a, [task("Ana", "a"), task("Ana", "b")]);
+    await a.commit("a", "Ana's code");
+    await a.git("push", "origin", branch);
+    await a.finishTask({});
+    await c.git("fetch", "-q");
+    await c.git("merge", "--squash", "origin/" + branch);
+    await c.git("commit", "-qm", "Squash");
+    await c.commit("a", "Newer code on the same line");
+    await c.git("push", "origin", "main");
+    assert.deepEqual((await a.view()).merged, ["T1"]);
+  });
+
   test("a wrong file that is put back no longer blocks the task", async () => {
     const { a, clone } = await repo();
     await (await clone("Ben")).act("join", { name: "Ben" });
