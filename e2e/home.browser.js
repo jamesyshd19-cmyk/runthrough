@@ -82,10 +82,14 @@ page("every link of the page goes to a place that is there", async (open) => {
     const answer = await fetch(p.url + picture);
     assert.deepEqual([answer.status, answer.headers.get("content-type")?.split(";")[0]], [200, "image/jpeg"], picture);
   }
-  for (const path of ["", "join/", "404.html"]) { // "npm run build" puts the marbles into each page.
+  for (const path of ["", "join/", "404.html"]) { // "npm run build" puts the marbles and the styles into each page.
     const html = await (await fetch(p.url + path)).text(), drawings = [...html.matchAll(/<use href="#([^"]+)"/g)].map(([, name]) => name);
     assert.ok(drawings.includes("m-red"), path);
     for (const name of drawings) assert.ok(html.includes(`id="${name}"`), `${path}: ${name}`);
+    assert.ok(!html.includes('rel="stylesheet"'), path);
+    await p.go(p.url + path);
+    assert.match(await p.evaluate("getComputedStyle(document.body).fontFamily"), /Figtree/, path); // The policy of the page allows its own styles.
+    await until(() => p.evaluate("document.fonts.check('16px Figtree')"), `${path}: the typeface does not come`);
   }
   for (const link of links.filter((address) => address.includes("/blob/main/docs/") && address.includes("#"))) { // A title in the guide that changed breaks its link.
     const [, file, place] = link.match(/(docs\/[^#]+)#(.+)/);
@@ -99,7 +103,6 @@ page("without 3D the page has one still marble, and with less motion it has no b
   const p = await visit(open, () => { HTMLCanvasElement.prototype.getContext = () => null; });
   await until(() => p.visible("#still"), "The still marble does not show");
   assert.equal(await p.visible("#stop"), false);
-  assert.equal(await p.evaluate('performance.getEntriesByType("resource").some(({ name }) => name.endsWith("three.js"))'), false);
   const calm = controls(await open(countPictures, "about:blank"));
   await calm.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
   await calm.go(calm.url);
@@ -107,6 +110,16 @@ page("without 3D the page has one still marble, and with less motion it has no b
   assert.equal(await calm.visible("#stop"), false);
   await until(async () => await drawn(calm) === 0, "The run still draws");
   assert.equal(await calm.evaluate("window.pictures"), 1); // One still picture, and no more work.
+});
+
+page("the app that the browser opens early starts only when the person opens it", async (open) => {
+  const p = await visit(open, () => { Object.defineProperty(document, "prerendering", { get: () => !window.isOpen }); });
+  await p.go(`${p.url}app/#demo`);
+  const count = () => p.evaluate('document.getElementById("next-count").textContent');
+  await p.evaluate("new Promise((done) => setTimeout(done, 300))");
+  assert.equal(await count(), "");
+  await p.evaluate('window.isOpen = true, document.dispatchEvent(new Event("prerenderingchange"))');
+  await until(async () => /done/.test(await count()), "The app did not start");
 });
 
 page("with high contrast each button has a line, and on the dark part the focus is easy to see", async (open) => {

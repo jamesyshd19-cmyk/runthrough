@@ -19,6 +19,7 @@ const up = new Vector3(0, Math.cos(TILT), Math.sin(TILT));
 
 // ---------- Light ----------
 
+if (!canvas.getContext("webgl2")) throw new Error("No 3D"); // Then the page shows one marble that stands still.
 const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = PCFShadowMap;
@@ -182,7 +183,7 @@ const pointer = { x: -1e4, y: 0 }, stop = document.getElementById("stop");
 let isStopped = false;
 const isStill = () => isStopped || calm.matches;
 
-let people = Number(document.getElementById("people").textContent), width = 0.6, way = { length: 1, frames: [] }, fall = { far: 1, deep: 1, wait: 1 }, rolling = [], resting = [], drawn = 0, high = 1;
+let people = Number(document.getElementById("people").textContent), width = 0.6, way = { length: 1, frames: [] }, fall = { far: 1, deep: 1, wait: 1 }, rolling = [], resting = [], high = 1;
 let sharp = 2, slow = 0; // Two pixels for each pixel of the page, also on a simple screen, so that the edges are smooth.
 const laneAt = (lane) => (lane - (people - 1) / 2) * width;
 
@@ -267,13 +268,6 @@ function draw(now) {
   sun.position.set(camera.position.x - 3, camera.position.y + 5, 17); // Nearly from the front, so that the shadow stays near the track.
   const mouse = { x: pointer.x / UNIT, y: -(pointer.y + scrollY) / UNIT }, reach = high / UNIT * 0.6;
 
-  // At the start the ribbon runs into the page.
-  if (drawn < 1) {
-    drawn = isStill() ? 1 : Math.min(1, drawn + dt / 1.6 * Math.min(1, 14 / way.length) + drawn * dt * 1.2);
-    const all = ribbon.geometry.index.count, steps = way.frames.length - 1;
-    ribbon.geometry.setDrawRange(0, drawn < 1 ? Math.floor(drawn * steps) * all / steps : all);
-  }
-
   const goal = new Vector3();
   const see = (marble, x, y, isFree) => {
     const near = Math.hypot(mouse.x - marble.position.x, mouse.y - marble.position.y);
@@ -290,7 +284,7 @@ function draw(now) {
     const next = Math.max(0, over - fall.wait) / fall.far, push = Math.max(0, size * 2 - fall.deep * (1 - next ** 3)); // The next marble comes down on this one.
     const place = Math.min(0.99999, far / way.length) * (way.frames.length - 1), before = way.frames[place | 0], after = way.frames[(place | 0) + 1];
     for (const name in frame) frame[name].lerpVectors(before[name], after[name], place % 1);
-    marble.visible = Math.abs(frame.p.y - camera.position.y) < reach + 1 && far < drawn * way.length + (drawn === 1 ? lap : 0);
+    marble.visible = Math.abs(frame.p.y - camera.position.y) < reach + 1;
     if (!marble.visible) continue;
     marble.position.copy(frame.p).addScaledVector(frame.side, laneAt(marble.lane) * (1 - air) ** 2).addScaledVector(frame.top, width * 0.26 + marble.hop).addScaledVector(frame.along, fall.far * air * (1 - air / 2)).addScaledVector(up, -fall.deep * air ** 3 - (air === 1 ? push : 0));
     marble.position.y += fall.high * air; // As the bowl.
@@ -298,12 +292,11 @@ function draw(now) {
     see(marble, frame.along.x, frame.along.y, !over);
   }
   for (const marble of resting) {
-    marble.visible = drawn === 1 && Math.abs(marble.rest.y - camera.position.y) < reach + 2;
+    marble.visible = Math.abs(marble.rest.y - camera.position.y) < reach + 2;
     if (!marble.visible) continue;
     marble.position.copy(marble.rest).addScaledVector(up, marble.hop);
     see(marble, 0, 0, marble.isFree);
   }
-  bowl.visible = drawn === 1;
   renderer.render(scene, camera);
 }
 
