@@ -54,7 +54,7 @@ function trace(marks, most) {
   const corners = [];
   marks.forEach((mark, i) => {
     const { a, b, half, toBefore, toAfter, need } = bends[i];
-    if (!a) return corners.push(mark.clone());
+    if (!a || need < 1e-3) return corners.push(mark.clone()); // An end, or a straight line.
     const r = Math.min(most / need, toBefore / (need + bends[i - 1].need), toAfter / (need + bends[i + 1].need)), cut = r * need;
     const middle = a.clone().add(b).normalize().multiplyScalar(r / Math.sin(half));
     const start = Math.atan2(a.y * cut - middle.y, a.x * cut - middle.x);
