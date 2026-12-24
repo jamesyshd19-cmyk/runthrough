@@ -25,7 +25,10 @@ if (mode === "mcp") {
 } else if (mode === "join" || mode === "setup") {
   const { command, joinCommand, setupCommand } = await import("./join.mjs");
   await command(() => (mode === "join" ? joinCommand(words[0]) : setupCommand()));
+} else if (mode === "app") {
+  const [{ appCommand }, { command }] = await Promise.all([import("./app.mjs"), import("./join.mjs")]);
+  await command(() => appCommand(words));
 } else {
-  console.error("Use one of these:\n  runthrough                    opens your team's page\n  runthrough join owner/name    joins a team\n  runthrough setup              connects the AI of each teammate\n  runthrough mcp                starts the tools for an AI");
+  console.error("Use one of these:\n  runthrough                    opens your team's page\n  runthrough join owner/name    joins a team\n  runthrough setup              connects the AI of each teammate\n  runthrough app                puts Runthrough with your other apps\n  runthrough mcp                starts the tools for an AI");
   process.exitCode = 1;
 }

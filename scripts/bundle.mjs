@@ -2,7 +2,6 @@
 import { realpathSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { deflateSync } from "node:zlib";
 import { tools } from "./mcp/tools.mjs";
 
 const root = new URL("../", import.meta.url);
@@ -13,7 +12,7 @@ const repository = "https://github.com/jamesyshd19-cmyk/runthrough";
 const guide = repository + "/blob/main/docs/connect-your-ai.md";
 const json = value => Buffer.from(JSON.stringify(value, null, 2) + "\n");
 
-// ZIP and PNG use the same CRC. Node 22.0 and 22.1 lack zlib.crc32.
+// ZIP needs this checksum. Node 22.0 and 22.1 lack zlib.crc32.
 function crc32(bytes) {
   let crc = 0xffffffff;
   for (const byte of bytes) {
@@ -21,30 +20,6 @@ function crc32(bytes) {
     for (let i = 0; i < 8; i++) crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0);
   }
   return (crc ^ 0xffffffff) >>> 0;
-}
-
-// The same two rectangles as the app icon. PNG uses big-endian chunk lengths and CRCs.
-function icon() {
-  function chunk(kind, payload) {
-    const bytes = Buffer.alloc(payload.length + 12);
-    bytes.writeUInt32BE(payload.length);
-    bytes.write(kind, 4);
-    payload.copy(bytes, 8);
-    bytes.writeUInt32BE(crc32(bytes.subarray(4, -4)), bytes.length - 4);
-    return bytes;
-  }
-  const header = Buffer.alloc(13);
-  header.writeUInt32BE(64);
-  header.writeUInt32BE(64, 4);
-  header[8] = 8;
-  header[9] = 2; // RGB
-  const stride = 1 + 64 * 3;
-  const pixels = Buffer.alloc(64 * stride);
-  for (let y = 0; y < 64; y++) {
-    pixels.fill(y < 28 ? "14201b" : "2447d8", y * stride + 1, (y + 1) * stride, "hex");
-  }
-  return Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), chunk("IHDR", header),
-    chunk("IDAT", deflateSync(pixels)), chunk("IEND", Buffer.alloc(0))]);
 }
 
 // Small ZIP32 archive. Store each file verbatim with a fixed DOS timestamp.
@@ -102,7 +77,7 @@ export async function buildBundle(output = new URL("dist/runthrough.mcpb", root)
     compatibility: { platforms: ["darwin", "win32", "linux"], runtimes: { node: engines.node } },
   };
   const files = {
-    "manifest.json": json(manifest), "package.json": json({ name, version, type }), "icon.png": icon(),
+    "manifest.json": json(manifest), "package.json": json({ name, version, type }), "icon.png": await readFile(new URL("assets/icon-512.png", root)),
   };
   for (const path of sources) files[path] = await readFile(new URL(path, root));
   await writeFile(output, zip(files));
