@@ -2,6 +2,7 @@
 // It listens on this computer only (127.0.0.1) and serves only the files the page needs.
 import { once } from "node:events";
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { realpathSync } from "node:fs";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
@@ -9,21 +10,25 @@ import { fileURLToPath } from "node:url";
 import { TeamError } from "../src/team.js";
 import { openSession } from "./team/session.mjs";
 
-const FIRST_PORT = 4173;
+/** The first address to try. `PORT` can choose a different one. */
+export const firstPort = () => Number(process.env.PORT ?? 4173);
 const root = new URL("../", import.meta.url);
-const allowed = /^\/(index\.html|styles\.css|src\/(?:ui\/)?[a-z][a-z0-9-]*\.js)$/;
-const types = { html: "text/html", css: "text/css", js: "text/javascript" };
+const allowed = /^\/(index\.html|styles\.css|src\/(?:ui\/)?[a-z][a-z0-9-]*\.js|assets\/[a-z][a-z0-9-]*\.(?:woff2|svg|png|webmanifest))$/;
+const TEXT = "; charset=utf-8";
+const types = {
+  html: `text/html${TEXT}`, css: `text/css${TEXT}`, js: `text/javascript${TEXT}`, svg: `image/svg+xml${TEXT}`,
+  webmanifest: `application/manifest+json${TEXT}`, png: "image/png", woff2: "font/woff2",
+};
 
 /** No other website may show this page inside its own, where a person could press a button without knowing it. */
 const ALONE = { "Content-Security-Policy": "frame-ancestors 'none'", "X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff" };
 
 /** The page may ask for the team only here. The public website has no such address and no such permission. */
-const forTeams = (html) => html
+const forTeams = (html, head) => html
   .replace("default-src 'none';", "default-src 'none'; connect-src 'self';")
-  .replace("</title>", '</title>\n  <meta name="runthrough-team" content="on">');
+  .replace("</title>", '</title>\n  <meta name="runthrough-team" content="on">' + head);
 
-async function serveFile(request, response) {
-  const path = request.url.split("?")[0];
+async function serveFile(path, response, head) {
   const file = path === "/" ? "/index.html" : path;
   if (!allowed.test(file)) {
     response.writeHead(404).end("Not found");
@@ -31,9 +36,8 @@ async function serveFile(request, response) {
   }
   try {
     let body = await readFile(fileURLToPath(new URL(`.${file}`, root)));
-    if (file === "/index.html") body = forTeams(String(body));
-    const type = types[file.split(".").pop()];
-    response.writeHead(200, { "Content-Type": `${type}; charset=utf-8`, "Cache-Control": "no-store", ...ALONE }).end(body);
+    if (file === "/index.html") body = forTeams(String(body), head);
+    response.writeHead(200, { "Content-Type": types[file.split(".").pop()], "Cache-Control": "no-store", ...ALONE }).end(body);
   } catch {
     response.writeHead(404).end("Not found");
   }
@@ -77,41 +81,63 @@ function serveTeam(folder) {
   };
 }
 
-// Tests ask the OS for a free port by passing 0.
-export async function serve(port = 0, folder = process.cwd()) {
-  const answerTeam = serveTeam(folder);
-  const server = createServer((request, response) => {
+/** Two servers of the same project give the same words. They do not say where the folder is. */
+export const projectKey = (folder) => createHash("sha256").update(realpathSync.native(folder)).digest("hex").slice(0, 32);
+
+/** The server for one project. `more` has answers for other addresses, and `head` adds lines to the page. */
+export function createPage(folder, { more = {}, head = "" } = {}) {
+  const team = serveTeam(folder), project = projectKey(folder);
+  const answers = {
+    "/api/team": team, "/api/work": team,
+    "/api/app": (request, response) => response.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" }).end(JSON.stringify({ project })),
+    ...more,
+  };
+  return createServer((request, response) => {
     // Only this address. A foreign name that points to this computer must not read the team's plan.
     const own = request.socket.localPort; // The server itself has no address any more while it stops.
     if (![`127.0.0.1:${own}`, `localhost:${own}`].includes(request.headers.host)) return response.writeHead(403).end("Forbidden");
-    return ["/api/team", "/api/work"].includes(request.url.split("?")[0]) ? answerTeam(request, response) : serveFile(request, response);
+    const path = request.url.split("?")[0];
+    return Object.hasOwn(answers, path) ? answers[path](request, response) : serveFile(path, response, head);
   });
-  while (true) {
-    try {
-      server.listen(port, "127.0.0.1");
-      await once(server, "listening");
-      return { server, url: `http://127.0.0.1:${server.address().port}/` };
-    } catch (error) {
-      // Windows keeps some ports for itself, and then the answer is EACCES.
-      const isTaken = error.code === "EADDRINUSE" || (error.code === "EACCES" && port >= 1024);
-      if (!isTaken || port >= 65535) throw error;
-      console.warn(`Port ${port} is busy. Trying ${port + 1}.`);
-      port++;
-    }
+}
+
+/** False when a different program has this port. */
+export async function listen(server, port) {
+  try {
+    server.listen(port, "127.0.0.1");
+    await once(server, "listening");
+    return true;
+  } catch (error) {
+    // Windows keeps some ports for itself, and then the answer is EACCES.
+    const isTaken = error.code === "EADDRINUSE" || (error.code === "EACCES" && port >= 1024);
+    if (!isTaken || port >= 65535) throw error;
+    return false;
   }
 }
 
+// Tests ask the OS for a free port by passing 0.
+export async function serve(port = 0, folder = process.cwd()) {
+  const server = createPage(folder);
+  while (!await listen(server, port)) {
+    console.warn(`Port ${port} is busy. Trying ${port + 1}.`);
+    port++;
+  }
+  return { server, url: `http://127.0.0.1:${server.address().port}/` };
+}
+
+/** Tests and other programs do not want a window. */
+export const wantsNoWindow = (env = process.env) => Boolean(env.NO_OPEN || env.CI || env.NODE_TEST_CONTEXT || env.NODE_ENV === "test");
+
 /** Starts the app in this folder. `show` also opens the browser. */
 export async function open({ show = false } = {}) {
-  const wanted = Number(process.env.PORT ?? FIRST_PORT);
+  const wanted = firstPort();
   const { url } = await serve(wanted);
   console.log(`Open Runthrough at ${url}`);
   if (!url.includes(`:${wanted}/`)) {
     // A browser keeps separate storage for each address, so saved plans can seem to be gone.
     console.log(`Plans that you saved at port ${wanted} do not show here. To see them, close the program that uses that port and start again.`);
   }
-  const env = process.env;
-  if (!show || !process.stdout.isTTY || env.NO_OPEN || env.CI || env.NODE_TEST_CONTEXT || env.NODE_ENV === "test") return;
+  if (!show || !process.stdout.isTTY || wantsNoWindow()) return;
   const command = { darwin: "open", win32: "explorer.exe" }[process.platform] ?? "xdg-open";
   const browser = spawn(command, [url], { stdio: "ignore" });
   browser.on("error", () => console.warn("Open the address above in your browser."));
