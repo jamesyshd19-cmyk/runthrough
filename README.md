@@ -8,13 +8,7 @@ Your AI divides the plan. Runthrough checks the division, and each AI builds onl
 
 ![The Build page of an invented team. Ana, Ben and Chloe each have a lane in their own colour. Ana’s AI works on T2. Ben’s next task waits for it. One finished task is in the main branch.](docs/images/build.png)
 
-**[Look at an example team](https://runthrough-app.vercel.app/app/#build)** in your browser, or start with your own:
-
-```sh
-npx -y github:jamesyshd19-cmyk/runthrough join ana/plant-pal
-```
-
-Use the name of your own GitHub repository in place of `ana/plant-pal`.
+**[Look at an example team](https://runthrough-app.vercel.app/app/#build)** in your browser, or [start with your own](#quick-start).
 
 > **Early alpha.** No real team has used it at an event yet. [What we tested](docs/tested.md) · [Tell us what broke](https://github.com/jamesyshd19-cmyk/runthrough/issues)
 
@@ -27,11 +21,18 @@ Runthrough is free and open source. It gives no AI usage: you use the AI that yo
 - one GitHub repository with a first commit. The owner adds each person under **Settings → Collaborators**
 - for each person: [Node.js](https://nodejs.org/) 22 or newer, [Git](https://git-scm.com/), and Claude Code or Codex. You can also connect [a different AI](docs/other-ais.md) yourself. We have not tested a task with one
 
-**1. Join, and send the link.** One person runs the command above. It copies the project, adds you to the team and connects your AI. It asks you first. Then it shows a link for your friends. The page behind the link shows them each step.
-
-**2. Give the plan.** When everyone is there, open the page in the folder of the project:
+**1. Join, and send the link.** One person runs this, with the name of your own repository in place of `ana/plant-pal`:
 
 ```sh
+npx -y github:jamesyshd19-cmyk/runthrough join ana/plant-pal
+```
+
+It copies the project, adds you to the team and connects your AI. It asks you first. Then it shows a link for your friends. The page behind the link shows them each step.
+
+**2. Give the plan.** When everyone is there, go to the folder of the project and open the page:
+
+```sh
+cd plant-pal
 npx -y github:jamesyshd19-cmyk/runthrough
 ```
 
