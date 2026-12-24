@@ -570,6 +570,10 @@ test("markSeen hides messages for one person, only the ones that this person was
   assert.deepEqual(texts(seen, "Cleo"), ["one", "two", "three", "secret"]);
   assert.deepEqual(markSeen(seen, "Ben", team.messages.slice(0, 2)), seen); // a second time changes nothing
   assert.deepEqual(markSeen(team, "Ben", team.messages).messages[3].seen, ["Ana"]); // a private message stays unread
+  // Two messages that only have a different task are two messages.
+  team = setPlan(teamOf("Ana", "Ben"), { tasks: ["a/", "b/"].map((file) => ({ title: "One", owner: "Ana", files: [file], done: "It runs." })) });
+  for (const task of ["T1", "T2"]) team = say(team, { from: "Ana", text: "Done", task }, NOW);
+  assert.deepEqual(inbox(markSeen(team, "Ben", team.messages.slice(0, 1)), "Ben").map(({ task }) => task), ["T2"]);
 });
 
 test("the oldest messages go at the limit, and a number is never used again", () => {
