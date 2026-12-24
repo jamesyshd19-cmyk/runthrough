@@ -14,35 +14,45 @@ Each person needs:
 
 - a computer with [Node.js](https://nodejs.org/) 22 or newer and [Git](https://git-scm.com/)
 - [Claude Code](https://code.claude.com/docs/en/overview) or [Codex](https://developers.openai.com/codex/), with their own subscription
-- the right to push to the repository, and their own copy of it (`git clone`)
+- the right to push to the repository. The owner adds people on GitHub under **Settings → Collaborators**, and each person accepts
 
 The Claude Desktop extension does not have the team tools, because it does not know your project folder. It only makes demo plans.
 
-## Set up, once for each person
+## Join, once for each person
 
-**1. Connect your AI.** Run one of these in a terminal:
+Everyone runs this in a terminal, also the person who made the repository. Use the name of your own repository:
 
 ```sh
-claude mcp add --scope user runthrough -- npx -y github:jamesyshd19-cmyk/runthrough
-codex mcp add runthrough -- npx -y github:jamesyshd19-cmyk/runthrough
+npx -y github:jamesyshd19-cmyk/runthrough join ana/plant-pal
 ```
 
-This downloads and runs code from the Runthrough repository. [Connect your AI](connect-your-ai.md) shows how to use one fixed version and how to remove it.
+The command shows what it will do and asks you before each change:
 
-**2. Join the team.** Start your AI in your copy of the team's repository. Then say:
+1. It copies the project into a new folder, or uses your copy if you have one.
+2. It adds your first name to the team. A team has at most 8 people.
+3. It connects Runthrough to your Claude Code or Codex.
+4. It offers to start your AI in the project.
 
-> Join the Runthrough team as Ana.
+It runs nothing from the team's repository. You can run it again at any time, for example after a mistake or to change your AI. On a second laptop, use exactly the same name.
 
-Use your own first name or a nickname. On a second laptop, use exactly the same name. The first person makes the team. A team has at most 8 people.
+The command downloads and runs code from the Runthrough repository. [Connect your AI](connect-your-ai.md) shows how to use one fixed version, how to connect an AI by hand, and how to remove it.
 
-**3. Look at the board.** In a terminal, in the same folder, run:
+**Look at the board.** In the folder of the project, run:
 
 ```sh
 npx -y github:jamesyshd19-cmyk/runthrough
 ```
 
-The page opens in your browser. It shows who does what, what is ready, what waits and the messages. It runs only on your computer.
+The page opens in your browser. It shows who is in the team, who does what, what waits and the messages. It runs only on your computer.
 The public website shows an example team. It cannot show your own team.
+
+### Connect the AI of everyone at once
+
+This is optional. One person runs `npx -y github:jamesyshd19-cmyk/runthrough setup` in the project. It writes an entry into two files, `.mcp.json` for Claude Code and `.codex/config.toml` for Codex. Look at the files, then push them to your main branch.
+
+After that, the AI of each teammate asks one time to trust the project, and Runthrough is connected. The files name one fixed version of Runthrough, so that everyone uses the same one.
+
+A file like this can start a program on the computer of each teammate. So accept changes to it only from people you trust. Claude Code on Windows cannot use the shared file. There, the join command connects it.
 
 ## Plan the work
 
