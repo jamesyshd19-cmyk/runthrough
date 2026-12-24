@@ -186,7 +186,7 @@ test("the assistant that takes over half-finished work looks at it first, or ask
   const { server, url } = await serve(0, join(root, "stop ben"));
   t.after(() => server.close());
   const look = async () => (await fetch(`${url}api/work?task=T2`)).json();
-  assert.deepEqual((await look()).commands, [`cd "${join(root, "stop ben")}"`, "git switch -c t2-meal-page", "git add -A", 'git commit -m "Unfinished work on T2"', "git push -u origin t2-meal-page"]);
+  assert.deepEqual((await look()).commands, [...(process.platform === "win32" ? [root.slice(0, 2)] : []), `cd "${join(root, "stop ben")}"`, "git switch -c t2-meal-page", "git add -A", 'git commit -m "Unfinished work on T2"', "git push -u origin t2-meal-page"]);
   assert.deepEqual(await (await fetch(`${url}api/work?task=T9`)).json(), { ok: false, problem: "There is no task T9. The tasks are T1 and T2." });
   assert.equal((await fetch(`${url}api/work?task=T2`, { method: "POST" })).status, 405);
 
