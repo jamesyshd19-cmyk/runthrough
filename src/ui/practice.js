@@ -1,0 +1,124 @@
+// The Practice part: planned times against actual times, and every run so far.
+import { deleteRun, fingerprint, formatTime, stepTimes, useActualTimes } from "../plan.js";
+import { MIN_BACKUP_SECONDS, isFullRun } from "../readiness.js";
+import { $, ask, make, makeButton } from "./dom.js";
+import { app, onDraw, replacePlan, replaceWithUndo } from "./state.js";
+import { paint } from "./people.js";
+
+const OUTCOME_TEXT = { worked: "The live demo worked", broke: "It broke, backup used", drill: "Backup practice" };
+
+/** 12 becomes "0:12 over". */
+function difference(planned, actual) {
+  if (actual === planned) return "On time";
+  return `${formatTime(Math.abs(actual - planned))} ${actual > planned ? "over" : "under"}`;
+}
+
+/** Says why a run is too short for the checks, or returns "". */
+export function whyTooShort(plan, run) {
+  if (run.outcome === "worked") {
+    return isFullRun(plan, run) ? "" : "Too short to count: a good run takes at least half of the planned time.";
+  }
+  return run.seconds >= MIN_BACKUP_SECONDS ? ""
+    : `Too short to count: backup practice takes at least ${MIN_BACKUP_SECONDS} seconds.`;
+}
+
+// ---------- Planned against actual ----------
+
+function drawCompare() {
+  const times = stepTimes(app.plan);
+  const runs = Math.max(...times.map((time) => time.runs));
+  $("compare").hidden = runs === 0;
+  if (runs === 0) return;
+
+  $("compare-text").textContent = runs === 1
+    ? "From your one live run of this version."
+    : `The average of your ${runs} live runs of this version.`;
+
+  const longest = Math.max(...times.map(({ planned, actual }) => Math.max(planned, actual ?? 0)));
+  $("compare-rows").replaceChildren(...app.plan.steps.map((step, index) => {
+    const { planned, actual } = times[index];
+    const bar = (className, seconds) => {
+      const element = make("span", { className });
+      element.style.width = `${((seconds ?? 0) / longest) * 100}%`;
+      return element;
+    };
+    const row = make("tr", {}, [
+      make("th", { scope: "row" }, [
+        make("span", { className: "compare-title", text: step.title || `Step ${index + 1}` }),
+        make("span", { className: "bars", "aria-hidden": "true" }, [bar("bar-planned", planned), bar("bar-actual", actual)]),
+      ]),
+      make("td", { text: formatTime(planned), "data-label": "Planned" }),
+      make("td", { text: actual === null ? "None" : formatTime(actual), "data-label": "Actual" }),
+      make("td", {
+        text: actual === null ? "" : difference(planned, actual),
+        className: actual > planned ? "over-plan" : "", "data-label": "Difference",
+      }),
+    ]);
+    paint(row, step.owner);
+    return row;
+  }));
+
+  const suggested = useActualTimes(app.plan);
+  $("use-actual-box").hidden = suggested.steps.every((step, index) => step.seconds === app.plan.steps[index].seconds);
+}
+
+// ---------- The list of runs ----------
+
+function drawRuns() {
+  const current = fingerprint(app.plan);
+  const { runs } = app.plan;
+  $("practice-count").textContent = runs.length || "";
+  $("no-runs").hidden = runs.length > 0;
+  // Remember which runs were open, so a redraw does not close them.
+  const open = new Set([...document.querySelectorAll("#runs details[open]")].map((element) => element.dataset.run));
+  $("runs").replaceChildren(...runs.toReversed().map((run) => drawRun(run, run.fingerprint !== current, open.has(run.id))));
+}
+
+function drawRun(run, old, open) {
+  const when = new Date(run.at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+  const over = run.seconds - app.plan.limitSeconds;
+  const details = make("div", { className: "run-text" }, [
+    make("p", { className: "run-outcome", text: `${OUTCOME_TEXT[run.outcome]}${over > 0 ? `, ${formatTime(over)} over the limit` : ""}` }),
+    make("p", { className: "hint", text: `${run.presenter || "No presenter named"}, ${when}${old ? ". Before the last change" : ""}` }),
+  ]);
+  const tooShort = whyTooShort(app.plan, run);
+  if (tooShort) details.append(make("p", { className: "too-short", text: tooShort }));
+  if (run.note) details.append(make("p", { text: `To fix: ${run.note}` }));
+  if (run.steps.length) {
+    const steps = make("details", { open }, [
+      make("summary", { text: "Step times" }),
+      make("ul", { className: "run-steps" }, run.steps.map((step) => make("li", {
+        text: `${step.title || "Untitled step"}: ${formatTime(step.actual)} of ${formatTime(step.planned)}`,
+      }))),
+    ]);
+    steps.dataset.run = run.id;
+    details.append(steps);
+  }
+  return make("li", { className: old ? "run old" : "run" }, [
+    make("span", { className: "run-time", text: formatTime(run.seconds) }),
+    details,
+    make("div", { className: "row-buttons" }, [
+      makeButton("×", () => askToDelete(run, when), { "aria-label": `Delete the run from ${when}` }),
+    ]),
+  ]);
+}
+
+async function askToDelete(run, when) {
+  const sure = await ask({
+    title: "Delete this run?",
+    text: `${formatTime(run.seconds)}, ${when}. You cannot undo this.`,
+    yes: "Delete the run",
+    no: "Keep it",
+  });
+  if (!sure) return;
+  replacePlan(deleteRun(app.plan, run.id), "Run deleted.");
+  $("runs-heading").focus();
+}
+
+export function connectPractice() {
+  onDraw({ results: () => { drawCompare(); drawRuns(); } });
+  $("use-actual").addEventListener("click", () => {
+    replaceWithUndo(useActualTimes(app.plan), "The plan now uses the actual times. Practise this version again.");
+    $("runs-heading").focus();
+  });
+}

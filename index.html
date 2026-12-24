@@ -6,6 +6,7 @@
   <!-- The page may only load its own files. It cannot send your plan anywhere. -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
   <meta name="description" content="Practise your hackathon demo until it is ready to show.">
+  <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#14201b">
   <title>Runthrough</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%2314201b'/%3E%3Crect y='14' width='32' height='18' fill='%232447d8'/%3E%3C/svg%3E">
@@ -13,123 +14,235 @@
   <script type="module" src="src/app.js"></script>
 </head>
 <body>
-  <div id="planner">
-    <header class="top">
-      <p class="wordmark">Runthrough</p>
-      <nav class="tools" aria-label="Plan">
-        <button type="button" id="copy">Copy as text</button>
-        <button type="button" id="export">Save file</button>
-        <button type="button" id="import">Open file</button>
-        <button type="button" id="new-plan">New plan</button>
-        <input type="file" id="import-file" accept=".json,application/json" hidden>
-      </nav>
-    </header>
+  <div id="planner" class="planner">
 
-    <noscript><p class="notice">Runthrough needs JavaScript. Turn it on and reload the page.</p></noscript>
+    <!-- Left side: what to do next. Its colour rises as the checks are done. -->
+    <aside class="rail" aria-labelledby="verdict">
+      <div id="rail-fill" class="rail-fill"></div>
+      <div class="rail-body">
+        <h1 class="wordmark">Runthrough</h1>
+        <div class="next-up">
+          <p id="next-count" class="next-count"></p>
+          <h2 id="verdict"></h2>
+          <p id="start-hint"></p>
+          <div class="rail-buttons">
+            <p id="bar-state" class="bar-state" aria-hidden="true"></p>
+            <button type="button" id="fix" class="on-colour strong"></button>
+            <button type="button" id="start" class="on-colour strong" aria-describedby="start-hint">Start a run</button>
+          </div>
+        </div>
+        <details id="check-list" class="check-list" open>
+          <summary>All six checks</summary>
+          <h3>Plan</h3>
+          <ul id="checks-plan" class="checks"></ul>
+          <h3>Practise</h3>
+          <ul id="checks-practice" class="checks"></ul>
+        </details>
+        <a id="rail-deadline" class="rail-deadline" href="#submission" hidden></a>
+      </div>
+    </aside>
+
+    <div class="desk">
+      <noscript><p class="notice">Runthrough needs JavaScript. Turn it on and reload the page.</p></noscript>
+
+      <header class="top">
+        <div class="project">
+          <label for="name">Project name</label>
+          <input id="name" class="project-name" maxlength="80" autocomplete="off" placeholder="Untitled plan">
+        </div>
+        <div class="tools">
+          <button type="button" id="plans">Your plans</button>
+          <button type="button" id="share">Share or save</button>
+        </div>
+      </header>
+
+      <nav class="views" aria-label="Parts of the plan">
+        <a href="#demo">Demo</a>
+        <a href="#practice">Practice <span id="practice-count" class="count"></span></a>
+        <a href="#questions">Questions <span id="questions-count" class="count"></span></a>
+        <a href="#submission">Submission <span id="submission-count" class="count"></span></a>
+      </nav>
+
+      <main>
+        <!-- Demo -->
+        <div id="view-demo" class="view">
+          <section aria-labelledby="moment-label">
+            <h2><label id="moment-label" for="moment">What is the one thing judges must see?</label></h2>
+            <textarea id="moment" class="moment grow" rows="2" maxlength="400" aria-describedby="moment-hint"></textarea>
+            <p id="moment-hint" class="hint">Write something a judge can check with their own eyes. For example: “I reserve the last meal, and a second phone shows zero left.”</p>
+            <button type="button" id="example" class="link">Show me a filled-in example</button>
+          </section>
+
+          <section aria-labelledby="steps-heading">
+            <div class="heading-row">
+              <h2 id="steps-heading">Who does what</h2>
+              <label class="limit">Time limit
+                <input id="limit" type="number" min="0.5" max="60" step="0.5" inputmode="decimal"> minutes
+              </label>
+            </div>
+            <div id="timeline" class="timeline" aria-hidden="true"></div>
+            <p id="timeline-text" class="timeline-text"></p>
+            <div class="step-head" aria-hidden="true"><span>What the judges see</span><span>Who</span><span>Seconds</span></div>
+            <ol id="steps" class="rows steps"></ol>
+            <button type="button" id="add-step">Add a step</button>
+          </section>
+
+          <section aria-labelledby="backup-heading">
+            <h2 id="backup-heading">If it breaks</h2>
+            <div class="pair">
+              <div>
+                <label for="backup-trigger">Switch to the backup when</label>
+                <textarea id="backup-trigger" class="grow" rows="2" maxlength="400" placeholder="The page has not loaded after 5 seconds"></textarea>
+              </div>
+              <div>
+                <label for="backup-action">Then do this</label>
+                <textarea id="backup-action" class="grow" rows="2" maxlength="400" placeholder="Play the recording on Sam’s laptop, already open in tab 2"></textarea>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <!-- Practice -->
+        <div id="view-practice" class="view" hidden>
+          <section id="compare" aria-labelledby="compare-heading">
+            <h2 id="compare-heading">Planned against actual</h2>
+            <p id="compare-text" class="hint"></p>
+            <table class="compare">
+              <thead><tr>
+                <th scope="col">Step</th><th scope="col">Planned</th><th scope="col">Actual</th><th scope="col">Difference</th>
+              </tr></thead>
+              <tbody id="compare-rows"></tbody>
+            </table>
+            <div id="use-actual-box">
+              <button type="button" id="use-actual" aria-describedby="use-actual-hint">Use actual times</button>
+              <p id="use-actual-hint" class="hint">This sets each step to its actual time, rounded up to 5 seconds. It makes a new version of the demo, so you must practise it again.</p>
+            </div>
+          </section>
+          <section aria-labelledby="runs-heading">
+            <h2 id="runs-heading" tabindex="-1">Practice runs</h2>
+            <p id="no-runs" class="empty">No runs yet. Your first run will probably go wrong. That is why you do it now.</p>
+            <ol id="runs" class="rows runs"></ol>
+          </section>
+        </div>
+
+        <!-- Questions -->
+        <div id="view-questions" class="view" hidden>
+          <section aria-labelledby="questions-heading">
+            <div class="heading-row">
+              <h2 id="questions-heading">Questions judges may ask</h2>
+              <button type="button" id="quiz-start" class="primary">Practise the questions</button>
+            </div>
+            <p id="no-questions" class="empty">Decide who answers what before you are in front of the judges.</p>
+            <ol id="questions" class="rows questions"></ol>
+            <div class="actions">
+              <button type="button" id="add-question">Add a question</button>
+              <button type="button" id="add-common-questions">Add common questions</button>
+            </div>
+          </section>
+        </div>
+
+        <!-- Submission -->
+        <div id="view-submission" class="view" hidden>
+          <section aria-labelledby="submission-heading">
+            <h2 id="submission-heading">Before you submit</h2>
+            <div class="deadline">
+              <p id="countdown" class="countdown"></p>
+              <div>
+                <label for="due">Deadline, in your local time</label>
+                <input id="due" type="datetime-local" min="2000-01-01T00:00" max="2099-12-31T23:59">
+              </div>
+            </div>
+            <p id="no-items" class="empty">Nothing on the list yet. Check the event’s rules, and add everything they ask for.</p>
+            <ul id="items" class="rows items"></ul>
+            <div class="actions">
+              <button type="button" id="add-item">Add an item</button>
+              <button type="button" id="add-common-items">Add the usual items</button>
+            </div>
+          </section>
+        </div>
+      </main>
+
+      <footer><p>Your plans stay in this browser. Nothing is sent anywhere.</p></footer>
+    </div>
+
     <div class="message-bar" role="status">
       <div id="message" class="message" hidden>
         <span id="message-text"></span>
         <button type="button" id="undo" hidden>Undo</button>
+        <button type="button" id="close-message" aria-label="Close this message">×</button>
       </div>
     </div>
-
-    <main class="layout">
-      <div class="sheet">
-        <section class="intro" aria-label="Your demo">
-          <label for="name">Project name</label>
-          <input id="name" maxlength="80" autocomplete="off">
-          <h1><label for="moment">What is the one thing judges must see?</label></h1>
-          <textarea id="moment" class="moment" rows="2" maxlength="400" aria-describedby="moment-hint"></textarea>
-          <p id="moment-hint" class="hint">Write something a judge can check with their own eyes. For example: “I reserve the last meal, and a second phone shows zero left.”</p>
-          <button type="button" id="example" class="link">Fill in an example</button>
-        </section>
-
-        <section aria-labelledby="steps-heading">
-          <div class="heading-row">
-            <h2 id="steps-heading">Who does what</h2>
-            <label class="limit">Time limit
-              <input id="limit" type="number" min="0.5" max="60" step="0.5" inputmode="decimal"> minutes
-            </label>
-          </div>
-          <div id="timeline" class="timeline" aria-hidden="true"></div>
-          <p id="timeline-text" class="timeline-text"></p>
-          <ol id="steps" class="steps"></ol>
-          <button type="button" id="add-step">Add a step</button>
-        </section>
-
-        <section aria-labelledby="backup-heading">
-          <h2 id="backup-heading">If it breaks</h2>
-          <div class="pair">
-            <div>
-              <label for="backup-trigger">Switch to the backup when</label>
-              <textarea id="backup-trigger" rows="2" maxlength="400" placeholder="The page has not loaded after 5 seconds"></textarea>
-            </div>
-            <div>
-              <label for="backup-action">Then do this</label>
-              <textarea id="backup-action" rows="2" maxlength="400" placeholder="Play the recording on Sam’s laptop, already open in tab 2"></textarea>
-            </div>
-          </div>
-        </section>
-
-        <section aria-labelledby="runs-heading">
-          <h2 id="runs-heading">Practice runs</h2>
-          <p id="no-runs" class="hint">No runs yet. Your first run will probably go wrong. That is why you do it now.</p>
-          <ol id="runs" class="runs"></ol>
-        </section>
-      </div>
-
-      <aside class="ready" aria-labelledby="verdict">
-        <h2 id="verdict"></h2>
-        <ul id="checks" class="checks"></ul>
-        <button type="button" id="start" class="primary">Start a run</button>
-        <p id="start-hint" class="hint"></p>
-      </aside>
-    </main>
-
-    <footer>
-      <p>Your plan stays in this browser. Save a file to move it or share it.</p>
-    </footer>
+    <datalist id="people"></datalist>
   </div>
+
+  <!-- Dialogs -->
+  <dialog id="plans-dialog" aria-labelledby="plans-title">
+    <div class="dialog-top">
+      <h2 id="plans-title">Your plans</h2>
+      <button type="button" class="close" aria-label="Close">×</button>
+    </div>
+    <ul id="plan-list" class="plan-list"></ul>
+    <div class="actions">
+      <button type="button" id="new-plan" class="primary">New plan</button>
+      <button type="button" id="import">Open file</button>
+    </div>
+    <input type="file" id="import-file" accept=".json,application/json" aria-label="Plan file" hidden>
+  </dialog>
+
+  <dialog id="share-dialog" aria-labelledby="share-title">
+    <div class="dialog-top">
+      <h2 id="share-title">Share or save</h2>
+      <button type="button" class="close" aria-label="Close">×</button>
+    </div>
+    <ul class="choices">
+      <li><button type="button" id="copy-link">Copy a link</button><p id="link-hint" class="hint">The whole plan is inside the link, with your speaker notes. Your practice runs and answers are not. Anyone with the link can read it.</p></li>
+      <li><button type="button" id="copy">Copy as text</button><p class="hint">Paste the run sheet into your team chat.</p></li>
+      <li><button type="button" id="print">Print a run sheet</button><p class="hint">One page to keep next to the laptop.</p></li>
+      <li><button type="button" id="export">Save file</button><p class="hint">Everything, with practice runs and answers. Open it on another computer from “Your plans”.</p></li>
+    </ul>
+    <div id="copy-fallback" hidden>
+      <label for="copy-text">The browser blocked copying. Copy this yourself:</label>
+      <textarea id="copy-text" rows="4" readonly></textarea>
+    </div>
+  </dialog>
+
+  <dialog id="shared-dialog" aria-labelledby="shared-title">
+    <form method="dialog">
+      <h2 id="shared-title">Open this plan?</h2>
+      <p class="hint">Someone shared it with a link. It becomes a new plan. Your own plans do not change.</p>
+      <div id="shared-plan" class="shared-plan"></div>
+      <div class="actions">
+        <button type="submit" value="open" class="primary">Open this plan</button>
+        <button type="submit" value="cancel">No, thanks</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="ask-dialog" aria-labelledby="ask-title" aria-describedby="ask-text">
+    <form method="dialog">
+      <h2 id="ask-title"></h2>
+      <p id="ask-text"></p>
+      <div class="actions">
+        <button type="submit" value="yes" id="ask-yes" class="primary"></button>
+        <button type="submit" value="no" id="ask-no"></button>
+      </div>
+    </form>
+  </dialog>
 
   <dialog id="start-dialog" aria-labelledby="start-title">
     <form method="dialog">
       <h2 id="start-title">Start a practice run</h2>
+      <p id="last-fix" class="last-fix" hidden></p>
       <label for="presenter">Who is presenting?</label>
-      <input id="presenter" maxlength="80" autocomplete="off" aria-describedby="presenter-hint">
+      <input id="presenter" maxlength="80" autocomplete="off" list="people" aria-describedby="presenter-hint">
       <p id="presenter-hint" class="hint">Pick someone who did not build the feature. If they can run it, anyone on the team can.</p>
+      <label class="tick"><input type="checkbox" id="sound"> Play a sound with 10 seconds left, and at zero</label>
       <div class="actions">
         <button type="submit" value="start" class="primary">Start the clock</button>
         <button type="submit" value="cancel" formnovalidate>Cancel</button>
       </div>
     </form>
   </dialog>
-
-  <section id="stage" class="stage" aria-label="Practice run" hidden>
-    <div id="fill" class="fill"></div>
-    <div class="stage-content">
-      <p class="stage-top"><span id="stage-count"></span><span id="stage-total"></span></p>
-      <div class="stage-main">
-        <p id="stage-owner" class="stage-owner"></p>
-        <p id="stage-title" class="stage-title"></p>
-        <p id="stage-time" class="stage-time" role="timer" aria-live="off"></p>
-        <p id="stage-state" class="stage-state"></p>
-      </div>
-      <div id="stage-backup" class="stage-backup" hidden>
-        <h2>Use the backup</h2>
-        <p id="stage-backup-text"></p>
-      </div>
-      <p id="stage-next" class="stage-next"></p>
-      <div class="stage-actions">
-        <button type="button" id="next" class="stage-primary">Next</button>
-        <button type="button" id="back">Back</button>
-        <button type="button" id="pause">Pause</button>
-        <button type="button" id="broke">It broke</button>
-        <button type="button" id="stop">Stop</button>
-      </div>
-      <p class="keys">Keys: → next, ← back, P pause, B it broke</p>
-    </div>
-    <p id="stage-announce" class="visually-hidden" aria-live="assertive"></p>
-  </section>
 
   <dialog id="finish-dialog" aria-labelledby="finish-title">
     <form method="dialog">
@@ -138,11 +251,12 @@
         <thead><tr><th scope="col">Step</th><th scope="col">Planned</th><th scope="col">Actual</th></tr></thead>
         <tbody id="finish-steps"></tbody>
       </table>
+      <p id="too-short" class="too-short" hidden></p>
       <fieldset>
         <legend>What happened?</legend>
-        <label><input type="radio" name="outcome" value="worked"> The live demo worked</label>
-        <label><input type="radio" name="outcome" value="broke"> It broke and we used the backup</label>
-        <label><input type="radio" name="outcome" value="drill"> We practised the backup on purpose</label>
+        <label class="tick"><input type="radio" name="outcome" value="worked"> The live demo worked</label>
+        <label class="tick"><input type="radio" name="outcome" value="broke"> It broke and we used the backup</label>
+        <label class="tick"><input type="radio" name="outcome" value="drill"> We practised the backup on purpose</label>
       </fieldset>
       <label for="note">What will you fix before the next run?</label>
       <textarea id="note" rows="2" maxlength="400"></textarea>
@@ -152,5 +266,60 @@
       </div>
     </form>
   </dialog>
+
+  <!-- One judge question at a time, on a full screen in the colour of the person who answers -->
+  <dialog id="quiz-dialog" class="quiz" aria-labelledby="quiz-question">
+    <div class="stage-top"><p id="quiz-count"></p><p id="quiz-owner"></p></div>
+    <div class="quiz-main">
+      <p id="quiz-question" class="quiz-question" tabindex="-1"></p>
+      <div id="quiz-answer" class="quiz-answer" role="status"></div>
+    </div>
+    <div class="stage-actions">
+      <button type="button" id="quiz-next" class="stage-primary"></button>
+      <button type="button" id="quiz-close">Close</button>
+    </div>
+  </dialog>
+
+  <!-- The practice run -->
+  <section id="stage" class="stage" aria-label="Practice run" hidden>
+    <div id="fill" class="fill"></div>
+    <div class="stage-content">
+      <p class="stage-top"><span id="stage-count"></span><span id="stage-total"></span></p>
+      <div id="stage-main" class="stage-main">
+        <div class="stage-now">
+          <p id="stage-owner" class="stage-owner"></p>
+          <p id="stage-title" class="stage-title"></p>
+          <p id="stage-time" class="stage-time" role="timer" aria-live="off"></p>
+          <p id="stage-state" class="stage-state"></p>
+        </div>
+        <div id="stage-side" class="stage-side">
+          <div id="stage-backup" class="stage-backup" hidden>
+            <h2>Use the backup</h2>
+            <p id="stage-backup-text"></p>
+          </div>
+          <div id="stage-notes" class="stage-notes">
+            <h2>What to say</h2>
+            <p id="stage-notes-text"></p>
+          </div>
+        </div>
+      </div>
+      <div class="stage-bottom">
+        <p id="stage-next" class="stage-next"></p>
+        <div class="stage-actions">
+          <button type="button" id="next" class="stage-primary">Next</button>
+          <button type="button" id="back">Back</button>
+          <button type="button" id="pause">Pause</button>
+          <button type="button" id="broke">It broke</button>
+          <button type="button" id="stop">Stop</button>
+          <button type="button" id="full-screen">Full screen</button>
+        </div>
+        <p class="keys">Keys: → next, ← back, P pause, B it broke, F full screen</p>
+      </div>
+    </div>
+    <p id="stage-announce" class="visually-hidden" aria-live="assertive"></p>
+  </section>
+
+  <!-- Only shows on paper -->
+  <article id="print-sheet" class="print-sheet"></article>
 </body>
 </html>

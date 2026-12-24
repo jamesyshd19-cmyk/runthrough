@@ -1,0 +1,158 @@
+// The Demo part: the one thing to see, the steps, the timeline and the backup.
+import { LIMITS, createStep, formatTime, totalSeconds } from "../plan.js";
+import { examplePlan } from "../starters.js";
+import { $, connectNumber, field, lineBox, make, makeButton } from "./dom.js";
+import { app, changed, onDraw, replacePlan, replaceWithUndo, switchTo } from "./state.js";
+import { paint, people } from "./people.js";
+
+// ---------- Drawing ----------
+
+function drawInputs() {
+  const { plan } = app;
+  $("name").value = plan.name;
+  $("moment").value = plan.moment;
+  $("limit").value = Number((plan.limitSeconds / 60).toFixed(2));
+  $("backup-trigger").value = plan.backup.trigger;
+  $("backup-action").value = plan.backup.action;
+  $("steps").replaceChildren(...plan.steps.map(drawStep));
+  const full = plan.steps.length >= LIMITS.steps;
+  $("add-step").disabled = full;
+  $("add-step").textContent = full ? `${LIMITS.steps} steps is the most` : "Add a step";
+}
+
+function drawResults() {
+  drawTimeline();
+  document.querySelectorAll("#steps > li").forEach((row, index) => paint(row, app.plan.steps[index].owner));
+  $("people").replaceChildren(...people().map((name) => make("option", { value: name })));
+  document.title = app.plan.name.trim() ? `${app.plan.name.trim()} - Runthrough` : "Runthrough";
+  const { name, moment, steps, runs } = app.plan;
+  $("example").hidden = Boolean(name.trim() || moment.trim() || runs.length
+    || steps.some((step) => step.title.trim() || step.owner.trim()));
+}
+
+function drawStep(step, index, steps) {
+  const number = index + 1;
+  const title = lineBox({ id: `title-${step.id}`, value: step.title, maxLength: LIMITS.longText });
+  const owner = make("input", {
+    id: `owner-${step.id}`, value: step.owner, maxLength: LIMITS.shortText, autocomplete: "off", list: "people",
+  });
+  const seconds = make("input", {
+    id: `seconds-${step.id}`, type: "number", value: step.seconds, step: 5, inputMode: "numeric",
+    min: LIMITS.minStepSeconds, max: LIMITS.maxStepSeconds,
+  });
+  title.addEventListener("input", () => { step.title = title.value; changed(); });
+  owner.addEventListener("input", () => { step.owner = owner.value; changed(); });
+  connectNumber(seconds, {
+    min: LIMITS.minStepSeconds,
+    max: LIMITS.maxStepSeconds,
+    read: () => step.seconds,
+    write: (value) => { step.seconds = value; changed(); },
+  });
+
+  return make("li", {}, [
+    make("div", { className: "row step", role: "group", "aria-label": `Step ${number}` }, [
+      make("span", { className: "tile", text: number, "aria-hidden": "true" }),
+      field("step-title", "What the judges see", title),
+      field("step-owner", "Who", owner),
+      field("step-seconds", "Seconds", seconds),
+      make("div", { className: "row-buttons" }, [
+        makeButton("↑", () => moveStep(index, -1), { id: `up-${step.id}`, disabled: index === 0, "aria-label": `Move step ${number} up` }),
+        makeButton("↓", () => moveStep(index, 1), { id: `down-${step.id}`, disabled: number === steps.length, "aria-label": `Move step ${number} down` }),
+        makeButton("×", () => deleteStep(index), { disabled: steps.length === 1, "aria-label": `Delete step ${number}` }),
+      ]),
+      drawNotes(step, number),
+    ]),
+  ]);
+}
+
+/** Notes stay out of the way until someone writes them. */
+function drawNotes(step, number) {
+  const box = make("div", { className: "step-notes" });
+  const showBox = () => {
+    const notes = make("textarea", {
+      id: `notes-${step.id}`, className: "grow", rows: 2, value: step.notes, maxLength: LIMITS.longText,
+      placeholder: "You see this on the screen during a run",
+    });
+    notes.addEventListener("input", () => { step.notes = notes.value; changed(); });
+    box.replaceChildren(make("label", { text: "What to say", htmlFor: notes.id }), notes);
+    return notes;
+  };
+  if (step.notes) showBox();
+  else box.append(makeButton("Add what to say", () => showBox().focus(), { className: "link", "aria-label": `Add what to say in step ${number}` }));
+  return box;
+}
+
+/** Each block is one step. Its width is its share of the time. */
+function drawTimeline() {
+  const { steps, limitSeconds } = app.plan;
+  const total = totalSeconds(app.plan);
+  const scale = Math.max(total, limitSeconds);
+  const blocks = steps.map((step, index) => {
+    const block = make("div", { className: "block" }, [
+      make("b", { text: step.owner.trim() || `Step ${index + 1}` }),
+      make("span", { text: formatTime(step.seconds) }),
+    ]);
+    block.style.width = `${(step.seconds / scale) * 100}%`;
+    paint(block, step.owner);
+    return block;
+  });
+  const over = total - limitSeconds;
+  if (over > 0) {
+    const line = make("div", { className: "limit-line" });
+    line.style.left = `${(limitSeconds / scale) * 100}%`;
+    blocks.push(line);
+  }
+  $("timeline").replaceChildren(...blocks);
+  $("timeline-text").classList.toggle("over", over > 0);
+  const spare = over > 0 ? `${formatTime(over)} too long` : `${formatTime(-over)} spare`;
+  $("timeline-text").textContent = `${formatTime(total)} planned of ${formatTime(limitSeconds)}. ${spare}.`;
+}
+
+// ---------- Editing ----------
+
+function moveStep(index, by) {
+  const steps = [...app.plan.steps];
+  const [step] = steps.splice(index, 1);
+  steps.splice(index + by, 0, step);
+  replacePlan({ ...app.plan, steps });
+  // At the end of the list the button is disabled, so use the other one.
+  const [same, other] = by < 0 ? ["up", "down"] : ["down", "up"];
+  const button = $(`${same}-${step.id}`);
+  (button.disabled ? $(`${other}-${step.id}`) : button).focus();
+}
+
+function deleteStep(index) {
+  const steps = app.plan.steps.filter((_, other) => other !== index);
+  replaceWithUndo({ ...app.plan, steps }, `Step ${index + 1} deleted.`);
+  $(`title-${steps[Math.min(index, steps.length - 1)].id}`).focus();
+}
+
+function connectText(id, write) {
+  $(id).addEventListener("input", () => { write(app.plan, $(id).value); changed(); });
+}
+
+export function connectDemo() {
+  onDraw({ full: drawInputs, results: drawResults });
+
+  connectText("name", (plan, value) => { plan.name = value; });
+  connectText("moment", (plan, value) => { plan.moment = value; });
+  connectText("backup-trigger", (plan, value) => { plan.backup.trigger = value; });
+  connectText("backup-action", (plan, value) => { plan.backup.action = value; });
+  connectNumber($("limit"), {
+    min: LIMITS.minLimitSeconds,
+    max: LIMITS.maxLimitSeconds,
+    unit: 60,
+    read: () => app.plan.limitSeconds,
+    write: (value) => { app.plan.limitSeconds = value; changed(); },
+  });
+
+  $("add-step").addEventListener("click", () => {
+    const step = createStep();
+    replacePlan({ ...app.plan, steps: [...app.plan.steps, step] });
+    $(`title-${step.id}`).focus();
+  });
+  $("example").addEventListener("click", () => {
+    switchTo(examplePlan(), "This is an example. Change it to match your demo.", { saveNow: true });
+    $("moment").focus();
+  });
+}

@@ -23,6 +23,7 @@ scenario("plan, rehearse the backup by keyboard, get ready and change the demo",
   await p.key("p");
   await p.key("b");
   assert.match(await p.text("body"), /Play the recording/);
+  await p.evaluate("window.elapsed += 12000"); // A backup practice of a few seconds does not count.
   await p.finish();
   assert.equal(await p.evaluate('document.querySelector("[value=broke]").checked'), true);
   await p.click('[value="drill"]');

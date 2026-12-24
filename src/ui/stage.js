@@ -1,0 +1,375 @@
+// The practice run. The whole screen is the timer: its colour drains as the step's time runs out.
+import { addRun, formatTime } from "../plan.js";
+import { cueFor, goTo, markBroken, pause, readTimes, resume, startSession } from "../session.js";
+import { isFullRun } from "../readiness.js";
+import { clearRunInProgress, loadRunInProgress, loadSettings, saveRunInProgress, saveSettings } from "../storage.js";
+import { $, ask, make } from "./dom.js";
+import { app, catchUp, newestPlan, redrawAll, replacePlan, returnToRunningPlan, say, storage, tabStorage } from "./state.js";
+import { paint } from "./people.js";
+import { whyTooShort } from "./practice.js";
+import { playCue, wakeSound } from "./sound.js";
+
+let session = null;
+let presenter = "";
+let soundOn = false;
+let secondsLeft = 0;       // In the current step, at the last check. Used for the sounds.
+let outcomeChosen = false; // The user picked an answer in the finish form.
+let ticking = null;
+let ticks = 0;
+let wakeLock = null;
+let afterRun = () => {};
+
+const TICK_MS = 200;
+const TICKS_BETWEEN_SAVES = 5; // So a reload loses one second at most.
+
+const isPaused = () => session.since === null;
+
+// ---------- Start ----------
+
+function openStartForm() {
+  const lastNote = app.plan.runs.at(-1)?.note;
+  $("last-fix").textContent = lastNote ? `After the last run, you wanted to fix: ${lastNote}` : "";
+  $("last-fix").hidden = !lastNote;
+  $("presenter").value = presenter;
+  $("sound").checked = loadSettings(storage).sound;
+  $("start-dialog").returnValue = "cancel";
+  $("start-dialog").showModal();
+}
+
+function startRun() {
+  presenter = $("presenter").value.trim();
+  soundOn = $("sound").checked;
+  saveSettings(storage, { ...loadSettings(storage), sound: soundOn });
+  if (soundOn) wakeSound();
+  openStage(startSession(app.plan.steps.length, performance.now()));
+}
+
+function openStage(newSession) {
+  session = newSession;
+  app.running = true;
+  outcomeChosen = false;
+  $("note").value = "";
+  $("planner").inert = true;
+  $("stage").hidden = false;
+  document.documentElement.classList.add("is-running");
+  runClock();
+  showStep();
+  $("next").focus();
+}
+
+function runClock() {
+  clearInterval(ticking);
+  ticking = setInterval(tick, TICK_MS);
+  keepScreenOn();
+}
+
+// ---------- A reload during a run ----------
+
+function rememberRun() {
+  if (!session) return;
+  saveRunInProgress(tabStorage, {
+    planId: app.plan.id, plan: app.plan, presenter, session: pause(session, performance.now()), savedAt: new Date().toISOString(),
+  });
+}
+
+/** If the page closed during a run, asks what to do with it. */
+export async function offerLastRun() {
+  const last = loadRunInProgress(tabStorage, Date.now());
+  if (!last) return;
+  const { total } = readTimes(last.session, 0);
+  const goOn = await ask({
+    title: "Continue the run?",
+    text: `The page closed during a practice run of “${last.plan.name || "Untitled plan"}”, at step ${last.session.index + 1}, after ${formatTime(total / 1000)}.`,
+    yes: "Continue the run",
+    no: "Throw it away",
+    focusYes: true,
+  });
+  if (goOn === false) clearRunInProgress(tabStorage);
+  if (!goOn) return; // After Escape, the page asks again next time.
+  presenter = last.presenter;
+  returnToRunningPlan({ ...last.plan, id: last.planId });
+  soundOn = loadSettings(storage).sound;
+  if (soundOn) wakeSound();
+  openStage(last.session); // It is paused, so the team can get ready first.
+  $("pause").focus();
+}
+
+async function keepScreenOn() {
+  try {
+    const lock = await navigator.wakeLock?.request("screen");
+    const alreadyHeld = wakeLock && !wakeLock.released;
+    if (!session || alreadyHeld) lock?.release();
+    else wakeLock = lock;
+  } catch {
+    // The run still works if the browser refuses.
+  }
+}
+
+// ---------- Drawing ----------
+
+const secondsLeftNow = () =>
+  app.plan.steps[session.index].seconds - readTimes(session, performance.now()).step / 1000;
+
+function tick() {
+  const before = secondsLeft;
+  secondsLeft = secondsLeftNow();
+  if (soundOn) playCue(cueFor(before, secondsLeft));
+  drawClock();
+  ticks += 1;
+  if (ticks % TICKS_BETWEEN_SAVES === 0) rememberRun();
+}
+
+/** Draws only what changes with time. */
+function drawClock() {
+  const { limitSeconds, steps } = app.plan;
+  const times = readTimes(session, performance.now());
+  const step = steps[session.index];
+  // Round up, so the clock shows 0:00 only when the time is really used up.
+  const left = Math.ceil(step.seconds - times.step / 1000);
+  const totalLeft = Math.ceil(limitSeconds - times.total / 1000);
+  $("fill").style.transform = `scaleY(${Math.max(0, 1 - times.step / 1000 / step.seconds)})`;
+  $("stage-time").textContent = formatTime(left);
+  $("stage-total").textContent = totalLeft < 0 ? `${formatTime(-totalLeft)} over the limit` : `${formatTime(totalLeft)} left in total`;
+  $("stage-state").textContent = isPaused() ? "Paused" : left < 0 ? "Over time. Move on." : "";
+}
+
+function drawStage() {
+  const { steps } = app.plan;
+  const step = steps[session.index];
+  const next = steps[session.index + 1];
+  paint($("stage"), step.owner);
+  $("stage-count").textContent = `Step ${session.index + 1} of ${steps.length}`;
+  $("stage-owner").textContent = step.owner || "No owner";
+  $("stage-title").textContent = step.title;
+  $("stage-notes-text").textContent = step.notes;
+  $("stage-notes").hidden = !step.notes.trim();
+  $("stage-backup").hidden = !session.broke;
+  $("stage-main").classList.toggle("has-side", session.broke || Boolean(step.notes.trim()));
+  $("stage-next").textContent = next ? `Next: ${next.owner ? `${next.owner}, ` : ""}${next.title}` : "This is the last step";
+  $("next").textContent = next ? "Next" : "Finish";
+  $("back").disabled = session.index === 0;
+  $("pause").textContent = isPaused() ? "Continue" : "Pause";
+  $("broke").disabled = session.broke;
+  drawClock();
+}
+
+/** Shows the step, and reads it out for people who use a screen reader. */
+function showStep() {
+  secondsLeft = secondsLeftNow();
+  drawStage();
+  $("stage-main").scrollTop = 0;
+  const step = app.plan.steps[session.index];
+  $("stage-announce").textContent = `Step ${session.index + 1}. ${step.owner || "No owner"}. ${step.title}. ${step.seconds} seconds.`;
+}
+
+// ---------- Controls ----------
+
+function changeStep(by) {
+  const now = performance.now();
+  if (by > 0 && session.index === app.plan.steps.length - 1) {
+    session = pause(session, now);
+    askWhatHappened();
+    return;
+  }
+  const hadFocus = document.activeElement === $("back");
+  session = goTo(session, session.index + by, now);
+  showStep();
+  if (hadFocus && $("back").disabled) $("next").focus();
+}
+
+function togglePause() {
+  const now = performance.now();
+  session = isPaused() ? resume(session, now) : pause(session, now);
+  drawStage();
+}
+
+function useBackup() {
+  if (session.broke) return;
+  session = markBroken(session);
+  outcomeChosen = false;
+  const action = app.plan.backup.action.trim();
+  $("stage-backup-text").textContent = action || "You have no backup plan yet. Decide now, then write it down after this run.";
+  $("stage-announce").textContent = `Use the backup. ${action}`;
+  drawStage();
+  $("stage-main").scrollTop = 0;
+  $("next").focus();
+}
+
+async function stopRun() {
+  session = pause(session, performance.now());
+  drawStage();
+  const sure = await ask({
+    title: "Stop this run?", text: "The run is paused. If you stop now, it is not saved.", yes: "Stop without saving", no: "Go back to the run",
+  });
+  if (sure) leaveWithoutSaving();
+}
+
+/** Uses the whole display. Some phones do not allow it, and the run works the same without it. */
+async function toggleFullScreen() {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen();
+  } catch {
+    // The run already covers the page.
+  }
+}
+
+// ---------- The end ----------
+
+function askWhatHappened() {
+  clearInterval(ticking);
+  drawStage();
+  const { steps, limitSeconds } = app.plan;
+  const times = readTimes(session, performance.now());
+  $("finish-title").textContent = `That took ${formatTime(times.total / 1000)} of ${formatTime(limitSeconds)}`;
+  $("finish-steps").replaceChildren(...steps.map((step, index) => {
+    const actual = Math.round(times.steps[index] / 1000);
+    return make("tr", {}, [
+      make("td", { text: step.title }),
+      make("td", { text: formatTime(step.seconds) }),
+      make("td", { text: formatTime(actual), className: actual > step.seconds ? "over-plan" : "" }),
+    ]);
+  }));
+  // Suggest an answer, but keep the user's own answer if they came back to this form.
+  if (!outcomeChosen) {
+    document.querySelector(`[name="outcome"][value="${session.broke ? "broke" : "worked"}"]`).checked = true;
+  }
+  sayIfTooShort();
+  rememberRun();
+  openFinishForm();
+}
+
+/** The limit depends on the answer, so this also runs when the answer changes. */
+function sayIfTooShort() {
+  const reason = whyTooShort(app.plan, describeRun());
+  $("too-short").textContent = reason;
+  $("too-short").hidden = !reason;
+}
+
+function openFinishForm() {
+  $("finish-dialog").returnValue = "back";
+  $("finish-dialog").showModal();
+  document.querySelector('[name="outcome"]:checked').focus();
+}
+
+async function finishFormClosed() {
+  const choice = $("finish-dialog").returnValue;
+  if (choice === "save") {
+    saveRun();
+  } else if (choice === "discard") {
+    // A full run takes minutes to do again, so ask before it goes.
+    const sure = !isFullRun(app.plan, describeRun()) || await ask({
+      title: "Throw this run away?", text: "It was a full run. You cannot get it back.", yes: "Throw it away", no: "Go back",
+    });
+    if (sure) leaveWithoutSaving();
+    else openFinishForm();
+  } else {
+    // Escape closes the form. Go back to the paused run, so nothing is lost by accident.
+    runClock();
+    drawStage();
+    $("next").focus();
+  }
+}
+
+/** The run as it goes into the plan. */
+function describeRun() {
+  const times = readTimes(session, performance.now());
+  return {
+    at: new Date().toISOString(),
+    presenter,
+    outcome: document.querySelector('[name="outcome"]:checked').value,
+    seconds: Math.round(times.total / 1000),
+    steps: app.plan.steps.map((step, index) => ({
+      title: step.title, owner: step.owner, planned: step.seconds, actual: Math.round(times.steps[index] / 1000),
+    })),
+    note: $("note").value.trim(),
+  };
+}
+
+function saveRun() {
+  const run = describeRun();
+  const practised = app.plan;
+  leaveStage();
+  // Keep edits from another tab, but mark the run with the version the team really practised.
+  replacePlan(addRun(newestPlan(), run, practised), "Run saved.");
+  afterRun();
+}
+
+function leaveWithoutSaving() {
+  leaveStage();
+  say(""); // Clear "Run saved." from an earlier run, because this run was not saved.
+  redrawAll();
+  catchUp();
+  afterRun();
+}
+
+function leaveStage() {
+  clearInterval(ticking);
+  wakeLock?.release();
+  wakeLock = null;
+  session = null;
+  clearRunInProgress(tabStorage);
+  app.running = false;
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  $("stage").hidden = true;
+  $("planner").inert = false;
+  document.documentElement.classList.remove("is-running");
+  $("start").focus();
+}
+
+// ---------- Connecting ----------
+
+const goBack = () => { if (session.index > 0) changeStep(-1); };
+
+const KEYS = {
+  ArrowRight: () => changeStep(1),
+  ArrowLeft: goBack,
+  // Clickers for slides send these two.
+  PageDown: () => changeStep(1),
+  PageUp: goBack,
+  p: togglePause,
+  b: useBackup,
+  f: toggleFullScreen,
+};
+
+function pressKey(event) {
+  if (!session || document.querySelector("dialog[open]") || event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
+  const action = KEYS[event.key.length === 1 ? event.key.toLowerCase() : event.key];
+  if (!action) return;
+  event.preventDefault();
+  action();
+}
+
+/** `onEnd` runs after every practice run, when the plan is back on the screen. */
+export function connectStage({ onEnd }) {
+  afterRun = onEnd;
+  $("start").addEventListener("click", openStartForm);
+  $("start-dialog").addEventListener("close", () => {
+    if ($("start-dialog").returnValue === "start") startRun();
+  });
+  $("finish-dialog").addEventListener("close", finishFormClosed);
+  document.querySelectorAll('[name="outcome"]').forEach((option) => {
+    option.addEventListener("change", () => { outcomeChosen = true; sayIfTooShort(); });
+  });
+
+  $("next").addEventListener("click", () => changeStep(1));
+  $("back").addEventListener("click", goBack);
+  $("pause").addEventListener("click", togglePause);
+  $("broke").addEventListener("click", useBackup);
+  $("stop").addEventListener("click", stopRun);
+  $("full-screen").addEventListener("click", toggleFullScreen);
+  $("full-screen").hidden = !document.fullscreenEnabled;
+  document.addEventListener("fullscreenchange", () => {
+    $("full-screen").textContent = document.fullscreenElement ? "Leave full screen" : "Full screen";
+  });
+  document.addEventListener("keydown", pressKey);
+
+  // Browsers release the wake lock when the tab is hidden, so ask again when it comes back.
+  document.addEventListener("visibilitychange", () => {
+    if (session && document.visibilityState === "visible") keepScreenOn();
+  });
+  window.addEventListener("pagehide", rememberRun);
+  window.addEventListener("beforeunload", (event) => {
+    if (session) event.preventDefault();
+  });
+}

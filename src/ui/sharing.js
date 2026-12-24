@@ -1,0 +1,100 @@
+// Copying, saving a file, and links that contain a whole plan.
+import { createPlan, formatTime } from "../plan.js";
+import { fromLink, toFile, toLink, toText } from "../share.js";
+import { $, download, make } from "./dom.js";
+import { app, say, switchTo } from "./state.js";
+
+async function copy(text, message) {
+  try {
+    await navigator.clipboard.writeText(text);
+    $("share-dialog").close();
+    say(message);
+  } catch {
+    // Let the user copy it by hand.
+    $("copy-fallback").hidden = false;
+    $("copy-text").value = text;
+    $("copy-text").focus();
+    $("copy-text").select();
+  }
+}
+
+function copyLink() {
+  let link;
+  try {
+    link = toLink(app.plan, location.href);
+  } catch (error) {
+    // The plan is too big for a link.
+    $("share-dialog").close();
+    say(error.message, { stay: true });
+    return;
+  }
+  copy(link, "Link copied. Send it to your team.");
+}
+
+function saveFile() {
+  const name = app.plan.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "demo";
+  download(toFile(app.plan), `${name}-runthrough.json`);
+  $("share-dialog").close();
+  say("File saved. Look in your downloads.");
+}
+
+// ---------- Opening a shared link ----------
+
+const forgetLink = () => history.replaceState(null, "", location.pathname + location.search);
+
+/** If the address contains a plan, shows what is inside and asks before it opens. */
+export function openSharedLink() {
+  if (app.running) return; // The page calls this again when the run ends.
+  let plan;
+  try {
+    plan = fromLink(location.hash);
+  } catch {
+    forgetLink();
+    say("That link is broken or not complete. Ask for it again.");
+    return;
+  }
+  if (!plan) return;
+
+  document.querySelectorAll("dialog[open]").forEach((dialog) => dialog.close());
+  drawSharedPlan(plan);
+  const dialog = $("shared-dialog");
+  dialog.returnValue = "cancel";
+  dialog.onclose = () => {
+    forgetLink();
+    // Always a new id, so it can never replace a plan that is already here.
+    if (dialog.returnValue === "open") switchTo({ ...plan, id: createPlan().id }, "The shared plan is open.", { saveNow: true });
+  };
+  dialog.showModal();
+}
+
+function drawSharedPlan(plan) {
+  const count = (list, one, many) => (list.length ? [`${list.length} ${list.length === 1 ? one : many}`] : []);
+  const extras = [
+    ...count(plan.questions, "judge question", "judge questions"),
+    ...count(plan.submission.items, "submission item", "submission items"),
+  ].join(" and ");
+  $("shared-plan").replaceChildren(
+    make("h3", { text: plan.name || "Untitled plan" }),
+    make("p", { text: plan.moment || "It does not say what judges must see." }),
+    make("ol", {}, plan.steps.map((step) => make("li", {
+      text: `${step.title || "Untitled step"} (${step.owner || "no owner"}, ${formatTime(step.seconds)})`,
+    }))),
+    ...(extras ? [make("p", { className: "hint", text: `Also inside: ${extras}.` })] : []),
+  );
+}
+
+export function connectSharing() {
+  $("share").addEventListener("click", () => {
+    $("copy-fallback").hidden = true;
+    $("share-dialog").showModal();
+  });
+  $("copy").addEventListener("click", () => copy(toText(app.plan), "Copied. Paste it into your team chat."));
+  $("copy-link").addEventListener("click", copyLink);
+  $("export").addEventListener("click", saveFile);
+  window.addEventListener("hashchange", openSharedLink);
+
+  // A link to a copy that runs on this computer does not open on another one.
+  if (["127.0.0.1", "localhost", "[::1]"].includes(location.hostname)) {
+    $("link-hint").append(` It opens only on a computer that is running Runthrough at ${location.host}.`);
+  }
+}
