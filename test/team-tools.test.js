@@ -114,7 +114,8 @@ test("two assistants join, divide a plan, work and hear from each other", async 
   assert.match(changed, /The plan changed:[^]*T1 Reservation server: done, in the main branch/);
   assert.match((await ben.call("team_status")).text, /Ana to Ben about T2, just now:\n> T2 is not in progress any more\. Ben sleeps/);
   assert.match((await ben.call("start_task")).text, /You have T2[^]*Note on this task:\n> Ben sleeps/);
-  assert.match((await ben.call("finish_task", { note: "On paper", withoutCode: true })).text, /Say which task is done, for example T2/);
+  assert.match((await ben.call("finish_task", { note: "On paper", withoutCode: true })).text, /Include arguments\.task/);
+  assert.match((await ben.call("finish_task", { task: "", note: "On paper", withoutCode: true })).text, /Say which task is done, for example T2/);
   assert.match((await ben.call("finish_task", { task: "T2", note: "On paper", withoutCode: true })).text, /All 2 tasks are done/);
   assert.match((await ana.call("team_status")).text, /the main branch has all the code\. Tell the user to get it with: git switch main and then git pull/);
 });

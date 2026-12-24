@@ -196,9 +196,9 @@ export function setPlan(team, value) {
   if (circle) refuse(`${circle.id} waits for itself through the tasks that it needs. Remove one of the needs.`);
   refuseCrossing(tasks);
   // An old session can still know a number of the old plan. So after the first start, each new task gets a new number.
-  // The same for a third plan, also if nobody started the second one.
+  // The same for a third plan, and after somebody removed a task: then there are fewer tasks than numbers.
   const first = highestNumber(team, team.tasks) + 1, renew = (id) => `T${first + ids.indexOf(id)}`;
-  const isNew = team.planned > 1 || team.tasks.some((task) => task.branch || task.state !== "todo");
+  const isNew = team.planned > 1 || team.tasks.length !== team.highest || team.tasks.some((task) => task.branch || task.state !== "todo");
   if (isNew) for (const task of tasks) Object.assign(task, { id: renew(task.id), needs: task.needs.map(renew) });
   return { ...team, name: line(value.name, TEAM_LIMITS.title) || team.name, goal: block(value.goal) || team.goal, tasks, planned: team.planned + 1, highest: highestNumber(team, tasks) };
 }
@@ -227,7 +227,7 @@ export function removeTask(team, id) {
   if (task.state !== "todo") refuse(`${task.id} is ${task.state === "done" ? "done" : "in progress"}. Only a task that nobody started can go.`);
   const needed = team.tasks.filter((other) => other.needs.includes(task.id));
   if (needed.length) refuse(`${list(needed.map((other) => other.id))} still needs ${task.id}.`);
-  return { ...team, tasks: team.tasks.filter((other) => other.id !== task.id) };
+  return { ...team, tasks: team.tasks.filter((other) => other.id !== task.id), highest: highestNumber(team, team.tasks) };
 }
 
 /**

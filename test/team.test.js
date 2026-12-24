@@ -806,6 +806,13 @@ test("an own number such as A1 does not come back either", () => {
   }
 });
 
+test("the number of a started task that somebody removed does not come back", () => {
+  const first = plan([task({ owner: "Ana" }), task({ owner: "Ben", files: ["b/"] })]);
+  const left = removeTask(release(start(first, "Ana", "T1", NOW), "T1"), "T1");
+  for (const team of [left, readTeam({ ...left, highest: undefined }), removeTask(left, "T2")]) assert.equal(setPlan(team, { tasks: [task({ owner: "Ana" })] }).tasks[0].id, "T3");
+  assert.equal(setPlan(first, { tasks: [task({ owner: "Ana" })] }).tasks[0].id, "T1"); // Nobody started, and nothing is gone.
+});
+
 test("a package file of another person: a warning before the start, and the way out at the end", () => {
   const team = plan([task({ owner: "Ana", files: ["server/", "package.json"] }), task({ owner: "Ben", files: ["web/"] })]);
   assert.deepEqual(packagesOfOthers(team, "T2"), [{ file: "package.json", id: "T1", owner: "Ana" }]);
