@@ -9,6 +9,7 @@ import { connectQuestions } from "./ui/questions.js";
 import { connectSubmission } from "./ui/submission.js";
 import { connectPlans } from "./ui/plans.js";
 import { connectSharing, openSharedLink } from "./ui/sharing.js";
+import { connectAssistant } from "./ui/assist.js";
 import { connectPrint } from "./ui/print.js";
 import { connectStage, offerLastRun } from "./ui/stage.js";
 
@@ -20,6 +21,7 @@ connectQuestions();
 connectSubmission();
 connectPlans();
 connectSharing();
+connectAssistant();
 connectPrint();
 connectStage({ onEnd: openSharedLink });
 

@@ -43,7 +43,7 @@ function drawQuestion(question, index) {
       field("question-text", "Question", text),
       field("question-owner", "Who answers", owner),
       make("div", { className: "row-buttons" }, [
-        makeButton("×", () => deleteQuestion(index), { "aria-label": `Delete question ${number}` }),
+        makeButton("", () => deleteQuestion(index), { className: "icon icon-delete", "aria-label": `Delete question ${number}` }),
       ]),
       field("question-answer", "Answer", answer),
     ]),

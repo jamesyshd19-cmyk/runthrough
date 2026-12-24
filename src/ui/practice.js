@@ -78,7 +78,14 @@ function drawRuns() {
   const current = fingerprint(app.plan);
   const { runs } = app.plan;
   $("practice-count").textContent = runs.length || "";
-  $("no-runs").hidden = runs.length > 0;
+  // A run needs a title for every step. Until then, there is no "Start a run" button on the page.
+  const untitled = app.plan.steps.findIndex((step) => !step.title.trim()) + 1;
+  $("no-runs").hidden = runs.length > 0 && !untitled;
+  $("no-runs-text").textContent = !untitled ? "No runs yet. Press “Start a run” to do the first one. Mistakes are normal, and now is the time to find them."
+    : untitled === 1 ? "Add your first demo step to start practising."
+      : `Write step ${untitled} to start practising.`;
+  $("write-step").hidden = !untitled;
+  $("write-step").textContent = `Write step ${untitled}`;
   // Remember which runs were open, so a redraw does not close them.
   const open = new Set([...document.querySelectorAll("#runs details[open]")].map((element) => element.dataset.run));
   $("runs").replaceChildren(...runs.toReversed().map((run) => drawRun(run, run.fingerprint !== current, open.has(run.id))));
@@ -111,7 +118,7 @@ function drawRun(run, old, open) {
     make("span", { className: "run-time", text: formatTime(run.seconds) }),
     details,
     make("div", { className: "row-buttons" }, [
-      makeButton("×", () => askToDelete(run, when), { "aria-label": `Delete the run from ${when}` }),
+      makeButton("", () => askToDelete(run, when), { className: "icon icon-delete", "aria-label": `Delete the run from ${when}` }),
     ]),
   ]);
 }

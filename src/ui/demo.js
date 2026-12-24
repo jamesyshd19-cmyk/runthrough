@@ -27,8 +27,8 @@ function drawResults() {
   $("people").replaceChildren(...people().map((name) => make("option", { value: name })));
   document.title = app.plan.name.trim() ? `${app.plan.name.trim()} - Runthrough` : "Runthrough";
   const empty = isEmpty();
-  $("example").textContent = empty ? "Open a filled-in example" : "See an example";
-  $("example").classList.toggle("link", !empty);
+  $("planner").classList.toggle("is-empty", empty);
+  $("draft-ai").hidden = !empty;
 }
 
 /** Nobody has written anything in this plan yet. */
@@ -63,9 +63,9 @@ function drawStep(step, index, steps) {
       field("step-owner", "Who", owner),
       field("step-seconds", "Seconds", seconds),
       make("div", { className: "row-buttons" }, [
-        makeButton("↑", () => moveStep(index, -1), { id: `up-${step.id}`, disabled: index === 0, "aria-label": `Move step ${number} up` }),
-        makeButton("↓", () => moveStep(index, 1), { id: `down-${step.id}`, disabled: number === steps.length, "aria-label": `Move step ${number} down` }),
-        makeButton("×", () => deleteStep(index), { disabled: steps.length === 1, "aria-label": `Delete step ${number}` }),
+        makeButton("", () => moveStep(index, -1), { className: "icon icon-up", id: `up-${step.id}`, disabled: index === 0, "aria-label": `Move step ${number} up` }),
+        makeButton("", () => moveStep(index, 1), { className: "icon icon-down", id: `down-${step.id}`, disabled: number === steps.length, "aria-label": `Move step ${number} down` }),
+        makeButton("", () => deleteStep(index), { className: "icon icon-delete", disabled: steps.length === 1, "aria-label": `Delete step ${number}` }),
       ]),
       drawNotes(step, number),
     ]),

@@ -87,7 +87,7 @@ function drawItem(item, index) {
       field("item-text", "What", text),
       field("item-owner", "Who", owner),
       make("div", { className: "row-buttons" }, [
-        makeButton("×", () => deleteItem(index), { "aria-label": `Delete item ${number}` }),
+        makeButton("", () => deleteItem(index), { className: "icon icon-delete", "aria-label": `Delete item ${number}` }),
       ]),
     ]),
   ]);

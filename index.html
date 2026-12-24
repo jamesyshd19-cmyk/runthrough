@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <!-- The page may only load its own files. It cannot send your plan anywhere. -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
-  <meta name="description" content="Practise your hackathon demo until it is ready to show.">
+  <meta name="description" content="Plan and practise your hackathon demo with your team.">
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#14201b">
   <title>Runthrough</title>
@@ -21,18 +21,17 @@
       <div class="rail-body">
         <div>
           <h1 class="wordmark">Runthrough</h1>
-          <p class="tagline">Practise your demo until it is ready to show.</p>
+          <p class="tagline">Plan and practise your hackathon demo.</p>
         </div>
         <div class="next-up">
           <p id="next-count" class="next-count"></p>
           <div id="meter" class="meter" aria-hidden="true"></div>
           <h2 id="verdict"></h2>
-          <p id="start-hint"></p>
+          <p id="start-hint" class="start-hint"></p>
           <p id="proof" class="proof" hidden></p>
           <div class="rail-buttons">
             <p id="bar-state" class="bar-state" aria-hidden="true"></p>
             <button type="button" id="fix" class="on-colour strong"></button>
-            <button type="button" id="write-step" class="on-colour"></button>
             <button type="button" id="start" class="on-colour strong" aria-describedby="start-hint">Start a run</button>
           </div>
         </div>
@@ -56,6 +55,7 @@
           <input id="name" class="project-name" maxlength="80" autocomplete="off" placeholder="Untitled plan">
         </div>
         <div class="tools">
+          <button type="button" id="ask-ai">Use your AI</button>
           <button type="button" id="plans">Your plans</button>
           <button type="button" id="share">Share or save</button>
         </div>
@@ -75,7 +75,10 @@
             <h2><label id="moment-label" for="moment">What is the one thing judges must see?</label></h2>
             <textarea id="moment" class="moment grow" rows="2" maxlength="400" aria-describedby="moment-hint"></textarea>
             <p id="moment-hint" class="hint">Write something a judge can check with their own eyes. For example: “I reserve the last meal, and a second phone shows zero left.”</p>
-            <button type="button" id="example"></button>
+            <div class="actions starters">
+              <button type="button" id="example" class="link">See an example</button>
+              <button type="button" id="draft-ai" class="link">Draft it with your AI</button>
+            </div>
           </section>
 
           <section aria-labelledby="steps-heading">
@@ -127,7 +130,10 @@
           </section>
           <section aria-labelledby="runs-heading">
             <h2 id="runs-heading" tabindex="-1">Practice runs</h2>
-            <p id="no-runs" class="empty">No runs yet. Press “Start a run” to do the first one. It will probably go wrong, and that is why you do it now.</p>
+            <div id="no-runs" class="empty">
+              <p id="no-runs-text"></p>
+              <button type="button" id="write-step"></button>
+            </div>
             <ol id="runs" class="rows runs"></ol>
           </section>
         </div>
@@ -143,6 +149,7 @@
             <ol id="questions" class="rows questions"></ol>
             <div class="actions">
               <button type="button" id="add-common-questions">Add common questions</button>
+              <button type="button" id="questions-ai">Ask your AI for questions</button>
               <button type="button" id="add-question">Add a question</button>
             </div>
           </section>
@@ -153,11 +160,11 @@
           <section aria-labelledby="submission-heading">
             <h2 id="submission-heading">Before you submit</h2>
             <div class="deadline">
-              <p id="countdown" class="countdown"></p>
               <div>
                 <label for="due">Deadline, in your local time</label>
                 <input id="due" type="datetime-local" min="2000-01-01T00:00" max="2099-12-31T23:59">
               </div>
+              <p id="countdown" class="countdown"></p>
             </div>
             <p id="no-items" class="empty">Nothing on the list yet. Check the event’s rules, and add everything they ask for.</p>
             <ul id="items" class="rows items"></ul>
@@ -176,7 +183,7 @@
       <div id="message" class="message" hidden>
         <span id="message-text"></span>
         <button type="button" id="undo" hidden>Undo</button>
-        <button type="button" id="close-message" aria-label="Close this message">×</button>
+        <button type="button" id="close-message" class="icon icon-close" aria-label="Close this message"></button>
       </div>
     </div>
     <datalist id="people"></datalist>
@@ -186,7 +193,7 @@
   <dialog id="plans-dialog" aria-labelledby="plans-title">
     <div class="dialog-top">
       <h2 id="plans-title">Your plans</h2>
-      <button type="button" class="close" aria-label="Close">×</button>
+      <button type="button" class="close icon icon-close" aria-label="Close"></button>
     </div>
     <ul id="plan-list" class="plan-list"></ul>
     <div class="actions">
@@ -199,7 +206,7 @@
   <dialog id="share-dialog" aria-labelledby="share-title">
     <div class="dialog-top">
       <h2 id="share-title">Share or save</h2>
-      <button type="button" class="close" aria-label="Close">×</button>
+      <button type="button" class="close icon icon-close" aria-label="Close"></button>
     </div>
     <ul class="choices">
       <li><button type="button" id="copy-link">Copy a link</button><p id="link-hint" class="hint">The whole plan is inside the link, with your speaker notes. Your practice runs and answers are not. Anyone with the link can read it. It opens as a separate copy. To work on one plan together, send the file.</p></li>
@@ -210,6 +217,95 @@
     <div id="copy-fallback" hidden>
       <label for="copy-text">The browser blocked copying. Copy this yourself:</label>
       <textarea id="copy-text" rows="4" readonly></textarea>
+    </div>
+  </dialog>
+
+  <!-- Help from the user's own AI assistant. The app makes a prompt, and reads the answer. It never sees a login. -->
+  <dialog id="ai-dialog" class="ai" aria-labelledby="ai-title">
+    <div class="dialog-top">
+      <h2 id="ai-title">Use your own AI</h2>
+      <button type="button" class="close icon icon-close" aria-label="Close"></button>
+    </div>
+    <p class="hint">Use the Claude or ChatGPT subscription that you already have. Runthrough never sees your login.</p>
+    <div class="ai-ways" role="radiogroup" aria-label="How to use it">
+      <label><input type="radio" name="ai-way" value="copy" checked> <span>Copy and paste</span></label>
+      <label><input type="radio" name="ai-way" value="connect"> <span>Connect Claude or Codex</span></label>
+    </div>
+
+    <div id="ai-copy-way">
+      <p class="hint">Works with any assistant, also on a phone. The app sends nothing: you send the prompt yourself.</p>
+      <fieldset class="ai-jobs">
+        <legend>What do you want help with?</legend>
+        <label class="tick"><input type="radio" name="ai-job" value="draft" checked> Draft a demo plan</label>
+        <label class="tick"><input type="radio" name="ai-job" value="questions"> Find questions judges may ask</label>
+        <label class="tick"><input type="radio" name="ai-job" value="review"> Find the weak spots in my plan</label>
+      </fieldset>
+      <ol class="ai-steps">
+        <li id="ai-step-prompt">
+          <h3>Copy the prompt</h3>
+          <div id="ai-about-box">
+            <label for="ai-about">What did you build? Who is on the team?</label>
+            <textarea id="ai-about" class="grow" rows="3" maxlength="2000" placeholder="An app that shows leftover campus food. Maya talks, Leo runs the phone."></textarea>
+          </div>
+          <label id="ai-notes-box" class="tick"><input type="checkbox" id="ai-notes"> Include my speaker notes</label>
+          <div class="actions">
+            <button type="button" id="ai-copy" class="primary">Copy the prompt</button>
+            <a id="ai-open-claude" class="button" href="https://claude.ai/new" target="_blank" rel="noopener noreferrer">Open Claude</a>
+            <a id="ai-open-chatgpt" class="button" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">Open ChatGPT</a>
+          </div>
+          <details id="ai-see">
+            <summary>See exactly what you will send</summary>
+            <textarea id="ai-prompt" rows="8" readonly aria-label="The prompt"></textarea>
+          </details>
+        </li>
+        <li id="ai-step-answer">
+          <h3>Paste the answer</h3>
+          <label for="ai-answer">The whole answer from your AI</label>
+          <textarea id="ai-answer" rows="4"></textarea>
+          <p id="ai-problem" class="ai-problem" role="alert" hidden></p>
+          <div class="actions">
+            <button type="button" id="ai-use" class="primary">Check the answer</button>
+            <button type="button" id="ai-copy-fix" hidden>Copy a message that asks your AI to fix it</button>
+          </div>
+        </li>
+      </ol>
+      <p id="ai-review-hint" class="hint" hidden>Read the answer in your AI, then change the plan here yourself.</p>
+    </div>
+
+    <div id="ai-connect-way" class="ai-connect" hidden>
+      <p class="hint">Set it up once on your computer. Then your assistant can plan a demo and give you a link that opens the draft here.</p>
+      <ol class="ai-steps">
+        <li>
+          <h3>Add Runthrough to your assistant</h3>
+          <dl class="ai-apps">
+            <div>
+              <dt>Claude Desktop</dt>
+              <dd>
+                <a class="button" href="https://runthrough-app.vercel.app/runthrough.mcpb" download>Get the extension</a>
+                <p class="hint">Open the file and select Install. Claude Desktop will say that Anthropic has not checked it.</p>
+              </dd>
+            </div>
+            <div>
+              <dt>Claude Code</dt>
+              <dd class="command"><code id="ai-command-claude"></code><button type="button" id="ai-copy-claude" aria-label="Copy the Claude Code command">Copy</button></dd>
+            </div>
+            <div>
+              <dt>Codex</dt>
+              <dd class="command"><code id="ai-command-codex"></code><button type="button" id="ai-copy-codex" aria-label="Copy the Codex command">Copy</button></dd>
+            </div>
+          </dl>
+          <p class="hint">Run a command in a terminal. It needs Node.js 22 and Git.</p>
+        </li>
+        <li>
+          <h3>Ask for a plan</h3>
+          <div class="command"><span id="ai-command-ask"></span><button type="button" id="ai-copy-ask" aria-label="Copy the request">Copy</button></div>
+        </li>
+        <li>
+          <h3>Open the link that it gives you</h3>
+          <p class="hint">Check the draft, then open it as a new plan. Your other plans do not change.</p>
+        </li>
+      </ol>
+      <p class="hint"><a href="https://github.com/jamesyshd19-cmyk/runthrough/blob/main/docs/connect-your-ai.md" target="_blank" rel="noopener noreferrer">More help, and how to remove it</a></p>
     </div>
   </dialog>
 

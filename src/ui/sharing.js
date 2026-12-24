@@ -1,5 +1,5 @@
 // Copying, saving a file, and links that contain a whole plan.
-import { createPlan, formatTime } from "../plan.js";
+import { createPlan, formatTime, totalSeconds } from "../plan.js";
 import { fromLink, toFile, toLink, toText } from "../share.js";
 import { $, download, make } from "./dom.js";
 import { examplePlan } from "../starters.js";
@@ -81,8 +81,8 @@ export function showExample() {
   $("shared-close").focus({ preventScroll: true });
 }
 
-/** Shows what is inside a plan. If the user opens it, it becomes another plan. */
-function showPlan(plan, { title, hint, open, close, message, onClose = () => {} }) {
+/** Shows what is inside a plan. If the user opens it, it becomes another plan, and then `onOpen` runs. */
+export function showPlan(plan, { title, hint, open, close, message, onClose = () => {}, onOpen = () => {} }) {
   $("shared-title").textContent = title;
   $("shared-hint").textContent = hint;
   $("shared-open").textContent = open;
@@ -95,6 +95,7 @@ function showPlan(plan, { title, hint, open, close, message, onClose = () => {} 
     // Always a new id, so it can never replace a plan that is already here.
     if (dialog.returnValue !== "open" || !await readyToLeave()) return;
     switchTo({ ...plan, id: createPlan().id }, message, { saveNow: true });
+    onOpen();
   };
   dialog.showModal();
   dialog.scrollTop = 0; // The first button gets the focus, but the text starts at the top.
@@ -112,6 +113,7 @@ function drawSharedPlan(plan) {
     make("ol", {}, plan.steps.map((step) => make("li", {
       text: `${step.title || "Untitled step"} (${step.owner || "no owner"}, ${formatTime(step.seconds)})`,
     }, step.notes ? [make("p", { className: "hint", text: step.notes })] : []))),
+    make("p", { text: `The steps take ${formatTime(totalSeconds(plan))}. The time limit is ${formatTime(plan.limitSeconds)}.` }),
     make("p", { text: `If it breaks: ${plan.backup.action || "not decided yet"}` }),
     ...(extras ? [make("p", { className: "hint", text: `Also inside: ${extras}.` })] : []),
   );

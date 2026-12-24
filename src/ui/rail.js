@@ -6,7 +6,7 @@ import { app, onDraw } from "./state.js";
 import { openView } from "./views.js";
 
 const CHECK_TEXT = {
-  moment: "The one thing to see",
+  moment: "The goal",
   steps: "Steps and owners",
   time: "Fits the time limit",
   backup: "A backup plan",
@@ -36,7 +36,7 @@ function nextThing(check) {
   const { steps, limitSeconds } = app.plan;
   switch (check?.id) {
     case "moment":
-      return { title: "Decide the one thing judges must see", button: "Write the goal" };
+      return { title: "Start with the goal", hint: "It is the one thing judges must see.", button: "Write the goal" };
     case "steps":
       return steps.every((step) => step.title.trim())
         ? { title: "Give every step an owner", button: "Add owners" }
@@ -69,7 +69,7 @@ function drawCheck({ id, ok, stale }) {
   ]);
   if (stale) label.append(make("small", { text: "The demo changed. Do this again." }));
   const button = makeButton("", () => goToCheck(id), { className: ok ? "check done" : "check" });
-  button.append(make("span", { className: "mark", text: ok ? "✓" : "○", "aria-hidden": "true" }), label);
+  button.append(make("span", { className: "mark", "aria-hidden": "true" }), label);
   return make("li", {}, [button]);
 }
 
@@ -83,20 +83,17 @@ function drawRail() {
   const isNews = ready && !$("rail").classList.contains("ready") && document.activeElement === $("start");
   $("rail").classList.toggle("ready", ready);
   if (isNews) window.scrollTo(0, 0);
-  $("meter").replaceChildren(...checks.map(({ ok }) => make("span", { className: ok ? "done" : "", text: ok ? "✓" : "" })));
+  $("meter").replaceChildren(...checks.map(({ ok }) => make("span", { className: ok ? "done" : "" })));
   drawProof(ready);
-  $("next-count").textContent = ready ? "All six checks done" : `Not ready yet: ${done} of ${checks.length} done`;
+  $("next-count").textContent = `${done} of ${checks.length} done`;
   $("verdict").textContent = title;
   $("bar-state").textContent = ready ? "Ready to show" : `${done} of ${checks.length} done`;
 
-  // Until every step is written, the way to a run is the first empty step. It has the place of "Start a run".
-  const untitled = app.plan.steps.findIndex((step) => !step.title.trim()) + 1;
-  $("start").hidden = untitled > 0;
+  // A run needs a title for every step.
+  $("start").hidden = app.plan.steps.some((step) => !step.title.trim());
   $("start").classList.toggle("strong", !button);
-  $("write-step").hidden = !untitled || next.id === "steps";
-  $("write-step").textContent = `Write step ${untitled}`;
-  $("start-hint").textContent = hint || (untitled ? `To start a run, fill in “What the judges see” in step ${untitled}.` : "");
-  $("start-hint").hidden = !$("start-hint").textContent;
+  $("start-hint").textContent = hint;
+  $("start-hint").hidden = !hint;
   $("fix").hidden = !button;
   $("fix").textContent = button ?? "";
 
