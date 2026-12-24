@@ -27,11 +27,10 @@
 <body>
   <a class="skip" href="#main">Skip to the main text</a>
   <canvas id="run" aria-hidden="true"></canvas>
-  <button type="button" id="stop" aria-label="Stop the marbles" hidden></button>
 
-  <!-- Each “way” is a place that the marble run goes through. site.css says where. -->
+  <!-- Each “way” is a place that the marble run goes through. site.css says where. “data-z” is the height, in lanes. -->
   <div class="part sun" id="top">
-    <i class="way w1"></i><i class="way w2"></i><i class="way w3"></i><i class="way w4" data-z="1.2"></i><i class="way w5" data-z="2.2"></i><i class="way w6" data-z="2.2"></i><i class="way w7" data-z=".8"></i>
+    <i class="way w1"></i><i class="way w2"></i><i class="way w3"></i><i class="way w4" data-z="2"></i><i class="way w5" data-z="3.5"></i><i class="way w6" data-z="3.5"></i><i class="way w7" data-z=".5"></i>
     <div class="in">
       <header>
         <a class="wordmark" href="#top"><img src="app/assets/icon.svg" alt="" width="44" height="44">Runthrough</a>
@@ -47,10 +46,11 @@
         <p>The free app for hackathon teams. Paste one plan, and everyone’s own AI builds its part in its own lane.</p>
         <p class="actions">
           <a class="button" href="app/#start">Start a team</a>
-          <a class="button plain" href="#get">Download</a>
+          <a class="button plain" href="#get">Get the app</a>
         </p>
       </main>
     </div>
+    <button type="button" id="stop" aria-label="Stop the marbles" hidden></button>
   </div>
 
   <section class="part sky" id="how">
@@ -62,7 +62,7 @@
       </div>
       <div class="card plan" aria-label="An example plan and its tasks" role="group">
         <p class="paste">Our app tells you when your plant is dry. A sensor reads the soil. A server sends a message to your phone. A page shows the last value.</p>
-        <p class="split">Split it between <button type="button" id="fewer" aria-label="One friend less">−</button><output id="people">4</output><button type="button" id="more" aria-label="One friend more">+</button> friends</p>
+        <p class="split">For <button type="button" id="fewer" aria-label="One friend less">−</button><output id="people">4</output><button type="button" id="more" aria-label="One friend more">+</button> friends</p>
         <ul id="split" aria-live="polite"></ul>
       </div>
     </div>
@@ -100,7 +100,7 @@
   </section>
 
   <section class="part ink">
-    <i class="way w1"></i><i class="way w2"></i>
+    <i class="way w1"></i><i class="way w2"></i><i class="way w3"></i>
     <div class="in right">
       <div class="words">
         <h2>Then run it through.</h2>
@@ -117,16 +117,14 @@
   </section>
 
   <section class="part sun last" id="get">
-    <i class="way w1"></i><i class="way w2"></i><i class="way w3" id="bowl"></i>
+    <i class="way w1"></i><i class="way w2"></i><i class="way w3"></i><i class="way w4"></i>
     <div class="in">
       <h2>Ready? Roll.</h2>
       <p class="actions">
         <a class="button" href="app/#start">Start a team</a>
-        <a class="button plain" href="app/#install" id="install">Get it as an app</a>
-        <a class="button plain" href="https://github.com/jamesyshd19-cmyk/runthrough">Star it on GitHub</a>
+        <span class="command"><code id="command">npx -y github:jamesyshd19-cmyk/runthrough</code><button type="button" id="copy">Copy</button></span>
       </p>
-      <div class="command"><code id="command">npx -y github:jamesyshd19-cmyk/runthrough</code><button type="button" id="copy">Copy</button></div>
-      <p class="need">Each person needs GitHub, Node.js 22 and an AI that can work in their files. Early alpha, free and open source.</p>
+      <p class="need">Each person needs GitHub, Node.js 22 and an AI that can work in their files. Early alpha, free and open source. You can also <a href="app/#install">install it as an app</a>.</p>
     </div>
     <footer class="in">
       <p>Made by one student in Canada.</p>
@@ -135,6 +133,7 @@
         <a href="https://github.com/jamesyshd19-cmyk/runthrough/blob/main/docs/other-ais.md">Which AIs work</a>
         <a href="https://github.com/jamesyshd19-cmyk/runthrough/blob/main/docs/how-it-works.md">What stays private</a>
         <a href="https://github.com/jamesyshd19-cmyk/runthrough/issues">Ask or report</a>
+        <a href="https://github.com/jamesyshd19-cmyk/runthrough">Star it on GitHub</a>
       </nav>
     </footer>
   </section>

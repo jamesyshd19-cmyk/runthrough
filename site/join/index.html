@@ -33,12 +33,18 @@
 <body class="join-page">
   <header class="in">
     <a class="wordmark" href="../"><img src="../app/assets/icon.svg" alt="" width="44" height="44">Runthrough</a>
-    <nav aria-label="Page"><a href="../">What is this?</a></nav>
   </header>
+
+  <!-- The friends are on their way. The lane of the visitor is the blue one next to the steps. -->
+  <svg class="friends" aria-hidden="true">
+    <g class="edge"><path d="M78-5A130 130 0 0 0 208 125H2000"/><path d="M128-5A80 80 0 0 0 208 75H2000"/><path d="M178-5A30 30 0 0 0 208 25H2000"/></g>
+    <g class="floor"><path class="red" d="M78-5A130 130 0 0 0 208 125H2000"/><path class="green" d="M128-5A80 80 0 0 0 208 75H2000"/><path class="pink" d="M178-5A30 30 0 0 0 208 25H2000"/></g>
+    <g class="ring"><circle cx="108" cy="79" r="22"/><circle cx="170" cy="66" r="22"/><circle cx="203" cy="25" r="22"/></g>
+    <use href="#m-red" x="89" y="60" width="38" height="38"/><use href="#m-green" x="151" y="47" width="38" height="38"/><use href="#m-pink" x="184" y="6" width="38" height="38"/>
+  </svg>
 
   <main class="in">
     <div class="welcome">
-      <svg class="marble" aria-hidden="true"><use href="#m-red"/></svg>
       <h1 id="title" tabindex="-1">Join <span id="name">your team</span></h1>
       <p id="lead" class="lead">Four steps, then your own AI builds its part.</p>
       <noscript><p class="lead">This page needs JavaScript to read the name of the project in your link. Turn it on, or ask the person who sent you the link for the steps.</p></noscript>
@@ -71,7 +77,7 @@
 
       <!-- The script opens one step at a time. The marble is next to it. -->
       <div id="steps" class="steps" hidden>
-        <svg class="marble you" aria-hidden="true"><use href="#m-red"/></svg>
+        <svg class="marble you" aria-hidden="true"><use href="#m-blue"/></svg>
         <ol>
           <li class="step">
             <h2><button type="button"><span class="number"><span class="unseen">Step </span>1</span> Accept on GitHub<span class="state"></span></button></h2>
@@ -197,11 +203,11 @@
 
   <footer class="in">
     <p>The name of your project is after the “#” in the address. Your browser does not send that part, so this website does not learn it.</p>
-    <p>Runthrough is an early alpha, free and open source. <a href="https://github.com/jamesyshd19-cmyk/runthrough/issues">Tell us what got in your way</a>.</p>
+    <p><a href="../">What is Runthrough?</a> An early alpha, free and open source. <a href="https://github.com/jamesyshd19-cmyk/runthrough/issues">Tell us what got in your way</a>.</p>
     <p>Runthrough is independent. Anthropic, OpenAI and GitHub do not make or endorse it.</p>
   </footer>
 
-  <!-- The same marble as on the first page of the website. -->
+  <!-- The same marbles as on the first page of the website. -->
   <svg class="sprites" aria-hidden="true">
     <defs>
       <clipPath id="round"><circle cx="32" cy="32" r="31"/></clipPath>
@@ -209,6 +215,9 @@
       <g id="eyes"><g fill="#fff"><ellipse cx="22.5" cy="27" rx="8.5" ry="10"/><ellipse cx="41.5" cy="27" rx="8.5" ry="10"/></g><g fill="#1b1430"><circle cx="24.5" cy="28" r="5"/><circle cx="39.5" cy="28" r="5"/></g><g fill="#fff"><circle cx="26.3" cy="26" r="1.6"/><circle cx="41.3" cy="26" r="1.6"/></g></g>
     </defs>
     <symbol id="m-red" viewBox="0 0 64 64"><g clip-path="url(#round)"><path fill="#ff4b2b" d="M0 0h64v64H0z"/><path fill="#ffb7a3" d="M-2 40Q32 56 66 40V70H-2Z"/><use href="#shine"/></g><use href="#eyes"/></symbol>
+    <symbol id="m-blue" viewBox="0 0 64 64"><g clip-path="url(#round)"><path fill="#2b3bff" d="M0 0h64v64H0z"/><g fill="#a7b0ff"><circle cx="10" cy="44" r="5"/><circle cx="26" cy="51" r="5"/><circle cx="43" cy="51" r="5"/><circle cx="57" cy="42" r="5"/><circle cx="34" cy="6" r="5"/><circle cx="52" cy="13" r="5"/></g><use href="#shine"/></g><use href="#eyes"/></symbol>
+    <symbol id="m-green" viewBox="0 0 64 64"><g clip-path="url(#round)"><path fill="#00a86b" d="M0 0h64v64H0z"/><path fill="#8ce9c0" d="M-2 42q8.5-8 17 0t17 0 17 0 17 0v9q-8.5 8-17 0t-17 0-17 0-17 0z"/><use href="#shine"/></g><use href="#eyes"/></symbol>
+    <symbol id="m-pink" viewBox="0 0 64 64"><g clip-path="url(#round)"><path fill="#ff6fbf" d="M0 0h64v64H0z"/><path fill="#ffd3ea" d="M32 64Q12 46 10 14L0 20V64ZM32 64Q52 46 54 14L64 20V64Z"/><use href="#shine"/></g><use href="#eyes"/></symbol>
   </svg>
 </body>
 </html>
