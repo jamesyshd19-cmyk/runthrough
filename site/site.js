@@ -12,14 +12,14 @@ if (SUPPORT_URL) {
 
 // ---------- The practice run on the first screen ----------
 
-// A shorter copy of the app's example. "leaves" is when the presenter moves on if nobody presses Next.
-// Maya talks for too long, so visitors see what that looks like.
+// A shorter copy of examplePlan() in src/starters.js. "leaves" is when the presenter moves on if nobody presses Next.
+// Ana talks for too long, so visitors see what that looks like.
 const LIMIT = 50;
 const STEPS = [
-  { owner: "Maya", colour: "var(--blue)", title: "Show the problem: food left over after lunch", seconds: 10, leaves: 13 },
-  { owner: "Leo", colour: "var(--red)", title: "Reserve the last meal", seconds: 14, leaves: 13 },
-  { owner: "Leo", colour: "var(--red)", title: "Show zero left on the second phone", seconds: 8, leaves: 7 },
-  { owner: "Maya", colour: "var(--blue)", title: "Say who it helps and what comes next", seconds: 10, leaves: 9 },
+  { owner: "Ana", colour: "var(--blue)", title: "Show the problem", seconds: 10, leaves: 13 },
+  { owner: "Ben", colour: "var(--red)", title: "Put the sensor in dry soil and wait for the message", seconds: 14, leaves: 13 },
+  { owner: "Chloe", colour: "var(--green)", title: "Explain how it works", seconds: 10, leaves: 9 },
+  { owner: "Ana", colour: "var(--blue)", title: "Say what comes next", seconds: 8, leaves: 7 },
 ];
 const lessMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
@@ -57,9 +57,9 @@ function draw() {
   setText("count", finished ? "Run finished" : `Step ${index + 1} of ${STEPS.length}`);
   setText("total", totalLeft < 0 ? `${formatTime(-totalLeft)} over the limit` : `${formatTime(totalLeft)} left in total`);
   setText("owner", finished ? "Finished" : step.owner);
-  setText("step", finished ? `That took ${formatTime(used)} of ${formatTime(LIMIT)}. Fix one thing, then run it again.` : step.title);
+  setText("step", finished ? `${used > LIMIT ? "Too long" : "On time"}. Fix one thing, then go again.` : step.title);
   setText("state", finished ? "" : paused ? "Paused" : left < 0 ? "Over time. Move on." : "");
-  setText("next", finished ? "Run it again" : index === STEPS.length - 1 ? "Finish" : "Next");
+  setText("next", finished ? "Restart" : index === STEPS.length - 1 ? "Finish" : "Next");
   setText("pause", paused ? "Continue" : "Pause");
   $("back").disabled = finished || index === 0;
   $("pause").disabled = finished;
@@ -131,13 +131,16 @@ const practised = $("moment").defaultValue;
 function drawReady() {
   const moment = $("moment").value.trim();
   const same = moment === practised;
-  $("ready").classList.toggle("is-ready", same);
+  const done = 6 - (same ? 0 : 2) - (moment ? 0 : 1);
+  // The app fills its side panel in the same way.
+  $("ready-fill").style.transform = `scaleY(${done / 6})`;
   for (const check of document.querySelectorAll("[data-check=run]")) {
     check.classList.toggle("todo", !same);
     check.classList.toggle("stale", !same);
   }
   document.querySelector("[data-check=moment]").classList.toggle("todo", !moment);
-  setText("verdict", same ? "Ready to show" : `Not ready yet: ${moment ? 2 : 3} left`);
+  setText("verdict-count", same ? "All six checks done" : `${done} of 6 checks done`);
+  setText("verdict", same ? "Ready to show" : "Not ready yet");
   $("restore").disabled = same;
 }
 
@@ -151,11 +154,6 @@ $("restore").addEventListener("click", () => {
 drawReady();
 
 // ---------- Small things ----------
-
-$("items").addEventListener("change", () => {
-  const boxes = [...$("items").querySelectorAll("input")];
-  $("items-done").textContent = `${boxes.filter((box) => box.checked).length} of ${boxes.length} done`;
-});
 
 // Browsers allow copying only on https pages and on this computer.
 if (navigator.clipboard) {
