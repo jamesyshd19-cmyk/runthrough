@@ -45,7 +45,7 @@ test("a person who waits for their own task reads which friend must finish first
 
 test("a message belongs to the first task that it names", () => {
   const tasks = [{ id: "T1" }, { id: "T2" }, { id: "API1" }, { id: "UI" }];
-  for (const [text, id] of [["API1 needs T2", "API1"], ["is t2 ready? T1 is.", "T2"], ["(UI)", "UI"], ["the ui, T10 and hello", undefined], ["", undefined]]) assert.equal(taskIn(text, tasks), id, text);
+  for (const [text, id] of [["API1 needs T2", "API1"], ["is t2 ready? T1 is.", "T2"], ["T2-ready, see API1", "T2"], ["(UI)", "UI"], ["the ui, T10 and hello", undefined], ["", undefined]]) assert.equal(taskIn(text, tasks), id, text);
 });
 
 // ---------- People ----------
