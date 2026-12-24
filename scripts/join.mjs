@@ -38,9 +38,12 @@ function openTalk(input = process.stdin, output = process.stdout) {
     if (line === null) throw new TeamError("Stopped. Run the same command again to continue.");
     return line.trim();
   }
+  /** Enter alone gives the answer in capitals. Without one (null), the person must write it. */
   const agree = async (question, isYes = true) => {
-    const words = (await ask(`${question} ${isYes ? "[Y/n]" : "[y/N]"} `)).toLowerCase();
-    return words ? words.startsWith("y") : isYes;
+    for (;;) {
+      const words = (await ask(`${question} ${isYes === null ? "[y/n]" : isYes ? "[Y/n]" : "[y/N]"} `)).toLowerCase();
+      if (words || isYes !== null) return words ? words.startsWith("y") : isYes;
+    }
   };
   // Only a person at a terminal can sign in to GitHub.
   const isTerminal = Boolean(input.isTTY && output.isTTY);
