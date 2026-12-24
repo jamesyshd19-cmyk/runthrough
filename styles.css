@@ -426,10 +426,11 @@ footer { margin-top: 3rem; padding-top: 1rem; color: var(--muted); font-size: 0.
 .task-hand { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.5rem; align-items: end; }
 #task-form { margin-top: 0.75rem; }
 .task-save { margin-top: 1rem; }
-.task-save > * + *:not(:empty) { margin-top: 0.5rem; }
+:is(.task-save, #save-words) > * + *:not(:empty) { margin-top: 0.5rem; }
 .task-save h3 { margin-bottom: 0; }
 #save-box { flex-wrap: wrap; align-items: start; } /* On a phone the button goes below, so that the lines stay long. */
 #save-lines { flex: 1 1 16rem; white-space: pre-line; }
+#save-place { white-space: pre-line; font: 0.8125rem/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace; overflow-wrap: anywhere; }
 .ways { display: grid; gap: 0.35rem; padding-left: 1.1rem; font-size: 0.9375rem; list-style: disc; }
 .ways b { font-weight: 600; }
 #task-there:not(:empty) { margin-top: 0.5rem; }

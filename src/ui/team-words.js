@@ -104,23 +104,27 @@ export function aloneNote({ team, me }) {
     ? "give them tasks that nobody started, or add new ones." : "the work needs a new division: use “Give another plan” before anyone starts."}`;
 }
 
-/** Is the work on a task safe? For the person who can have it on this computer. `lines` has what to type in a terminal. `work` is null before the first answer. */
+/** Is the work on a task safe? For the person who can have it in this folder. `lines` has what to type in a terminal. `work` is null before the first answer. */
 export function savedWords(work, id) {
   if (!work) return { title: "Looking at your work…", about: "", lines: "" };
   if (!work.ok) return { title: "Runthrough cannot see if your work is on GitHub", about: work.problem, lines: "" };
-  const { isThere, here, commands } = work;
-  if (!commands.length) return isThere
-    ? { title: "Your work is on GitHub", about: "All work on this computer is there. The next person can go on from it.", lines: "" }
-    : { title: "There is nothing to save", about: "This computer has no new work for this task.", lines: "" };
+  const { isThere, isSafe, here, folder = "", conflicts = [], commands } = work;
+  if (conflicts.length) return {
+    title: "Repair these files first", lines: "", place: conflicts.join("\n"),
+    about: "They have two versions that do not fit together. Open each file. Keep the lines that you want, and remove the lines that start with <<<<<<<, ======= or >>>>>>>. Then run “git add -A” in the folder of your project. After that, this window shows the next lines.",
+  };
+  if (isSafe) return isThere
+    ? { title: "Your work is on GitHub", about: "The work in this folder is there. The next person can go on from it.", lines: "" }
+    : { title: "There is nothing to save", about: "This folder has no new work for this task.", lines: "" };
   return {
-    title: "Save your work first", lines: commands.join("\n"),
-    about: `You need no AI for this. First take passwords and keys out of the files, because everyone who can read the repository can read the branch. Then open a new terminal window and run these lines. They put your work on GitHub, on the branch of ${id}.${here ? ` Now this folder is on “${here}”.` : ""}`,
+    title: "Save your work first", lines: commands.join("\n"), place: folder,
+    about: `You need no AI for this. First take passwords and keys out of the files, because everyone who can read the repository can read the branch. Then open a new terminal window${folder ? ", and go to the folder of your project. Its name is below. Run these lines only in that folder" : " and run these lines"}. Press Enter after the last one. They put your work on GitHub, on the branch of ${id}.${here ? ` Now this folder is on “${here}”.` : ""}`,
   };
 }
 
 /** The same for a task of somebody else. */
-export const theirWork = ({ isThere }, { id, owner }) => (isThere === null ? "GitHub did not say if it has work for this task."
-  : isThere ? "GitHub has a branch for this task. The next person goes on from it."
+export const theirWork = ({ isThere }, { id, owner }) => (isThere
+  ? `GitHub has a branch for this task. The next person goes on from it. Newer work can still be only on the computer of ${owner}.`
   : `GitHub has no branch for this task yet. Ask ${owner} first to open their Build page and press “Change” at ${id}. It shows how to save the work without an AI. If that is not possible, the next person begins again.`);
 
 export const unread = ({ team, me }) => (team && me ? inbox(team, me) : []);
