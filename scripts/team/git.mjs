@@ -234,14 +234,14 @@ export function openBranches(git) {
     const here = await git(["branch", "--show-current"]);
     const isLocal = await has(ref);
     // Branches that these commands made before. An error in the middle can leave work on one of them.
-    const saves = (await git(["for-each-ref", "--format=%(refname:short)", `${ref}-saved*`])).split("\n").filter((name) => /^-saved(-\d+)?$/.test(name.slice(branch.length)));
+    const saves = (await git(["for-each-ref", "--format=%(refname:lstrip=2)", `${ref}-saved*`])).split("\n").filter((name) => /^-saved(-\d+)?$/.test(name.slice(branch.length)));
     const waiting = [];
     for (const name of saves) if (name !== here && !await isSent(`refs/heads/${name}`)) waiting.push(name);
     const isLocalSent = !isLocal || await isSent(ref);
     const isHere = here === branch, isOn = isHere || saves.includes(here), counts = isMine || isOn;
     // Another own branch can have work on the same files. Only the person knows if it is for this task, so there is no command for it.
     const elsewhere = [];
-    const names = counts ? (await git(["for-each-ref", "--count=100", "--sort=-committerdate", "--format=%(refname:short)", "refs/heads"])).split("\n") : [];
+    const names = counts ? (await git(["for-each-ref", "--count=100", "--sort=-committerdate", "--format=%(refname:lstrip=2)", "refs/heads"])).split("\n") : [];
     for (const name of names) if (name && ![here, branch, ...saves].includes(name) && !await isSent(`refs/heads/${name}`, files)) elsewhere.push(name);
     const answer = (commands, conflicts = []) => ({ isMine: counts || !isLocalSent || waiting.length > 0, isThere, here: isOn ? "" : here, isSafe: !commands.length && !conflicts.length && !elsewhere.length, conflicts, elsewhere, commands });
 
@@ -263,8 +263,8 @@ export function openBranches(git) {
     if (!isLocal && !isThere) return answer([...make(branch), ...end]);
     const change = isLocal ? [`git switch ${branch}`] : [`git fetch ${remote}`, `git switch -c ${branch} --track ${remote}/${branch}`];
     // A person who works on another task goes back to it. Without that, the open files of that task would come to this branch.
-    const back = !counts && here && plain(here, "present branch") ? [`git switch ${here}`] : [];
-    if (isHereSent) return answer(end.length > 1 ? [...change, ...end, ...back] : end); // A push by name works from each branch.
+    const back = () => !counts && here ? [`git switch ${plain(here, "present branch")}`] : [];
+    if (isHereSent) return answer(end.length > 1 ? [...change, ...end, ...back()] : end); // A push by name works from each branch.
     // The work gets its own branch first. The main branch stays clean, and Git can change to the branch of the task without a crossing.
     let name = isOn ? here : `${branch}-saved`;
     for (let number = 2; !isOn && saves.includes(name); number += 1) name = `${branch}-saved-${number}`;
