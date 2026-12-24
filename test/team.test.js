@@ -687,3 +687,27 @@ test("a finish never puts old work on the task of a new plan", () => {
   const other = start(setPlan(free, { tasks: [task({ title: "Build", owner: "Ana" })] }), "Ana", "T1", NOW);
   for (const now of [again, other]) refused(() => finish(now, "Ana", "T1", { commit: "c1", seen }, NOW + 2), /changed T1 or the plan at this moment/);
 });
+
+test("a task number is short, so the next number can always be read again", () => {
+  refused(() => planOne({ id: "T999999" }), /at most 6/);
+  const team = addTask(planned(), task({ files: ["new/"] }));
+  assert.deepEqual(readTeam(structuredClone(team)).tasks.map(({ id }) => id), team.tasks.map(({ id }) => id));
+  function planned() { return plan([task({ id: "T99999", owner: "Ana" })]); }
+});
+
+test("an older team file never shares a branch with a later plan", () => {
+  const { planned, ...old } = plan([task({ title: "Build", owner: "Ana" })]);
+  assert.equal(planned, 1);
+  const next = setPlan(readTeam(old), { tasks: [task({ title: "Build", owner: "Ana" })] });
+  assert.equal(findTask(start(next, "Ana", "T1", NOW), "T1").branch, "2-t1-build");
+  const numbers = readTeam({ ...old, tasks: [{ ...old.tasks[0], id: "2", title: "T1 Build" }] });
+  assert.equal(findTask(start(numbers, "Ana", "2", NOW), "2").branch, "1-2-t1-build");
+});
+
+test("a task without code between two others does not make their work cross", () => {
+  let team = plan([task({ owner: "Ana", files: ["api/"] }), task({ owner: "Ana", files: ["notes.md"], needs: ["T1"] }), task({ owner: "Ana", files: ["api/"], needs: ["T2"] })]);
+  team = finish(start(team, "Ana", "T1", NOW), "Ana", "T1", { commit: "c1" }, NOW);
+  team = finish(start(team, "Ana", "T2", NOW), "Ana", "T2", {}, NOW);
+  assert.equal(findTask(hand(team, "T3", "Ben"), "T3").owner, "Ben");
+  assert.equal(addTask(removeTask(team, "T3"), task({ owner: "Ben", files: ["api/"], needs: ["T2"] })).tasks.length, 3);
+});

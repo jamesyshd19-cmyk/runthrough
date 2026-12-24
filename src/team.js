@@ -3,7 +3,7 @@
 // with a sentence that an agent or a person can act on. Nothing here reads a clock, a file or Git.
 
 export const TEAM_LIMITS = { people: 8, tasks: 60, files: 20, needs: 10, messages: 300, name: 40, title: 120, text: 2000, minutes: 600 };
-const TASK_NUMBER = /^[A-Z][A-Z0-9]*$/;
+const TASK_NUMBER = /^[A-Z][A-Z0-9]{0,5}$/;
 const SMALLEST_TASK = 5;
 const DEFAULT_MINUTES = 30;
 
@@ -164,7 +164,7 @@ export function setPlan(team, value) {
   if (twice) refuse(`Two tasks have the number ${twice}.`);
   // No "-" in a number: the branch is the number, a "-" and the title, and two tasks may never get the same branch.
   const odd = ids.find((id) => !TASK_NUMBER.test(id));
-  if (odd) refuse(`"${odd}" is not a task number. Start with a letter and use only letters and numbers, for example T1.`);
+  if (odd) refuse(`"${odd}" is not a task number. Start with a letter and use only letters and numbers, at most 6, for example T1.`);
 
   const tasks = divide(value.tasks.map((task, index) => readTask(task, index, ids)), team.people.map((person) => person.name));
   const circle = tasks.find((task) => before(tasks, task.id).has(task.id));
@@ -208,7 +208,9 @@ const isIn = (merged, task) => task.state === "done" && (!task.commit || merged.
  * in the same place must need it, or it starts from old code.
  */
 function refuseCrossing(tasks, id = "", merged = []) {
-  const crossed = crossings(tasks.filter((task) => !isIn(merged, task))).filter(({ a, b }) => !id || a === id || b === id);
+  // The search needs all tasks, because a merged task can be the link between two others.
+  const free = new Set(tasks.filter((task) => isIn(merged, task)).map((task) => task.id));
+  const crossed = crossings(tasks).filter(({ a, b }) => !free.has(a) && !free.has(b) && (!id || a === id || b === id));
   if (!crossed.length) return;
   refuse(`The work crosses. ${crossed.slice(0, 5).map(({ a, b, place }) => `${a} and ${b} both change ${place}.`).join(" ")} Give both to one person, split the files, or let one need the other.`);
 }
@@ -239,7 +241,7 @@ export function readTeam(value) {
     number: message.number, from: line(message.from, TEAM_LIMITS.name), to: line(message.to, TEAM_LIMITS.name), text: block(message.text),
     task: line(message.task, 10), at: time(message.at), seen: (Array.isArray(message.seen) ? message.seen : []).slice(0, TEAM_LIMITS.people).map((name) => line(name, TEAM_LIMITS.name)),
   }));
-  return { ...emptyTeam(value.name), goal: block(value.goal), people, tasks, messages, planned: time(value.planned), highest: Number.isSafeInteger(value.highest) && value.highest > 0 && value.highest < 1e6 ? value.highest : 0 };
+  return { ...emptyTeam(value.name), goal: block(value.goal), people, tasks, messages, planned: Math.max(time(value.planned), tasks.length ? 1 : 0), highest: Number.isSafeInteger(value.highest) && value.highest > 0 && value.highest < 1e6 ? value.highest : 0 };
 }
 
 // ---------- Doing the work ----------
@@ -247,7 +249,7 @@ export function readTeam(value) {
 const change = (team, id, values) => ({ ...team, tasks: team.tasks.map((task) => (task.id === id ? { ...task, ...values } : task)) });
 export const waitsFor = (team, task) => task.needs.filter((id) => findTask(team, id).state !== "done");
 /** From the second plan on, the number of the plan comes first. A new plan never continues on a branch of an old one. */
-export const branchOf = ({ id, title }, plan = 1) => `${plan > 1 ? `${plan}-` : ""}${id}-${title}`.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").slice(0, 48).replace(/^-+|-+$/g, "");
+export const branchOf = ({ id, title }, plan = 1) => `${plan > 1 || /^\d/.test(id) ? `${plan}-` : ""}${id}-${title}`.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").slice(0, 48).replace(/^-+|-+$/g, "");
 
 /** What this person does now: the task they are on, or the first of their tasks that is free to start. */
 export function nextTask(team, name) {

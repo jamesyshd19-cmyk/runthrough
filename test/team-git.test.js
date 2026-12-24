@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
@@ -221,6 +221,28 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     await a.act("add", { task: task("Ana", "c") });
     await refused(a.savePlan(next, code), /not the division that the user agreed to/);
     assert.equal((await a.read()).tasks.length, 2);
+  });
+
+  test("personal Git settings do not change what Runthrough sees", async () => {
+    const { a, clone } = await repo();
+    const b = await clone("Ben");
+    await b.act("join", { name: "Ben" });
+    const branch = await begin(a, [task("Ana", "a"), task("Ben", "b", ["T1"])]);
+    await a.commit("a", "Ana's code");
+    await a.git("push", "origin", branch);
+    await a.finishTask({});
+    const second = await b.startTask();
+    await b.follow(second.commands);
+    await b.commit("b", "Ben's code");
+    await b.git("push", "origin", second.task.branch);
+    // A program that stands in for GPG. With this setting, "git log" prints its answer before each signed commit.
+    b.write("../gpg", "#!/bin/sh\ncat >/dev/null\necho 'Good signature from Ben' >&2\n[ \"$1\" = --status-fd=2 ] && echo '[GNUPG:] SIG_CREATED D' >&2\necho '-----BEGIN PGP SIGNATURE-----'\necho x\necho '-----END PGP SIGNATURE-----'\n");
+    chmodSync(join(b.folder, "../gpg"), 0o755);
+    for (const [name, value] of [["log.showSignature", "true"], ["diff.relative", "true"], ["gpg.program", join(b.folder, "../gpg")]]) await b.git("config", name, value);
+    await b.git("commit", "--amend", "-q", "-S", "--no-edit");
+    assert.match(await b.git("log", "-1", "--format=%H"), /Good signature/); // The setting works in this test.
+    await b.git("push", "-qf", "origin", second.task.branch);
+    assert.equal((await b.finishTask({})).task.state, "done");
   });
 
   test("a squash merge still counts after later work changes the same lines", async () => {

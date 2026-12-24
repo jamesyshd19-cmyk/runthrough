@@ -28,9 +28,11 @@ async function findRef(git, remote, ref) {
 
 /** Runs Git without a shell. It cannot wait for a password, because nobody would see the question: it stops after 30 seconds. */
 export function openRepository(folder) {
+  // Personal settings that add lines to an answer of Git, or leave files out of it.
+  const steady = ["-c", "log.showSignature=false", "-c", "diff.relative=false"];
   function git(args, { input = "", env = {}, ok = false } = {}) {
     return new Promise((resolve, reject) => {
-      const child = execFile("git", args, {
+      const child = execFile("git", [...steady, ...args], {
         cwd: folder, timeout: 30_000, maxBuffer: 16 * 1024 * 1024,
         env: { ...process.env, GIT_TERMINAL_PROMPT: "0", LC_ALL: "C", ...env },
       }, (error, stdout, stderr) => {
@@ -88,7 +90,9 @@ export function openProject(git) {
       const { commit, team } = await newest();
       const next = rule(team ?? emptyTeam());
       if (next === team) return team;
-      const blob = await git(["hash-object", "-w", "--stdin"], { input: JSON.stringify(next, null, 1) });
+      const text = JSON.stringify(next, null, 1);
+      readTeam(JSON.parse(text)); // A project that nobody can read again never gets to GitHub.
+      const blob = await git(["hash-object", "-w", "--stdin"], { input: text });
       const tree = await git(["mktree"], { input: `100644 blob ${blob}\t${FILE}\n` });
       // Without its own number, the same change by two people in the same second is one and the same commit, and both would win.
       const mine = await git(["commit-tree", tree, ...[commit, keep].filter(Boolean).flatMap((parent) => ["-p", parent]), "-m", why, "-m", `Change: ${randomUUID()}`], { env: AUTHOR });
@@ -220,10 +224,12 @@ export function openBranches(git) {
     if (lastLook.answer && lastLook.key === key && Date.now() - lastLook.at < maxAge) return lastLook.answer;
     const { main: base } = await refresh();
     const answer = new Set();
-    const waiting = await has(base) ? [...commits] : [];
+    // One commit for all tasks, because the name can move in the meantime.
+    const tip = await git(["rev-parse", "--verify", "--quiet", `${base}^{commit}`]).catch(() => "");
+    const waiting = tip ? [...commits] : [];
     // Four at a time, so that a long plan does not start hundreds of Git processes.
     await Promise.all(Array.from({ length: 4 }, async () => {
-      for (let commit = waiting.shift(); commit; commit = waiting.shift()) if (await has(commit) && await isMerged(commit, base)) answer.add(commit);
+      for (let commit = waiting.shift(); commit; commit = waiting.shift()) if (await has(commit) && await isMerged(commit, tip)) answer.add(commit);
     }));
     lastLook = { at: Date.now(), key, answer };
     return lastLook.answer;
