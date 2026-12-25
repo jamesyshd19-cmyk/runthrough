@@ -323,3 +323,21 @@ scenario("speaker notes announce the limit once per crossing below 50 characters
   await leave(30);
   assert.equal(await p.text(status), "Fewer than 50 characters left");
 });
+
+scenario("a screen reader hears the limit of the speaker notes one time, and not at each letter", async open => {
+  const p = controls(await open());
+  await p.click(".step-notes button");
+  const heard = await p.evaluate(`(async () => {
+    const field = document.querySelector(".step-notes textarea"), status = document.querySelector('.step-notes [role="status"]'), heard = [];
+    new MutationObserver(() => heard.push(status.textContent)).observe(status, { childList: true, characterData: true, subtree: true });
+    for (let left = 60; left >= 0; left -= 1) {
+      field.value = "a".repeat(field.maxLength - left);
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+      await null; // Now the observer knows this change.
+    }
+    return heard;
+  })()`);
+  assert.deepEqual(heard, ["Fewer than 50 characters left"]);
+  // A screen reader can also read the description of a field again when it changes.
+  assert.equal(await p.evaluate('document.querySelector(".step-notes textarea").hasAttribute("aria-describedby")'), false);
+});

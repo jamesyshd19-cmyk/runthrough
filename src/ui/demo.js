@@ -81,9 +81,9 @@ function drawNotes(step, number) {
       id: `notes-${step.id}`, className: "grow", rows: 2, value: step.notes, maxLength: LIMITS.longText,
       placeholder: "You see this on the screen during a run",
     });
-    const counter = make("span", { className: "hint", id: `remaining-${step.id}` });
+    // Only the status is for a screen reader. As a description of the field, the counter would be read again at each letter.
+    const counter = make("span", { className: "hint" });
     const status = make("span", { className: "visually-hidden", role: "status" });
-    notes.setAttribute("aria-describedby", counter.id);
     const updateCount = () => {
       const left = LIMITS.longText - notes.value.length;
       counter.hidden = left >= 50;
