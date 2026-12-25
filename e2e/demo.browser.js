@@ -280,8 +280,12 @@ scenario("an older browser shows all words of a field too", async open => {
   assert.deepEqual(await cut(), []);
   await p.fill("#moment", "One meal");
   assert.ok(long > before && await high() < before, `${before}, ${long}, ${await high()}`);
+  await p.fill("#moment", "Judges see how a friend takes the last meal. ".repeat(3));
+  await p.click('.parts a[href="#questions"]');
   await p.send("Emulation.setDeviceMetricsOverride", { width: 320, height: 800, deviceScaleFactor: 1, mobile: true });
   await until(async () => (await cut()).length === 0, "A narrow page cuts the words");
+  await p.click('.parts a[href="#demo"]'); // Nobody saw this field while the page became narrow.
+  await until(async () => (await cut()).length === 0, "A narrow page cuts the words of a field that was not on the screen");
 });
 
 scenario("on a phone, a message does not cover the button at the end of the page", async open => {

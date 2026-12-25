@@ -4,7 +4,7 @@ import { onDraw } from "./state.js";
 import { onView } from "./views.js";
 
 const isNeeded = !CSS.supports("field-sizing", "content");
-const fitted = new WeakMap(); // The words that the height of a field fits.
+let fitted = new WeakMap(); // The words that the height of a field fits, at this width of the window.
 function fit(field) {
   const { scrollY } = window;
   field.style.height = "";
@@ -21,8 +21,11 @@ export function fitFields() {
 
 export function connectGrow() {
   if (!isNeeded) return;
-  document.addEventListener("input", ({ target }) => { if (target.matches("textarea.grow")) fit(target); });
+  document.addEventListener("input", fitFields);
   onDraw({ results: fitFields });
   onView(fitFields);
-  addEventListener("resize", () => fields().forEach(fit));
+  addEventListener("resize", () => {
+    fitted = new WeakMap(); // Also for a field that nobody sees now.
+    fitFields();
+  });
 }
