@@ -41,6 +41,7 @@ let looks = 0;        // Each question about the work gets a number, so that an 
 let lastLook = 0;
 let looked = {};      // { task, at }: the open task at the last look, and when that was.
 let demoWasOpen = false;
+const DECISION = "-decision"; // In the list of receivers. No name of a person starts with this sign.
 let draftTo = "";      // The person that a message was for, before a reload.
 let emptyDemo = "";    // The empty demo that this page showed last. What a person writes into it is for this team.
 let isSigned = false;  // The title of the tab has news.
@@ -317,7 +318,7 @@ function drawTeam(team, hasTasks) {
   drawPeople(view);
   drawMessages(view, { showAll, newFrom });
   if (isLive) watchMessages();
-  fillSelect($("say-to"), [["", "Everyone"], ...team.people.filter(({ name }) => name !== view.me).map(({ name }) => [name, name])]);
+  fillSelect($("say-to"), [["", "Everyone"], [DECISION, "Everyone, as a decision"], ...team.people.filter(({ name }) => name !== view.me).map(({ name }) => [name, name])]);
   if (draftTo && [...$("say-to").options].some(({ value }) => value === draftTo)) $("say-to").value = draftTo; // Only if this person is still in the team.
   draftTo = "";
 }
@@ -444,10 +445,13 @@ function drawDemoLink() {
   $("team-demo-keep").hidden = !isStrange;
   setText("team-demo-text", isStrange ? `Is “${app.plan.name.trim() || "Untitled demo"}” the demo of this team?` : "Start with the goal of this project and one step for each person.");
   setText("team-to-demo", isStrange ? "No, make a new one" : "Plan the demo with this team");
-  if (!isDemo || demoWasOpen) return;
+  if (!isDemo || !view || demoWasOpen) return; // After a reload on Demo, the team comes a moment later.
   demoWasOpen = true;
-  if (isEmpty && $("message").hidden) fillDemo(); // The message can be a problem, or an “Undo” that somebody needs.
+  if (isEmpty && $("message").hidden && !isWriting()) fillDemo(); // The message can be a problem, or an “Undo” that somebody needs.
 }
+
+/** The person is in a field of the demo already, so nothing may change under their hands. */
+const isWriting = () => document.activeElement.matches("input, textarea, select");
 
 /** What the team has built, for the prompt of a demo plan. Only for the demo of this team. */
 export const builtTasks = () => (isLive && view?.team && ourDemos().includes(app.plan.id) ? view.team.tasks.filter((task) => task.state === "done").map(({ title, owner, done, note }) => ({ title, owner, done, ...(note && { note }) })) : []);
@@ -870,14 +874,16 @@ function connectForms() {
     event.preventDefault();
     const text = $("say-text").value;
     $("say-status").textContent = "";
-    const about = taskIn(text, view.team.tasks);
-    if (!(await send($("say-form"), "say-problem", { do: "say", to: $("say-to").value, text, task: about })).ok) return;
+    const about = taskIn(text, view.team.tasks), isDecision = $("say-to").value === DECISION;
+    if (!(await send($("say-form"), "say-problem", { do: "say", text, task: about, ...(isDecision ? { decision: true } : { to: $("say-to").value }) })).ok) return;
     if ($("say-text").value === text) $("say-text").value = ""; // The user may have written more in the meantime.
     saveDraft("say-text");
     if (!$("say-text").value) writeText(tabStorage, draftKey("say-to"), "");
-    $("say-status").textContent = about ? `Sent, about ${about}.` : "Sent.";
+    if (isDecision) $("say-to").value = ""; // The next message is mostly not one.
+    $("say-status").textContent = isDecision ? "Sent. Each AI sees this decision when it starts a task." : about ? `Sent, about ${about}.` : "Sent.";
   });
-  $("due-form").addEventListener("submit", (event) => { event.preventDefault(); 
+  $("due-form").addEventListener("submit", (event) => {
+    event.preventDefault();
     const { value } = $("team-due"), at = new Date(value), dueAt = view.team.dueAt;
     if (dueAt && value === toLocalInput(new Date(dueAt).toISOString())) return void ($("due-fold").open = false); // Not changed. In the night when the clocks go back, one time is there twice.
     if (toLocalInput(at.toISOString()) !== value) return void ($("due-problem").textContent = "This time does not exist on that day, because the clocks change. Choose another one.", $("due-problem").hidden = false);
@@ -960,7 +966,7 @@ export function connectTeam() {
     $("team-again").open = Boolean($("plan-text").value); // A draft that nobody sees is a lost one.
   }
   draw();
-  onDraw({ results: drawDemoLink });
+  onDraw({ results: () => { drawDemoLink(); drawDue(); } });
   onView(draw); // The colours follow the names in the demo plan.
   setInterval(() => {
     if (document.visibilityState !== "visible" || !["plan", "build"].includes(currentView()) || !view) return;

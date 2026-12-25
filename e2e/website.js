@@ -1,4 +1,4 @@
-// The website as "npm run build" makes it and as Vercel gives it.
+// The website as "npm run build:site" makes it and as Vercel gives it.
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { mkdtemp, readFile, rm } from "node:fs/promises";

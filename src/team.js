@@ -2,7 +2,7 @@
 // Pure functions: each takes the team's project and gives back a new one, or throws a TeamError
 // with a sentence that an agent or a person can act on. Nothing here reads a clock, a file or Git.
 
-export const TEAM_LIMITS = { people: 8, tasks: 60, files: 20, needs: 10, messages: 300, name: 40, title: 120, text: 2000, checked: 500, minutes: 600 };
+export const TEAM_LIMITS = { people: 8, tasks: 60, files: 20, needs: 10, messages: 300, decisions: 12, name: 40, title: 120, text: 2000, checked: 500, minutes: 600 };
 const TASK_NUMBER = /^[A-Z][A-Z0-9]{0,5}$/;
 const SMALLEST_TASK = 5;
 const DEFAULT_MINUTES = 30;
@@ -306,6 +306,7 @@ export function readTeam(value) {
   const messages = value.messages.slice(-TEAM_LIMITS.messages).filter((message) => isObject(message) && Number.isSafeInteger(message.number) && message.number > 0 && message.number < TOO_HIGH).map((message) => ({
     number: message.number, from: line(message.from, TEAM_LIMITS.name), to: line(message.to, TEAM_LIMITS.name), text: block(message.text),
     task: line(message.task, 10), at: time(message.at), seen: (Array.isArray(message.seen) ? message.seen : []).slice(0, TEAM_LIMITS.people).map((name) => line(name, TEAM_LIMITS.name)),
+    ...(message.decision === true && !message.to && { decision: true }),
   }));
   return { ...emptyTeam(value.name), goal: block(value.goal), people, tasks, messages, planned: Math.max(time(value.planned), tasks.length ? 1 : 0), highest: Number.isSafeInteger(value.highest) && value.highest > 0 && value.highest < 1e6 ? value.highest : 0, dueAt: value.dueAt < Date.UTC(2100, 0) ? time(value.dueAt) : 0 };
 }
@@ -569,20 +570,24 @@ export function setDue(team, at, now) {
 
 // ---------- Talking ----------
 
-/** A message to one person, or to everyone when `to` is empty. */
+/** A message to one person, or to everyone when `to` is empty. A decision is for everyone, and each AI sees it again at the start of each task. */
 export function say(team, value, now) {
-  const { from, to = "", text, task = "" } = value ?? {};
+  const { from, to = "", text, task = "", decision = false } = value ?? {};
   const sender = findPerson(team, from).name;
   const wanted = nameOf(to);
   const receiver = !wanted || same(wanted, "everyone") ? "" : findPerson(team, wanted).name;
   const words = block(text);
   if (!words) refuse("The message is empty.");
+  if (decision === true && receiver) refuse("A decision is for the whole team. Send it to everyone.");
   const next = (messages) => 1 + Math.max(0, ...messages.map((message) => message.number));
   // A reader drops a number that is too high. So the messages get new numbers before that, or nobody would see this one.
   const old = next(team.messages) < TOO_HIGH ? team.messages : team.messages.map((message, index) => ({ ...message, number: index + 1 }));
-  const message = { number: next(old), from: sender, to: receiver, text: words, task: task ? findTask(team, task).id : "", at: now, seen: [sender] };
+  const message = { number: next(old), from: sender, to: receiver, text: words, task: task ? findTask(team, task).id : "", at: now, seen: [sender], ...(decision === true && { decision: true }) };
   return { ...team, messages: [...old, message].slice(-TEAM_LIMITS.messages) };
 }
+
+/** What the team decided, the newest last. A wrong one goes away when a newer one says so, because people change their minds in words. */
+export const decisions = (team) => team.messages.filter((message) => message.decision).slice(-TEAM_LIMITS.decisions);
 
 export const inbox = (team, name) => {
   const person = findPerson(team, name).name;

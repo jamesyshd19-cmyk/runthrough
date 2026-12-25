@@ -407,11 +407,11 @@ ${plan}
   await p.key("Tab");
   await until(async () => !await p.visible("#team-demo"), "A demo with its own time was called empty");
 
-  // The answer of the team comes later than the page: the person may be typing, so only the button shows.
+  // A page that opens on Demo gets the team a moment later, and then the empty demo starts with it too.
   await p.evaluate("localStorage.clear(); sessionStorage.clear()");
   await p.go(`${p.url}?later#demo`);
-  await p.wait("#team-to-demo");
-  assert.equal(await p.value("#moment"), "");
+  await until(async () => await p.value("#moment") === "Water the plant", "The demo did not start with the team");
+  assert.equal(await p.visible("#team-demo"), false);
 }, empty.serve);
 
 const busy = teamServer({ team: exampleTeam(Date.now()), me: "Chloe", merged: ["T1"] });
@@ -489,7 +489,7 @@ scenario("text of the team stays text, a message arrives, and a typed one is not
   await p.go(p.url);
   await p.wait("#say-form");
   await p.fill("#say-text", markup);
-  await p.evaluate('document.querySelector("#say-to").selectedIndex = 1');
+  await p.evaluate('document.querySelector("#say-to").selectedIndex = 2');
   await p.click("#team-check"); // A check in the middle of writing changes nothing in the form.
   await until(() => hostile.state.gets > 1, "There was no second check");
   assert.equal(await p.value("#say-text"), markup);
@@ -502,6 +502,15 @@ scenario("text of the team stays text, a message arrives, and a typed one is not
   await p.click(/^Send$/);
   await see(p, "#say-status", /about T2/);
   assert.equal(hostile.state.posts.at(-1).body.task, "T2");
+
+  // A decision goes to everyone, and the next message is an ordinary one again.
+  await p.evaluate('document.querySelector("#say-to").selectedIndex = 1');
+  await p.fill("#say-text", "Prices are in cents.");
+  await p.click(/^Send$/);
+  await see(p, "#say-status", /Each AI sees this decision/);
+  assert.deepEqual(hostile.state.posts.at(-1).body, { do: "say", text: "Prices are in cents.", decision: true });
+  assert.equal(await text(p, "#messages .decision"), "Decision");
+  assert.equal(await p.value("#say-to"), "");
 
   hostile.state.team = say(hostile.state.team, { from: markup, to: "Ana", text: "Newest", task: "T1" }, Date.now());
   await p.click("#team-check");
@@ -932,6 +941,7 @@ scenario("a project without an address on GitHub says why it has no invitation",
 const timed = teamServer({ team: setPlan(join(emptyTeam("Garden"), { name: "Maya", agent: "Codex" }), { goal: "Water the plant", tasks: [{ title: "Read the sensor", owner: "Maya", files: ["sensor/"], done: "It runs." }] }), me: "Maya" });
 scenario("the team has one deadline, and each page shows the time that is left", async open => {
   const p = controls(await open());
+  await p.evaluate("localStorage.clear(); sessionStorage.clear()"); // This page opened on Demo first, so the demo started without a deadline.
   await p.go(p.url);
   await p.click('.views a[href="#plan"]');
   await p.click("#due-title");

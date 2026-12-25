@@ -83,7 +83,7 @@ page("every link of the page goes to a place that is there", async (open) => {
     const answer = await fetch(p.url + picture);
     assert.deepEqual([answer.status, answer.headers.get("content-type")?.split(";")[0]], [200, "image/jpeg"], picture);
   }
-  for (const path of ["", "join/", "404.html"]) { // "npm run build" puts the marbles and the styles into each page.
+  for (const path of ["", "join/", "404.html"]) { // "npm run build:site" puts the marbles and the styles into each page.
     const html = await (await fetch(p.url + path)).text(), drawings = [...html.matchAll(/<use href="#([^"]+)"/g)].map(([, name]) => name);
     assert.ok(drawings.includes("m-red"), path);
     for (const name of drawings) assert.ok(html.includes(`id="${name}"`), `${path}: ${name}`);

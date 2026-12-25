@@ -227,7 +227,7 @@ export function openSession(folder = process.cwd()) {
         return next === old ? old : tellDue(old, next, from, now);
       }, "Set the deadline");
     },
-    say: async ({ to, text, task }) => { const from = await me(); const at = Date.now(); return project.update((team) => say(theTeam(team), { from, to, text, task }, at), "Send a message"); },
+    say: async ({ to, text, task, decision }) => { const from = await me(); const at = Date.now(); return project.update((team) => say(theTeam(team), { from, to, text, task, decision }, at), "Send a message"); },
   };
 
   /** The people who worked on a task before its owner. Anyone can write the shared plan, so only names of the team count. */

@@ -62,7 +62,7 @@ The commands download and run code from this repository. You can [use one fixed 
 | Antigravity CLI, GitHub Copilot CLI, Muse Code, Grok Build (was Cursor) | Join command | Not yet |
 | Others, for example Devin CLI, Kiro or Copilot in VS Code | [By hand](docs/other-ais.md) | Not yet |
 
-Each person can use a different one. It must work in the files on your computer, so a chat in the browser is not enough. [Tell us how it went](https://github.com/jamesyshd19-cmyk/runthrough/issues/11).
+Each person can use a different one. Codex works with a free ChatGPT plan, and opencode has some free models. Free plans have limits. The AI must work in the files on your computer, so a chat in the browser is not enough. [Tell us how it went](https://github.com/jamesyshd19-cmyk/runthrough/issues/11).
 
 ## What it does
 

@@ -22,6 +22,8 @@ Less waiting:
 - The page tells you when you can start, also when it is behind other windows. The title of the tab shows it, and with “Tell me when I can start” your computer does too.
 - Enter sends a message to your team. Shift and Enter make a new line. On a phone, Enter still makes a new line.
 - When your AI writes the demo, it gets the list of finished tasks. So the demo shows what the team built.
+- The first start after a new version is faster, because npm does not install the package a second time.
+- After a reload on Demo, an empty demo still starts with the goal and the people of the team.
 - “Draft it with your AI” is there until a step has a title, also when the plan has a goal already.
 
 Fewer collisions:
@@ -29,6 +31,7 @@ Fewer collisions:
 - When the first tasks are done, your AI says that you can merge and try the project already, and not only at the end.
 - Before the plan is saved, your AI asks for the names and the form of the data that two tasks share.
 - A task that takes much longer than planned shows its planned time, and your AI offers ways to go on.
+- A decision of the team, for example “prices are in cents”, does not get lost. The AI of everyone sees it at the start of each task.
 - “Done” says what the AI checked and what came out. The AI looks for messages after each push.
 - Your AI can wait for a friend’s task and then start yours. You say yes one time.
 - The board shows the last push of a task in work, and says when a task has been quiet for 45 minutes.

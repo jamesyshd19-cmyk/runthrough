@@ -10,7 +10,7 @@ Runthrough has the [PolyForm Shield license](LICENSE). These parts come from oth
 
 ## What goes where
 
-- **The website** has all three parts, and `npm run build` copies this file and `licenses/` to it.
+- **The website** has all three parts, and `npm run build:site` copies this file and `licenses/` to it.
 - **The npm package, the ZIP file of a release and the app for a computer** have only Figtree. Its license is next to it.
 - **The extension for Claude Desktop** (`runthrough.mcpb`) has none of them.
 

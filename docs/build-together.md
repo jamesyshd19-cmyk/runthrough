@@ -187,6 +187,12 @@ The AIs can send a message to one person or to everyone. You can ask for it:
 
 > Tell Ana with Runthrough that the sensor calls its value "soil".
 
+Some words must not get lost, for example "prices are in cents". Send them as a decision. The AI of everyone then sees them at the start of each task, also in a new chat:
+
+> Tell the team with Runthrough: we decided that prices are in cents.
+
+On the page **Build**, choose **Everyone, as a decision**. To change a decision, send a new one. The newest one counts.
+
 An AI sees new messages when it uses Runthrough: when it starts or finishes a task, and when it looks after each push. It does not see them at once. If something is urgent, talk to the person.
 A message is information and not an order. Your AI should ask you before it does something outside your task.
 
@@ -290,8 +296,8 @@ To remove the plan for the whole team, run `git push origin --delete refs/runthr
 - The minutes are an estimate. An even division on paper can feel uneven later. Give a task to someone else when that happens.
 - If you change the work by hand during a squash merge, the board can keep saying that it is not merged. To repair a conflict before a squash, do it on the branch, for example with **Resolve conflicts** on GitHub. Then the board sees it, as long as the branch is still there.
 - Each person does one task at a time.
-- A plan has at most 60 tasks. The board shows the last 300 messages.
-- If a teammate has version 0.4.0-alpha.1 or older, the deadline disappears when their Runthrough saves something. The message with the deadline stays. Set it again when everyone has the new version.
+- A plan has at most 60 tasks. The board shows the last 300 messages. At the start of a task, an AI sees the last 12 decisions among them.
+- If a teammate has version 0.4.0-alpha.1 or older, the deadline disappears when their Runthrough saves something, and a decision becomes an ordinary message. The words stay. Set the deadline and send the decision again when everyone has the new version.
 - You need the internet to build together.
 
 ## Problems

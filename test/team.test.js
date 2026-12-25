@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import {
   absentOf,
-  checkBranch, NAME_TAKEN, TEAM_LIMITS, TeamError, addTask, before, branchOf, checkName, checkSeen, crossings, divide, emptyTeam, findPerson, findTask, finish, hand, helpTasks, inbox, isLate,
+  checkBranch, NAME_TAKEN, TEAM_LIMITS, TeamError, addTask, before, branchOf, checkName, checkSeen, crossings, decisions, divide, emptyTeam, findPerson, findTask, finish, hand, helpTasks, inbox, isLate,
   join, leave, markSeen, minutesOf, nextTask, openToMerge, packagesOfOthers, placesMeet, quietFor, readPlace, readTeam, release, removeTask, reopen, say, seenTask, setDue, setPlan,
   isAllMerged, nobodyStarted, spareTasks, start, strayFiles, under, waitsFor, weakPoints, worthWaiting,
 } from "../src/team.js";
@@ -586,6 +586,20 @@ test("a message to everyone reaches each other person", () => {
     const team = say(teamOf("Ana", "Ben", "Cleo"), { from: "Ana", to, text: "Hi" }, NOW);
     assert.deepEqual(["Ana", "Ben", "Cleo"].map((name) => texts(team, name)), [[], ["Hi"], ["Hi"]]);
   }
+});
+
+test("a decision stays for everyone, also after it was read, and an old reader makes it a message", () => {
+  let team = say(teamOf("Ana", "Ben"), { from: "Ana", text: "Prices are in cents", decision: true }, NOW);
+  team = say(team, { from: "Ben", text: "Hi", decision: "yes" }, NOW); // Only a real true counts.
+  team = markSeen(team, "Ben", inbox(team, "Ben"));
+  assert.deepEqual([inbox(team, "Ben").length, decisions(team).map(({ text }) => text)], [0, ["Prices are in cents"]]);
+  assert.deepEqual(readTeam(JSON.parse(JSON.stringify(team))), team);
+  refused(() => say(team, { from: "Ana", to: "Ben", text: "No", decision: true }, NOW), /for the whole team/);
+  for (let index = 0; index < 20; index += 1) team = say(team, { from: "Ana", text: `d${index}`, decision: true }, NOW);
+  assert.deepEqual([decisions(team).length, decisions(team).at(-1).text], [TEAM_LIMITS.decisions, "d19"]);
+  // A message to one person never becomes a decision for all, also when somebody wrote the file by hand.
+  const hidden = { ...team.messages[0], to: "Ben" };
+  assert.deepEqual(decisions(readTeam({ ...JSON.parse(JSON.stringify(team)), messages: [hidden] })), []);
 });
 
 test("a receiver of the wrong type never makes a message public", () => {

@@ -1,4 +1,4 @@
-// The page behind the link of an invitation, as "npm run build" makes it and as the website gives it.
+// The page behind the link of an invitation, as "npm run build:site" makes it and as the website gives it.
 import assert from "node:assert/strict";
 import { AIS } from "../src/ais.js";
 import { OTHER_AIS, folderCommand, invitation, joinCommand, joinPage } from "../src/invite.js";

@@ -37,7 +37,7 @@ git clone shared.git ben
    For a good pattern, see `the time check passes at the time limit and fails above it` in `test/readiness.test.js`.
 3. Run `node --test test/readiness.test.js`. For a bug fix, check that the new case fails for the reason you expect.
 4. Change the rule in `src/` and run the test again. Update the rules document if the behaviour changed.
-5. Run `npm test`, `npm run test:browser` and `npm run build`. Check for skipped browser tests. Use Chrome, Chromium or Edge for those tests.
+5. Run `npm test`, `npm run test:browser` and `npm run build:site`. Check for skipped browser tests. Use Chrome, Chromium or Edge for those tests.
 
 For screen changes, add a case in `e2e/`. Use visible controls when possible.
 Describe the change and your checks in the pull request. Use fictional demo data in examples and screenshots.
@@ -61,7 +61,7 @@ Describe the change and your checks in the pull request. Use fictional demo data
 | `scripts/cli.mjs`, `scripts/mcp/` | The command, and the tools for Claude Code and Codex |
 | `scripts/app.mjs` | The app for a computer: its icon, its launcher and its window |
 | `scripts/mcp.mjs` | The demo tools for Claude Desktop |
-| `site/`, `site/join/` | Project website, and the page behind the link of an invitation. It uses `src/invite.js` and `src/phone.js`, so look at it after `npm run build`. `site/marbles.svg` is the one source of the drawings of the website |
+| `site/`, `site/join/` | Project website, and the page behind the link of an invitation. It uses `src/invite.js` and `src/phone.js`, so look at it after `npm run build:site`. `site/marbles.svg` is the one source of the drawings of the website |
 | `scripts/example.mjs` | The page with an example team, for a developer |
 | `scripts/` | Local server and build |
 
@@ -69,7 +69,7 @@ Describe the change and your checks in the pull request. Use fictional demo data
 
 - `npm test` runs the rule tests in `test/`.
 - `npm run test:browser` runs the app tests in `e2e/` with an installed Chrome, Chromium or Edge. It skips them if it finds none. Set `CHROME_PATH` to the browser executable if needed.
-- `npm run build` replaces `dist/` with the website and the app in `dist/app/`. The command does not publish it. It puts the styles into each page and all scripts of the app into one file, so that they load fast. So in `src/`, write each import on one line with names, `import { one, two } from "./file.js";`. The build stops at most other forms.
+- `npm run build:site` replaces `dist/` with the website and the app in `dist/app/`. The command does not publish it. It puts the styles into each page and all scripts of the app into one file, so that they load fast. So in `src/`, write each import on one line with names, `import { one, two } from "./file.js";`. The build stops at most other forms.
 - The website runs on Vercel. `vercel.json` has the settings. A maintainer publishes it with `vercel --prod`.
 
 ## First tasks to try

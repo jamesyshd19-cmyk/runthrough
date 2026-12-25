@@ -167,6 +167,7 @@ function drawMessage(message, { me, colours, news }) {
         make("b", { text: message.from }),
         make("span", { text: `to ${message.to ? (message.to === me ? "you" : message.to) : "everyone"}` }),
         ...(message.task ? [make("span", { text: message.task })] : []),
+        ...(message.decision ? [make("span", { className: "decision", text: "Decision" })] : []),
         moving("messages", make("span", {}), (now) => ago(message.at, now)),
         ...(news.has(message.number) ? [make("span", { className: "new", text: "New" })] : []),
       ]),

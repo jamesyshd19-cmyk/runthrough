@@ -438,7 +438,10 @@ test("a saved change counts, also when GitHub does not answer right after it", a
   const division = text.match(/division: "([^"]+)"/)?.[1];
   assert.ok(division, text);
   await ana.call("plan_work", { ...one, division });
-  await ana.call("start_task", { task: "T1" });
+  // A decision was the user's own, and it still shows at the start of a task, with the sender.
+  assert.match((await ana.call("send_message", { to: "Ana", text: "Cents", decision: true })).text, /for the whole team/);
+  assert.match((await ana.call("send_message", { text: "Prices are in cents", decision: true })).text, /^Sent to everyone\.[^]*at the start of each task\./);
+  for (let time = 0; time < 2; time += 1) assert.match((await ana.call("start_task", { task: "T1" })).text, /The team decided this, the newest last\. If two do not agree, the newest one counts:\nAna, just now:\n> Prices are in cents\n/);
   git("quiet", "switch", "-q", "-c", "t1-data", "origin/main");
   mkdirSync(join(root, "quiet", "data"));
   writeFileSync(join(root, "quiet", "data", "meals.js"), "meals\n");
