@@ -40,7 +40,10 @@ async function removeComments(dist) {
   }
 }
 
-/** The address of each script and drawing gets a part of the hash of its content. So the browser can keep the file (see vercel.json) and never uses an old one with a new page. */
+/**
+ * The address of each script and drawing gets a part of the hash of its content. So the browser can keep the file and still gets a new one with a new page.
+ * It keeps a file for one day, and after that it asks again in the background (see vercel.json). So a file that came at the moment of a new version cannot stay wrong.
+ */
 async function addVersions(dist) {
   const versions = new Map();
   const fill = async (file) => {

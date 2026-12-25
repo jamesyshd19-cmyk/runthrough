@@ -58,8 +58,10 @@ describe("the website", () => {
     for (const page of ["index.html", "404.html", "join/index.html", "app/index.html"]) check(page);
     for (const name of ["site.js", "run.js", "vendor/three.js", "join/join.js", "app/src/ais.js", "app/src/app.js"]) assert.ok(seen.has(name), name);
     const { headers } = JSON.parse(readFileSync(new URL("../vercel.json", import.meta.url), "utf8"));
-    const kept = headers.filter((rule) => rule.headers.some(({ value }) => value.includes("immutable")));
-    assert.deepEqual(kept.map(({ has }) => has), [[{ type: "query", key: "v" }]]);
+    // Without a version in the address, the browser must ask each time. Only the typeface never changes.
+    const kept = headers.filter((rule) => rule.headers.some(({ key }) => key === "Cache-Control"));
+    assert.deepEqual(kept.map(({ source, has }) => [source, has]), [["/app/assets/figtree.woff2", undefined], ["/(.*)\\.(js|svg)", [{ type: "query", key: "v" }]]]);
+    for (const rule of kept) assert.doesNotMatch(rule.headers[0].value, /immutable/); // A wrong copy must not stay for long.
   });
 
   test("the page to join gets each script early, so no script waits for another one", () => {

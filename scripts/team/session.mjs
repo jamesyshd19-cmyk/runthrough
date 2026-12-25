@@ -61,18 +61,10 @@ export function openSession(folder = process.cwd()) {
   let needsBranches;
   const readAll = async () => ((needsBranches ??= await branches.knowsTasks()) ? both() : { team: await project.read() });
 
-  /** The look at the branches from the action that made this project, for the board after it. The action changed no branch. */
-  const looks = new WeakMap();
-  function takeLook(team) {
-    const look = looks.get(team);
-    looks.delete(team); // Only one time, because GitHub can change later.
-    return look;
-  }
-
   /** All that the board needs. `maxAge` allows an older answer about merges. `merged` has the finished tasks whose work is in the main branch, and `newer` the ones that would be there too, but with newer work on the branch. `inside` has the open ones that come with the branch of another open task. `pushed` has the time of the last own commit on GitHub for tasks in work, if this copy knows the branches. `found` is a look at the branches from a moment ago, from the same action. `empty` is true when nobody can start yet. `folder` is the name of this copy for a command, and it can be different from the name on GitHub. */
   async function view(known, { maxAge = 0, found } = {}) {
     // A page asks all the time, and mostly nothing is new. So its question to GitHub stays small.
-    const { team, look } = known || maxAge ? { team: known ?? await project.read({ isNew: false }), look: found ?? takeLook(known) } : await readAll();
+    const { team, look } = known || maxAge ? { team: known ?? await project.read({ isNew: false }), look: found } : await readAll();
     const name = await who();
     const remote = await findRemote(git), address = await git(["remote", "get-url", remote]);
     const isMember = Boolean(team?.people.some((person) => person.name === name));
@@ -113,17 +105,8 @@ export function openSession(folder = process.cwd()) {
   async function mergedNow() {
     await me();
     const { team, look } = await readAll();
-    return { merged: await mergedCommits(theTeam(team), { found: look }), look };
+    return mergedCommits(theTeam(team), { found: look });
   }
-
-  /** Saves the change, and keeps the look for the board after it. A look without an answer does not count, so the board asks again. */
-  async function updateWith(look, rule, why) {
-    const team = await project.update(rule, why);
-    if (team && look && await look.then(() => true, () => false)) looks.set(team, look);
-    return team;
-  }
-  /** A look that starts together with a change, if the board after it needs one. */
-  const lookNow = () => (needsBranches === true ? branches.look() : undefined);
 
   /** The division that a plan would give now, with a code for exactly this division in exactly this team and its present plan. */
   function dividePlan(team, plan) {
@@ -181,7 +164,7 @@ export function openSession(folder = process.cwd()) {
     },
     /** The new owner hears it, because Runthrough chooses a person when the task names nobody. */
     async add({ task }) {
-      const { merged } = await mergedNow(), from = await me(), at = Date.now();
+      const merged = await mergedNow(), from = await me(), at = Date.now();
       return project.update((old) => {
         const next = addTask(theTeam(old), task, merged), { id, owner, title } = next.tasks.at(-1);
         return tell(next, from, [owner], id, `You have a new task, ${id}: ${title}.`, at);
@@ -189,7 +172,7 @@ export function openSession(folder = process.cwd()) {
     },
     async remove({ task, seen }) {
       const from = await me(), at = Date.now();
-      return updateWith(lookNow(), (old) => {
+      return project.update((old) => {
         checkSeen(theTeam(old), seen);
         const { id, title, owner } = findTask(theTeam(old), task);
         return tell(removeTask(old, id), from, [owner], "", `I removed your task ${id}: ${title}.`, at); // No number with it, because the task is gone.
@@ -200,8 +183,8 @@ export function openSession(folder = process.cwd()) {
      * started task stopped, for example because an AI has no usage left. In a list, `stopped` has the numbers of these tasks.
      */
     async hand({ task, to, note = "", stopped = false, seen }) {
-      const { merged, look } = await mergedNow(), from = await me(), at = Date.now();
-      return updateWith(look, (old) => {
+      const merged = await mergedNow(), from = await me(), at = Date.now();
+      return project.update((old) => {
         checkSeen(theTeam(old), seen);
         const tasks = [...new Set([task].flat().map((id) => findTask(theTeam(old), id)))], ids = tasks.map(({ id }) => id);
         const halted = tasks.filter(({ id }) => stopped === true || [stopped].flat().includes(id));
@@ -216,22 +199,22 @@ export function openSession(folder = process.cwd()) {
     },
     async leave({ name }) {
       const from = await me(), at = Date.now();
-      return updateWith(lookNow(), (old) => {
+      return project.update((old) => {
         const gone = findPerson(theTeam(old), name).name, next = leave(old, gone);
         return gone === from ? next : say(next, { from, text: `I took ${gone} out of the team.` }, at); // For everyone, because a person who is out gets no message.
       }, "Take a person out");
     },
     async release({ task, note = "", seen }) {
       const from = await me(), at = Date.now();
-      return updateWith(lookNow(), (old) => {
+      return project.update((old) => {
         checkSeen(theTeam(old), seen);
         const { id, owner } = findTask(theTeam(old), task);
         return tell(release(old, id, note), from, [owner], id, `${id} is not in progress any more.${note && ` ${note}`}\n${SAVE_IT(id)}`, at);
       }, "Put a task back");
     },
     async reopen({ task, note = "", seen }) {
-      const { merged, look } = await mergedNow(), from = await me(), at = Date.now();
-      return updateWith(look, (old) => {
+      const merged = await mergedNow(), from = await me(), at = Date.now();
+      return project.update((old) => {
         checkSeen(theTeam(old), seen);
         const { id, owner } = findTask(theTeam(old), task);
         return tell(reopen(old, id, note, merged), from, [owner], id, `${id} is open again. ${note}`, at);
