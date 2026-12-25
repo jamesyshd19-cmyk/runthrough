@@ -7,6 +7,7 @@ The commands work with npm 12:
 - npm 12 gets nothing from GitHub without a permission, so the old command stopped with `EALLOWGIT`. Each command now begins with `npx --allow-git=root -y`. It works with npm 10 and 11 too.
 - An entry of your AI with the old command still counts as Runthrough. When you join again, the join command asks before it replaces the entry of Claude Code, GitHub Copilot CLI or Muse Code. Codex, opencode, Antigravity CLI and Grok Build replace it.
 - If the files of your project have the old command, the join command says so. `setup` writes the new command and keeps the version.
+- To give everyone [a new version](docs/build-together.md#get-a-new-version), one person runs `setup` again. It shows both versions and asks.
 
 More AIs with one choice:
 
@@ -35,14 +36,17 @@ Less waiting:
 - They also ask GitHub two things at the same time, and a friend joins with one question less.
 - The website, the app and the page for friends load faster. On a second visit, your browser has most files already.
 - The marble run starts in small steps, so the page can answer a click at the same time. A key press in Demo draws only what changed.
-- The marbles are there again after your graphics card had a problem, for example after the computer was asleep.
+- The marbles are there again after your graphics card had a problem, for example after the computer was asleep. If the card does not come back, one still marble takes their place.
+- A change of a friend brings only this change to your computer. Before, it brought all old versions of the plan again, and a long project became slower and slower.
+- After the join command, your AI starts its tools from the copy on your computer. So they start without internet too.
 
 Fewer collisions:
 
 - When finished work is not merged, **Build** shows the order. Your AI says it too when you have nothing to start.
 - Before the plan is saved, your AI asks for the names and the form of the data that two tasks share.
 - A task that takes much longer than planned shows its planned time, and your AI offers ways to go on.
-- A decision of the team, for example “prices are in cents”, does not get lost. The AI of everyone sees it at the start of each task.
+- A decision of the team, for example “prices are in cents”, does not get lost, also after many newer messages. The AI of everyone sees it at the start of each task.
+- A new file in your folder is no reason for your AI to stop and ask before it starts a task.
 - “Done” says what the AI checked and what came out. The AI looks for messages after each push.
 - Your AI can wait for a friend’s task and then start yours. You say yes one time.
 - The board shows the last push of a task in work. If you wait for a task without new work for 45 minutes, the page and your AI say so.

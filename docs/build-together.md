@@ -346,6 +346,7 @@ Each line works alone. If you want all of them, begin at the top.
 | The connection of Codex | `codex mcp remove runthrough` |
 | A connection that you made by hand, or for a different AI | See [Connect your AI](connect-your-ai.md#terminal-setup-for-claude-code-or-codex) or [Use a different AI](other-ais.md) |
 | Your name in this copy of the project | In its folder: `git config --local --unset runthrough.me` |
+| The number of the last plan in this copy | In its folder: `git update-ref -d RUNTHROUGH_HEAD` |
 | The folder of the project | It is a normal copy of your code. Push your work first. Then you can delete the folder |
 | The copy that `npx` keeps, about 1 MB | `npm cache npx ls` shows its key. Then use `npm cache npx rm` and the key. If your npm does not know this, `npm config get cache` names a folder. Delete the folder of Runthrough inside its folder `_npx`. `npm cache clean` leaves this copy there |
 | Your demo plans in the browser | Under **Demo**, open **Your plans** and press **Delete** |
