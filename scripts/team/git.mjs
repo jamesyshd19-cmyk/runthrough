@@ -201,7 +201,13 @@ export function openProject(git) {
       const blob = await git(["hash-object", "-w", "--stdin"], { input: text });
       const tree = await git(["mktree"], { input: `100644 blob ${blob}\t${FILE}\n` });
       // Without its own number, the same change by two people in the same second is one and the same commit, and both would win.
-      const mine = await git(["commit-tree", tree, ...[commit, keep].filter(Boolean).flatMap((parent) => ["-p", parent]), "-m", why, "-m", `Change: ${randomUUID()}`], { env: AUTHOR });
+      const mine = await git(["commit-tree", tree, ...[commit, keep].filter(Boolean).flatMap((parent) => ["-p", parent]), "-m", why, "-m", `Change: ${randomUUID()}`], { env: AUTHOR }).catch(async (problem) => {
+        if (!commit || await git(["cat-file", "-e", commit], { ok: true })) throw problem;
+      });
+      if (!mine) { // Somebody cleaned the folder with "git gc --prune=now" while this program runs, and no branch keeps the last project. It comes again from GitHub.
+        last = { at: 0 };
+        continue;
+      }
       try {
         // --no-verify: a check that the team runs before it pushes code has nothing to do with this file.
         await git(["-c", "push.followTags=false", "push", "--quiet", "--no-verify", "--recurse-submodules=no", `--force-with-lease=${REF}:${commit}`, await findRemote(git), `${mine}:${REF}`], { signal });

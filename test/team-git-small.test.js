@@ -42,7 +42,7 @@ async function team(name) {
     const project = openProject(Object.assign((args, options) => { if (["ls-remote", "fetch"].includes(args[0])) questions.push(args[0]); return real(args, options); }, { troubles: 0 }));
     return { questions, read: async () => (await project.read()).messages.at(-1).text };
   };
-  return { git: (...args) => git(at("ana"), ...args), say, count, open };
+  return { folder: at("ana"), git: (...args) => git(at("ana"), ...args), say, count, open };
 }
 
 test("a change of a teammate brings only this change, also to a program that starts later", async () => {
@@ -80,4 +80,15 @@ test("after somebody cleaned the folder, the project still comes", async () => {
   await say("More news");
   assert.equal(await open().read(), "More news");
   git("fsck", "--connectivity-only"); // Git itself has no problem with the folder.
+});
+
+test("a program that runs while somebody cleans the folder can still save", async () => {
+  const { folder, git, open } = await team("saved");
+  const ana = openSession(folder);
+  await ana.act("join", { name: "Ana" });
+  git("reflog", "expire", "--expire=now", "--all");
+  git("gc", "--quiet", "--prune=now"); // GitHub has nothing new, so no question brings the commit back.
+  await ana.act("say", { text: "After it" });
+  assert.equal(await open().read(), "After it");
+  assert.equal((await ana.view()).team.messages.length, 6); // Nothing is there two times, and nothing is lost.
 });
