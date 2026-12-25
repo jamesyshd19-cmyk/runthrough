@@ -202,7 +202,7 @@ p.notice { display: block; }
 .big, .part-title { font-size: clamp(1.75rem, 3.2vw, 2.6rem); font-weight: 900; line-height: 1.05; }
 .part-title label { font-weight: inherit; }
 .big { max-width: 24em; }
-footer { display: flex; flex-wrap: wrap; gap: .5rem 2rem; align-items: baseline; justify-content: space-between; margin-top: 3rem; color: var(--muted); font-size: .9375rem; }
+footer { display: flex; flex-wrap: wrap; gap: .5rem 2rem; align-items: baseline; justify-content: space-between; margin-top: 3rem; overflow-wrap: anywhere; color: var(--muted); font-size: .9375rem; }
 
 /* ---------- Build: the lanes ---------- */
 
@@ -392,7 +392,7 @@ section:has(> .starters #draft-ai[hidden]) > :is(#moment-hint, .starters) { disp
 .step-head { display: grid; gap: .75rem; padding: 0 .75rem .35rem; color: var(--muted); font-size: .9375rem; font-weight: 700; }
 .step-head span { padding-left: .9rem; }
 .step-head span:first-child { grid-column: 2; }
-.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: 1rem; }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin-top: 1rem; } /* A long link makes no field wider. */
 .question, .question-head, .item, .item-head { grid-template-columns: var(--control) minmax(0, 1fr) 11rem var(--control); }
 .question-answer { grid-column: 2 / 4; }
 .question-text textarea { font-weight: 700; }

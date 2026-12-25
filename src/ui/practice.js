@@ -53,7 +53,9 @@ function drawCompare() {
   const late = times.map(({ planned, actual }) => (actual ?? planned) - planned);
   const most = Math.max(...late);
   const early = -late.reduce((sum, seconds) => sum + seconds, 0);
+  const over = totalSeconds(app.plan) - early - app.plan.limitSeconds;
   if (most >= CLOSE) $("lesson").textContent = `Step ${late.indexOf(most) + 1} takes ${formatTime(most)} too long. Cut it, or give it more time.`;
+  else if (over > 0) $("lesson").textContent = `No step alone takes too long, but together they are ${formatTime(over)} over the limit. Cut something.`;
   else if (late.every((seconds) => seconds > -CLOSE)) $("lesson").textContent = "Every step is close to its planned time.";
   else $("lesson").textContent = `No step takes too long.${early >= CLOSE ? ` You finish ${formatTime(early)} earlier than planned.` : ""}`;
 
@@ -83,9 +85,9 @@ function drawCompare() {
 
   const suggested = useActualTimes(app.plan);
   $("use-actual-box").hidden = suggested.steps.every((step, index) => step.seconds === app.plan.steps[index].seconds);
-  const over = totalSeconds(suggested) - app.plan.limitSeconds;
-  $("use-actual-over").hidden = over <= 0;
-  $("use-actual-over").textContent = `These times are ${formatTime(over)} over your limit, so you must cut something too.`;
+  const tooMuch = totalSeconds(suggested) - app.plan.limitSeconds;
+  $("use-actual-over").hidden = tooMuch <= 0;
+  $("use-actual-over").textContent = `These times are ${formatTime(tooMuch)} over your limit, so you must cut something too.`;
 }
 
 // ---------- The list of runs ----------

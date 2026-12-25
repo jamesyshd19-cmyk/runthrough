@@ -396,3 +396,34 @@ scenario("a screen reader hears the limit of the speaker notes one time, and not
   // A screen reader can also read the description of a field again when it changes.
   assert.equal(await p.evaluate('document.querySelector(".step-notes textarea").hasAttribute("aria-describedby")'), false);
 });
+
+scenario("the advice after a run looks at the whole time too", async open => {
+  const p = controls(await open());
+  await p.click(/^See an example$/);
+  await p.click('.parts a[href="#practice"]');
+  const advice = (planned, actual) => p.evaluate(`(async () => {
+    const [{ app, replacePlan }, { addRun, createStep }] = await Promise.all([import("./src/ui/state.js"), import("./src/plan.js")]);
+    const actual = ${JSON.stringify(actual)}, plan = { ...app.plan, limitSeconds: 180, runs: [], steps: actual.map((_, index) => createStep({ title: actual.join() + " part " + index, seconds: ${planned} })) }; // New words, so that the run before does not count.
+    const steps = plan.steps.map(({ id, title, seconds }, index) => ({ id, title, planned: seconds, actual: actual[index] }));
+    replacePlan(addRun(plan, { at: new Date().toISOString(), seconds: actual.reduce((sum, seconds) => sum + seconds), steps, outcome: "worked", note: "" }));
+    return document.querySelector("#lesson").textContent;
+  })()`);
+  // Each step is only a little late, and together they are too long.
+  assert.equal(await advice(35, [39, 39, 38, 39, 39]), "No step alone takes too long, but together they are 0:14 over the limit. Cut something.");
+  assert.equal(await advice(40, [30, 42, 43, 43, 43]), "No step alone takes too long, but together they are 0:21 over the limit. Cut something.");
+  assert.equal(await advice(35, [36, 36, 36, 36, 36]), "Every step is close to its planned time."); // Exactly the limit.
+  assert.equal(await advice(35, [50, 35, 35, 35, 35]), "Step 1 takes 0:15 too long. Cut it, or give it more time.");
+});
+
+scenario("a long link in the backup makes the page no wider", async open => {
+  const p = controls(await open());
+  await p.click(/^See an example$/);
+  await p.fill("#backup-trigger", "The wifi is down");
+  await p.fill("#backup-action", "Play the video https://drive.google.com/file/d/1aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789/view?usp=sharing");
+  for (const width of [768, 820, 1024, 1280]) {
+    await p.send("Emulation.setDeviceMetricsOverride", { width, height: 800, deviceScaleFactor: 1, mobile: false });
+    const [page, first, second] = await p.evaluate('[document.documentElement.scrollWidth, ...["#backup-trigger", "#backup-action"].map((field) => document.querySelector(field).offsetWidth)]');
+    assert.equal(page, width);
+    assert.ok(Math.abs(first - second) <= 1, `${width}: ${first} and ${second}`);
+  }
+});
