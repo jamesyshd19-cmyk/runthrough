@@ -34,6 +34,7 @@ let sending = 0;      // Actions that wait for an answer. A check then could sho
 let turn = 0;         // An answer to an old question must not replace a newer one.
 let timer = null;
 let drawn = "";       // What the board shows now, so that it is built again only after a change.
+let drawnMessages = ""; // The same for the messages: a new one builds no board, and a finished task builds no messages.
 let showAll = false;
 let openTask = "";
 let work = null;      // Is the work on the open task on GitHub? The last answer about it.
@@ -308,16 +309,23 @@ function drawTeam(team, hasTasks) {
   const { checkedAt, ...rest } = view;
   if (currentView() !== "build") newFrom = null;
   if (newFrom === null || lastRead() < newFrom) newFrom = lastRead(); // It only falls when another team has this address.
-  const now = JSON.stringify([rest, showAll, newFrom, app.plan.steps.map((step) => step.owner)]);
-  if (now === drawn) return;
+  const { messages, ...board } = team, colours = [...everyone(view).colours];
+  const now = JSON.stringify([{ ...rest, team: board }, colours]);
+  const nowMessages = JSON.stringify([messages, view.me, colours, showAll, newFrom]);
+  if (now === drawn && nowMessages === drawnMessages) return;
+  if (now !== drawn) {
+    $("team-progress").textContent = hasTasks ? progress(team) : "";
+    drawBoard(view, openTaskDialog);
+    drawMerge(view);
+    drawPlan(view, openTaskDialog);
+    drawPeople(view);
+  }
+  if (nowMessages !== drawnMessages) {
+    drawMessages(view, { showAll, newFrom });
+    if (isLive) watchMessages();
+  }
   drawn = now;
-  $("team-progress").textContent = hasTasks ? progress(team) : "";
-  drawBoard(view, openTaskDialog);
-  drawMerge(view);
-  drawPlan(view, openTaskDialog);
-  drawPeople(view);
-  drawMessages(view, { showAll, newFrom });
-  if (isLive) watchMessages();
+  drawnMessages = nowMessages;
   const wanted = draftTo || $("say-to").value, receivers = [["", "Everyone"], [DECISION, "Decision for all"], ...team.people.filter(({ name }) => name !== view.me).map(({ name }) => [name, name])];
   // This person left the team. Words for one person must never go to everyone, so the choice stays, also before the first word. Send says that nobody has this name.
   if (!receivers.some(([value]) => value === wanted)) receivers.push([wanted, `${wanted} (left)`]);

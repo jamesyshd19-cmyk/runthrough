@@ -93,9 +93,14 @@ function drawCompare() {
 /** The title that shows now: the one of the list, or before the first run, the one that says how a run works. */
 export const runsHeading = () => (app.plan.runs.length ? "all-runs-heading" : "runs-heading");
 
+let drawn = ""; // What the list shows now. This also runs at each letter in the demo, and a long list takes time to build.
+
 function drawRuns() {
   const versions = versionsFor(app.plan);
-  const { runs } = app.plan;
+  const { runs, limitSeconds, steps } = app.plan;
+  const now = JSON.stringify([runs, runs.map((run) => versions.has(run.fingerprint)), limitSeconds, steps.map((step) => step.seconds)]);
+  if (now === drawn) return;
+  drawn = now;
   $("practice-count").textContent = runs.length || "";
   $("no-runs").hidden = runs.length > 0;
   $("all-runs").hidden = runs.length === 0;

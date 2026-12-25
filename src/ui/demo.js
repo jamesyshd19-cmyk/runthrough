@@ -130,10 +130,11 @@ function drawTimeline() {
 
 /** A name that does not fit in its block becomes the step number. */
 function fitNames() {
-  document.querySelectorAll("#timeline b").forEach((name, index) => {
-    name.textContent = name.title;
-    if (name.scrollWidth > name.clientWidth) name.textContent = index + 1;
-  });
+  const names = [...document.querySelectorAll("#timeline b")];
+  names.forEach((name) => { name.textContent = name.title; });
+  // Measure all of them before the first change, so that the browser does one layout and not one for each name.
+  const isLong = names.map((name) => name.scrollWidth > name.clientWidth);
+  names.forEach((name, index) => { if (isLong[index]) name.textContent = index + 1; });
 }
 
 // ---------- Editing ----------

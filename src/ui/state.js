@@ -156,9 +156,10 @@ function sync(other = null) {
     adopt(known);
     redrawAll();
   }
+  if (!unsaved || app.running) return;
   // It also refuses to write over a saved copy that nobody can read.
   const isUnreadable = openPlan(storage, app.plan.id).problem === "unreadable";
-  if (unsaved && !app.running) say(isUnreadable ? CANNOT_READ : isTooMuch ? OLD_TAB : CANNOT_SAVE, { stay: true });
+  say(isUnreadable ? CANNOT_READ : isTooMuch ? OLD_TAB : CANNOT_SAVE, { stay: true });
 }
 
 /** A redraw replaces the fields. That would break a word or a number that is only half there. */
