@@ -183,7 +183,10 @@ async function connect(talk, { ai, name, program }, { path, isNew }) {
     talk.say(`${isSafe ? "✓ " : ""}${name} connects through the team's repository, with this command:\n  ${[npx, ...rest].join(" ")}\n  At the first start, it asks if you trust the folder and what it starts.`);
     if (!isSafe) talk.say(`  The project names this version, and this command has not run it. If you do not know who chose it, ask your team before you say yes in ${name}.\n  The first start gets it from GitHub, which can be slow. If the tools are not there, start ${name} again.`);
     if (ai === "codex" && files.allowed) talk.say(`  Somebody in the team chose “always allow” for these tools of Runthrough, and it counts for you too: ${files.allowed.join(", ")}. If you want a question each time, take their lines out of .codex/config.toml.`);
-    if (ai === "claude" && isSafe && !isNew) await removeOwnEntry(talk, { name, program }, path, address);
+    if (ai === "claude" && !isNew) {
+      if (isSafe) await removeOwnEntry(talk, { name, program }, path, address);
+      else talk.say(`  If you joined before the project had this file, your own entry comes first and keeps its old version. This removes it, in the folder ${path}:\n  ${AIS.claude.program} ${remove.join(" ")}`);
+    }
     if (isOld) talk.say(`! This command is old. npm 12 does not start it, and shows the error EALLOWGIT. One person of the team gets the new command ${boardLines(path, "setup")}`);
     return isReady || !isOld; // The old command still works with npm 10 and 11.
   }

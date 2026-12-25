@@ -126,9 +126,14 @@ test("the join command finds an older entry of the person in Claude Code", { ski
   };
   // The program of the test has no number, so only a version with a name counts as known. "v0.4.0" is one.
   const [known, other] = ["v0.4.0", "v0.3.0"].map((version) => `${RUNTHROUGH}#${version}`);
-  for (const file of files) writeFileSync(join(folder, file), readFileSync(join(folder, file), "utf8").replace(old, known));
   process.env.PATH = [bin, before].join(delimiter);
   try {
+    // A version that nobody knows: the command starts nothing here, and only says what to do.
+    claude(old);
+    const strange = await joinAs([]);
+    assert.match(strange.text, /this command has not run it\.[^]*your own entry comes first and keeps its old version\. This removes it, in the folder [^\n]+:\n  claude mcp remove --scope local runthrough\n/);
+    assert.deepEqual(strange.calls, [""]);
+    for (const file of files) writeFileSync(join(folder, file), readFileSync(join(folder, file), "utf8").replace(old, known));
     claude(known);
     assert.deepEqual((await joinAs([])).calls, ["mcp get runthrough"]); // The same version: no question.
     claude(other);
