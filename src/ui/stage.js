@@ -354,7 +354,7 @@ function leaveStage() {
   $("stage").hidden = true;
   $("planner").inert = false;
   document.documentElement.classList.remove("is-running");
-  $("start").focus();
+  $("start-run").focus();
 }
 
 // ---------- Connecting ----------
@@ -383,7 +383,7 @@ function pressKey(event) {
 /** `onEnd` runs after every practice run, when the plan is back on the screen. */
 export function connectStage({ onEnd }) {
   afterRun = onEnd;
-  $("start").addEventListener("click", openStartForm);
+  $("start-run").addEventListener("click", openStartForm);
   $("start-dialog").addEventListener("close", () => {
     if ($("start-dialog").returnValue === "start") startRun();
   });

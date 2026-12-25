@@ -98,7 +98,7 @@ function drawOffer() {
   offer = runsToKeep(app.plan);
   // Another tab changed the demo, so the words in the window are old.
   if ($("keep-dialog").open && JSON.stringify(offer) !== before) $("keep-dialog").close("");
-  if (!offer && document.activeElement === $("keep-runs")) $("start").focus({ preventScroll: true });
+  if (!offer && document.activeElement === $("keep-runs")) $("start-run").focus({ preventScroll: true });
   $("keep-runs").hidden = !offer;
 }
 
@@ -132,7 +132,7 @@ function drawTop() {
 
   drawOffer(); // It can move the focus to "Start a run".
   // The run that made the demo ready just ended, or the team kept its runs, and the focus is back on "Start a run". Show the good news.
-  const isNews = ready && !$("top").classList.contains("demo-ready") && document.activeElement === $("start");
+  const isNews = ready && !$("top").classList.contains("demo-ready") && document.activeElement === $("start-run");
   $("top").classList.toggle("demo-ready", ready);
   if (isNews) window.scrollTo(0, 0);
   const mood = ready ? "happy" : "awake";
@@ -142,8 +142,8 @@ function drawTop() {
   $("verdict").textContent = title;
 
   // A run needs a title for every step.
-  $("start").hidden = app.plan.steps.some((step) => !step.title.trim());
-  $("start").classList.toggle("primary", !button);
+  $("start-run").hidden = app.plan.steps.some((step) => !step.title.trim());
+  $("start-run").classList.toggle("primary", !button);
   $("start-hint").textContent = hint;
   $("start-hint").hidden = !hint;
   $("fix").hidden = !button;

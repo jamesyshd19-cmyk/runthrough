@@ -156,7 +156,7 @@ input.project:is(:hover, :focus, :placeholder-shown) { border-color: var(--ink);
 :is([data-view="questions"], [data-view="submission"]) .band-in > :is(.now, .face, .check-list) { display: none; }
 /* When the page offers a whole demo, that is the one thing to start with. A person can still write in the fields. */
 .planner:has(#team-demo:not([hidden]) #team-demo-keep[hidden]) :is(.for-demo .actions, .check-list, .starters), .band-in:has(#show-example:not([hidden])) .check-list { display: none; }
-.planner:has(#team-demo:not([hidden])) :is(#fix, #start) { color: var(--ink); background: var(--soft); }
+.planner:has(#team-demo:not([hidden])) :is(#fix, #start-run) { color: var(--ink); background: var(--soft); }
 .face .marble { width: clamp(8.5rem, 16vw, 14rem); animation: roll-in .9s cubic-bezier(.2, .9, .3, 1.1); }
 .face .pupils { transition: transform .15s ease-out; } /* It starts fast, because each move of the mouse starts it again. */
 @keyframes roll-in { from { transform: translateX(var(--from, 60vw)) rotate(calc(var(--turn, 1) * 1.4turn)); } }
@@ -202,7 +202,7 @@ p.notice { display: block; }
 .big, .part-title { font-size: clamp(1.75rem, 3.2vw, 2.6rem); font-weight: 900; line-height: 1.05; }
 .part-title label { font-weight: inherit; }
 .big { max-width: 24em; }
-footer { display: flex; flex-wrap: wrap; gap: .5rem 2rem; align-items: baseline; justify-content: space-between; margin-top: 3rem; color: var(--muted); font-size: .9375rem; }
+footer { display: flex; flex-wrap: wrap; gap: .5rem 2rem; align-items: baseline; justify-content: space-between; margin-top: 3rem; overflow-wrap: anywhere; color: var(--muted); font-size: .9375rem; }
 
 /* ---------- Build: the lanes ---------- */
 
@@ -388,10 +388,11 @@ section:has(> .starters #draft-ai[hidden]) > :is(#moment-hint, .starters) { disp
 .step, .step-head { grid-template-columns: var(--control) minmax(0, 1fr) clamp(9.5rem, 16vw, 12rem) 6rem calc(3 * var(--control)); }
 .step-notes { grid-column: 2 / 5; }
 .step-notes .link { min-height: 1.75rem; margin-left: 1rem; color: var(--muted); font-size: .9375rem; }
+.step-notes .hint { display: block; margin: .6rem 1rem 0; } /* Clear of the blue ring around the field. */
 .step-head { display: grid; gap: .75rem; padding: 0 .75rem .35rem; color: var(--muted); font-size: .9375rem; font-weight: 700; }
 .step-head span { padding-left: .9rem; }
 .step-head span:first-child { grid-column: 2; }
-.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: 1rem; }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin-top: 1rem; } /* A long link makes no field wider. */
 .question, .question-head, .item, .item-head { grid-template-columns: var(--control) minmax(0, 1fr) 11rem var(--control); }
 .question-answer { grid-column: 2 / 4; }
 .question-text textarea { font-weight: 700; }
@@ -665,6 +666,7 @@ dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after {
   .step-notes .link { min-height: var(--control); }
   /* There is no line of headings here, so the small fields keep their name next to the words. In an empty field, the hint is the name. */
   .row > :is(.step-owner, .question-owner, .item-owner, .step-notes, .question-answer):not(:has(:placeholder-shown)) > label { position: static; width: auto; height: auto; margin: 0 0 -.5rem; padding-left: 1rem; clip-path: none; font-size: .875rem; font-weight: 500; }
+  .row > :is(.step-notes, .question-answer):focus-within > label { transform: translateY(-.375rem); } /* Clear of the blue ring too. */
   .row > :is(.step-owner, .question-owner, .item-owner):not(:has(:placeholder-shown)) { display: flex; align-items: center; }
   .row > :is(.step-owner, .question-owner, .item-owner):not(:has(:placeholder-shown)) > label { flex: none; margin: 0; }
   .row > :is(.step-owner, .question-owner, .item-owner):not(:has(:placeholder-shown)) > input { padding-left: .5rem; }
@@ -677,6 +679,7 @@ dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after {
     .row > :is(.question-owner, .item-owner):not(:has(:placeholder-shown)) > input { padding-left: 1rem; }
   }
   :is(.team-line, footer) .link { min-height: var(--control); margin-block: -.75rem; } /* Easy to press, and nothing moves. */
+  footer { padding-bottom: 5rem; } /* A message stands at the bottom. At the end of the page, it must not cover the button. */
   /* Below the number, so they do not make the step longer. */
   .step .row-buttons { flex-direction: column; grid-row: 2 / 5; grid-column: 1; }
   @media (min-width: 24rem) {

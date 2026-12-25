@@ -1,6 +1,6 @@
 // Connects a person's own AI to Runthrough: with two small files in the team's repository,
 // or with the command of the AI itself. Runthrough never sees a login.
-import { accessSync, constants, lstatSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { accessSync, chmodSync, constants, copyFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { basename, delimiter, dirname, isAbsolute, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -39,6 +39,7 @@ const tomlEntry = (address) => `[mcp_servers.runthrough]\ncommand = "npx"\nargs 
  * Which AIs the files in this repository connect. Another person wrote the files, so an entry with
  * the name "runthrough" that starts something else is "strange" and never counts.
  * `addresses` has the versions of Runthrough that the entries start, and `old` the AIs whose entry has the old command.
+ * `allowed`, if it is there, has the tools of Runthrough that Codex uses here without a question. Codex writes them into this file when a person answers "always allow".
  */
 export function readProjectFiles(folder) {
   const read = (file) => { try { return readFileSync(join(folder, file), "utf8"); } catch { return ""; } };
@@ -55,7 +56,13 @@ export function readProjectFiles(folder) {
       if (form === "old") old.push("claude");
     } catch { claude = "strange"; }
   }
-  const toml = read(PROJECT_FILES.codex).replaceAll("\r\n", "\n");
+  const allowed = [], seen = new Set();
+  const toml = read(PROJECT_FILES.codex).replaceAll("\r\n", "\n").replace(/^\[mcp_servers\.runthrough\.tools\.(\w+)\]\napproval_mode = "(approve|auto|prompt|writes)"\n?(?=\s*(?:\[|$(?![\s\S])))/gm, (all, tool, mode) => {
+    if (seen.has(tool)) return all; // Codex does not read a file with the same table twice, so this one is strange.
+    seen.add(tool);
+    if (mode === "approve") allowed.push(tool);
+    return "";
+  });
   const entry = /^\[mcp_servers\.runthrough\]\ncommand = "npx"\nargs = \[("[^"\n]+"(?:, "[^"\n]+")*)\]\nstartup_timeout_sec = 60\n(?=\s*(?:\[|$(?![\s\S])))/m.exec(toml); // A blank line does not end an entry.
   const rest = entry ? toml.replace(entry[0], "") : toml;
   // TOML can write the same entry in many forms. Only our own form counts, and only if no other line can change it.
@@ -65,7 +72,7 @@ export function readProjectFiles(folder) {
   const codex = isStrange || (entry && !form) ? "strange" : entry ? "connected" : "";
   if (codex === "connected") addresses.push(words.at(-1));
   if (codex === "connected" && form === "old") old.push("codex");
-  return { claude, codex, addresses, old };
+  return { claude, codex, addresses, old, ...(allowed.length && { allowed }) };
 }
 
 const isThere = (path) => { try { return lstatSync(path); } catch { return null; } };
@@ -81,23 +88,63 @@ function hasOnlyOurs(folder) {
   return Object.keys(all).join() === "mcpServers" && Object.keys(all.mcpServers).join() === "runthrough";
 }
 
-/** Writes the two files. An old entry of ours gets the new command and keeps its version. Everything else in the files stays. Gives the files that changed. */
-export function writeProjectFiles(folder, wanted = packageAddress()) {
-  const changed = [];
-  const save = (file, text) => { mkdirSync(dirname(join(folder, file)), { recursive: true }); writeFileSync(join(folder, file), text); changed.push(file); };
+/**
+ * Writes these texts, all or none. With only one of the two files, the AIs of a team would start different versions.
+ * Everything that needs space or a right comes first, next to the old files. So a full disk or a locked file stops it before anything is different.
+ */
+function writeAll(folder, texts) {
+  const parts = texts.map(([file, text]) => ({ file, text, path: join(folder, file) }));
+  const changed = [], lost = [];
+  let part;
+  try {
+    for (part of parts) {
+      const { path, text } = part, place = dirname(path);
+      part.made = mkdirSync(place, { recursive: true });
+      part.own = mkdtempSync(join(place, ".runthrough-")); // A new folder that only this person can read, because the settings can have secrets.
+      part.next = join(part.own, "new");
+      if (isThere(path)) {
+        accessSync(path, constants.W_OK);
+        part.old = join(part.own, "old");
+        copyFileSync(path, part.old);
+      }
+      writeFileSync(part.next, text);
+      if (part.old) chmodSync(part.next, statSync(path).mode);
+    }
+    for (part of parts) {
+      renameSync(part.next, part.path);
+      changed.push(part);
+    }
+  } catch (problem) {
+    for (const { path, old } of changed) try { if (old) renameSync(old, path); else rmSync(path); } catch { lost.push(old ?? path); }
+    throw new TeamError(`Runthrough cannot write ${part.file} (${problem.code}). ${lost.length ? `Look at this file, because it could not go back: ${lost.join(", ")}.` : "Nothing changed. Check the space on the disk and who may write this file and its folder. Then run the command again."}`);
+  } finally {
+    for (const { own, old, made } of parts) {
+      if (own && !lost.includes(old)) try { rmSync(own, { recursive: true, force: true }); } catch { /* A copy that stays does no harm. */ }
+      if (made && changed.length < parts.length) try { rmdirSync(made); } catch { /* Something is in it. */ }
+    }
+  }
+}
+
+/** Writes the two files. An old entry of ours gets the new command and keeps its version, but with `isUpdate` each entry gets the version `wanted`. Everything else in the files stays. Gives the files that changed. */
+export function writeProjectFiles(folder, wanted = packageAddress(), { isUpdate = false } = {}) {
+  const texts = [], save = (file, text) => texts.push([file, text]);
   const now = readProjectFiles(folder);
-  const address = now.addresses[0] ?? wanted; // If one entry is there, the other AI gets the same version.
+  const address = isUpdate ? wanted : now.addresses[0] ?? wanted; // If one entry is there, the other AI gets the same version.
   for (const [ai, file] of Object.entries(PROJECT_FILES)) {
     if ([dirname(join(folder, file)), join(folder, file)].some((path) => path !== folder && isThere(path)?.isSymbolicLink())) throw new TeamError(`${file} is a link to a different place. Runthrough changes only files in the project.`);
     if (now[ai] === "strange") throw new TeamError(`The file ${file} has a Runthrough entry that this version does not know. Look at it, remove the entry, and try again.`);
   }
-  if (!now.claude || now.old.includes("claude")) {
+  if (!now.claude || now.old.includes("claude") || isUpdate) {
     const path = join(folder, PROJECT_FILES.claude);
-    const old = isThere(path) ? JSON.parse(readFileSync(path, "utf8")) : {};
-    const [command, ...args] = startWords(now.claude ? old.mcpServers.runthrough.args.at(-1) : address);
+    // The other entries stay exactly: a number can have more digits than JavaScript can count.
+    const old = isThere(path) ? JSON.parse(readFileSync(path, "utf8"), (_, value, { source }) => (typeof value === "number" ? JSON.rawJSON(source) : value)) : {};
+    const [command, ...args] = startWords(now.claude && !isUpdate ? old.mcpServers.runthrough.args.at(-1) : address);
     save(PROJECT_FILES.claude, `${JSON.stringify({ ...old, mcpServers: { ...old.mcpServers, runthrough: { command, args } } }, null, 2)}\n`);
   }
-  if (now.old.includes("codex")) {
+  if (now.codex && isUpdate) {
+    const old = readFileSync(join(folder, PROJECT_FILES.codex), "utf8"), words = startWords(address).slice(1).map((word) => `"${word}"`).join(", ");
+    save(PROJECT_FILES.codex, old.replace(/^(\[mcp_servers\.runthrough\]\r?\ncommand = "npx"\r?\nargs = \[)[^\]\r\n]*/m, (_, start) => `${start}${words}`));
+  } else if (now.old.includes("codex")) {
     const old = readFileSync(join(folder, PROJECT_FILES.codex), "utf8");
     save(PROJECT_FILES.codex, old.replace(/^\[mcp_servers\.runthrough\]\r?\ncommand = "npx"\r?\nargs = \[(?="-y", )/m, (start) => `${start}"${ALLOW}", `));
   } else if (!now.codex) {
@@ -105,7 +152,8 @@ export function writeProjectFiles(folder, wanted = packageAddress()) {
     const old = isThere(path) ? readFileSync(path, "utf8").trimEnd() : "";
     save(PROJECT_FILES.codex, `${old}${old ? "\n\n" : ""}${tomlEntry(address)}`);
   }
-  return changed;
+  writeAll(folder, texts);
+  return texts.map(([file]) => file);
 }
 
 /**
@@ -186,6 +234,9 @@ export function runProgram(path, args, { cwd, show = false, env = process.env, t
 
 /** The words that connect an AI. Claude Code keeps it for this one folder. The others keep it for all projects. */
 export function connectWords(ai, address = packageAddress()) {
+  const words = startWords(address);
+  // A fixed commit never changes, so npx takes the copy on this computer first. Without internet, npm asks GitHub for more than a minute, and an AI gives up before.
+  if (/#[0-9a-f]{40}$/.test(address)) words.splice(1, 0, "--prefer-offline");
   // Without "cmd /c", Claude Code on Windows cannot start npx.
-  return AIS[ai].add([...(process.platform === "win32" ? ["cmd", "/c"] : []), ...startWords(address)]);
+  return AIS[ai].add([...(process.platform === "win32" ? ["cmd", "/c"] : []), ...words]);
 }

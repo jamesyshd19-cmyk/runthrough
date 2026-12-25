@@ -110,9 +110,10 @@ async function chooseAi(talk) {
   return { ai, name, program: programs[ai] };
 }
 
+/** Gives the name that the person has now, and the team that GitHub took. So nobody needs to get it again. */
 async function joinTeam(talk, session, name, agent) {
   try {
-    await session.act("join", { name, agent });
+    return { name, team: await session.act("join", { name, agent }) };
   } catch (error) {
     if (error.message.startsWith("GitHub refused the access")) {
       throw new TeamError("You can read this project, but you cannot push to it. Accept the invitation from GitHub, or ask the owner to let you write. Then run the same command again.");
@@ -123,9 +124,8 @@ async function joinTeam(talk, session, name, agent) {
       name = await talk.ask("Use another name, for example with a letter of your family name: ");
       return joinTeam(talk, session, name, agent);
     }
-    await session.act("join", { name, agent, again: true });
+    return { name, team: await session.act("join", { name, agent, again: true }) };
   }
-  return name;
 }
 
 /**
@@ -153,11 +153,24 @@ async function prepare(talk, words) {
 }
 
 const TRIAL = "runthrough-new";
+/**
+ * Claude Code uses an own entry of the person before the one of the project. Somebody who joined before "setup" has one, and it keeps its old
+ * version, also when the team gets a new one. `address` is the version of the project. "mcp get" starts no entry of a project that the person did not accept.
+ */
+async function removeOwnEntry(talk, { name, program }, path, address) {
+  const { text } = await runProgram(program, ["mcp", "get", "runthrough"], { cwd: path, timeout: 30_000 });
+  if (!/^\s*Scope: Local/m.test(text) || text.split(/\s+/).includes(address)) return;
+  const { remove } = AIS.claude, isYes = await talk.agree(`${name} also has an entry of your own for this project, with a different version. It comes first, so you would not get the version of the team. Remove your own entry?`);
+  if (isYes && (await runProgram(program, remove, { cwd: path })).ok) talk.say("✓ Your own entry is gone, and the one of the team counts");
+  else talk.say(`Your own entry is still there. To remove it, run this in ${path}: ${AIS.claude.program} ${remove.join(" ")}`);
+}
+
 /** Connects the AI, or shows how. A problem here does not undo the join. */
-async function connect(talk, { ai, name, program }, path) {
+async function connect(talk, { ai, name, program }, { path, isNew }) {
   const files = readProjectFiles(path);
   // Other AIs, such as Copilot CLI, read these files too. So for them, a strange entry in each of the two counts.
   if ((ai in files ? [files[ai]] : [files.claude, files.codex]).includes("strange")) throw new TeamError(`Stop: this repository has a "runthrough" entry${ai in files ? ` for ${name}` : ""} that can start another program. Do not start ${name} in ${path} before your team has looked at it.`);
+  if (ai === "codex" && files.allowed) talk.say(`\nIn this project, Codex uses these tools of Runthrough without a question, because somebody in the team chose “always allow”: ${files.allowed.join(", ")}. If you want a question each time, take their lines out of .codex/config.toml.`);
   if (!ai) {
     talk.say(`\nYou connect ${name} yourself. Add a local MCP server with the name "runthrough" and this command:\n  ${startLine(packageAddress())}\nThis guide shows where, for Copilot in VS Code, the app of Antigravity, the window of Grok Build and others:\n  ${OTHER_AIS}`);
     return false;
@@ -170,6 +183,10 @@ async function connect(talk, { ai, name, program }, path) {
     const isSafe = isKnown(address), isReady = isSafe && await prepare(talk, rest); // Nothing of a teammate runs before the person agrees in the AI.
     talk.say(`${isSafe ? "✓ " : ""}${name} connects through the team's repository, with this command:\n  ${[npx, ...rest].join(" ")}\n  At the first start, it asks if you trust the folder and what it starts.`);
     if (!isSafe) talk.say(`  The project names this version, and this command has not run it. If you do not know who chose it, ask your team before you say yes in ${name}.\n  The first start gets it from GitHub, which can be slow. If the tools are not there, start ${name} again.`);
+    if (ai === "claude" && !isNew) {
+      if (isSafe) await removeOwnEntry(talk, { name, program }, path, address);
+      else talk.say(`  If you joined before the project had this file, your own entry comes first and keeps its old version. This removes it, in the folder ${path}:\n  ${AIS.claude.program} ${remove.join(" ")}`);
+    }
     if (isOld) talk.say(`! This command is old. npm 12 does not start it, and shows the error EALLOWGIT. One person of the team gets the new command ${boardLines(path, "setup")}`);
     return isReady || !isOld; // The old command still works with npm 10 and 11.
   }
@@ -225,8 +242,8 @@ export async function joinCommand(repositoryText, { folder = process.cwd(), inpu
     }
     const session = openSession(copy.path);
     // Joining writes to GitHub, so it also shows now that the person can push.
-    name = await joinTeam(talk, session, name, chosen.name);
-    const team = await session.read();
+    let team;
+    ({ name, team } = await joinTeam(talk, session, name, chosen.name));
     talk.say(`✓ You are in the team: ${team.people.map((person) => person.name).join(", ")}`);
 
     if (team.people.length === 1) talk.say(`\nYou are the first. Send your friends this page. It shows them each step:\n  ${joinPage(repository.full)}`);
@@ -237,7 +254,7 @@ export async function joinCommand(repositoryText, { folder = process.cwd(), inpu
     for (const [key, words] of [["user.name", "Your Name"], ["user.email", "you@example.com"]]) if (!await git(["config", "--get", key]).catch(() => "")) missing.push(`  git config --global ${key} "${words}"`);
     if (missing.length) talk.say(`\nGit does not know your name or your email address yet, so it cannot save your work well. Run this with your own words before you start. It counts for all your projects:\n${missing.join("\n")}\nEveryone who can see a project sees your name and your address. To keep your address private, use the one that GitHub gives you on https://github.com/settings/emails`);
 
-    const isConnected = await connect(talk, chosen, copy.path);
+    const isConnected = await connect(talk, chosen, copy);
     const task = nextTask(team, name);
     const words = task ? "Do my next Runthrough task." : "Show the Runthrough team status.";
     talk.say(`\n${task ? `Your next task is ${task.id}, ${task.title}.` : team.tasks.length ? "The plan has no task for you that is ready. Tell your team that you are here." : team.people.length === 1 ? "There is no plan yet. When your friends have joined, one of you gives the plan to their AI." : "There is no plan yet. Tell your team that you are here."}`);
@@ -280,7 +297,7 @@ async function wayToMain(folder) {
 }
 
 /** For the person who starts the team: two files in the repository that connect everyone's AI. */
-export async function setupCommand({ folder = process.cwd(), input, output } = {}) {
+export async function setupCommand({ folder = process.cwd(), input, output, own = packageAddress() } = {}) {
   const talk = openTalk(input, output);
   try {
     const here = await addressOf(folder);
@@ -288,20 +305,23 @@ export async function setupCommand({ folder = process.cwd(), input, output } = {
     const now = readProjectFiles(here.top);
     const repository = repositoryName(here.address);
     const invite = repository ? `\n\nSend your friends this page. It shows them each step:\n  ${joinPage(repository)}` : "";
-    const [first = packageAddress(), second = first] = now.addresses; // If one entry is there, the other AI gets the same version.
-    if (now.claude === "connected" && now.codex === "connected" && !now.old.length) {
+    const [first = own, second = first] = now.addresses; // If one entry is there, the other AI gets the same version.
+    const isThere = now.claude === "connected" && now.codex === "connected" && !now.old.length, isUpdate = isThere && own.includes("#") && [first, second].some((address) => address.includes("#") && address !== own);
+    if (isThere && !isUpdate) {
       return talk.say(`The repository connects Claude Code and Codex already. Nothing changed.${first === second ? "" : `\nBut they start different versions. Write the same one in both files:\n- Claude Code: ${first}\n- Codex: ${second}`}${invite}`);
     }
-    talk.say(["Connect the AI of each teammate through the repository", "",
+    talk.say((isUpdate ? ["The repository connects Claude Code and Codex already, with a different version of Runthrough than this one.", "",
+      "Now in the files:", `- Claude Code: ${first}`, `- Codex: ${second}`, "", `This version, for both: ${own}`, "",
+      "Everyone in the team gets this version. If you started the command without a number behind the name of Runthrough, it is the newest one.", ""] : ["Connect the AI of each teammate through the repository", "",
       "Each of these two files gets an entry. At the first start, the AI of each teammate asks if they trust it.",
       "- .mcp.json for Claude Code", "- .codex/config.toml for Codex", "",
       ...now.old.length ? [`The old entry for ${now.old.map((ai) => AIS[ai].name).join(" and ")} gets a new command, because npm 12 does not start the old one.`, ""] : [],
       ...first === second ? [`Both start: ${startLine(first)}`] : ["They start different versions:", `- Claude Code: ${startLine(first)}`, `- Codex: ${startLine(second)}`],
-      [first, second].every((address) => address.includes("#")) ? "That is exactly this version. It stays the same until you change the files." : "This is not a fixed version. Each teammate gets the newest one.", ""].join("\n"));
-    if (!await talk.agree("Write the files?")) return talk.say("Stopped. Nothing changed.");
-    const changed = writeProjectFiles(here.top, first);
+      [first, second].every((address) => address.includes("#")) ? "That is exactly this version. It stays the same until you change the files." : "This is not a fixed version. Each teammate gets the newest one.", ""]).join("\n"));
+    if (!await (isUpdate ? talk.agree("Write this version into the files?", false) : talk.agree("Write the files?"))) return talk.say("Stopped. Nothing changed.");
+    const changed = writeProjectFiles(here.top, isUpdate ? own : first, { isUpdate });
     const { hint, lines, push } = await wayToMain(here.top);
-    talk.say(`✓ Written: ${changed.join(" and ")}\n\nLook at the files.${hint} Then send them to your team's main branch ${linesIn(here.top, ...lines, `git add ${changed.join(" ")}`, `git commit -m "Connect Runthrough" -- ${changed.join(" ")}`, push)}${invite}`);
+    talk.say(`✓ Written: ${changed.join(" and ")}\n\nLook at the files.${hint} Then send them to your team's main branch ${linesIn(here.top, ...lines, `git add ${changed.join(" ")}`, `git commit -m "${isUpdate ? "Update" : "Connect"} Runthrough" -- ${changed.join(" ")}`, push)}${isUpdate ? "\n\nAfter that, each person finishes the task of now, goes to the main branch, runs \"git pull\" and then the join command again, as on the first day. Then they start their AI again, and say yes to the new command." : invite}`);
   } finally {
     talk.close();
   }

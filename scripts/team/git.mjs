@@ -9,6 +9,7 @@ import { TeamError, absentOf, emptyTeam, fileName, isFileOf, placesMeet, readTea
 
 const REF = "refs/runthrough/state";
 const FILE = "team.json";
+const HERE = "RUNTHROUGH_HEAD"; // A file in the Git folder, next to HEAD: the last commit of the project that this folder has. It is no branch, so no list and no picture of the history shows it.
 const TRIES = 8;
 const RECENT = 30_000; // An older project is mostly not the newest one any more, and a try with it would only cost time.
 // Windows looks for a program in the present folder first. That is the team's repository, and a "git.exe" in it must not run.
@@ -62,7 +63,7 @@ export function openRepository(folder) {
         }
         if (error.code !== 1 && error.code !== 129) git.troubles += 1; // 1 is a clear "no", and 129 is an option that an old Git does not know.
         if (ok) return resolve(false);
-        if (error.code === "ENOENT") return reject(new TeamError("Git is not installed, or the project folder is gone."));
+        if (error.code === "ENOENT") return reject(new TeamError("Git is not installed, or the project folder is gone. If Git is missing, get it from https://git-scm.com, and open a new terminal window."));
         reject(Object.assign(new TeamError(explain(error, stderr)), { git: stderr, output: stdout, exit: error.code }));
       });
       child.stdin.on("error", () => {});
@@ -103,6 +104,9 @@ export function explain(error, stderr) {
   }
   if (/could not resolve (host|proxy)|unable to access 'https?:|failed to connect|(connection|operation) timed out|connection (refused|reset|closed)|closed by remote host|broken pipe|no route to host|network is (unreachable|down)/i.test(stderr)) return "GitHub cannot be reached. Check the connection, then try again.";
   if (/could not read from remote|access rights/i.test(stderr)) return refused;
+  // A Git command that somebody stopped hard leaves its lock, and then each new one stops at once. The last line of Git does not name the file.
+  const lock = /Unable to create '(?:.*\/)?(\.git\/[^'\n]+\.lock)': File exists/i.exec(stderr)?.[1];
+  if (lock && shown(lock) === lock) return `${UNKNOWN} another Git command works in this folder, or an old one stopped in the middle. Wait one minute, then try again. If it stays and no Git command runs, delete this file: ${lock}`;
   return `${UNKNOWN} ${reason || shown(stderr.trim().split("\n").at(-1)) || "no reason given"}`;
 }
 
@@ -125,20 +129,42 @@ const MAYBE_SAVED = "The connection to GitHub stopped while Runthrough saved thi
 /** The team's shared project: `read` gets the newest one, and `update` changes it safely. */
 export function openProject(git) {
   let last = { at: 0 }; // The project that this program got from GitHub or saved there last.
-  const keepLast = (commit, team) => { last = { commit, team, at: Date.now() }; return last; };
+  const keepLast = (commit, team) => {
+    if (commit && commit !== last.commit) git(["update-ref", HERE, commit]).catch(() => {}); // For the next program in this folder. Without it, that one only needs more time.
+    last = { commit, team, at: Date.now() };
+    return last;
+  };
+  let before;
+  const fromBefore = () => before ??= git(["rev-parse", "--verify", "--quiet", `${HERE}^{commit}`]).catch(() => "");
 
-  /** `signal` stops the question to GitHub, for a person who does not wait any more. */
-  async function newest({ signal } = {}) {
-    const remote = await findRemote(git);
+  /**
+   * `signal` stops the question to GitHub, for a person who does not wait any more. A project that is probably new (`isNew`) comes at the
+   * same time as its number, because each question can take a second. If that brings nothing, the usual way below still does it.
+   * A folder that never had a project asks for the number first.
+   */
+  async function newest({ signal, isNew } = {}) {
+    const [remote, known] = await Promise.all([findRemote(git), last.commit || fromBefore()]);
+    // No branch has the commits of the project. So Git does not tell GitHub by itself that they are here, and each change would bring the whole history again.
+    const tips = known ? [`--negotiation-tip=${known}`, `--negotiation-tip=refs/remotes/${remote}/*`] : [];
+    // --no-filter: in a partial clone, the file of the project comes with its commit, and not with one more question.
+    const get = (here = tips) => git(["fetch", "--quiet", "--no-tags", "--no-filter", "--no-write-fetch-head", ...here, remote, REF], { signal }).catch((problem) => {
+      if (!here.length || !problem.message.startsWith(UNKNOWN)) throw problem;
+      return get([]); // Somebody can have cleaned the folder, and Git stops if it does not find that commit.
+    });
+    const early = (isNew ?? (known && Date.now() - last.at > RECENT)) && get().catch((problem) => problem);
     const found = await findRef(git, remote, REF, { signal });
     if (!found) return keepLast("", null);
     if (found === last.commit) return keepLast(found, last.team); // A commit never changes.
     // The page and the assistant use the same folder. While one of them gets a new project, its commit can be there before its file.
-    const read = () => git(["cat-file", "blob", `${found}:${FILE}`]).catch(() => "");
-    let text = await read(), value = null;
+    // GIT_NO_LAZY_FETCH: in a partial clone, Git would get a missing commit by itself, and with it the whole history.
+    const read = (env = { GIT_NO_LAZY_FETCH: "1" }) => git(["cat-file", "blob", `${found}:${FILE}`], { env }).catch(() => "");
+    let text = await read(), value = null; // The other one can have it already. Then nobody waits for the early question.
+    const problem = !text && await early;
+    if (!text && early) text = await read();
     if (!text) {
-      await git(["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", remote, REF], { signal });
-      text = await read();
+      if (problem instanceof TeamError && !problem.message.startsWith(UNKNOWN)) throw problem; // No connection: a second try would only wait again.
+      await get();
+      text = await read({});
     }
     try { value = JSON.parse(text); } catch { /* The next line says that nobody can read it. */ }
     return keepLast(found, readTeam(value));
@@ -180,7 +206,13 @@ export function openProject(git) {
       const blob = await git(["hash-object", "-w", "--stdin"], { input: text });
       const tree = await git(["mktree"], { input: `100644 blob ${blob}\t${FILE}\n` });
       // Without its own number, the same change by two people in the same second is one and the same commit, and both would win.
-      const mine = await git(["commit-tree", tree, ...[commit, keep].filter(Boolean).flatMap((parent) => ["-p", parent]), "-m", why, "-m", `Change: ${randomUUID()}`], { env: AUTHOR });
+      const mine = await git(["commit-tree", tree, ...[commit, keep].filter(Boolean).flatMap((parent) => ["-p", parent]), "-m", why, "-m", `Change: ${randomUUID()}`], { env: AUTHOR }).catch(async (problem) => {
+        if (!commit || await git(["cat-file", "-e", commit], { ok: true })) throw problem;
+      });
+      if (!mine) { // Somebody cleaned the folder with "git gc --prune=now" while this program runs, and no branch keeps the last project. It comes again from GitHub.
+        last = { at: 0 };
+        continue;
+      }
       try {
         // --no-verify: a check that the team runs before it pushes code has nothing to do with this file.
         await git(["-c", "push.followTags=false", "push", "--quiet", "--no-verify", "--recurse-submodules=no", `--force-with-lease=${REF}:${commit}`, await findRemote(git), `${mine}:${REF}`], { signal });
@@ -191,7 +223,7 @@ export function openProject(git) {
         // The wait comes before the look, so that the next push stands on a project that is as new as possible.
         await new Promise((resolve) => setTimeout(resolve, Math.random() * 150 * (attempt + 1)));
         // The answer can get lost after GitHub took the change. Then the project already has it.
-        const now = await newest({ signal }).catch((problem) => {
+        const now = await newest({ signal, isNew: true }).catch((problem) => {
           signal?.throwIfAborted();
           // GitHub does not answer now, so nobody knows if it has the change. A second try could save the same task or message two times.
           throw typeof problem.git === "string" && !NOT_SENT.test(error.git ?? "") ? new TeamError(MAYBE_SAVED) : problem;
@@ -337,7 +369,8 @@ export function openBranches(git) {
    */
   async function isTaskMerged({ commit: work, branch }, ref, newest) {
     if (await isMerged(work, ref)) return true;
-    const [tip, base] = await Promise.all([newest ?? `refs/remotes/${await findRemote(git)}/${branch}`, ref].map((name) => name && git(["rev-parse", "--verify", "--quiet", `${name}^{commit}`]).catch(() => "")));
+    // A full number needs no question, only a look if its commit is here.
+    const [tip, base] = await Promise.all([newest, ref].map(async (name) => /^[0-9a-f]{40,64}$/.test(name) ? (await has(name) ? name : "") : name && commitAt(name).catch(() => "")));
     if (!branch || !tip || tip === work || !await isIn(work, tip)) return false;
     return remember(`repaired ${work} ${tip} ${base}`, async () => {
       if (!(await conflictsOf(base, work)).length || !await isMerged(tip, base)) return false;
@@ -352,6 +385,12 @@ export function openBranches(git) {
       }
       return false;
     });
+  }
+
+  /** The commit of each branch of GitHub that this computer knows, by the name of the branch. */
+  async function knownBranches(remote) {
+    const place = `refs/remotes/${remote}/`;
+    return new Map((await git(["for-each-ref", "--format=%(refname) %(objectname)", place])).split("\n").map((row) => row.slice(place.length).split(" ")));
   }
 
   const isMainWords = ({ id, branch }) => `${branch} is the main branch of this repository, so ${id} cannot use it. Ask your team to add a new task.`;
@@ -499,13 +538,15 @@ export function openBranches(git) {
   /** The earlier tasks whose work is not in this version of the code yet, also not inside the work of another finished task. */
   async function missing(earlier, ref, finished = earlier) {
     const found = [];
+    if (!earlier.some((item) => item.commit)) return found;
+    const tips = await knownBranches(await findRemote(git)), isIn = (task) => isTaskMerged(task, ref, tips.get(task.branch) ?? "");
     for (const task of earlier.filter((item) => item.commit)) {
       if (!await has(task.commit)) throw new TeamError(`The finished work of ${task.id} is not on GitHub any more. Ask ${task.owner} to push ${task.branch} again.`);
-      if (!await isTaskMerged(task, ref)) found.push(task);
+      if (!await isIn(task)) found.push(task);
     }
     if (!found.length) return found;
     const others = finished.filter((task) => task.commit && !found.includes(task));
-    const isThere = await fourAtATime(others, async (task) => await has(task.commit) && await isTaskMerged(task, ref));
+    const isThere = await fourAtATime(others, async (task) => await has(task.commit) && await isIn(task));
     const inOthers = await within(found, others.filter((_, index) => isThere[index]));
     return found.filter(({ commit }) => !inOthers.includes(commit));
   }
@@ -858,9 +899,9 @@ export function openBranches(git) {
 
   async function lookAt(tasks, key, found) {
     const { remote, main: base, there, turn } = await (found ?? refresh());
-    const commits = new Set(), before = git.troubles, place = `refs/remotes/${remote}/`;
+    const commits = new Set(), before = git.troubles;
     // All commits come from the same answer of GitHub: the names on this computer can be a moment newer. They count only for a branch that somebody deleted.
-    const known = new Map((await git(["for-each-ref", "--format=%(refname) %(objectname)", place])).split("\n").map((row) => row.slice(place.length).split(" ")));
+    const known = await knownBranches(remote);
     const tips = new Map([...known, ...there]), tip = tips.get(base.slice(remote.length + 1)) ?? "", here = [...known.values()];
     for (const commit of [tip, ...tasks.map(({ branch }) => tips.get(branch))]) {
       if (!commit || here.includes(commit) || await has(commit)) continue;

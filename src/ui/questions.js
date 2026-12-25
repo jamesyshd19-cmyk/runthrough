@@ -4,6 +4,7 @@ import { COMMON_QUESTIONS, addMissing } from "../starters.js";
 import { $, field, lineBox, make, makeButton, orderAddButtons } from "./dom.js";
 import { app, changed, onDraw, replacePlan, replaceWithUndo } from "./state.js";
 import { paint } from "./people.js";
+import { fitFields } from "./grow.js";
 
 const written = () => app.plan.questions.filter((question) => question.text.trim());
 
@@ -158,6 +159,7 @@ function writeAnswer(text = "") {
     changed();
   });
   $("quiz-answer").replaceChildren(note, field("", "Write your answer", box));
+  fitFields();
   $("quiz-change").hidden = true;
   box.focus();
   box.setSelectionRange(box.value.length, box.value.length);

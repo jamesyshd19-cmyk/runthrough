@@ -81,8 +81,19 @@ function drawNotes(step, number) {
       id: `notes-${step.id}`, className: "grow", rows: 2, value: step.notes, maxLength: LIMITS.longText,
       placeholder: "You see this on the screen during a run",
     });
-    notes.addEventListener("input", () => { step.notes = notes.value; changed(); });
-    box.replaceChildren(make("label", { text: "What to say", htmlFor: notes.id }), notes);
+    // Only the status is for a screen reader. As a description of the field, the counter would be read again at each letter.
+    const counter = make("span", { className: "hint" });
+    const status = make("span", { className: "visually-hidden", role: "status" });
+    const updateCount = () => {
+      const left = LIMITS.longText - notes.value.length;
+      counter.hidden = left >= 50;
+      counter.textContent = counter.hidden ? "" : `${left} character${left === 1 ? "" : "s"} left`;
+      if (counter.hidden && status.textContent) status.textContent = "";
+      else if (!counter.hidden && !status.textContent) status.textContent = "Fewer than 50 characters left";
+    };
+    notes.addEventListener("input", () => { step.notes = notes.value; updateCount(); changed(); });
+    box.replaceChildren(make("label", { text: "What to say", htmlFor: notes.id }), notes, counter, status);
+    updateCount();
     return notes;
   };
   if (step.notes) showBox();
@@ -119,10 +130,11 @@ function drawTimeline() {
 
 /** A name that does not fit in its block becomes the step number. */
 function fitNames() {
-  document.querySelectorAll("#timeline b").forEach((name, index) => {
-    name.textContent = name.title;
-    if (name.scrollWidth > name.clientWidth) name.textContent = index + 1;
-  });
+  const names = [...document.querySelectorAll("#timeline b")];
+  names.forEach((name) => { name.textContent = name.title; });
+  // Measure all of them before the first change, so that the browser does one layout and not one for each name.
+  const isLong = names.map((name) => name.scrollWidth > name.clientWidth);
+  names.forEach((name, index) => { if (isLong[index]) name.textContent = index + 1; });
 }
 
 // ---------- Editing ----------

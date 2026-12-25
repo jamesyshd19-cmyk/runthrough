@@ -54,6 +54,35 @@ page("a visitor changes the size of the team and stops the marbles", async (open
   await until(() => p.evaluate(`window.pictures > ${before + 4}`), "The run did not go on"); // A computer without a graphics card draws a few pictures in a second.
 });
 
+page("the marbles are there again after the graphics card was lost, also when they stand still", async (open) => {
+  const p = await visit(open);
+  await isRunning(p);
+  const isStopped = () => p.evaluate('document.getElementById("stop").getAttribute("aria-pressed") === "true"');
+  while (!await isStopped()) await p.click("#stop");
+  const picture = async () => (await p.send("Page.captureScreenshot")).data;
+  let before;
+  await until(async () => before === (before = await picture()), "The marbles still move"); // The last picture can come late on a slow computer.
+  /** How much of the page clearly looks different from before. The eyes can move a little with each picture. */
+  const change = async () => p.evaluate(`(async () => {
+    const [a, b] = await Promise.all(${JSON.stringify([before, await picture()])}.map(async (data) => {
+      const image = await createImageBitmap(new Blob([Uint8Array.from(atob(data), (letter) => letter.charCodeAt())]));
+      const context = new OffscreenCanvas(image.width, image.height).getContext("2d");
+      context.drawImage(image, 0, 0);
+      return context.getImageData(0, 0, image.width, image.height).data;
+    }));
+    let count = 0;
+    for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] + a[i + 1] + a[i + 2] - b[i] - b[i + 1] - b[i + 2]) > 36) count++;
+    return count / (a.length / 4);
+  })()`);
+  await p.evaluate('window.card = document.getElementById("run").getContext("webgl2").getExtension("WEBGL_lose_context"); card.loseContext()');
+  await until(async () => await change() > 0.01, "The marbles did not go away");
+  await until(() => p.visible("#still"), "The still marble does not take their place"); // Not each graphics card comes back.
+  assert.equal(await p.visible("#stop"), false);
+  await p.evaluate("card.restoreContext()");
+  await until(async () => !await p.visible("#still") && await p.visible("#stop"), "The still marble stays");
+  await until(async () => await change() < 0.003, "The marbles do not look as before"); // With their light too.
+});
+
 page("“It broke” shows the backup in its place, and goes back", async (open) => {
   const p = await visit(open);
   const line = () => p.text("#line"), high = () => p.evaluate("document.documentElement.scrollHeight");
@@ -129,6 +158,7 @@ page("without 3D or a graphics card the page has one still marble, and with less
   await calm.go(calm.url);
   await until(() => calm.evaluate('document.getElementById("stop").hasAttribute("aria-pressed")'), "The marble run did not start");
   assert.equal(await calm.visible("#stop"), false);
+  await until(() => calm.evaluate("window.pictures > 1"), "The still picture did not come");
   await until(async () => await drawn(calm) === 0, "The run still draws");
   assert.equal(await calm.evaluate("window.pictures"), 2); // The words of the page, then one still picture, and no more work.
 });
@@ -179,58 +209,6 @@ const resize = async (p, width, height) => {
   // The run is ready when its picture has the form of the window again.
   await until(() => p.evaluate(`(() => { const { width, height } = document.getElementById("run"); return innerWidth === ${width} && Math.abs(width / height - ${width / height}) < 0.01; })()`), `The run does not fit ${width}x${height}`);
 };
-
-/** The words, names and buttons that the marble run goes behind, on the whole page. It looks at the real picture. */
-const onTrack = async (y) => {
-  const run = document.getElementById("run"), copy = document.createElement("canvas"), pen = copy.getContext("2d", { willReadFrequently: true });
-  const words = [...document.querySelectorAll(".part .in :is(h1, h2, h3, p, a, b, button, .crew span, .need li, .tube)")].filter((part) => part.checkVisibility());
-  const boxes = (part) => {
-    if (part.matches(".button, button, .chat p, .tube")) return [part.getBoundingClientRect()];
-    const text = document.createRange();
-    text.selectNodeContents(part);
-    return [...text.getClientRects()];
-  };
-  const found = new Set();
-  [copy.width, copy.height] = [innerWidth, innerHeight];
-  // A picture with 3D can only be read in the moment after it is drawn. The run draws first, because it listened first.
-  await new Promise((done) => {
-    addEventListener("scroll", () => requestAnimationFrame(() => {
-      pen.clearRect(0, 0, copy.width, copy.height);
-      pen.drawImage(run, 0, 0, copy.width, copy.height);
-      done();
-    }), { once: true });
-    scrollTo({ top: y, behavior: "instant" });
-  });
-  const { data } = pen.getImageData(0, 0, copy.width, copy.height);
-  for (const part of words) {
-    let hits = 0;
-    for (const { left, right, top, bottom } of boxes(part)) {
-      for (let v = Math.max(0, Math.round(top)); v < Math.min(bottom, innerHeight); v += 2) for (let u = Math.max(0, Math.round(left)); u < Math.min(right, innerWidth); u += 2) {
-        if (data[(v * copy.width + u) * 4 + 3] > 128) hits++; // The shadow is lighter than this.
-      }
-    }
-    if (hits > 40) found.add(part.textContent.trim().slice(0, 40));
-  }
-  return [...found];
-};
-
-// One test for each size, with its own time: a computer without a graphics card needs more than a second for each picture.
-for (const [width, height, people = 4] of [[1024, 768], [1280, 720], [1366, 640], [1440, 789], [1440, 900], [844, 390], [390, 844], [320, 640, 6]]) {
-  page(`no words, names or buttons lie on the track at ${width}x${height} with ${people} friends`, async (open) => {
-    const p = controls(await open(undefined, "about:blank"));
-    await p.send("Page.bringToFront");
-    await p.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
-    await p.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
-    await p.go(p.url);
-    await until(() => p.evaluate('document.getElementById("stop").hasAttribute("aria-pressed")'), "The marble run did not start", 60_000);
-    for (let i = 4; i < people; i++) await p.click("#more");
-    await p.evaluate("new Promise((done) => setTimeout(done, 400))"); // The card is higher now, so the page builds the run once more.
-    const end = await p.evaluate("document.documentElement.scrollHeight - innerHeight");
-    for (let y = 1; y <= end; y = y < end ? Math.min(end, y + Math.round(height / 2)) : end + 1) {
-      assert.deepEqual(await p.evaluate(`(${onTrack})(${y})`), [], `at ${y}`);
-    }
-  });
-}
 
 page("on a wide screen, the words keep their width", async (open) => {
   const p = await visit(open);

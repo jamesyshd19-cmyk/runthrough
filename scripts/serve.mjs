@@ -174,9 +174,10 @@ export const wantsNoWindow = (env = process.env) => Boolean(env.NO_OPEN || env.C
 
 /** Starts the app for this folder. `show` also opens the browser. */
 export async function open({ show = false, folder } = {}) {
+  for (const out of [process.stdout, process.stderr]) out.on("error", () => {}); // Nobody reads the words any more, for example another program that started this one. The page goes on.
   const wanted = firstPort();
   const { url } = await serve(wanted, folder);
-  console.log(`Open Runthrough at ${url}`);
+  console.log(`Open Runthrough at ${url}\nKeep this window open, because the page stops with it. Your AI does not need the page.`);
   if (!url.includes(`:${wanted}/`)) {
     // A browser keeps separate storage for each address, so saved plans can seem to be gone.
     console.log(`Plans that you saved at port ${wanted} do not show here. To see them, close the program that uses that port and start again.`);
