@@ -718,13 +718,13 @@ export function openBranches(git) {
     if (first.unclear.length) return [`${start} ${doubt(first)}`, `Then push ${branch}, and finish ${id} again, without withoutCode.`, others,
       first.isMine && `If the commits are not for ${id}, or if nobody needs them, tell the user what is there, and ask. ${end}`].filter(Boolean).join("\n");
     const leaves = first.left.length ? ` This place also has unfinished commits that are not for ${id}, and these lines leave them out: ${shorten(first.left.map(({ commit, title }) => `${commit.slice(0, 7)} “${fileName(title).slice(0, 60)}”`))}.` : "";
-    const clear = more.slice(0, 3).filter(({ unclear }) => !unclear.length), dark = more.slice(0, 3).filter(({ unclear }) => unclear.length);
+    const steps = more.slice(0, 3).filter(({ unclear }) => !unclear.length).map(merge).filter((line) => line !== "git cherry-pick "), dark = more.slice(0, 3).filter(({ unclear }) => unclear.length);
     const conflict = first.left.length ? "If the cherry-pick conflicts, repair the files, add them, run git cherry-pick --continue, and then push. " : own || ref ? "If the merge conflicts, repair the files, commit, and then push. " : "";
     return [
       `${start}${leaves} ${first.isMine ? "Run:" : "Only after a yes, run:"}`,
       ...lines, `git push -u ${remote} ${branch}`,
       `${conflict}Then finish ${id} again, without withoutCode.`,
-      others && [others, ...dark.map(doubt), clear.length && `If yes, run this before the push:\n${clear.map(merge).join("\n")}`].filter(Boolean).join(" "),
+      others && [others, ...dark.map(doubt), steps.length && `If yes, run this before the push:\n${steps.join("\n")}`].filter(Boolean).join(" "),
       first.isMine && `If the commits${more.length ? "" : ` on ${where(first)}`} are not for ${id}, or if nobody needs them, do not run these lines. Tell the user what is there, and ask. ${end}`,
     ].filter(Boolean).join("\n");
   }
