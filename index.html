@@ -76,7 +76,7 @@
           <div class="actions">
             <button type="button" id="fix" class="primary"></button>
             <button type="button" id="start" aria-describedby="start-hint">Start a run</button>
-            <button type="button" id="keep-runs" hidden>Only fixed the wording? Keep your runs</button>
+            <button type="button" id="keep-runs" hidden>Only fixed the wording? Keep your earlier runs</button>
           </div>
         </div>
         <div id="team-face" class="face for-team" aria-hidden="true"></div>
@@ -527,7 +527,7 @@
           <label class="tick"><input type="checkbox" id="link-all"> Add speaker notes, questions and submission</label>
         </div>
       </li>
-      <li><button type="button" id="copy">Copy as text</button><p class="hint">Paste the run sheet into your team chat.</p></li>
+      <li><button type="button" id="copy">Copy as text</button><p class="hint">The run sheet with your speaker notes, for your team chat.</p></li>
       <li><button type="button" id="print">Print a run sheet</button><p class="hint">A sheet to keep next to the laptop.</p></li>
       <li><button type="button" id="export">Save file</button><p class="hint">Everything, with practice runs and answers. Open it on another computer from “Your plans”.</p></li>
     </ul>
@@ -652,7 +652,7 @@
 
   <dialog id="keep-dialog" aria-labelledby="keep-title" aria-describedby="keep-text keep-words">
     <form method="dialog">
-      <h2 id="keep-title">Keep your runs?</h2>
+      <h2 id="keep-title">Keep your earlier runs?</h2>
       <p id="keep-text">Did you only fix the wording? The demo must work the same way.</p>
       <ul id="keep-words" class="keep-words"></ul>
       <div class="actions">

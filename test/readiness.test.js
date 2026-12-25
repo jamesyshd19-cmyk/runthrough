@@ -350,9 +350,11 @@ test("the offer is about the newest run that counts, and only when it helps", ()
   // The newest run is of another demo, so the good runs before it do not come back.
   const other = practise({ ...fixed, limitSeconds: 170 }, ["worked"]);
   assert.equal(runsToKeep({ ...other, limitSeconds: 180 }), null);
-  // A run that is too short does not count, so it does not hide the offer. One that counts does.
+  // Runs with the new words do not hide the offer. They count together with the old ones.
   assert.ok(runsToKeep(practise(fixed, ["worked", "drill"], 5)));
-  assert.equal(runsToKeep(practise(fixed, ["worked"])), null);
+  const again = practise(fixed, ["worked"]);
+  assert.equal(isReady(keepRuns(again, runsToKeep(again))), true);
+  assert.equal(isReady(keepRuns(practise(fixed, ["broke"]), runsToKeep(ready) ?? runsToKeep(fixed))), false); // The last run failed.
   // Runs that pass no check are not worth a question.
   assert.equal(runsToKeep(fixWord(practise(samplePlan(), ["worked"], 181))), null);
   assert.equal(runsToKeep(fixWord(practise(samplePlan(), ["broke"], 5))), null);
@@ -393,6 +395,12 @@ test("after a real change, the runs do not count, and going back brings them bac
   assert.equal(getCheck(changed, "runs").stale, true);
   assert.equal(isReady({ ...changed, limitSeconds: 180 }), true);
   assert.equal(isReady(fixWord(kept, "Show the problem")), true); // The first version has its own runs.
+});
+
+test("there is no offer if the earlier runs help with nothing", () => {
+  const twice = practise(samplePlan(), ["worked", "worked"]), fixed = fixWord(twice);
+  assert.ok(runsToKeep(practise(fixed, ["worked"])));
+  assert.equal(runsToKeep(practise(fixed, ["worked", "worked"])), null); // Only the backup is missing, and nobody practised it.
 });
 
 test("Undo is a newer decision, in each order of two copies", () => {

@@ -76,7 +76,7 @@ async function openReady(open) {
   assert.match(await p.text("#verdict"), /^Ready/);
   return p;
 }
-const KEEP = /^Only fixed the wording\? Keep your runs$/;
+const KEEP = /^Only fixed the wording\? Keep your earlier runs$/;
 
 scenario("after a corrected word, the team can keep its runs by keyboard, and undo it", async open => {
   const p = await openReady(open);

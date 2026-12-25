@@ -1405,10 +1405,13 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
 
   test("names the planned files that the branch does not have", async () => {
     const { a } = await repo();
-    const branch = await begin(a, [{ ...task("Ana", "data"), files: ["ideas", ".gitignore", "pages/"] }]);
+    const branch = await begin(a, [{ ...task("Ana", "data"), files: ["ideas", ".gitignore", "pages/", "src/"] }]);
+    mkdirSync(join(a.folder, "src"));
+    await a.commit("src/start.js");
     await a.commit("ideas");
     await a.git("push", "origin", branch);
-    assert.deepEqual((await a.finishTask({})).absent, [".gitignore", "pages/"]);
+    // An AI can start in a folder of the project. The answer is the same there.
+    assert.deepEqual((await person(join(a.folder, "src")).finishTask({})).absent, [".gitignore", "pages/"]);
   });
 
   test("a linked worktree keeps its branch, index, files, tags and local hooks", async () => {
