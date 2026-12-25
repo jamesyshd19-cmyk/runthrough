@@ -134,8 +134,8 @@ export function openProject(git) {
     } catch { return null; }
   }
 
-  async function fresh(rule) {
-    const { commit, team } = await newest();
+  async function fresh(rule, options) {
+    const { commit, team } = await newest(options);
     return { commit, team, next: rule(team ?? emptyTeam()) };
   }
 
@@ -145,10 +145,12 @@ export function openProject(git) {
    * result, so of two people who take the same task only one gets it.
    * `keep` is a commit with finished work. The project holds on to it, so that everyone gets it
    * together with the project, also after somebody deleted its branch.
+   * `signal` stops the change, as long as GitHub does not have it.
    */
-  async function update(rule, why, keep = "") {
+  async function update(rule, why, keep = "", { signal } = {}) {
     for (let attempt = 0; attempt < TRIES; attempt += 1) {
-      const { commit, team, next } = (attempt === 0 && early(rule)) || await fresh(rule);
+      signal?.throwIfAborted();
+      const { commit, team, next } = (attempt === 0 && early(rule)) || await fresh(rule, { signal });
       if (next === team) return team;
       const text = JSON.stringify(next, null, 1);
       const saved = readTeam(JSON.parse(text)); // A project that nobody can read again never gets to GitHub.
@@ -158,10 +160,11 @@ export function openProject(git) {
       const mine = await git(["commit-tree", tree, ...[commit, keep].filter(Boolean).flatMap((parent) => ["-p", parent]), "-m", why, "-m", `Change: ${randomUUID()}`], { env: AUTHOR });
       try {
         // --no-verify: a check that the team runs before it pushes code has nothing to do with this file.
-        await git(["-c", "push.followTags=false", "push", "--quiet", "--no-verify", "--recurse-submodules=no", `--force-with-lease=${REF}:${commit}`, await findRemote(git), `${mine}:${REF}`]);
+        await git(["-c", "push.followTags=false", "push", "--quiet", "--no-verify", "--recurse-submodules=no", `--force-with-lease=${REF}:${commit}`, await findRemote(git), `${mine}:${REF}`], { signal });
         keepLast(mine, saved);
         return next;
       } catch (error) {
+        signal?.throwIfAborted();
         // The answer can get lost after GitHub took the change. Then the project already has it.
         const now = await newest();
         if (now.commit && (now.commit === mine || await git(["merge-base", "--is-ancestor", mine, now.commit], { ok: true }))) return now.team;

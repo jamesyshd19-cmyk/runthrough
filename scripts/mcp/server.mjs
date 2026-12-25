@@ -9,7 +9,7 @@ const { name, version } = JSON.parse(readFileSync(new URL("../../package.json", 
 const serverInfo = { name, version };
 const capabilities = { tools: {} };
 
-const MOST_WAITING = 16; // Requests that can wait while one runs. More of them stay in the pipe.
+const MOST_WAITING = 4 * 1024 * 1024; // Bytes of the requests that can wait while one runs. More of them stay in the pipe. An AI never comes near this, so a cancel always arrives.
 
 let now; // Requests run one after the other, so there is only one.
 /** Tells a slow tool that nobody waits for its answer any more: the client cancelled the request, or it is gone. */
@@ -126,12 +126,13 @@ export async function serveTools({ tools, callTool, instructions }) {
   let length = 0, last = Promise.resolve(), waiting = 0;
   async function finishLine() {
     const run = length > line.length ? () => failure(null, -32600, "Request exceeds 256 KiB.") : receive(line.subarray(0, length));
+    const size = Math.min(length, line.length) + 1024;
     length = 0;
-    waiting += 1;
+    waiting += size;
     last = last.then(async () => {
       const reply = await run();
       if (reply && !process.stdout.write(JSON.stringify(reply) + "\n")) await once(process.stdout, "drain");
-      waiting -= 1;
+      waiting -= size;
     });
     if (waiting >= MOST_WAITING) await last;
   }

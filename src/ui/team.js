@@ -112,7 +112,8 @@ function tellAway() {
   signTitle(`(!) ${words}`);
   if (!canNotify() || Notification.permission !== "granted") return;
   try {
-    const note = new Notification(words, { body: view.team.name, tag: `runthrough ${project}`, icon: "assets/icon-512.png" });
+    // Other people can see the screen, and the browser can ask only one time for more than one project. So it names no task.
+    const note = new Notification(task && task.id !== before.next ? "It is your turn" : words, { body: "Runthrough", tag: `runthrough ${project}`, icon: "assets/icon-512.png" });
     note.addEventListener("click", () => { window.focus(); note.close(); });
   } catch { /* A phone has no such notifications. The title of the tab has the news. */ }
 }
@@ -858,7 +859,12 @@ function connectForms() {
     if (!$("say-text").value) writeText(tabStorage, draftKey("say-to"), "");
     $("say-status").textContent = about ? `Sent, about ${about}.` : "Sent.";
   });
-  $("due-form").addEventListener("submit", (event) => { event.preventDefault(); saveDue(new Date($("team-due").value).getTime()); });
+  $("due-form").addEventListener("submit", (event) => { event.preventDefault(); 
+    const { value } = $("team-due"), at = new Date(value), dueAt = view.team.dueAt;
+    if (dueAt && value === toLocalInput(new Date(dueAt).toISOString())) return void ($("due-fold").open = false); // Not changed. In the night when the clocks go back, one time is there twice.
+    if (toLocalInput(at.toISOString()) !== value) return void ($("due-problem").textContent = "This time does not exist on that day, because the clocks change. Choose another one.", $("due-problem").hidden = false);
+    saveDue(at.getTime());
+  });
   $("due-remove").addEventListener("click", () => saveDue(0));
   $("plan-form").addEventListener("submit", copyPlan);
   $("plan-text").addEventListener("input", () => {

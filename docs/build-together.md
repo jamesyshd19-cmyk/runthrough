@@ -177,7 +177,7 @@ If your next task needs a task that a friend's AI works on now, your AI offers t
 
 Each call takes at most 45 seconds and uses a little of your subscription. After 20 calls without news, about 15 minutes, the AI stops and tells you. Stop it at any time as you stop other work of your AI.
 
-The page helps too. It shows the last push of a task in work: the time of the newest own commit on its branch on GitHub. It knows this after the first task of the team is done. After 45 minutes without new work, it says that you can ask your friend if the AI stopped.
+The page helps too. It shows the last push of a task in work: the time of the newest own commit on its branch on GitHub. After 45 minutes without new work, it says that you can ask your friend if the AI stopped.
 
 ### Messages
 

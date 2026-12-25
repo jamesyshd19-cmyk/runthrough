@@ -110,7 +110,7 @@ export function openSession(folder = process.cwd()) {
   /** The division that a plan would give now, with a code for exactly this division in exactly this team and its present plan. */
   function dividePlan(team, plan) {
     const next = setDue(setPlan(theTeam(team), plan), plan.dueAt ?? team.dueAt, Date.now());
-    const code = createHash("sha256").update(JSON.stringify([team.tasks, next.planned, next.people.map((person) => person.name), next.name, next.goal, next.tasks, next.dueAt])).digest("hex").slice(0, 8);
+    const code = createHash("sha256").update(JSON.stringify([team.tasks, team.dueAt, next.planned, next.people.map((person) => person.name), next.name, next.goal, next.tasks, next.dueAt])).digest("hex").slice(0, 8);
     const renamed = numbersOf(plan.tasks).map((was, index) => [was, next.tasks[index].id]).filter(([was, id]) => was !== id);
     return { team: next, code, replaces: theTeam(team).tasks.length, old: team.tasks.filter((task) => task.branch), renamed };
   }

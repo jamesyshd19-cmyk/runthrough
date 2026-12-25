@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { projectKey, serve } from "../scripts/serve.mjs";
-import { WAIT, callTeamTool } from "../scripts/mcp/team-tools.mjs";
+import { WAIT, callTeamTool, readDue } from "../scripts/mcp/team-tools.mjs";
 import { openSession } from "../scripts/team/session.mjs";
 import { findTask } from "../src/team.js";
 
@@ -93,9 +93,11 @@ test("the tool to wait gives tiny answers, and says when to stop", async () => {
   const answers = [await wait(), await wait(), await wait(), await wait()];
   assert.match(answers[0], /^(Nothing new|GitHub did not answer)\. Call wait_for_team again \(1 of 3\)\.$/);
   assert.match(answers[1], /\(2 of 3\)\.$/);
-  assert.match(answers[2], /That was wait 3\. Stop now, and tell the user that the task still waits\.$/);
-  assert.match(answers[3], /\(1 of 3\)\.$/); // The user can say yes a second time.
-  for (const words of answers) assert.ok(words.length < 130, words);
+  assert.match(answers[2], /That was wait 3\. Stop now, and tell the user that the task still waits\. If the user wants you to go on, call team_status first\.$/);
+  assert.match(answers[3], /^Stop now, /); // Also if the AI does not listen.
+  for (const words of answers) assert.ok(words.length < 210, words);
+  await callTeamTool("team_status");
+  assert.match(await wait(), /\(1 of 3\)\.$/); // The user can say yes a second time.
 
   WAIT.limit = 20_000;
   await ana.act("say", { to: "Ben", text: "I renamed it to soil" });
@@ -128,8 +130,10 @@ for (const isSlow of [false, true]) test(`a cancel and the end of the input stop
   send(waitCall(2)); // This one waits behind the first one, and never starts.
   await new Promise((resolve) => setTimeout(resolve, 1500));
   const from = Date.now();
+  for (let id = 100; id < 130; id += 1) send({ id, method: "ping" }); // Many requests behind it must not keep the cancel out.
   for (const requestId of [2, 1, 77]) send({ method: "notifications/cancelled", params: { requestId } });
   send({ id: 3, method: "ping" });
+  for (let id = 100; id < 130; id += 1) assert.equal((await next()).id, id);
   assert.equal((await next()).id, 3); // A cancelled request gets no answer.
   assert.ok(Date.now() - from < 6000, Date.now() - from);
 
@@ -163,9 +167,28 @@ test("the team has one deadline, from the plan, the assistant or the page", asyn
   await assert.rejects(ana.savePlan(plan, code), /not the division that the user agreed to/);
   assert.equal((await ana.savePlan(later, code)).dueAt, due + MINUTE);
   assert.equal((await ana.savePlan(plan, (await ana.previewPlan(plan)).code)).dueAt, due + MINUTE); // A plan without one keeps it.
+  // Somebody changed the deadline after the user saw this division. It must not go back without a word.
+  const seen = { ...plan, dueAt: due + 3 * MINUTE }, before = await ana.previewPlan(seen);
+  await post({ do: "due", at: due + 2 * MINUTE });
+  await assert.rejects(ana.savePlan(seen, before.code), /not the division that the user agreed to/);
   const gone = await post({ do: "due", at: 0 });
   assert.deepEqual([gone.team.dueAt, gone.team.messages.at(-1).text], [0, "The project has no deadline any more."]);
   assert.equal((await ben.read()).dueAt, 0);
+});
+
+test("a deadline keeps exactly the day and the time that a person wrote", () => {
+  assert.equal(readDue(""), 0);
+  assert.equal(readDue("2027-03-14 02:30Z"), Date.UTC(2027, 2, 14, 2, 30));
+  assert.equal(readDue("2027-03-14T02:30-05:00"), Date.UTC(2027, 2, 14, 7, 30));
+  assert.equal(readDue("2026-12-25T14:00"), new Date(2026, 11, 25, 14).getTime());
+  for (const words of ["soon", "2027-02-29T10:00", "2027-02-29T10:00Z", "2027-04-31T10:00", "2026-13-01T10:00", "2026-12-25T24:30", "2026-12-25"]) assert.throws(() => readDue(words), /Write the deadline as day and time/, words);
+  // In Toronto, the clocks go from 2:00 to 3:00 in this night.
+  const zone = process.env.TZ;
+  try {
+    process.env.TZ = "America/Toronto";
+    if (new Date(2027, 2, 14, 2, 30).getHours() === 3) assert.throws(() => readDue("2027-03-14T02:30"), /does not exist on that day/);
+    assert.equal(readDue("2027-03-14T03:30"), Date.UTC(2027, 2, 14, 7, 30));
+  } finally { if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone; }
 });
 
 test("the board knows the last push of a task in work, without the commits from its start", async () => {

@@ -1443,7 +1443,7 @@ scenario("a person who waits hears it when they can start, also when the page is
   behind.state.team = finish(behind.state.team, "Ana", "T1", { note: "" }, 3000);
   await p.evaluate('document.querySelector("#team-check").click()');
   await until(() => p.evaluate("window.told.length === 1"), "There was no notification");
-  assert.deepEqual(await p.evaluate("window.told"), [["Your turn: Send the message", "Garden"]]);
+  assert.deepEqual(await p.evaluate("window.told"), [["It is your turn", "Runthrough"]]);
   assert.match(await p.evaluate("document.title"), /^\(!\) Your turn: Send the message · /);
   behind.state.team = say(behind.state.team, { from: "Ana", to: "Ben", text: "It is yours" }, 4000);
   await p.evaluate('document.querySelector("#team-check").click()');
