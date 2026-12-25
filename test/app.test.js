@@ -10,7 +10,7 @@ import { basename, delimiter, dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { ALERT, desktopEntry, findServer, icns, ico, infoPlist, lastingNode, lastingPath, launchScript, placesFor, putBack, serveWindows, shellWord, shortcut, takeAway, windowCommand } from "../scripts/app.mjs";
-import { projectKey, serve } from "../scripts/serve.mjs";
+import { listen, projectKey, serve } from "../scripts/serve.mjs";
 
 const cli = fileURLToPath(new URL("../scripts/cli.mjs", import.meta.url));
 const WINDOWS = process.platform === "win32";
@@ -24,11 +24,12 @@ const temporary = (t) => {
 const status = (url, path, options = {}) => new Promise((resolve, reject) => {
   request(new URL(url), { ...options, path }, (answer) => { answer.resume(); resolve({ status: answer.statusCode, type: answer.headers["content-type"] }); }).on("error", reject).end();
 });
-/** A port with free ones after it, most probably. */
+/** The first of ten free ports. No system gives these numbers to a program by itself, so other tests do not come and go next to it. */
 async function freePort() {
-  const { server, url } = await serve(0, tmpdir());
-  await new Promise((done) => server.close(done));
-  return Math.min(Number(new URL(url).port), 65_000);
+  const first = 20_000 + Math.floor(Math.random() * 10_000), servers = Array.from({ length: 10 }, () => createServer());
+  const free = await Promise.all(servers.map((server, index) => listen(server, first + index)));
+  await Promise.all(servers.map((server, index) => free[index] && new Promise((done) => server.close(done))));
+  return free.includes(false) ? freePort() : first;
 }
 
 test("the shell reads a path with quotes and spaces as one word", { skip: WINDOWS }, () => {
@@ -130,15 +131,22 @@ test("the server gives the files of the page and nothing else", async (t) => {
 
 describe("the server of the app window", () => {
   test("a second start finds the first server, also when a different program has the port", async (t) => {
-    const folder = temporary(t), first = await freePort();
-    const other = createServer((request, response) => response.end("{}")).listen(first, "127.0.0.1");
+    const folder = temporary(t), other = createServer((request, response) => response.end("{}")), servers = [other];
+    // Also after a failure, because the tests wait for each server that is open.
+    t.after(() => { for (const server of servers) { server.close(); server.closeAllConnections(); } });
+    let first;
+    do first = await freePort(); while (!await listen(other, first)); // Somebody can take a free port in between.
+    const start = async () => {
+      const server = await serveWindows(folder, { first, end() {} });
+      if (server) servers.push(server);
+      return server;
+    };
     // Two clicks at the same time.
-    const servers = await Promise.all([1, 2].map(() => serveWindows(folder, { first, end() {} })));
-    t.after(() => { for (const server of [other, ...servers.filter(Boolean)]) { server.close(); server.closeAllConnections(); } });
-    assert.equal(servers.filter(Boolean).length, 1);
+    const started = (await Promise.all([start(), start()])).filter(Boolean);
+    assert.equal(started.length, 1);
     const url = await findServer(folder, first);
-    assert.equal(Number(new URL(url).port), servers.find(Boolean).address().port);
-    assert.equal(await serveWindows(folder, { first, end() {} }), null);
+    assert.equal(Number(new URL(url).port), started[0].address().port);
+    assert.equal(await start(), null);
     assert.equal(await findServer(temporary(t), first), "", "another project is not the same");
   });
 
