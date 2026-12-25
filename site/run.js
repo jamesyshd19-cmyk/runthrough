@@ -5,6 +5,7 @@ import {
   MeshStandardMaterial, PCFShadowMap, PerspectiveCamera, PlaneGeometry, PMREMGenerator, RoomEnvironment, Scene,
   ShadowMaterial, SphereGeometry, SRGBColorSpace, Vector2, Vector3, WebGLRenderer,
 } from "./vendor/three.js";
+import { openPace } from "./pace.js";
 
 const UNIT = 100; // This many pixels are one unit of the scene, so the run and the words move together.
 const TILT = 0.92; // How far the run turns its open side to the reader, in radians.
@@ -219,11 +220,12 @@ let people = Number(document.getElementById("people").textContent), width = 0.6,
 /** From the best picture to the lightest one. "sharp": this many pixels for each pixel of the page, two also on a simple screen, so that the edges are smooth. "shade": the size of the shadow. */
 const LEVELS = [{ sharp: 2, shade: 2048 }, { sharp: 1.5, shade: 1024 }, { sharp: 1, shade: 1024 }, { sharp: 1, shade: 0 }, { sharp: 0.7, shade: 0 }];
 const MOST = 6e6; // Pixels. A very large screen gets fewer for each pixel of the page.
-let level = 0, late = 24, isChosen = false, spent = -700, lost = 0, pictures = 0; // The first moment does not count, because everything starts then.
+const pace = openPace(LEVELS.length - 1);
+let level = 0, isChosen = false;
 
 function setQuality() {
   const { sharp, shade } = LEVELS[level], size = innerWidth < 700 ? Math.min(shade, 1024) : shade;
-  const most = Math.max(1, Math.sqrt(MOST / innerWidth / high));
+  const most = Math.max(0.7, Math.sqrt(MOST / innerWidth / high));
   renderer.setDrawingBufferSize(innerWidth, high, Math.min(sharp, most, level && sharp > 1 ? Math.max(1, devicePixelRatio) : 2));
   sun.castShadow = floor.visible = size > 0;
   if (!size || sun.shadow.mapSize.x === size) return;
@@ -232,22 +234,14 @@ function setQuality() {
   sun.shadow.map = null;
 }
 
-/** Looks after each moment how much time went into late pictures. If it is a lot, the next picture is lighter. */
+/** After each picture. If pictures come late, the next one is lighter. */
 function measure(gap) {
-  spent += gap;
-  if (spent < gap) return; // A new level needs a moment.
-  pictures += 1;
-  if (gap > late) lost += gap;
-  if (spent < 700) return;
-  const isLate = lost > spent * 0.35, mean = spent / pictures;
-  spent = lost = pictures = 0;
-  if (!isLate) return;
-  if (level < LEVELS.length - 1) level = Math.min(LEVELS.length - 1, level + (mean > 50 ? 3 : 1)); // Far too slow: not one step after the other.
-  else if (late === 24 && mean < 40) [level, late] = [1, 40]; // Some computers show only 30 pictures in a second to save power. Then a lighter picture does not help.
-  else if (!isChosen) return stand(true); // Not even this is easy. The marbles stand still, and the button starts them again.
-  else return;
-  spent = -300;
-  setQuality();
+  const next = pace.next(gap);
+  if (next === null) return;
+  if (next !== "stop") {
+    level = next;
+    setQuality();
+  } else if (!isChosen) stand(true); // Not even the lightest picture is easy. The marbles stand still, and the button starts them again.
 }
 
 const laneAt = (lane) => (lane - (people - 1) / 2) * width;
@@ -310,6 +304,7 @@ function build() {
   }
   for (const marble of [...rolling, ...resting]) marble.scale.setScalar(size);
   makeParts([...rolling, ...resting]);
+  pace.skip(); // This work is not a slow picture.
 }
 
 // ---------- Move it ----------
@@ -396,6 +391,7 @@ for (const part of [document.body, canvas]) observer.observe(part); // A lower w
 
 function go() {
   last = performance.now(); // The time that the run stood still is not a slow picture.
+  pace.skip();
   renderer.setAnimationLoop(isStill() ? null : draw);
   stop.hidden = calm.matches; // Then nothing moves, so there is nothing to stop.
   stop.setAttribute("aria-pressed", isStopped);
@@ -403,7 +399,7 @@ function go() {
 }
 addEventListener("scroll", drawStill, { passive: true });
 calm.addEventListener("change", go);
-document.addEventListener("visibilitychange", () => { if (!document.hidden) last = performance.now(); }); // Nor the time in another tab.
+document.addEventListener("visibilitychange", () => { last = performance.now(); pace.skip(); }); // Nor the time in another tab.
 /** The marbles stand still, or they roll again. */
 function stand(isNow) {
   isStopped = isNow;
