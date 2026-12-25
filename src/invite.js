@@ -1,5 +1,6 @@
 // The words that bring a friend into the team. Pure functions: the page and the terminal give the same text.
-import { TeamError } from "./team.js";
+// team.js has the rules of a team, and the page for friends does not need them. So the kind of error comes from its own file.
+import { TeamError } from "./team-error.js";
 
 export const RUNTHROUGH = "github:jamesyshd19-cmyk/runthrough";
 /** From version 12, npm gets nothing from GitHub without this word. "root" allows only the package that the command names. npm 10 and 11 take the word too. */

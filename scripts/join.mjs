@@ -110,9 +110,10 @@ async function chooseAi(talk) {
   return { ai, name, program: programs[ai] };
 }
 
+/** Gives the name that the person has now, and the team that GitHub took. So nobody needs to get it again. */
 async function joinTeam(talk, session, name, agent) {
   try {
-    await session.act("join", { name, agent });
+    return { name, team: await session.act("join", { name, agent }) };
   } catch (error) {
     if (error.message.startsWith("GitHub refused the access")) {
       throw new TeamError("You can read this project, but you cannot push to it. Accept the invitation from GitHub, or ask the owner to let you write. Then run the same command again.");
@@ -123,9 +124,8 @@ async function joinTeam(talk, session, name, agent) {
       name = await talk.ask("Use another name, for example with a letter of your family name: ");
       return joinTeam(talk, session, name, agent);
     }
-    await session.act("join", { name, agent, again: true });
+    return { name, team: await session.act("join", { name, agent, again: true }) };
   }
-  return name;
 }
 
 /**
@@ -225,8 +225,8 @@ export async function joinCommand(repositoryText, { folder = process.cwd(), inpu
     }
     const session = openSession(copy.path);
     // Joining writes to GitHub, so it also shows now that the person can push.
-    name = await joinTeam(talk, session, name, chosen.name);
-    const team = await session.read();
+    let team;
+    ({ name, team } = await joinTeam(talk, session, name, chosen.name));
     talk.say(`✓ You are in the team: ${team.people.map((person) => person.name).join(", ")}`);
 
     if (team.people.length === 1) talk.say(`\nYou are the first. Send your friends this page. It shows them each step:\n  ${joinPage(repository.full)}`);

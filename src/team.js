@@ -1,6 +1,8 @@
 // The rules for a team that builds together, each person with their own AI agent.
 // Pure functions: each takes the team's project and gives back a new one, or throws a TeamError
 // with a sentence that an agent or a person can act on. Nothing here reads a clock, a file or Git.
+import { TeamError } from "./team-error.js";
+export { TeamError };
 
 export const TEAM_LIMITS = { people: 8, tasks: 60, files: 20, needs: 10, messages: 300, decisions: 12, name: 40, title: 120, text: 2000, checked: 500, minutes: 600 };
 const TASK_NUMBER = /^[A-Z][A-Z0-9]{0,5}$/;
@@ -9,13 +11,6 @@ const DEFAULT_MINUTES = 30;
 const MINUTE = 60_000;
 const TOO_HIGH = 1e9; // No team ever writes this many messages.
 
-/** `code` is for a caller that offers a way out of one certain problem. The sentence can change, and the code does not. */
-export class TeamError extends Error {
-  constructor(message, code = "") {
-    super(message);
-    this.code = code;
-  }
-}
 export const NAME_TAKEN = "name-taken";
 const refuse = (message, code) => { throw new TeamError(message, code); };
 
