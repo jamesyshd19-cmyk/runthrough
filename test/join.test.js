@@ -235,8 +235,9 @@ describe("runthrough join", { concurrency: 1 }, () => {
   test("a person hears about settings of the repository also when there is no plan yet", async () => {
     project("set", { "opencode.json": "{}" });
     program("opencode", { says: "opencode v2.5.1" });
-    const { text, calls } = await run("ben", ["join", "ana/set"], ["Ben", String(Object.keys(AIS).indexOf("opencode") + 1), "y", "y"]);
-    assert.match(text, /This repository has settings for opencode: opencode\.json\..*Look at them before you start it\.[^]*Start your AI in the project/);
+    const { text, calls } = await run("ben", ["join", "ana/set"], ["Ben", String(Object.keys(AIS).indexOf("opencode") + 1), "y", "y", "n"], {},
+      ["--import", "data:text/javascript,process.stdin.isTTY=process.stdout.isTTY=true"]); // A real terminal offers the page of the team here.
+    assert.match(text, /This repository has settings for opencode: opencode\.json\..*Look at them before you start it\.[^]*Start your AI in the project[^]*Open the board of your team/);
     assert.ok(!calls.some((words) => words.includes("--prompt")), text);
   });
 

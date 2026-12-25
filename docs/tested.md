@@ -9,6 +9,7 @@ All these tests used one computer.
 - Two Codex AIs built a small page together, at the same time, with a shared repository on GitHub. They had four tasks, wrote to each other and handed one task over. All of it is merged, and the page works. Both used the same GitHub account.
 - With a shared folder in place of GitHub, one Claude Code and one Codex built a small test project from one pasted plan, in two copies.
 - With the same folder, a real Claude Code stopped in the middle, and a real Codex finished its task from the saved work. In another run, it was the other way around.
+- With another shared folder, opencode did one small task from start to end, with a free model and no login. It started the task, wrote the file, pushed the branch and finished the task.
 
 ## Checked by automatic tests
 
@@ -20,9 +21,10 @@ All these tests used one computer.
 - A team of two or more people, each with their own GitHub account and computer.
 - Claude Code with a shared repository on GitHub.
 - A real team at an event.
+- opencode with a shared repository on GitHub, or together with other people.
 - A person who works on a Windows laptop.
 - The app on Windows and Linux, by a person. Only automatic tests check its launchers there.
-- A task with an AI other than Claude Code and Codex. [Use a different AI](other-ais.md) says more.
+- A task with Antigravity CLI, GitHub Copilot CLI, Muse Code or Grok Build. [Use a different AI](other-ais.md) says more.
 - An install in Claude Desktop. We tested the program inside the file.
 
 Did you try one of these? [Tell us how it went](https://github.com/jamesyshd19-cmyk/runthrough/issues), also if it failed.

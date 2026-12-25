@@ -19,7 +19,7 @@ Runthrough is free, and its code is public. It gives no AI usage: you use the AI
 **You need:**
 
 - one GitHub repository with a first commit. The owner adds each person under **Settings → Collaborators**
-- for each person: [Node.js](https://nodejs.org/) 22 or newer, [Git](https://git-scm.com/), and Claude Code or Codex. You can also connect [a different AI](docs/other-ais.md) yourself. We have not tested a task with one
+- for each person: [Node.js](https://nodejs.org/) 22 or newer, [Git](https://git-scm.com/), and your own AI: Claude Code, Codex, opencode or [a different one](docs/other-ais.md)
 
 **1. Join, and send the link.** One person runs this, with the name of your own repository in place of `ana/plant-pal`:
 

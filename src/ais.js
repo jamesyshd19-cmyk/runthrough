@@ -29,13 +29,13 @@ export const AIS = {
   antigravity: {
     name: "Antigravity CLI", program: "agy", where: "for all your projects",
     add: (start) => ["mcp", "add", "runthrough", "--", ...start], begin: (words) => ["-i", words],
-    reads: [".agents/mcp_config.json"], replaces: true,
+    reads: [".agents/mcp_config.json", ".agents/hooks.json"], replaces: true,
     look: "agy mcp list", install: "https://antigravity.google/docs/cli/",
   },
   copilot: {
     name: "GitHub Copilot CLI", program: "copilot", where: "for all your projects",
     add: (start) => ["mcp", "add", "runthrough", "--", ...start], begin: (words) => ["-i", words],
-    reads: [".mcp.json", ".github/mcp.json", ".copilot/mcp-config.json"],
+    reads: [".mcp.json", ".github/mcp.json", ".github/hooks", ".copilot/mcp-config.json"],
     look: "copilot mcp get runthrough", install: "https://docs.github.com/en/copilot/how-tos/copilot-cli",
   },
   muse: {

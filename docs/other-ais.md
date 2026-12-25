@@ -9,7 +9,7 @@ Runthrough gives no AI usage. You use your own AI, with its own limits and price
 | --- | --- | --- |
 | Claude Code | The join command does it | Yes, a small project with a shared folder |
 | Codex | The join command does it | Yes, a small project on GitHub |
-| [opencode](#opencode) | The join command does it | Only the connection, with version 2.5.1 on a Mac |
+| [opencode](#opencode) | The join command does it | Yes, one small task on a Mac, with version 2.5.1, a free model and a shared folder |
 | [Antigravity CLI from Google](#antigravity-cli) | The join command does it | Not yet |
 | [GitHub Copilot CLI](#github-copilot-cli) | The join command does it | Only the command that connects it, with version 1.0.129 on a Mac |
 | [Muse Code from Meta](#muse-code) | The join command does it | Not yet |
@@ -117,13 +117,13 @@ opencode mcp add runthrough --global -- npx -y github:jamesyshd19-cmyk/runthroug
 opencode mcp list
 ```
 
-The list must show `runthrough` as connected. The first time, run the second line again if the list is empty.
+The list must show `runthrough` as connected. If the list is empty, or says that something is pending, wait some seconds and run the second line again.
 
 **opencode normally runs commands and MCP tools without a question.** It asks only for a few things, for example before it reads most `.env` files. You can [change this](https://opencode.ai/docs/permissions/).
 It also starts the servers that a file in the project names, without a question. So open only projects of people you know. If the project has such a file, the join command says so and does not start opencode.
 The command replaces an older entry with the name `runthrough`. To remove Runthrough, delete the part `runthrough` from the file `~/.config/opencode/opencode.json`.
 
-The program is open source. You need an AI model for it. Some models are free for a limited time.
+The program is open source. You need an AI model for it. Some models are free for a limited time, and need no login. Our test used one of them.
 Sources: [MCP in opencode](https://opencode.ai/docs/mcp-servers/), [models and prices](https://opencode.ai/docs/console/models/).
 
 ## Muse Code
