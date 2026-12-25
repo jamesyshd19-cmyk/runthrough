@@ -689,24 +689,28 @@ export function openBranches(git) {
         else if (changed.some(isOurs)) (isOf(open) ? unclear : picks).push(note);
         else (isOf(others) || !loose.includes(commit) ? left : picks).push(note);
       }
-      return { ...answer, picks, left, unclear };
+      // A merge can have changes of its own, and a cherry-pick would lose them.
+      const merges = left.length ? (await git(["rev-list", "--merges", "--ignore-missing", "--stdin"], { input: names.join("\n") + "\n" })).split("\n").filter(Boolean) : [];
+      return { ...answer, picks, left, unclear, merges };
     });
     // A place that has nothing more than another one says nothing new. The present place of the folder comes first.
     const real = found.filter(Boolean), holds = (one, two) => two.commits.every((commit) => one.commits.includes(commit));
-    return real.filter((place, index) => !real.some((other, at) => other !== place && holds(other, place) && (!holds(place, other) || at < index))).sort((one, two) => two.isMine - one.isMine || !!one.unclear.length - !!two.unclear.length);
+    return real.filter((place, index) => !real.some((other, at) => other !== place && holds(other, place) && (!holds(place, other) || at < index))).sort((one, two) => two.isMine - one.isMine || isDark(one) - isDark(two));
   }
+
+  /** No safe line can bring the work of this place to the branch. */
+  const isDark = ({ unclear, merges }) => unclear.length > 0 || merges.length > 0;
 
   /** What to do with work that is not on the branch of its task. `isPart` says that the branch has other work already. */
   async function strayWords({ id, branch }, places, { remote, main: base }, { ref, own, isPart = false }) {
     const where = ({ name, isLocal, authors }) => `${!name ? "a commit without a branch on this computer" : `${fileName(name)} ${isLocal ? "on this computer" : "on GitHub"}`}${authors.length ? `, with commits by ${authors.slice(0, 3).join(", ")}` : ""}`;
     const what = ({ files }) => shorten(files.map(fileName));
-    const target = ({ name, isLocal, commit }) => (!name || !isPlainName(name) ? commit : isLocal ? name : `${remote}/${name}`);
     // A merge would bring the unfinished commits of other tasks to this branch.
     const [first, ...more] = places, isNew = (place, { commit }) => places.slice(0, places.indexOf(place)).every(({ picks }) => !picks.some((pick) => pick.commit === commit));
-    const merge = (place) => (place.left.length ? `git cherry-pick ${place.picks.filter((pick) => isNew(place, pick)).map(({ commit }) => commit).join(" ")}` : `git merge --no-edit ${target(place)}`);
+    const merge = (place) => (place.left.length ? `git cherry-pick ${place.picks.filter((pick) => isNew(place, pick)).map(({ commit }) => commit).join(" ")}` : `git merge --no-edit ${place.commit}`); // The number, because a tag can have the name of the branch.
     const lines = own || ref ? [own ? `git switch ${branch}` : `git switch -c ${branch} --track ${remote}/${branch}`, ...(own && ref && !await isIn(ref, own) ? [`git merge --no-edit ${remote}/${branch}`] : []), merge(first)]
       : first.left.length ? [`git switch -c ${branch} --no-track ${base}`, merge(first)]
-      : [`git switch -c ${branch}${first.isHead ? "" : ` --no-track ${target(first)}`}`];
+      : [`git switch -c ${branch}${first.isHead ? "" : ` --no-track ${first.commit}`}`];
     const without = isPart ? "unsaved_ok" : "withoutCode and unsaved_ok";
     const start = first.isMine ? `${isPart ? `The branch ${branch} does not have all the work on ${id}` : `The work on ${id} is not on its branch ${branch}`}. There are commits with files of ${id} on ${where(first)}: ${what(first)}.`
       // The same person can have a different email on each computer. So this is a question, and not silence.
@@ -714,11 +718,11 @@ export function openBranches(git) {
     const others = more.length && `There are also commits with files of ${id} on ${more.slice(0, 3).map((place) => `${where(place)}: ${what(place)}`).join("; ")}. Ask the user if they are for ${id} too.`;
     const end = `After a yes, finish ${id} again with ${without}${isPart ? "" : " if it has no code, or push its real work first"}.`;
     // No line can divide a commit, and a later commit can need it.
-    const doubt = ({ unclear }) => `These commits also change files of other open tasks: ${unclear.slice(0, 3).map(({ commit, files }) => `${commit.slice(0, 7)} (${shorten(files.map(fileName))})`).join("; ")}${unclear.length > 3 ? ` and ${unclear.length - 3} more` : ""}. Do not merge or copy them as they are. Ask the user, and divide each one: the files of each task go into a commit on the branch of that task.`;
-    if (first.unclear.length) return [`${start} ${doubt(first)}`, `Then push ${branch}, and finish ${id} again, without withoutCode.`, others,
+    const doubt = ({ name, unclear, merges }) => (!unclear.length ? `${name ? "This branch" : "This place"} also has unfinished work of other tasks, and merges (${shorten(merges.map((commit) => commit.slice(0, 7)))}). So no line can copy only the work on ${id}. Ask the user. Then compare the files of ${id} there with its branch, and commit the newest ones on ${branch}.` : `These commits also change files of other open tasks: ${unclear.slice(0, 3).map(({ commit, files }) => `${commit.slice(0, 7)} (${shorten(files.map(fileName))})`).join("; ")}${unclear.length > 3 ? ` and ${unclear.length - 3} more` : ""}. Do not merge or copy them as they are. Ask the user, and divide each one: the files of each task go into a commit on the branch of that task.`);
+    if (isDark(first)) return [`${start} ${doubt(first)}`, `Then push ${branch}, and finish ${id} again, without withoutCode.`, others,
       first.isMine && `If the commits are not for ${id}, or if nobody needs them, tell the user what is there, and ask. ${end}`].filter(Boolean).join("\n");
     const leaves = first.left.length ? ` This place also has unfinished commits that are not for ${id}, and these lines leave them out: ${shorten(first.left.map(({ commit, title }) => `${commit.slice(0, 7)} “${fileName(title).slice(0, 60)}”`))}.` : "";
-    const steps = more.slice(0, 3).filter(({ unclear }) => !unclear.length).map(merge).filter((line) => line !== "git cherry-pick "), dark = more.slice(0, 3).filter(({ unclear }) => unclear.length);
+    const steps = more.slice(0, 3).filter((place) => !isDark(place)).map(merge).filter((line) => line !== "git cherry-pick "), dark = more.slice(0, 3).filter(isDark);
     const conflict = first.left.length ? "If the cherry-pick conflicts, repair the files, add them, run git cherry-pick --continue, and then push. " : own || ref ? "If the merge conflicts, repair the files, commit, and then push. " : "";
     return [
       `${start}${leaves} ${first.isMine ? "Run:" : "Only after a yes, run:"}`,

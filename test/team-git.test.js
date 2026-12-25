@@ -1613,7 +1613,7 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     await a.git("switch", "-q", "main");
     mkdirSync(join(a.folder, "A"), { recursive: true });
     await a.commit("A/more", "two");
-    await refused(a.finishTask({}), /on main on this computer: A\/more\. Run:\ngit switch -c t1-build-a\ngit push -u origin t1-build-a\n[^]*There are also commits with files of T1 on (try|copy) on this computer: a\. Ask the user if they are for T1 too\. If yes, run this before the push:\ngit merge --no-edit (try|copy)\nIf the commits are not for T1/);
+    await refused(a.finishTask({}), /on main on this computer: A\/more\. Run:\ngit switch -c t1-build-a\ngit push -u origin t1-build-a\n[^]*There are also commits with files of T1 on (try|copy) on this computer: a\. Ask the user if they are for T1 too\. If yes, run this before the push:\ngit merge --no-edit [0-9a-f]{40}\nIf the commits are not for T1/);
   });
 
   test("work that is safe, or that belongs to somebody else, is no reason for an alarm", async () => {
@@ -1776,6 +1776,39 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     });
   });
 
+  test("a merge with changes of its own is a question without lines, because a cherry-pick would lose them", async () => {
+    const { a } = await twoTasks();
+    await a.git("switch", "-qc", T1);
+    await a.commit("a", "not pushed");
+    await a.act("release", { task: "T1" });
+    await a.startTask("T3");
+    await a.git("switch", "-qc", "helper");
+    await a.commit("helper");
+    await a.git("switch", "-q", T1);
+    await a.commit("c", "first");
+    await a.git("merge", "-q", "--no-commit", "--no-ff", "helper");
+    a.write("c", "newest");
+    await a.git("add", "c");
+    await a.git("commit", "-qm", "Merge");
+    const merge = (await a.git("rev-parse", "HEAD")).slice(0, 7);
+    await assert.rejects(a.finishTask({ task: "T3" }), ({ message }) => {
+      assert.ok(message.includes(`This branch also has unfinished work of other tasks, and merges (${merge}). So no line can copy only the work on T3. Ask the user.`), message);
+      assert.doesNotMatch(message, /^git /m);
+      return true;
+    });
+  });
+
+  test("a tag with the name of the branch does not change what the lines bring", async () => {
+    const { a } = await twoTasks();
+    await a.git("switch", "-qc", "demo", "main");
+    await a.commit("a", "of Ana");
+    await a.git("tag", "demo", "main");
+    await a.git("switch", "-q", "main");
+    await runLines(a, a.finishTask({}));
+    assert.equal(await onGitHub(a, T1), "a\nbase");
+    assert.equal((await a.finishTask({})).task.state, "done");
+  });
+
   test("a branch that has the commits of a friend is made again, and the friend's file stays in the main branch", async () => {
     const { a, b } = await twoTasks();
     await a.git("switch", "-qc", T1);
@@ -1840,7 +1873,7 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     await b.git("add", "a");
     await b.git("commit", "-qm", "Draft", "--author", "Ben\u200b Lee <ben@example.invalid>");
     await b.git("push", "-q", "origin", "ben-draft");
-    const end = "Only after a yes, run:\ngit switch -c t1-build-a --no-track origin/ben-draft\ngit push -u origin t1-build-a\nThen finish T1 again, without withoutCode.";
+    const end = `Only after a yes, run:\ngit switch -c t1-build-a --no-track ${await b.git("rev-parse", "HEAD")}\ngit push -u origin t1-build-a\nThen finish T1 again, without withoutCode.`;
     const words = `The branch ben-draft on GitHub, with commits by Ben Lee, also changes files of T1: a. Ask the user first if this is work on T1. If not, finish T1 again with withoutCode and unsaved_ok, or push its real work first. ${end}`;
     for (const withoutCode of [true, false]) await assert.rejects(a.finishTask({ withoutCode }), (error) => { assert.equal(error.message, words); return true; });
     // Work of this person is the first place in the answer.
