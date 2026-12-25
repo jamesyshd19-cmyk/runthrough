@@ -105,7 +105,8 @@ async function chooseAi(talk) {
   }
   const ai = ids[answer - 1], { name, install, check } = AIS[ai];
   if (!programs[ai]) throw new TeamError(`${name} is not on this computer. Install it, then run the same command again. Nothing changed.\n  ${install}`);
-  if (check && !check.fits.test((await runProgram(programs[ai], check.words, { cwd: homedir(), timeout: 30_000 })).text)) throw new TeamError(`${check.otherwise}, then run the same command again. Nothing changed.\n  ${install}`);
+  const said = check && await runProgram(programs[ai], check.words, { cwd: homedir(), timeout: 30_000 });
+  if (said && !(said.ok && check.fits.test(said.text))) throw new TeamError(`${check.otherwise}, then run the same command again. Nothing changed.\n  ${install}`);
   return { ai, name, program: programs[ai] };
 }
 
@@ -177,7 +178,7 @@ async function connect(talk, { ai, name, program }, path) {
     if (/already exists/i.test(text)) { talk.say(`✓ ${name} has an entry with the name "runthrough" already. To see what it starts: ${look}`); return true; }
     talk.say(`! ${name} did not take it: ${text.trim().split("\n").at(-1).slice(0, 200)}`);
   }
-  talk.say(`Run the command above yourself in ${path}.`);
+  talk.say(ai === "claude" ? `Run the command above yourself in ${path}.` : `Run the command above yourself, in a folder that is not the project. For example: ${homedir()}`);
   return false;
 }
 

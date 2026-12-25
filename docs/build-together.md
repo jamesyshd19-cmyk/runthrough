@@ -38,7 +38,7 @@ The command shows what it will do and asks you first. It asks again before it ch
 2. It copies the project into a new folder, or uses your copy if you have one.
 3. It adds your first name to the team. A team has at most 8 people.
 4. It connects Runthrough to your AI: Claude Code, Codex, opencode, Antigravity CLI, GitHub Copilot CLI, Muse Code or Grok Build. For a different AI, it shows you [the guide](other-ais.md).
-5. Before there is a plan, it offers to open the page of your team. When the team has a plan, it offers to start your AI in the project. If the project has own settings for your AI, or the AI is not in the list, you start it yourself.
+5. Before there is a plan, it offers to open the page of your team. When the team has a plan, it offers to start your AI in the project. If the project has its own settings for your AI, or the AI is not in the list, you start it yourself.
 
 If Git does not know your name and your email address yet, the command shows the two lines that set them. Everyone who can see the project sees both. GitHub gives you [a private address](https://github.com/settings/emails) for this.
 
