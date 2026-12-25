@@ -57,13 +57,13 @@ export function openSession(folder = process.cwd()) {
     return { team, look };
   }
 
-  /** The same, but it leaves the branches alone until the first task is finished. */
-  let hasFinished = false;
-  const readAll = async () => (hasFinished ? both() : { team: await project.read() });
+  /** The same, but it leaves the branches alone until the team needs them. A copy that knows the branch of a task needs them from the start. */
+  let needsBranches;
+  const readAll = async () => ((needsBranches ??= await branches.knowsTasks()) ? both() : { team: await project.read() });
 
-  /** All that the board needs. `maxAge` allows an older answer about merges. `merged` has the finished tasks whose work is in the main branch, and `newer` the ones that would be there too, but with newer work on the branch. `inside` has the open ones that come with the branch of another open task. `pushed` has the time of the last own commit on GitHub for tasks in work, if this copy knows the branches. `empty` is true when nobody can start yet. `folder` is the name of this copy for a command, and it can be different from the name on GitHub. */
-  async function view(known, { maxAge = 0 } = {}) {
-    const { team, look } = known || maxAge ? { team: known ?? await project.read() } : await readAll();
+  /** All that the board needs. `maxAge` allows an older answer about merges. `merged` has the finished tasks whose work is in the main branch, and `newer` the ones that would be there too, but with newer work on the branch. `inside` has the open ones that come with the branch of another open task. `pushed` has the time of the last own commit on GitHub for tasks in work, if this copy knows the branches. `found` is a look at the branches from a moment ago, from the same action. `empty` is true when nobody can start yet. `folder` is the name of this copy for a command, and it can be different from the name on GitHub. */
+  async function view(known, { maxAge = 0, found } = {}) {
+    const { team, look } = known || maxAge ? { team: known ?? await project.read(), look: found } : await readAll();
     const name = await who();
     const remote = await findRemote(git), address = await git(["remote", "get-url", remote]);
     const isMember = Boolean(team?.people.some((person) => person.name === name));
@@ -81,7 +81,7 @@ export function openSession(folder = process.cwd()) {
 
   /** The commits of these tasks that are in the main branch, also inside the work of another task, and the look at GitHub that says it. */
   async function lookFor(tasks, options) {
-    hasFinished = true;
+    needsBranches = true;
     const seen = await branches.merged(tasks, options), isIn = ({ commit }) => seen.commits.has(commit);
     return { seen, commits: [...seen.commits, ...await branches.within(tasks.filter((task) => !isIn(task)), tasks.filter(isIn))] };
   }
@@ -296,7 +296,7 @@ export function openSession(folder = process.cwd()) {
     }
   }
 
-  /** Marks a task as done, after a look at what its branch on GitHub really changed. */
+  /** Marks a task as done, after a look at what its branch on GitHub really changed. `look` is this look, for the board after it: the end of a task changes no branch. */
   async function finishTask({ task: id, note, checked, withoutCode = false, unsaved_ok: unsavedOk = false }) {
     const name = await me();
     const { team: read, look } = await both(), old = theTeam(read);
@@ -315,7 +315,7 @@ export function openSession(folder = process.cwd()) {
       return [...waiting].reduce((all, to) => say(all, { from: name, to, task: wanted, text: `${wanted} is done. ${note ?? ""}` }, now), next);
     }, `Finish ${wanted}`, work.commit);
     const { others, unplanned } = strayFiles(team, wanted, work.files, merged);
-    return { team, task: findTask(team, wanted), link: work.link, others, unplanned, open: work.open, absent: work.absent ?? [] };
+    return { team, task: findTask(team, wanted), link: work.link, others, unplanned, open: work.open, absent: work.absent ?? [], look };
   }
 
   /**

@@ -25,6 +25,7 @@ Less waiting:
 - The first start after a new version is faster, because npm does not install the package a second time.
 - After a reload on Demo, an empty demo still starts with the goal and the people of the team.
 - “Draft it with your AI” is there until a step has a title, also when the plan has a goal already.
+- The tools of your AI answer faster: they show the messages of your team at once, and the end of a task does less work, most of all late in the project. The first board and “Send” are faster too.
 
 Fewer collisions:
 

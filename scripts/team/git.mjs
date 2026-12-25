@@ -150,7 +150,7 @@ export function openProject(git) {
   async function update(rule, why, keep = "", { signal } = {}) {
     for (let attempt = 0; attempt < TRIES; attempt += 1) {
       signal?.throwIfAborted();
-      const { commit, team, next } = (attempt === 0 && early(rule)) || await fresh(rule, { signal });
+      const { commit, team, next } = early(rule) || await fresh(rule, { signal }); // After a lost race, this is the project that the last lines of this loop read.
       if (next === team) return team;
       const text = JSON.stringify(next, null, 1);
       const saved = readTeam(JSON.parse(text)); // A project that nobody can read again never gets to GitHub.
@@ -165,12 +165,13 @@ export function openProject(git) {
         return next;
       } catch (error) {
         signal?.throwIfAborted();
+        // The wait comes before the look, so that the next push stands on a project that is as new as possible.
+        await new Promise((resolve) => setTimeout(resolve, Math.random() * 150 * (attempt + 1)));
         // The answer can get lost after GitHub took the change. Then the project already has it.
         const now = await newest({ signal });
         if (now.commit && (now.commit === mine || await git(["merge-base", "--is-ancestor", mine, now.commit], { ok: true }))) return now.team;
         if (now.commit === commit) throw error; // Nobody was faster, so the push itself failed.
       }
-      await new Promise((resolve) => setTimeout(resolve, Math.random() * 150 * (attempt + 1)));
     }
     throw new TeamError("The team changes the project very often at this moment. Try again.");
   }
@@ -182,7 +183,23 @@ export function openProject(git) {
 
 export function openBranches(git) {
   let main;
-  const has = (ref) => git(["rev-parse", "--verify", "--quiet", `${ref}^{commit}`], { ok: true });
+  const here = new Set(); // Full commit numbers that this computer has. A commit that came stays, but a name can move, and a missing commit can still come.
+  async function has(ref) {
+    if (here.has(ref)) return true;
+    const isHere = await git(["rev-parse", "--verify", "--quiet", `${ref}^{commit}`], { ok: true });
+    if (isHere && /^[0-9a-f]{40,64}$/.test(ref)) here.add(ref);
+    return isHere;
+  }
+  /** The commit that this name has now. The answers about a commit stay true, so later questions need no new look. */
+  const commitAt = (ref) => git(["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]);
+  /** `work` for each item, four at a time, so that a long plan does not start hundreds of Git processes at once. The results keep the order of the items. */
+  async function fourAtATime(items, work) {
+    const results = [], waiting = [...items.entries()];
+    await Promise.all(Array.from({ length: 4 }, async () => {
+      for (let next = waiting.shift(); next; next = waiting.shift()) results[next[0]] = await work(next[1]);
+    }));
+    return results;
+  }
   /** The commit of the branch on this computer, or "" if there is none. No answer of Git is an error, because it is not the same as "no work". */
   const ownCommit = ({ branch }) => git(["rev-parse", "--verify", "--quiet", `refs/heads/${branch}^{commit}`]).catch((error) => {
     if (error.exit !== 1) throw error;
@@ -218,17 +235,18 @@ export function openBranches(git) {
     for (const name of known.filter(isInTheWay)) await git(["update-ref", "--no-deref", "-d", place + name], { ok: true });
   }
 
+  let turns = 0;
   /**
    * Gets all branches from GitHub. Never changes a file, the index or a branch of the person. `there` has the commit of each branch
-   * that is on GitHub now, because this computer still remembers a branch that somebody deleted.
+   * that is on GitHub now, because this computer still remembers a branch that somebody deleted. `turn` counts the looks in the order of their start.
    */
   async function refresh() {
-    const remote = await findRemote(git);
+    const turn = turns += 1, remote = await findRemote(git);
     const [answer] = await Promise.all([git(["ls-remote", "--symref", remote, "HEAD", "refs/heads/*"]), getBranches(remote)]);
     const name = /^ref: refs\/heads\/(\S+)\s+HEAD/m.exec(answer)?.[1];
     main = name && plain(name, "main branch"); // An empty repository has no name yet. The first push decides it, so nobody keeps a guess.
     const there = new Map(answer.split("\n").map((row) => row.split("\trefs/heads/")).filter((row) => row.length === 2).map(([commit, branch]) => [branch, commit]));
-    return { remote, main: `${remote}/${main ?? "main"}`, there };
+    return { remote, main: `${remote}/${main ?? "main"}`, there, turn };
   }
 
   /** One look for all steps of an action. It can start before somebody waits for it, so its error stays quiet until then. */
@@ -333,7 +351,7 @@ export function openBranches(git) {
     for (const newer of start ? [...(isThere ? [old[1]] : []), base] : []) {
       if (!await git(["merge-base", "--is-ancestor", newer, start], { ok: true })) commands.push(`git merge --no-edit ${newer}`);
     }
-    for (const { commit } of await missing(earlier, base, finished)) commands.push(`git merge --no-edit ${commit}`);
+    for (const { commit } of await missing(earlier, await commitAt(base), finished)) commands.push(`git merge --no-edit ${commit}`);
     // The commands can use a branch that this computer remembers. Only GitHub knows if the branch is still there.
     return { commands, isHere, push: `git push -u ${remote} ${task.branch}`, isThere: there.has(task.branch), base };
   }
@@ -452,13 +470,15 @@ export function openBranches(git) {
 
   /** The earlier tasks whose work is not in this version of the code yet, also not inside the work of another finished task. */
   async function missing(earlier, ref, finished = earlier) {
-    const found = [], there = [];
+    const found = [];
     for (const task of earlier.filter((item) => item.commit)) {
       if (!await has(task.commit)) throw new TeamError(`The finished work of ${task.id} is not on GitHub any more. Ask ${task.owner} to push ${task.branch} again.`);
       if (!await isTaskMerged(task, ref)) found.push(task);
     }
-    if (found.length) for (const task of finished) if (task.commit && !found.includes(task) && await has(task.commit) && await isTaskMerged(task, ref)) there.push(task);
-    const inOthers = await within(found, there);
+    if (!found.length) return found;
+    const others = finished.filter((task) => task.commit && !found.includes(task));
+    const isThere = await fourAtATime(others, async (task) => await has(task.commit) && await isTaskMerged(task, ref));
+    const inOthers = await within(found, others.filter((_, index) => isThere[index]));
     return found.filter(({ commit }) => !inOthers.includes(commit));
   }
 
@@ -470,15 +490,14 @@ export function openBranches(git) {
    * The files that this branch changed itself. To see them, Git makes the version that the branch is built on, in the
    * same way as "git merge": the main branch at that time, with the finished earlier tasks that it got.
    */
-  async function ownWork(started, ref, commits) {
+  async function ownWork(started, ref, commits, isInRef) {
     const got = [];
-    for (const commit of new Set(commits)) if (await isMerged(commit, ref)) got.push(commit);
+    for (const commit of new Set(commits)) if (await isInRef(commit) || await isMerged(commit, ref)) got.push(commit);
+    // The commits that are not inside another one. Git gives them in its own order, but a conflict depends on the order here.
+    const last = got.length > 1 ? (await git(["merge-base", "--independent", ...got]).catch(() => got.join("\n"))).split("\n") : got;
     const tops = [];
-    for (const commit of got) {
-      const isOld = await Promise.all(got.map((other) => other !== commit && isIn(commit, other)));
-      // In this order: work that puts everything back looks as if it is in the main branch, but it comes after other work.
-      if (!isOld.includes(true) && !await isMerged(commit, started)) tops.push(commit);
-    }
+    // In this order: work that puts everything back looks as if it is in the main branch, but it comes after other work.
+    for (const commit of got) if (last.includes(commit) && !await isMerged(commit, started)) tops.push(commit);
     const conflicts = new Map(); // For each file, the versions that a person could choose from.
     let version = started;
     for (const commit of tops) {
@@ -517,8 +536,11 @@ export function openBranches(git) {
   async function newFiles(ref, base, earlier, finished) {
     const started = await git(["merge-base", base, ref]).catch(() => base);
     const commits = earlier.map((item) => item.commit).filter(Boolean);
-    for (const { commit } of finished) if (await isIn(commit, ref)) commits.push(commit);
-    const [own, inMain, notInMain] = await Promise.all([ownWork(started, ref, commits), between(started, base), between(base, ref)]);
+    // One list of all commits of the branch, and not one question for each task. A list that is too long for this program is no answer.
+    const all = await git(["rev-list", ref]).then((rows) => new Set(rows.split("\n")), () => null);
+    const isInRef = (commit) => all ? all.has(commit) : isIn(commit, ref);
+    for (const { commit } of finished) if (await isInRef(commit)) commits.push(commit);
+    const [own, inMain, notInMain] = await Promise.all([ownWork(started, ref, commits, isInRef), between(started, base), between(base, ref)]);
     return own.filter((file) => !inMain.has(file) || notInMain.has(file));
   }
 
@@ -567,7 +589,7 @@ export function openBranches(git) {
       const waiting = Number(await git(["rev-list", "--count", `${ref}..${own}`]));
       if (waiting) throw new TeamError(`${waiting} ${waiting === 1 ? "commit is" : "commits are"} not on GitHub yet. Run: ${push}`);
     }
-    const [lost] = await missing(await missing(earlier, base, finished), ref, finished);
+    const [lost] = await missing(await missing(earlier, await commitAt(base), finished), ref, finished);
     if (lost) throw new TeamError(`Your branch does not have the finished work of ${lost.id} (${lost.owner}). Run: git merge --no-edit ${lost.commit}`);
     const [files, all] = await Promise.all([newFiles(ref, base, earlier, finished), git(["ls-tree", "-r", "--full-tree", "-z", "--name-only", ref])]);
     if (!files.length) throw new TeamError(`The branch ${task.branch} on GitHub has no new work. Commit and push it first. If this task has no files, or its work is in the main branch already, finish it with withoutCode.`);
@@ -578,11 +600,18 @@ export function openBranches(git) {
    * One look at GitHub: `commits` has the ones of these tasks that are in the main branch, `tip` is the main branch, and `there` has the
    * commit of each branch. `newer` and `inside` get the same look, because another one can end in the meantime. A board that asks all the time gets a short memory.
    */
-  let lastLook = { at: 0 };
+  let lastLook = { at: 0, turn: 0 }, running = { at: 0 };
   async function merged(tasks, { maxAge = 0, found } = {}) {
-    const key = tasks.map(({ commit }) => commit).join();
-    if (!found && lastLook.key === key && Date.now() - lastLook.at < maxAge) return lastLook;
-    const { remote, main: base, there } = await (found ?? refresh());
+    const key = tasks.map(({ commit }) => commit).join(), isEnough = (look) => !found && look.key === key && Date.now() - look.at < maxAge;
+    if (isEnough(lastLook)) return lastLook;
+    // The same look goes on already, for example the one from the start of the page.
+    if (isEnough(running)) return running.answer;
+    const own = running = { at: Date.now(), key, answer: lookAt(tasks, key, found) };
+    try { return await own.answer; } finally { if (running === own) running = { at: 0 }; }
+  }
+
+  async function lookAt(tasks, key, found) {
+    const { remote, main: base, there, turn } = await (found ?? refresh());
     const commits = new Set(), before = git.troubles, place = `refs/remotes/${remote}/`;
     // All commits come from the same answer of GitHub: the names on this computer can be a moment newer. They count only for a branch that somebody deleted.
     const known = new Map((await git(["for-each-ref", "--format=%(refname) %(objectname)", place])).split("\n").map((row) => row.slice(place.length).split(" ")));
@@ -592,17 +621,13 @@ export function openBranches(git) {
       await getBranches(remote);
       break;
     }
-    const waiting = tip ? [...tasks] : [];
-    // Four at a time, so that a long plan does not start hundreds of Git processes.
-    await Promise.all(Array.from({ length: 4 }, async () => {
-      for (let task = waiting.shift(); task; task = waiting.shift()) {
-        // Nothing new in the main branch and in the branch of the task: the answer of the last look is still true, yes or no.
-        const branch = tips.get(task.branch) ?? "", question = `task ${task.commit} ${tip} ${branch}`;
-        if (answers.get(question) ?? (await has(task.commit) && await remember(question, () => isTaskMerged(task, tip, branch)))) commits.add(task.commit);
-      }
-    }));
-    const seen = { at: git.troubles === before ? Date.now() : 0, key, commits, tip, there };
-    lastLook = seen;
+    await fourAtATime(tip ? tasks : [], async (task) => {
+      // Nothing new in the main branch and in the branch of the task: the answer of the last look is still true, yes or no.
+      const branch = tips.get(task.branch) ?? "", question = `task ${task.commit} ${tip} ${branch}`;
+      if (answers.get(question) ?? (await has(task.commit) && await remember(question, () => isTaskMerged(task, tip, branch)))) commits.add(task.commit);
+    });
+    const seen = { at: git.troubles === before ? Date.now() : 0, turn, key, commits, tip, there };
+    if (turn >= lastLook.turn) lastLook = seen; // A slow look must not hide a newer one that ended first.
     return seen;
   }
 
@@ -656,6 +681,9 @@ export function openBranches(git) {
     return Object.fromEntries(rows.filter(([, at]) => at !== undefined));
   }
 
+  /** True when this copy knows the branch of a task already, for example "origin/t3-map". It does not ask GitHub. */
+  const knowsTasks = async () => /\/(\d+-)?t\d+(-[^/\n]*)?$/m.test(await git(["for-each-ref", "--format=%(refname)", `refs/remotes/${await findRemote(git)}/`]));
+
   /** Which of these branches are on GitHub. */
   const pushed = async (names) => {
     if (!names.length) return [];
@@ -670,7 +698,7 @@ export function openBranches(git) {
   /** The name of the main branch on GitHub. */
   const mainName = async () => main ?? (await refresh(), main ?? "main");
 
-  return { look, check, startCommands, unsaved, pushedWork, noWork, onlyHere, merged, within, newer, inside, lastPush, pushed, filesNamed, mainName };
+  return { look, check, startCommands, unsaved, pushedWork, noWork, onlyHere, merged, within, newer, inside, lastPush, knowsTasks, pushed, filesNamed, mainName };
 }
 
 /** The "owner/name" of a repository on GitHub, or "". Never contains a login from the address. */

@@ -82,13 +82,17 @@ export function openLook(ask = isPublic, now = Date.now) {
   };
 }
 
-/** The team's project for the page. The page may do what a person decides; tasks start and finish in the assistant. */
+/**
+ * The team's project for the page. The page may do what a person decides; tasks start and finish in the assistant.
+ * `prepare` looks at GitHub before the browser asks. The page still reads the newest project for each answer. It only finds the look at the branches ready.
+ */
 function serveTeam(folder, project) {
   let session;
+  const prepare = () => { (session ??= openSession(folder)).view().catch(() => {}); }; // The page asks again, and then it hears the reason.
   const look = openLook(process.env.NODE_TEST_CONTEXT ? async () => null : isPublic); // A test asks nobody on the internet.
   const withLook = (view) => ({ ok: true, ...view, isPublic: look(view.repository) });
   const pageActions = ["join", "say", "hand", "release", "reopen", "remove", "due"];
-  return async function answer(request, response) {
+  async function answer(request, response) {
     const send = (status, value) => response.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }).end(JSON.stringify(value));
     const [path, words] = request.url.split("?");
     const isWork = path === "/api/work", query = new URLSearchParams(words);
@@ -105,13 +109,15 @@ function serveTeam(folder, project) {
       if (request.headers["x-runthrough"] !== "1" || !/^application\/json\b/.test(request.headers["content-type"] ?? "")) return send(403, { ok: false, problem: "Only the Runthrough page can do this." });
       const { do: action, ...values } = await readBody(request) ?? {};
       if (!pageActions.includes(action)) throw new TeamError("The page cannot do this. Ask your assistant.");
-      return send(200, withLook(await session.view(await session.act(action, values))));
+      // A message changes no branch, so a look of a moment ago is still good for the board after it.
+      return send(200, withLook(await session.view(await session.act(action, values), { maxAge: action === "say" ? 20_000 : 0 })));
     } catch (error) {
       if (!(error instanceof TeamError)) console.error(error);
       if (!(error instanceof TeamError)) return send(200, { ok: false, problem: "Runthrough could not do this. Look at the terminal." });
       return send(200, { ok: false, problem: error.message, ...(error.code && { code: error.code }) });
     }
-  };
+  }
+  return { answer, prepare };
 }
 
 /** Two servers of the same project give the same words. They do not say where the folder is. */
@@ -119,13 +125,13 @@ export const projectKey = (folder) => createHash("sha256").update(realpathSync.n
 
 /** The server for one project. `more` has answers for other addresses, and `head` adds lines to the page. */
 export function createPage(folder, { more = {}, head = "" } = {}) {
-  const project = projectKey(folder), team = serveTeam(folder, project);
+  const project = projectKey(folder), { answer: team, prepare } = serveTeam(folder, project);
   const answers = {
     "/api/team": team, "/api/work": team,
     "/api/app": (request, response) => response.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" }).end(JSON.stringify({ project })),
     ...more,
   };
-  return createServer((request, response) => {
+  const server = createServer((request, response) => {
     // Only this address. A foreign name that points to this computer must not read the team's plan.
     const own = request.socket.localPort; // The server itself has no address any more while it stops.
     if (![`127.0.0.1:${own}`, `localhost:${own}`].includes(request.headers.host)) return response.writeHead(403).end("Forbidden");
@@ -135,6 +141,7 @@ export function createPage(folder, { more = {}, head = "" } = {}) {
     if (["cross-site", "same-site"].includes(request.headers["sec-fetch-site"])) return response.writeHead(403).end("Forbidden");
     return answers[path](request, response);
   });
+  return server.once("listening", prepare); // Not sooner: a second server of the same project finds no port and goes away.
 }
 
 /** False when a different program has this port. */

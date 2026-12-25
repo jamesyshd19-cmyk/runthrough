@@ -54,7 +54,7 @@ async function assistant(t, folder) {
     const { content, isError } = await send("tools/call", { name, arguments: args });
     return { text: content[0].text, isError };
   }
-  return { hello, call, tools: (await send("tools/list", {})).tools.map((tool) => tool.name) };
+  return { hello, call, child, tools: (await send("tools/list", {})).tools.map((tool) => tool.name) };
 }
 
 const plan = {
@@ -468,9 +468,77 @@ test("a saved change counts, also when GitHub does not answer right after it", a
   await finish("T2");
   await ana.call("start_task", { task: "T3" });
   goAway();
-  assert.match(await finish("T3"), /All 3 tasks are done\. GitHub did not say if the branches are merged/);
+  // The board uses the look from the start of the same tool, so it knows the merges also now.
+  assert.match(await finish("T3"), /All 3 tasks are done\. The people merge these branches on GitHub in this order: t1-data \(T1, Ana\)/);
   comeBack();
   assert.match((await ana.call("team_status")).text, /All 3 tasks are done\. The people merge these branches on GitHub in this order: t1-data \(T1, Ana\)\. Then they try/);
+});
+
+test("messages show at once and one time, and a mark that GitHub did not get only shows them again", async (t) => {
+  git("", "init", "-q", "--bare", "marks.git");
+  git("", "clone", "-q", "marks.git", "marks ana");
+  git("marks ana", "commit", "-qm", "First", "--allow-empty");
+  git("marks ana", "push", "-q", "origin", "HEAD:main");
+  git("", "clone", "-q", "marks.git", "marks ben");
+  const [ana, ben] = ["marks ana", "marks ben"].map((folder) => openSession(join(root, folder)));
+  await ana.act("join", { name: "Ana" });
+  await ben.act("join", { name: "Ben" });
+  const seen = async (text) => (await ana.read()).messages.find((message) => message.text === text).seen.includes("Ben");
+  // Each push of Ben waits as long as this file is there. With the other file, GitHub refuses it.
+  const [hold, broken] = ["hold", "broken"].map((name) => join(root, `${name} push`).replaceAll("\\", "/"));
+  writeFileSync(join(root, "marks receive"), `n=0
+while test -f "${hold}" && test $n -le 400; do n=$((n + 1)); sleep 0.05; done
+test -f "${broken}" && exit 1
+exec git receive-pack "$@"
+`);
+  git("marks ben", "config", "remote.origin.receivepack", `sh '${join(root, "marks receive").replaceAll("\\", "/")}'`);
+  const tools = await assistant(t, "marks ben");
+  const status = async () => (await tools.call("team_status")).text;
+
+  await ana.act("say", { to: "Ben", text: "The route is /water" });
+  writeFileSync(hold, "");
+  assert.match(await status(), /The route is \/water/); // The answer does not wait for the push.
+  assert.equal(await seen("The route is /water"), false);
+  const next = status();
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  unlinkSync(hold);
+  assert.doesNotMatch(await next, /The route is/);
+  assert.equal(await seen("The route is /water"), true);
+
+  await ana.act("say", { to: "Ben", text: "The port is 80" });
+  writeFileSync(broken, "");
+  assert.match(await status(), /The port is 80/);
+  assert.match(await status(), /The port is 80/);
+  unlinkSync(broken);
+  await status(); // The mark of the answer before it can have reached GitHub now, or not.
+  assert.doesNotMatch(await status(), /The port is 80/);
+
+  // A request that waits for the mark does not start after a cancel.
+  const write = (message) => tools.child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
+  const sendLater = (id, text) => write({ id, method: "tools/call", params: { name: "send_message", arguments: { text } } });
+  await ana.act("say", { to: "Ben", text: "The colour is blue" });
+  writeFileSync(hold, "");
+  assert.match(await status(), /The colour is blue/);
+  sendLater(900, "Never sent");
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  write({ method: "notifications/cancelled", params: { requestId: 900 } });
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  unlinkSync(hold);
+  assert.doesNotMatch(await status(), /blue/);
+  assert.equal((await ana.read()).messages.some(({ text }) => text === "Never sent"), false);
+
+  // The last answer before the end: the program first ends the push, and then it stops without an error.
+  await ana.act("say", { to: "Ben", text: "Good night" });
+  writeFileSync(hold, "");
+  assert.match(await status(), /Good night/);
+  sendLater(901, "Sent at the end");
+  const exited = once(tools.child, "exit");
+  tools.child.stdin.end();
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  unlinkSync(hold);
+  assert.deepEqual(await exited, [0, null]);
+  assert.equal(await seen("Good night"), true);
+  assert.equal((await ana.read()).messages.at(-1).text, "Sent at the end");
 });
 
 test("a person who joins a finished project hears the real name of the main branch", async (t) => {

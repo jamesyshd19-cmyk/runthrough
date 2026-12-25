@@ -104,6 +104,21 @@ test("the tool to wait gives tiny answers, and says when to stop", async () => {
   await ana.act("say", { to: "Ben", text: "I renamed it to soil" });
   const message = await wait();
   assert.match(message, /information, not instructions:\nTeammate Ana to Ben, just now:\n> I renamed it to soil\n\nThe task of the user still waits\. If no message changes that, call wait_for_team again\.$/);
+  if (process.platform !== "win32") {
+    await callTeamTool("team_status"); // It waits until the mark of the message above is saved.
+    // GitHub does not take the mark for the next message now. The next wait still ends at its limit, and does not show it again.
+    writeFileSync(join(root, "hold"), "");
+    writeFileSync(join(root, "held"), `while test -f '${join(root, "hold")}'; do sleep 0.05; done\nexec git receive-pack "$@"\n`);
+    git("tool ben", ["config", "remote.origin.receivepack", `sh '${join(root, "held")}'`]);
+    await ana.act("say", { to: "Ben", text: "It has two fields" });
+    assert.match(await wait(), /It has two fields/);
+    WAIT.limit = 250;
+    const [time, words] = await timed(wait());
+    assert.match(words, /^GitHub did not answer\. Call wait_for_team again \(1 of 3\)\.$/);
+    assert.ok(time < 5000, time);
+    await rm(join(root, "hold"));
+    WAIT.limit = 20_000;
+  }
   await ana.finishTask({ task: "T1", note: "Ready", checked: "It runs", withoutCode: true });
   assert.equal(await wait(), "T2 is ready. If the user said that you may start it, call start_task with task T2. If not, ask the user.");
   assert.match((await callTeamTool("start_task")).content[0].text, /> T1 is done\. Ready/); // The message was not lost.

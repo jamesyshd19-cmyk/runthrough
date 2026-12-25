@@ -8,10 +8,10 @@ import { after, before, describe, test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { explain, openBranches, openRepository } from "../scripts/team/git.mjs";
-import { serve } from "../scripts/serve.mjs";
+import { projectKey, serve } from "../scripts/serve.mjs";
 import { openSession } from "../scripts/team/session.mjs";
 import { savedWords } from "../src/ui/team-words.js";
-import { TeamError, seenTask } from "../src/team.js";
+import { TeamError, findTask, finish, seenTask, start } from "../src/team.js";
 
 const run = promisify(execFile);
 const ref = "refs/runthrough/state";
@@ -1626,7 +1626,17 @@ test("a person who looks after a merge sees it at once", async (t) => {
   assert.deepEqual(await merged("?now", { "Sec-Fetch-Site": "same-origin" }), ["T1"]); // Our own page.
 });
 
-// This test and the next one stand alone, because each Git process of this file goes into the count.
+/** The answer of `work`, and the commands of the Git processes that Runthrough started for it. */
+async function traced(work) {
+  const folder = mkdtempSync(join(home, "trace "));
+  process.env.GIT_TRACE2_EVENT = folder;
+  const answer = await Promise.resolve(work()).finally(() => { delete process.env.GIT_TRACE2_EVENT; });
+  const starts = readdirSync(folder).flatMap((file) => readFileSync(join(folder, file), "utf8").split("\n")).filter((row) => row.includes('"event":"start"')).map((row) => JSON.parse(row));
+  return { answer, runs: starts.filter(({ sid }) => !sid.includes("/")).map(({ argv }) => argv.join(" ")) }; // Git starts more of its own.
+}
+const asksGitHub = (runs) => runs.filter((run) => / (ls-remote|fetch|push) /.test(run)).map((run) => / (ls-remote|fetch|push) /.exec(run)[1]).sort();
+
+// This test and the next ones stand alone, because each Git process of this file goes into the count.
 test("a look without news on GitHub starts only a few Git processes, also with many finished tasks", async () => {
   const { a, clone, bare } = await repo();
   const names = ["a", "b", "c", "d"];
@@ -1639,14 +1649,10 @@ test("a look without news on GitHub starts only a few Git processes, also with m
     await a.git("push", "-q", "origin", branch);
     await a.finishTask({ task: id });
   }
-  /** The merged tasks of a look, and the commands of the Git processes that Runthrough started for it. */
-  async function look() {
-    const folder = mkdtempSync(join(a.folder, "..", "trace "));
-    process.env.GIT_TRACE2_EVENT = folder;
-    const { merged } = await a.view().finally(() => { delete process.env.GIT_TRACE2_EVENT; });
-    const starts = readdirSync(folder).flatMap((file) => readFileSync(join(folder, file), "utf8").split("\n")).filter((row) => row.includes('"event":"start"')).map((row) => JSON.parse(row));
-    return { merged, runs: starts.filter(({ sid }) => !sid.includes("/")).map(({ argv }) => argv.join(" ")) }; // Git starts more of its own.
-  }
+  const look = async () => {
+    const { answer, runs } = await traced(() => a.view());
+    return { merged: answer.merged, runs };
+  };
   await look();
   const { merged, runs } = await look();
   assert.deepEqual(merged, []);
@@ -1662,6 +1668,149 @@ test("a look without news on GitHub starts only a few Git processes, also with m
   assert.deepEqual((await look()).merged, ["T1"]);
   await bare("symbolic-ref", "HEAD", `refs/heads/${tasks[2].branch}`);
   assert.deepEqual((await look()).merged, ["T1", "T2", "T3"]); // The work of one person stands on their earlier work.
+});
+
+/** Ana has T1 to T20 done, each on its own branch. The first ones are in the main branch, with a merge or a squash. T21 needs the last two. */
+async function manyFinished() {
+  const { a, clone, bare } = await repo();
+  const git = a.git, names = Array.from({ length: 20 }, (_, index) => `f${index + 1}`);
+  await a.act("join", { name: "Ana" });
+  await a.plan({ tasks: [...names.map((name) => task("Ana", name)), task("Ana", "last", ["T19", "T20"])] });
+  let team = await a.read();
+  const branches = [];
+  for (const [index, name] of names.entries()) {
+    const id = `T${index + 1}`, from = Date.now() - 60_000;
+    team = start(team, "Ana", id, from);
+    const { branch } = findTask(team, id);
+    await git("switch", "-qc", branch, "main");
+    const commit = await a.commit(name);
+    team = finish(team, "Ana", id, { note: "Ready", changed: [name], commit }, from);
+    branches.push(branch);
+    if (index >= 14) continue;
+    await git("switch", "-q", "main");
+    await git("merge", "-q", ...(index % 2 ? ["--squash", branch] : ["--no-ff", "--no-edit", branch]));
+    if (index % 2) await git("commit", "-qm", `Squash ${id}`);
+  }
+  await git("push", "-q", "origin", "main", ...branches);
+  await a.update(() => team, "Twenty finished tasks");
+  return { a, clone, bare };
+}
+
+test("with twenty finished tasks, a start and an end need few Git processes and one look at GitHub", async (t) => {
+  const { a } = await manyFinished();
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() }); // The clock stands still, so a slow computer does not lose the short memory.
+  await a.view(); // An assistant looks at the board first, and Runthrough remembers what it learns about commits.
+  const begun = await traced(() => a.startTask("T21"));
+  assert.ok(begun.runs.length <= 45, `${begun.runs.length} processes:\n${begun.runs.join("\n")}`);
+  // T1 to T14 are in the main branch. The branches of T15 to T20 are not, and T21 gets all of them, in the order of the plan.
+  const commits = (await a.read()).tasks.slice(14, 20).map(({ commit }) => `git merge --no-edit ${commit}`);
+  assert.deepEqual(begun.answer.commands.slice(2), commits);
+  await a.follow(begun.answer.commands);
+  await a.commit("last");
+  await a.git("push", "-q", "origin", begun.answer.task.branch);
+  const ended = await traced(async () => {
+    const { team, look, others, unplanned } = await a.finishTask({ task: "T21", note: "Ready." });
+    return { strays: [others, unplanned], view: await a.view(team, { found: look }) };
+  });
+  assert.deepEqual(ended.answer.strays, [[], []]); // The branch has the files of six other tasks, but it did not change them itself.
+  assert.deepEqual(ended.answer.view.merged, Array.from({ length: 14 }, (_, index) => `T${index + 1}`));
+  // It was more than 500, when each finished task was compared with each other one.
+  assert.ok(ended.runs.length <= 100, `${ended.runs.length} processes:\n${ended.runs.join("\n")}`);
+  assert.deepEqual(asksGitHub(ended.runs), ["fetch", "ls-remote", "ls-remote", "push"]); // The project and the branches, one time each.
+});
+
+test("the own work of a task is the same, in whatever order Git names the finished branches", async () => {
+  const { a } = await repo();
+  const git = a.git, on = async (branch, from, ...files) => {
+    await git("switch", "-qc", branch, from);
+    for (const file of files) await a.commit(file, `${branch} ${file}\n`);
+    return git("rev-parse", "HEAD");
+  };
+  // Two and three stand on one. All others change the same file, so a person has to choose.
+  const one = await on("one", "main", "a", "both"), two = await on("two", "one", "b"), three = await on("three", "one", "c", "both"), four = await on("four", "main", "d", "both");
+  await on("mine", "two");
+  for (const other of [three, four]) await git("merge", "-q", "--no-edit", "-X", "ours", other);
+  await a.commit("own");
+  await git("push", "-q", "origin", "one", "two", "three", "four", "mine");
+  const finished = Object.entries({ one, two, three, four }).map(([branch, commit], index) => ({ id: `T${index + 1}`, owner: "Ana", branch, commit }));
+  const mine = { id: "T9", owner: "Ana", branch: "mine", files: ["own"] };
+  /** The files of the task, and the versions that Runthrough put together for it. `turn` changes the order in the answer of Git. */
+  async function look(turn, tasks) {
+    const real = openRepository(a.folder), merges = [];
+    const spy = Object.assign(async (args, options) => {
+      if (args[0] === "merge-tree" && args.includes("--name-only") && args.at(-1) !== mine.commit) merges.push(args.at(-1));
+      const answer = await real(args, options);
+      return args.includes("--independent") ? turn(answer.split("\n")).join("\n") : answer;
+    }, { troubles: 0 });
+    return { files: (await openBranches(spy).pushedWork(mine, [], tasks)).files, merges };
+  }
+  const same = (rows) => rows, back = (rows) => rows.reverse();
+  const first = await look(same, finished);
+  assert.deepEqual(first.files, ["own"]);
+  assert.deepEqual(first.merges, [three, four]); // On top of two, in the order of the tasks. One is inside two and three.
+  assert.deepEqual(await look(back, finished), first);
+  assert.deepEqual((await look(same, [...finished, ...finished])).files, ["own"]); // The same commit two times.
+});
+
+test("two looks at the same moment ask GitHub one time, and a slow old look never hides a newer one", async () => {
+  const { a } = await repo();
+  await a.git("switch", "-qc", "t1-a");
+  const commit = await a.commit("a"), tasks = [{ id: "T1", owner: "Ana", branch: "t1-a", commit }];
+  await a.git("push", "-q", "origin", "t1-a");
+  const real = openRepository(a.folder);
+  let looks = 0, hold = null;
+  const spy = Object.assign(async (args, options) => {
+    const isLook = args.includes("--symref"), wait = hold;
+    if (isLook) { looks += 1; hold = null; }
+    const answer = await real(args, options);
+    if (isLook) await wait;
+    return answer;
+  }, { troubles: 0 });
+  const branches = openBranches(spy), recent = { maxAge: 20_000 };
+  const both = await Promise.all([branches.merged(tasks), branches.merged(tasks, recent)]);
+  assert.deepEqual([looks, ...both.map(({ commits }) => commits.size)], [1, 0, 0]);
+
+  let go;
+  hold = new Promise((resolve) => { go = resolve; });
+  const old = branches.merged(tasks); // It has the answer from before the merge, and it gets no further.
+  while (looks < 2) await new Promise((resolve) => setTimeout(resolve, 5));
+  await new Promise((resolve) => setTimeout(resolve, 1000)); // Its question to GitHub ended.
+  await a.git("push", "-q", "origin", "t1-a:main");
+  assert.equal((await branches.merged(tasks)).commits.size, 1);
+  go();
+  assert.equal((await old).commits.size, 0);
+  assert.equal((await branches.merged(tasks, recent)).commits.size, 1);
+  assert.equal(looks, 3);
+});
+
+test("the page looks at the branches one time for a message, and again after each other action", async (t) => {
+  const { a, clone } = await repo();
+  assert.equal(asksGitHub((await traced(() => a.view())).runs).includes("fetch"), false); // No task has a branch yet.
+  await a.act("join", { name: "Ana" });
+  await a.plan({ tasks: [task("Ana", "a"), task("Ana", "b")] });
+  const { commands, task: { branch } } = await a.startTask("T1");
+  await a.follow(commands);
+  await a.commit("a");
+  await a.git("push", "-q", "origin", branch);
+  await a.finishTask({ task: "T1", note: "Ready." });
+  // A new session, for example after a restart: the copy knows the branch, so both questions start together.
+  const fresh = await traced(() => openSession(a.folder).view());
+  assert.deepEqual(asksGitHub(fresh.runs), ["fetch", "ls-remote", "ls-remote"]);
+
+  const { server, url } = await serve(0, a.folder);
+  t.after(() => server.close());
+  const project = projectKey(a.folder), headers = { "X-Runthrough": "1", "X-Runthrough-Project": project, "Content-Type": "application/json" };
+  const act = async (body) => (await fetch(`${url}api/team`, { method: "POST", headers, body: JSON.stringify(body) })).json();
+  assert.deepEqual((await (await fetch(`${url}api/team`)).json()).merged, []);
+  const b = await clone("Ben");
+  await b.git("push", "-q", "origin", `origin/${branch}:main`);
+  const said = await traced(() => act({ do: "say", text: "Hello" }));
+  assert.equal(said.answer.team.messages.at(-1).text, "Hello");
+  assert.equal(asksGitHub(said.runs).includes("fetch"), false, said.runs.join("\n"));
+  // Any other action gives the newest board, and a message after it does not go back to the old one.
+  const due = await act({ do: "due", at: Date.now() + 3600_000 });
+  assert.deepEqual([due.problem, due.merged], [undefined, ["T1"]]);
+  assert.deepEqual((await act({ do: "say", text: "Merged" })).merged, ["T1"]);
 });
 
 test("a change on top of an old look keeps the change of another person, and an old look never refuses", async () => {
