@@ -58,12 +58,19 @@ header nav a:not(.button):hover, footer a:hover { text-decoration: underline; te
 .hero { padding-top: clamp(2.5rem, 11svh, 8rem); }
 .hero:focus { outline: 0; }
 .hero p:not(.actions) { max-width: 21em; margin-top: 1.9rem; font-size: clamp(1.15rem, 1.7vw, 1.45rem); line-height: 1.4; font-weight: 600; }
+.whole { display: inline-block; } /* This sentence starts a new line, or it stays complete in the last one. */
 .actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 2.1rem; }
 
 .button { display: inline-flex; align-items: center; min-height: 3.6rem; padding: 0 1.8rem; border-radius: 99px; border: 0; font: 800 1.125rem Figtree, Before, system-ui, sans-serif; white-space: nowrap; text-decoration: none; cursor: pointer; background: var(--ink); color: #fff; transition: transform .25s var(--spring), box-shadow .25s; }
 .button:hover { transform: translateY(-3px); box-shadow: 0 8px 0 -1px rgb(27 20 48 / .2); }
 .button:active { transform: translateY(1px) scale(.98); box-shadow: none; }
 .button.plain { background: var(--cream); color: var(--ink); }
+/* A phone or a tablet has no terminal, so it cannot start a team. */
+.button.touch { display: none; }
+@media (hover: none) and (pointer: coarse) {
+  .button.touch { display: inline-flex; }
+  .button.keys { display: none; }
+}
 .button.small { min-height: 2.75rem; padding: 0 min(1.2rem, 4vw); font-size: min(1rem, 4.1vw); }
 
 /* ---------- Parts ---------- */
@@ -71,14 +78,15 @@ header nav a:not(.button):hover, footer a:hover { text-decoration: underline; te
 .part:not(.last, #top) .in { display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(1.75rem, 4.5svh, 3.5rem); align-content: center; min-height: max(100svh, clamp(48rem, 25rem + 34.75vw, 56.25rem)); padding-block: clamp(2.5rem, max(8svh, 3rem + 1.65vw), 5rem); justify-items: start; }
 .sky:not(#top) .in { padding-bottom: 5.75rem; }
 .part:not(.last, #top) .in.right { padding-left: min(46%, 41.8rem); } /* It counts from the window, but the words stop at 80rem. */
+.cream:not(#top) .in { gap: 1.4rem; padding-top: 7rem; } /* Its words start under the track. */
 .words { width: min(38rem, 100%); }
-.words p { max-width: 25em; margin-top: 1.4rem; font-size: clamp(1.1rem, 1.5vw, 1.3rem); }
+.words p { text-wrap: balance; max-width: 25em; margin-top: 1.4rem; font-size: clamp(1.1rem, 1.5vw, 1.3rem); }
 
 .marble { display: block; width: 2.5rem; aspect-ratio: 1; flex: none; }
 .sprites { position: absolute; width: 0; height: 0; }
 
 .card { width: min(33rem, 100%); padding: 1.6rem; border-radius: 28px; background: #fff; box-shadow: 0 24px 60px -24px rgb(20 60 100 / .45); }
-.paste { font-size: 1.05rem; }
+.paste { font-size: 1.05rem; text-wrap: balance; }
 .split { display: flex; align-items: center; gap: .5rem; margin: 1.1rem 0 .8rem; font-weight: 800; }
 .split output { min-width: 1.1em; text-align: center; font-size: 1.4rem; font-weight: 900; }
 .split button { width: 2.75rem; height: 2.75rem; border: 0; border-radius: 50%; background: var(--ink); color: #fff; font: 800 1.4rem/1 Figtree, Before, sans-serif; cursor: pointer; transition: transform .25s var(--spring); }
@@ -91,11 +99,23 @@ header nav a:not(.button):hover, footer a:hover { text-decoration: underline; te
 .plan li i { margin-left: auto; white-space: nowrap; font-style: normal; font-weight: 700; font-variant-numeric: tabular-nums; }
 .red { --c: #ff4b2b; } .blue { --c: #2b3bff; } .green { --c: #00a86b; } .pink { --c: #ff6fbf; } .amber { --c: #ff9f0a; } .teal { --c: #12b5cb; }
 
-.crew { display: flex; gap: clamp(.5rem, 1.6vw, 2.2rem); }
-.crew li { display: grid; justify-items: center; line-height: 1.3; white-space: nowrap; }
-.crew .marble { width: clamp(3.4rem, 8vw, 7.5rem); margin-bottom: .8rem; transition: transform .45s var(--spring); }
-.crew li:hover .marble { transform: translateY(-16px) rotate(-10deg); }
-.crew b { font-size: 1.25rem; font-weight: 800; }
+/* As the lanes and the tube of the page Build in the app. */
+.board { display: grid; grid-template-columns: minmax(0, 1fr) auto; width: min(33rem, 100%); }
+.crew { display: grid; gap: .4rem; padding-block: .55rem; }
+.crew li { display: flex; align-items: center; margin-right: -2rem; padding: .3rem 2.6rem .3rem .3rem; border-radius: 99px 0 0 99px; background: var(--c); }
+.crew .marble { width: 2.9rem; margin-right: .5rem; border-radius: 50%; box-shadow: 0 0 0 3px var(--cream); transition: transform .45s var(--spring); }
+.crew li:hover .marble { transform: rotate(-14deg) scale(1.12); }
+.crew p { flex: 1; min-width: 0; padding: .3rem 3rem .35rem 1.2rem; border-radius: 99px; background: #fff; font-size: 1.05rem; line-height: 1.25; }
+.crew b, .crew span { display: block; }
+.crew b { font-weight: 800; }
+.crew i { flex: none; width: 1.5rem; height: 1.5rem; margin: 0 .9rem 0 -2.4rem; border: 2.5px solid var(--ink); border-radius: 50%; }
+.crew .now { background: linear-gradient(90deg, var(--ink) 50%, #0000 50%); }
+.crew .waits { border-style: dotted; }
+.done, .need li::before { background: var(--ink) url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="m4.5 8.3 2.4 2.4 4.6-5" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>') center / 1.4rem; }
+.tube { position: relative; display: grid; gap: .4rem; align-content: space-between; padding: .7rem; border-radius: 99px; background: var(--ink); }
+.tube > * { width: 2.5rem; height: 2.5rem; border-radius: 50%; }
+.tube i { box-shadow: inset 0 0 0 2.5px rgb(255 255 255 / .28); }
+.board > a { justify-self: start; padding-block: .5rem; font-weight: 800; text-underline-offset: 4px; }
 
 .chat { display: grid; gap: .8rem; width: min(35rem, 100%); }
 .chat li { display: flex; gap: .7rem; align-items: end; }
@@ -118,7 +138,12 @@ code { font: 600 .92em ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
 .last { min-height: max(118svh, min(73.75vw, 66.4rem)); }
 .last .in { padding-top: max(21svh, min(13.1vw, 11.8rem)); }
 .last h2 { font-size: clamp(3.6rem, 10vw, 9.5rem); }
-.need { max-width: 27em; margin-top: 1.4rem; }
+.need { max-width: 27em; margin-top: 1.6rem; }
+#need { scroll-margin-top: 6rem; }
+.need h3 { font-size: 1.3rem; font-weight: 900; letter-spacing: -.02em; }
+.need ul { display: grid; gap: .5rem; margin-top: .7rem; font-weight: 600; }
+.need li { position: relative; padding-left: 2.1rem; text-wrap: balance; }
+.need li::before { position: absolute; left: 0; top: .05rem; width: 1.4rem; height: 1.4rem; border-radius: 50%; content: ""; }
 .last footer { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem 2rem; padding-bottom: 1.6rem; font-size: 1rem; font-weight: 600; }
 footer nav { display: flex; flex-wrap: wrap; gap: .5rem 1.6rem; }
 footer a { margin-block: -.25rem; padding-block: .25rem; text-decoration: none; } /* Easier to press, and the lines stay in their place. */
@@ -152,16 +177,13 @@ footer a { margin-block: -.25rem; padding-block: .25rem; text-decoration: none; 
   .hero { padding-top: 2.2rem; }
   .part:not(.last, #top) .in { min-height: 0; padding-block: 3.5rem 17.5rem; }
   .part:not(.last, #top) .in.right { padding-left: 0; }
-  .crew { justify-content: space-between; width: 100%; }
-  .crew .marble { width: min(17vw, 7.5rem); }
-  .crew b { font-size: 1.05rem; }
-  .crew span { font-size: min(.9rem, 3.7vw); }
+  .cream:not(#top) .in { gap: clamp(1.75rem, 4.5svh, 3.5rem); }
   .card { padding: 1.15rem; border-radius: 24px; }
   .plan li { display: grid; grid-template-columns: auto 1fr auto; gap: 0 .7rem; padding-right: 1.1rem; border-radius: 26px; line-height: 1.3; }
   .plan li .marble { grid-row: span 2; }
   .plan li span { grid-area: 2 / 2 / auto / span 2; }
   .plan li i { grid-area: 1 / 3; }
-  .last { padding-bottom: 34rem; min-height: 0; }
+  .last { padding-bottom: 36rem; min-height: 0; }
   .fall { width: 135%; margin-left: -35%; }
   .last .in { padding-top: 6rem; }
   .last footer { padding-bottom: 1.2rem; font-size: .95rem; }
@@ -172,10 +194,17 @@ footer a { margin-block: -.25rem; padding-block: .25rem; text-decoration: none; 
   .cream .w1 { --x: 160; --y: 12 } .cream .w2 { --x: 50; --y: 10 }
   .rose .w1 { --x: -60; top: 1rem } .rose .w2 { --x: -60; --y: 14 } .rose .w3 { --x: 50; --y: 10 }
   .ink .w1 { --x: 160; top: 0 } .ink .w2 { --x: 160; --y: 14 } .ink .w3 { --x: 50; --y: 10 }
-  .last .w1 { --x: -60; top: 1rem } .last .w2 { --x: -60; --y: 28.5 } .last .w3 { --x: 68; --y: 28.5 } .last .w4 { --x: 58; --y: 18 }
+  .last .w1 { --x: -60; top: 1rem } .last .w2 { --x: -60; --y: 30.5 } .last .w3 { --x: 68; --y: 30.5 } .last .w4 { --x: 58; --y: 20.5 }
 }
 
 @media (max-width: 30rem) {
+  .hero h1 { font-size: 12.9vw; } /* Each of its two sentences keeps one line. */
+  .crew p { padding: .3rem min(.9rem, 3.4vw) .35rem; font-size: min(1rem, 4.1vw); }
+  .crew i { display: none; }
+  .crew li { padding-right: 2.4rem; }
+  .crew .marble { width: 2.8rem; margin-right: .4rem; }
+  .tube { padding: .55rem; }
+  .tube > * { width: 2.2rem; height: 2.2rem; }
   .actions .button { flex: 1 1 auto; justify-content: center; padding: 0 1rem; }
   .plan li { padding-right: .9rem; }
   .plan li span { font-size: 1rem; }

@@ -201,7 +201,7 @@ function build() {
   sun.shadow.mapSize.setScalar(wide < 700 ? 1024 : 2048);
 
   // A larger team gets narrower lanes, so that the ribbon keeps its place on the page.
-  width = Math.min(0.62, Math.max(0.27, wide / 2320)) * (people > 4 ? 4.4 / people : 1);
+  width = Math.min(0.62, Math.max(0.34, wide / 2320)) * (people > 4 ? 4.4 / people : 1);
   const half = people * width / 2, groove = width * 0.44, deep = width * 0.36, size = width * 0.42;
   const marks = [...document.querySelectorAll(".way")].map((mark) => {
     const { left, top } = mark.getBoundingClientRect();
@@ -231,7 +231,7 @@ function build() {
   const each = Math.round((way.length + fall.far) / EVERY);
   fall.wait = (way.length + fall.far) / (each * people - 1);
   const order = [0, 3, 1, 4, 2, 5].filter((lane) => lane < people); // They come to the bowl one after the other.
-  rolling = Array.from({ length: each * people }, (_, i) => Object.assign(makeMarble(order[i % people]), { at: i / people / each, hop: isStill() ? 0 : 0.9 }));
+  rolling = Array.from({ length: each * people }, (_, i) => Object.assign(makeMarble(order[i % people]), { at: i / people / each, hop: isStill() ? 0 : Math.min(0.9, width * 1.5) }));
   // A heap of two layers, as balls lie in a box, so that no marble is in another one. The middle is free for the marbles from the track.
   resting = [];
   const step = size * 2.04, room = (r * 0.91 - size) / step;

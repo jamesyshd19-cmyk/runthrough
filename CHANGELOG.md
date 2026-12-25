@@ -10,6 +10,13 @@ More AIs with one choice:
 - It finds an opencode that is too old, and a different program with the name `grok`, before it changes anything.
 - An entry with a fixed alpha version, such as `#v0.4.0-alpha.1`, counts as a Runthrough entry.
 
+A clearer website:
+
+- The first sentence says which AIs you can use, and the website shows the lanes of the Build page.
+- “What you need” is a short list.
+- On a phone, the title has two lines, the marbles are larger, and the buttons lead to things that a phone can do. “Send me the link” sends the app to your computer.
+- The example plan is fair for six friends too.
+
 ## 0.4.0-alpha.1
 
 A new look:

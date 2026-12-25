@@ -41,6 +41,7 @@ page("a visitor changes the size of the team and stops the marbles", async (open
   assert.equal(await p.evaluate("document.activeElement.id"), "fewer");
   for (let i = 0; i < 4; i++) await p.click("#more");
   assert.equal((await names()).length, 6);
+  assert.deepEqual(await times(), Array(6).fill("30 min")); // The parts are fair for a large team too.
   assert.equal(await isOff("more"), true);
   await p.click("#stop");
   assert.equal(await p.evaluate('document.getElementById("stop").getAttribute("aria-pressed")'), "true");
@@ -97,6 +98,18 @@ page("every link of the page goes to a place that is there", async (open) => {
     assert.ok(titles.includes(place), link);
   }
   assert.ok(links.some((link) => link.endsWith("app/#start")) && links.some((link) => link.endsWith("app/#install")));
+});
+
+page("on a phone, the buttons lead only to things that a phone can do", async (open) => {
+  const p = await visit(open, () => { navigator.share = async ({ url }) => { window.shared = url; }; });
+  const buttons = () => p.evaluate('[...document.querySelectorAll("a.button")].filter((button) => button.checkVisibility()).map((button) => button.textContent)');
+  assert.deepEqual(await buttons(), ["Try the example", "Start a team", "What you need", "Start a team", "Install the app"]);
+  await p.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await p.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+  await until(async () => (await buttons()).join() === "Try the example,What you need,Try the example,Send me the link", "A phone has other buttons");
+  await p.click("#send");
+  assert.equal(await p.evaluate("window.shared"), `${p.url}app/#start`);
+  assert.equal(await p.evaluate("location.pathname"), "/");
 });
 
 page("without 3D the page has one still marble, and with less motion it has no button to stop", async (open) => {
@@ -162,9 +175,9 @@ const resize = async (p, width, height) => {
 /** The words, names and buttons that the marble run goes behind, on the whole page. It looks at the real picture. */
 const onTrack = async (y) => {
   const run = document.getElementById("run"), copy = document.createElement("canvas"), pen = copy.getContext("2d", { willReadFrequently: true });
-  const words = [...document.querySelectorAll(".part .in :is(h1, h2, p, a, b, button, .crew span)")].filter((part) => part.checkVisibility());
+  const words = [...document.querySelectorAll(".part .in :is(h1, h2, h3, p, a, b, button, .crew span, .need li, .tube)")].filter((part) => part.checkVisibility());
   const boxes = (part) => {
-    if (part.matches(".button, button, .chat p")) return [part.getBoundingClientRect()];
+    if (part.matches(".button, button, .chat p, .tube")) return [part.getBoundingClientRect()];
     const text = document.createRange();
     text.selectNodeContents(part);
     return [...text.getClientRects()];
@@ -194,14 +207,16 @@ const onTrack = async (y) => {
 };
 
 // One test for each size, with its own time: a computer without a graphics card needs more than a second for each picture.
-for (const [width, height] of [[1280, 720], [1366, 640], [1440, 789], [844, 390], [390, 844]]) {
-  page(`no words, names or buttons lie on the track at ${width}x${height}`, async (open) => {
+for (const [width, height, people = 4] of [[1024, 768], [1280, 720], [1366, 640], [1440, 789], [1440, 900], [844, 390], [390, 844], [320, 640, 6]]) {
+  page(`no words, names or buttons lie on the track at ${width}x${height} with ${people} friends`, async (open) => {
     const p = controls(await open(undefined, "about:blank"));
     await p.send("Page.bringToFront");
     await p.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
     await p.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
     await p.go(p.url);
     await until(() => p.evaluate('document.getElementById("stop").hasAttribute("aria-pressed")'), "The marble run did not start", 60_000);
+    for (let i = 4; i < people; i++) await p.click("#more");
+    await p.evaluate("new Promise((done) => setTimeout(done, 400))"); // The card is higher now, so the page builds the run once more.
     const end = await p.evaluate("document.documentElement.scrollHeight - innerHeight");
     for (let y = 1; y <= end; y = y < end ? Math.min(end, y + Math.round(height / 2)) : end + 1) {
       assert.deepEqual(await p.evaluate(`(${onTrack})(${y})`), [], `at ${y}`);

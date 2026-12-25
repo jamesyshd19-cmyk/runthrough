@@ -3,7 +3,7 @@
 // ---------- One plan for a team of any size ----------
 
 // The longest first, in minutes.
-const TASKS = [["Send the message", 45], ["Read the sensor", 45], ["Build the page", 30], ["Save the values", 30], ["Draw the chart", 15], ["Film a backup", 15]];
+const TASKS = [["Send the message", 30], ["Read the sensor", 30], ["Build the page", 30], ["Save the values", 30], ["Add a chart", 15], ["Test the alarm", 15], ["Draw a logo", 15], ["Film a backup", 15]];
 const TEAM = [["Ana", "red"], ["Ben", "blue"], ["Chloe", "green"], ["Dev", "pink"], ["Eli", "amber"], ["Fay", "teal"]];
 const svg = (name) => {
   const picture = document.createElementNS("http://www.w3.org/2000/svg", "svg"), use = document.createElementNS("http://www.w3.org/2000/svg", "use");
@@ -65,6 +65,15 @@ broke.addEventListener("click", () => {
 });
 document.getElementById("broke").replaceWith(broke); // Without JavaScript, the link to the example stays.
 broke.id = "broke";
+
+// ---------- A phone sends the link to a computer ----------
+
+const send = document.getElementById("send");
+send.addEventListener("click", (event) => {
+  if (!navigator.share) return; // The link goes to the app, and its window has a button that copies the link.
+  event.preventDefault();
+  navigator.share({ title: "Runthrough", url: send.href }).catch((error) => { if (error.name !== "AbortError") location.assign(send.href); });
+});
 
 // The browser gets the files of the run early, but 3D is slow to start. So it starts after the page showed its words. Without 3D in the browser, one marble looks at the visitor.
 requestAnimationFrame(() => setTimeout(() => {

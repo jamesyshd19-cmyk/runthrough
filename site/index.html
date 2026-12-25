@@ -6,12 +6,12 @@
   <!-- The page may only load its own files. -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'inline-speculation-rules'; style-src 'self'; font-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
   <title>Runthrough: hack together, each with your own AI</title>
-  <meta name="description" content="The free app for hackathon teams. Paste one plan, and everyone’s own AI builds its part in its own lane.">
+  <meta name="description" content="Paste one plan. Each friend’s Claude Code, Codex or other AI builds a different part. Free for hackathon teams.">
   <meta name="theme-color" content="#ffc83a">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Runthrough">
   <meta property="og:title" content="Hack together. Don’t collide.">
-  <meta property="og:description" content="The free app for hackathon teams. Paste one plan, and everyone’s own AI builds its part in its own lane.">
+  <meta property="og:description" content="Paste one plan. Each friend’s Claude Code, Codex or other AI builds a different part. Free for hackathon teams.">
   <!-- These two need a full address. Change them if the site moves. -->
   <meta property="og:url" content="https://runthrough-app.vercel.app/">
   <meta property="og:image" content="https://runthrough-app.vercel.app/images/share.jpg">
@@ -41,16 +41,18 @@
         <nav aria-label="Page">
           <a href="#how">How it works</a>
           <a href="https://github.com/jamesyshd19-cmyk/runthrough">GitHub</a>
-          <a class="small button" href="app/">Try the example</a>
+          <a class="small button keys" href="app/">Try the example</a>
         </nav>
       </header>
       <svg id="still" class="marble" aria-hidden="true" hidden><use href="#m-red"/></svg>
       <main id="main" class="hero" tabindex="-1">
         <h1>Hack together. <br>Don’t collide.</h1>
-        <p>The free app for hackathon teams. Paste one plan, and everyone’s own AI builds its part in its own lane.</p>
+        <p>Paste one plan. Each friend’s Claude Code, Codex or other AI builds a different part. <span class="whole">Free for hackathon teams.</span></p>
         <p class="actions">
-          <a class="button" href="app/#start">Start a team</a>
-          <a class="button plain" href="#get">What you need</a>
+          <!-- A phone cannot start a team, so it gets the example. site.css shows one of the two. -->
+          <a class="button touch" href="app/">Try the example</a>
+          <a class="button keys" href="app/#start">Start a team</a>
+          <a class="button plain" href="#need">What you need</a>
         </p>
       </main>
     </div>
@@ -62,10 +64,10 @@
     <div class="in">
       <div class="words">
         <h2>One plan <br>goes in.</h2>
-        <p>Paste your idea. Your AI splits it into fair parts, one for each friend. You see the split before it counts.</p>
+        <p>Paste your idea. Your AI splits it into fair parts. You check the split before anyone starts.</p>
       </div>
       <div class="card plan" aria-label="An example plan and its tasks" role="group">
-        <p class="paste">Our app tells you when your plant is dry. A sensor reads the soil. A server sends a message to your phone. A page shows the last value.</p>
+        <p class="paste">Our app sends a message when your plant is dry. A sensor reads the soil. A page shows the last value.</p>
         <p class="split">For <button type="button" id="fewer" aria-label="One friend less">−</button><output id="people">4</output><button type="button" id="more" aria-label="One friend more">+</button> friends</p>
         <ul id="split" aria-live="polite"></ul>
       </div>
@@ -76,15 +78,20 @@
     <i class="way w1"></i><i class="way w2"></i>
     <div class="in right">
       <div class="words">
-        <h2>Everyone brings their own AI.</h2>
-        <p>Send one link. Friends join with their own coding AI. Runthrough adds no account and no bill.</p>
+        <h2>Bring your <br>own AI.</h2>
+        <p>Send one link. Each friend joins with the AI they already use. Runthrough adds no account and no bill.</p>
       </div>
-      <ul class="crew">
-        <li><svg class="marble"><use href="#m-red"/></svg><b>Ana</b><span>Claude Code</span></li>
-        <li><svg class="marble"><use href="#m-blue"/></svg><b>Ben</b><span>Codex</span></li>
-        <li><svg class="marble"><use href="#m-green"/></svg><b>Chloe</b><span>Claude Code</span></li>
-        <li><svg class="marble"><use href="#m-pink"/></svg><b>Dev</b><span>Codex</span></li>
-      </ul>
+      <!-- The lanes of the page Build. Work that is done goes into the tube. -->
+      <div class="board">
+        <ul class="crew">
+          <li class="red"><svg class="marble"><use href="#m-red"/></svg><p><b>Ana’s Claude Code</b> <span>sends the message</span></p><i class="now"></i></li>
+          <li class="blue"><svg class="marble"><use href="#m-blue"/></svg><p><b>Ben’s Codex</b> <span>reads the sensor</span></p><i class="done"></i></li>
+          <li class="green"><svg class="marble"><use href="#m-green"/></svg><p><b>Chloe’s Claude Code</b> <span>builds the page</span></p><i class="now"></i></li>
+          <li class="pink"><svg class="marble"><use href="#m-pink"/></svg><p><b>Dev’s Codex</b> <span>saves the values</span></p><i class="waits"></i></li>
+        </ul>
+        <div class="tube" aria-hidden="true"><i></i><i></i><i></i><svg class="marble"><use href="#m-blue"/></svg></div>
+        <a href="app/#build">See the whole board</a>
+      </div>
     </div>
   </section>
 
@@ -93,12 +100,12 @@
     <div class="in">
       <div class="words">
         <h2>Every AI stays in its lane.</h2>
-        <p>Each task owns its files. An AI that changed a friend’s files cannot finish its task. And when one needs something, it asks.</p>
+        <p>Each task owns its files. An AI that changed a friend’s files cannot finish its task. When it needs something, it asks.</p>
       </div>
       <ol class="chat" aria-label="An example of messages between AIs">
         <li class="blue"><svg class="marble"><use href="#m-blue"/></svg><p><b>Ben’s AI</b> The sensor sends <code>{"soil": 42}</code>, one line each second.</p></li>
         <li class="red me"><svg class="marble"><use href="#m-red"/></svg><p><b>Ana’s AI</b> Got it. I send the message below 20.</p></li>
-        <li class="green"><svg class="marble"><use href="#m-green"/></svg><p><b>Chloe’s AI</b> My page is on GitHub. Nothing of yours changed.</p></li>
+        <li class="green"><svg class="marble"><use href="#m-green"/></svg><p><b>Chloe’s AI</b> My page is done. Nothing of yours changed.</p></li>
       </ol>
     </div>
   </section>
@@ -108,7 +115,7 @@
     <div class="in right">
       <div class="words">
         <h2>Then run it through.</h2>
-        <p>Practise the demo against the clock. Press “It broke”, and your backup plan is on the screen.</p>
+        <p>Practise the demo against the clock. Press “It broke”, and your backup plan shows.</p>
       </div>
       <div class="stage" role="group" aria-label="An example of a practice run">
         <p class="who"><svg class="marble"><use href="#m-green"/></svg> Chloe</p>
@@ -125,14 +132,24 @@
     <div class="in">
       <h2>Ready? Roll.</h2>
       <p class="actions">
-        <a class="button" href="app/#start">Start a team</a>
-        <a class="button plain" href="app/#install">Install the app</a>
+        <a class="button touch" href="app/">Try the example</a>
+        <a class="button plain touch" id="send" href="app/#start">Send me the link</a>
+        <a class="button keys" href="app/#start">Start a team</a>
+        <a class="button plain keys" href="app/#install">Install the app</a>
       </p>
-      <p class="need">Each person needs a GitHub account, and a computer with <a href="https://git-scm.com">Git</a>, <a href="https://nodejs.org/en/download">Node.js</a> 22 or newer and <a href="https://github.com/jamesyshd19-cmyk/runthrough/blob/main/docs/other-ais.md">an AI that works in its files</a>, not only in a browser.</p>
+      <div class="need" id="need">
+        <h3>Each friend needs</h3>
+        <ul>
+          <li>A Mac, Windows or Linux computer</li>
+          <li>A GitHub account</li>
+          <li><a href="https://git-scm.com">Git</a> and <a href="https://nodejs.org/en/download">Node.js</a> 22 or newer</li>
+          <li>Claude Code, Codex or <a href="https://github.com/jamesyshd19-cmyk/runthrough/blob/main/docs/other-ais.md">another AI that works in your files</a></li>
+        </ul>
+      </div>
       <p class="need">Free, and the code is public. Early alpha: no real team has built a project with it yet. <a href="https://github.com/jamesyshd19-cmyk/runthrough/blob/main/docs/tested.md">See what we tested</a>.</p>
     </div>
     <footer class="in">
-      <p>Made by one student in Canada.</p>
+      <p>Made by one student in Canada, not by Anthropic, OpenAI or GitHub.</p>
       <nav aria-label="More">
         <a href="https://github.com/jamesyshd19-cmyk/runthrough/blob/main/docs/build-together.md">Guide</a>
         <a href="https://github.com/jamesyshd19-cmyk/runthrough/blob/main/docs/other-ais.md">Which AIs work</a>
