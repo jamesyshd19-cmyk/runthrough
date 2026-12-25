@@ -213,7 +213,7 @@ function headline(team, me, { merged = [], main = "", inside = [], pushed = {} }
   const done = team.tasks.filter((task) => task.state === "done").length;
   if (main && isAllMerged(team, merged)) return `All ${done} tasks are done, and the main branch has all the code. Tell the user to get it with: git switch ${main} and then git pull. If there is work that is not committed, ask the user what to do with it first. Then try the whole project, ${DEMO}`;
   if (done === team.tasks.length && !merged) return `All ${done} tasks are done. GitHub did not say if the branches are merged. Call team_status in a minute to see it.`;
-  if (done === team.tasks.length) return `All ${done} tasks are done. The people merge these branches on GitHub in this order: ${branchesOf(openToMerge(team, merged, inside))}.${insideOf(inside)} Then they try the whole project. Then ${DEMO}`;
+  if (done === team.tasks.length) return `All ${done} tasks are done. The people merge these branches on GitHub in this order: ${branchesOf(openToMerge(team, merged, inside))}.${insideOf(inside)} If GitHub shows a conflict, ask the user first. Then switch to that branch, merge the main branch of GitHub into it, keep the work of both sides, test, commit and push. This needs no open_again. When all is merged, they try the whole project. Then ${DEMO}`;
   const early = merged ? mergeEarly(openToMerge(team, merged, inside), inside) : ""; // Without an answer of GitHub, nobody knows.
   const now = next ? `${next.state === "doing" ? "You work on" : "Next for you:"} ${titled(next)}.${takesLong(next)}`
     : !mine.length ? noTask(team, me, merged)

@@ -288,7 +288,7 @@ test("the assistant hears where work is: not committed, in other tasks, on one c
   assert.match(tried, /This branch also changes files of other tasks: “sensor\/a\.js” \(T1, Ana\)\. Tell the user, and tell the owner with send_message\./);
   assert.match(tried, /These files were in no task: “package\.json”\. Tell the user\./);
   await ben.call("start_task", { task: "T2" });
-  assert.match((await ben.call("finish_task", { task: "T2", note: "On paper", checked: "It runs", withoutCode: true })).text, /in this order: t3-try \(T3, Ben\)\. The work of T1 is in these branches already, so nobody merges it alone\. Then they/);
+  assert.match((await ben.call("finish_task", { task: "T2", note: "On paper", checked: "It runs", withoutCode: true })).text, /in this order: t3-try \(T3, Ben\)\. The work of T1 is in these branches already, so nobody merges it alone\. If GitHub shows a conflict/);
 
   // Everything is merged. Then Ana pushes a repair.
   git("true ben", "push", "-q", "origin", "HEAD:main");
@@ -361,7 +361,7 @@ test("the page on this computer reads the team, and other websites cannot", asyn
   assert.equal((await post({ do: "say", text: "Hi" }, { ...own, "Content-Type": "text/plain" })).status, 403);
   const { "X-Runthrough-Project": key, ...old } = own; // A window from before this rule does not say its project.
   assert.equal((await post({ do: "say", text: "Hi" }, old)).status, 409);
-  assert.match((await (await post({ do: "plan", tasks: [] })).json()).problem, /Ask your assistant/);
+  assert.match((await (await post({ do: "plan", tasks: [] })).json()).problem, /Ask your AI/);
   assert.equal((await (await post({ do: "say", text: "Hi from the page" })).json()).team.messages.at(-1).text, "Hi from the page");
   assert.equal((await (await post(null)).json()).ok, false);
 
@@ -505,7 +505,7 @@ test("a saved change counts, also when GitHub does not answer right after it", a
   // The board uses the look from the start of the same tool, so it knows the merges also now.
   assert.match(await finish("T3"), /All 3 tasks are done\. The people merge these branches on GitHub in this order: t1-data \(T1, Ana\)/);
   comeBack();
-  assert.match((await ana.call("team_status")).text, /All 3 tasks are done\. The people merge these branches on GitHub in this order: t1-data \(T1, Ana\)\. Then they try/);
+  assert.match((await ana.call("team_status")).text, /All 3 tasks are done\. The people merge these branches on GitHub in this order: t1-data \(T1, Ana\)\. If GitHub shows a conflict[^]*This needs no open_again\. When all is merged, they try/);
 });
 
 test("messages show at once and one time, and a mark that GitHub did not get only shows them again", async (t) => {

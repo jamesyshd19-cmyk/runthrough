@@ -89,7 +89,7 @@ function reasonOf(stderr) {
 export function explain(error, stderr) {
   // Only whole phrases of Git count. A branch can have the name "fix/connection", and a commit number can have 403 in it.
   if (error.killed) return "GitHub did not answer in 30 seconds. Check the connection, then try again.";
-  if (/not a git repository/i.test(stderr)) return "This folder is not a Git repository. Open your assistant in the team's repository.";
+  if (/not a git repository/i.test(stderr)) return "This folder is not a Git repository. Start your AI, or `runthrough open`, in the folder of your team's project.";
   if (/detected dubious ownership/i.test(stderr)) return "Git does not trust this folder, because another user of this computer owns it. Clone the repository again as yourself, or run `git status` here and do what Git says.";
   // The order matters. HTTPS says "unable to access" for a refused access too, and SSH ends each lost connection with "access rights".
   const reason = reasonOf(stderr), known = /^(permission to .* denied|(repository )?not found|repository not found|invalid username)/i.test(reason);
