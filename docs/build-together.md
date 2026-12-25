@@ -314,7 +314,7 @@ To remove the plan for the whole team, run `git push origin --delete refs/runthr
 | --- | --- |
 | Your AI does not know Runthrough | Start a new chat. Then run `claude mcp list` or `codex mcp list`. For a different AI, see [its guide](other-ais.md) |
 | The first start takes too long | The first download can be slow. Start your AI again |
-| The command ends at once and shows nothing | npm could not reach GitHub. Check your internet connection, and run the same command again |
+| The command ends after a few seconds and shows nothing | npm could not reach GitHub. Check your internet connection, and run the same command again |
 | `spawn git` and `ENOENT`, or "Git is not installed" | Install [Git](https://git-scm.com), open a new terminal window, and run the command again |
 | `EALLOWGIT`, or "Fetching packages of type git have been disabled" | The command is from an older invitation, and npm 12 does not start it. Write `--allow-git=root` after `npx`, and run it again. If the entry of your AI is old, run the join command again. If the old command is in the files of the project, use [`setup`](#connect-the-ai-of-everyone-at-once) again |
 | The first start fails in Claude Code on Windows | Use `cmd /c npx` in place of `npx` in the command |
