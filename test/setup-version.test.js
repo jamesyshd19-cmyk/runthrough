@@ -1,8 +1,8 @@
 // "runthrough setup" in a project that names an older version: it offers the one that runs now, and changes nothing else.
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough, Writable } from "node:stream";
@@ -58,13 +58,28 @@ test("setup offers nothing if the files name no version, and brings two differen
 test("setup changes both files or none", async () => {
   const { folder, read, setup } = project("locked", old, old), before = read();
   chmodSync(join(folder, files[1]), 0o444);
-  await assert.rejects(setup("y\n"), /^Error: Runthrough cannot write \.codex\/config\.toml \((EACCES|EPERM)\), so it changed nothing\. /);
+  await assert.rejects(setup("y\n"), /^Error: Runthrough cannot write \.codex\/config\.toml \((EACCES|EPERM)\)\. Nothing changed\. /);
   assert.deepEqual(read(), before);
-  chmodSync(join(folder, files[1]), 0o644);
+  assert.deepEqual([...readdirSync(folder), ...readdirSync(join(folder, ".codex"))].sort(), [".codex", ".git", ".mcp.json", "config.toml"]); // No copy stays.
+  chmodSync(join(folder, files[1]), 0o600);
+  await setup("y\n");
+  assert.deepEqual(readProjectFiles(folder).addresses, [own, own]);
+  if (process.platform !== "win32") assert.equal(statSync(join(folder, files[1])).mode & 0o777, 0o600); // The rights of a file stay.
   // A project without the files: the first one goes away again if there is no place for the second one.
   const empty = join(root, "empty");
   mkdirSync(empty);
   writeFileSync(join(empty, ".codex"), "a file, not a folder");
-  assert.throws(() => writeProjectFiles(empty, own), /changed nothing/);
+  assert.throws(() => writeProjectFiles(empty, own), /cannot write \.codex\/config\.toml \(EEXIST\)\. Nothing changed\./);
   assert.equal(existsSync(join(empty, files[0])), false);
+});
+
+test("a full disk cuts no settings of the person", { skip: process.platform === "win32" && "Windows has no limit for one file" }, () => {
+  const { folder, read } = project("full", old, old);
+  writeFileSync(join(folder, files[1]), `${read()[1]}[notes]\ntext = "${"x".repeat(3000)}"\n`);
+  const before = read(), program = `import { writeProjectFiles } from ${JSON.stringify(new URL("../scripts/team/connect.mjs", import.meta.url))}; writeProjectFiles(${JSON.stringify(folder)}, "${own}", { isUpdate: true });`;
+  // A file of this program can have only 1 or 2 KB here, as each shell counts it. The first of the two files still fits.
+  const { status, stderr } = spawnSync("sh", ["-c", 'ulimit -f 2; exec "$0" "$@"', process.execPath, "--input-type=module", "-e", program], { encoding: "utf8" });
+  assert.equal(status, 1);
+  assert.match(stderr, /cannot write \.codex\/config\.toml \(\w+\)\. Nothing changed\./);
+  assert.deepEqual(read(), before);
 });

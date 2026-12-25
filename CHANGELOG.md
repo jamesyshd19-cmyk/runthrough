@@ -38,7 +38,7 @@ Less waiting:
 - The marble run starts in small steps, so the page can answer a click at the same time. A key press in Demo draws only what changed.
 - The marbles are there again after your graphics card had a problem, for example after the computer was asleep. If the card does not come back, one still marble takes their place.
 - A change of a friend brings only this change to your computer. Before, it brought all old versions of the plan again, and a long project became slower and slower.
-- After the join command, your AI starts its tools from the copy on your computer, also without internet. If it uses the files of the project (`setup`), it still asks GitHub first.
+- When the join command connects your AI with a fixed version, the tools start from the copy that npm keeps on your computer, also without internet. If your AI uses the files of the project (`setup`), it still asks GitHub first.
 
 Fewer collisions:
 
