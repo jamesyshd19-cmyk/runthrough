@@ -23,7 +23,7 @@ The Claude Desktop extension does not have the team tools, because it does not k
 Everyone runs this in a terminal, also the person who made the repository. Use the name of your own repository:
 
 ```sh
-npx -y github:jamesyshd19-cmyk/runthrough join ana/plant-pal
+npx --allow-git=root -y github:jamesyshd19-cmyk/runthrough join ana/plant-pal
 ```
 
 On Windows, use Command Prompt for this command. PowerShell can block `npx`, because Windows does not let it run scripts at first.
@@ -62,7 +62,7 @@ The command downloads and runs code from the Runthrough repository. [Connect you
 **Open the page of your team.** Run this where you joined. `plant-pal` is the folder with your project:
 
 ```sh
-npx -y github:jamesyshd19-cmyk/runthrough open plant-pal
+npx --allow-git=root -y github:jamesyshd19-cmyk/runthrough open plant-pal
 ```
 
 The page opens in your browser. It runs only on your computer. It has three places:
@@ -82,7 +82,7 @@ The public website shows an example team. It cannot show your own team.
 This is optional. Runthrough can have its own icon and its own window. Start or join a team first. Then run this where the folder of your project is:
 
 ```sh
-npx -y github:jamesyshd19-cmyk/runthrough app plant-pal
+npx --allow-git=root -y github:jamesyshd19-cmyk/runthrough app plant-pal
 ```
 
 On a Mac, the app is in the folder Applications of your user. On Windows, it is in the Start menu. On Linux, it is in the list of apps.
@@ -96,11 +96,11 @@ On Windows and Linux, only automatic tests check the app. [Tell us](https://gith
 
 ### Connect the AI of everyone at once
 
-This is optional. One person runs `npx -y github:jamesyshd19-cmyk/runthrough setup plant-pal`. It writes an entry into two files, `.mcp.json` for Claude Code and `.codex/config.toml` for Codex. Look at the files, then push them to your main branch.
+This is optional. One person runs `npx --allow-git=root -y github:jamesyshd19-cmyk/runthrough setup plant-pal`. It writes an entry into two files, `.mcp.json` for Claude Code and `.codex/config.toml` for Codex. Look at the files, then push them to your main branch.
 
 After that, each teammate starts their AI in the project. The AI asks if you trust the folder and the server. Look at what it shows, and say yes. Then ask it for the Runthrough team status to see that it is connected. In Claude Code and Codex, `/mcp` shows it too.
 
-The first time, both files name exactly the version of Runthrough that writes them, so everyone uses the same one. It is the long number after `#`. If there is no number, each person gets the newest version. If one file has an entry already, that entry stays, and the other AI gets the same version.
+The first time, both files name exactly the version of Runthrough that writes them, so everyone uses the same one. It is the long number after `#`. If there is no number, each person gets the newest version. If one file has an entry already, that entry keeps its version, and the other AI gets the same one. If an entry has the old command without `--allow-git=root`, it gets the new one, because npm 12 does not start the old one.
 
 A file like this can start a program on the computer of each teammate. So accept changes to it only from people you trust. On Windows, the join command uses `cmd /c npx`. Try that if `npx` does not start.
 
@@ -306,8 +306,9 @@ To remove the plan for the whole team, run `git push origin --delete refs/runthr
 | --- | --- |
 | Your AI does not know Runthrough | Start a new chat. Then run `claude mcp list` or `codex mcp list`. For a different AI, see [its guide](other-ais.md) |
 | The first start takes too long | The first download can be slow. Start your AI again |
+| `EALLOWGIT`, or "Fetching packages of type git have been disabled" | The command is from an older invitation, and npm 12 does not start it. Write `--allow-git=root` after `npx`, and run it again. If the entry of your AI is old, run the join command again. If the old command is in the files of the project, use [`setup`](#connect-the-ai-of-everyone-at-once) again |
 | The first start fails in Claude Code on Windows | Use `cmd /c npx` in place of `npx` in the command |
-| PowerShell on Windows refuses a command, or says "unknown option -y" | Run the same command in Command Prompt (`cmd`) |
+| PowerShell on Windows refuses a command, or says "unknown option" | Run the same command in Command Prompt (`cmd`) |
 | Git Bash on Windows shows nothing after the command that opens the page | Stop it with Ctrl+C. The command needs the word `open` there, as in [Open the page of your team](#join-once-for-each-person) |
 | The app starts, but no window opens | Within 2 minutes, open `http://127.0.0.1:4173` in your browser. If another program uses that address, try 4174 and the next numbers |
 | "This folder is not a Git repository" | Start your AI in your copy of the team's repository |
@@ -330,7 +331,7 @@ Each line works alone. If you want all of them, begin at the top.
 | What stays | How to take it away |
 | --- | --- |
 | Your name in the team | Tell your AI: "Take me out of the Runthrough team." First give your tasks to other people. A person with finished work stays |
-| The app | `npx -y github:jamesyshd19-cmyk/runthrough app --remove` |
+| The app | `npx --allow-git=root -y github:jamesyshd19-cmyk/runthrough app --remove` |
 | The connection of Claude Code | In the folder of the project: `claude mcp remove --scope local runthrough` |
 | The connection of Codex | `codex mcp remove runthrough` |
 | A connection that you made by hand, or for a different AI | See [Connect your AI](connect-your-ai.md#terminal-setup-for-claude-code-or-codex) or [Use a different AI](other-ais.md) |

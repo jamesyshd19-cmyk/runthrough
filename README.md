@@ -31,7 +31,7 @@ Runthrough is free, and its code is public. You use the AI that you already have
 **1. Join, and send the link.** One person runs this, with the name of your own repository in place of `ana/plant-pal`:
 
 ```sh
-npx -y github:jamesyshd19-cmyk/runthrough join ana/plant-pal
+npx --allow-git=root -y github:jamesyshd19-cmyk/runthrough join ana/plant-pal
 ```
 
 It asks you first. Then it copies the project, adds you to the team and connects your AI. At the end it shows a link that helps your friends to join.
@@ -39,7 +39,7 @@ It asks you first. Then it copies the project, adds you to the team and connects
 **2. Give the plan.** When everyone is there, open the page of your team. `plant-pal` is the folder with your project:
 
 ```sh
-npx -y github:jamesyshd19-cmyk/runthrough open plant-pal
+npx --allow-git=root -y github:jamesyshd19-cmyk/runthrough open plant-pal
 ```
 
 Paste the plan, press **Copy it for your AI**, and give it to your AI. You see the division before it counts.

@@ -195,7 +195,7 @@ scenario("a browser that blocks the copy shows and selects the text", async open
     assert.equal(await p.visible("#ai-desktop"), false);
     await p.click("#ai-connect-copy");
     await until(async () => (await p.evaluate("getSelection().toString()")).trim() === connectLine(id).trim(), `The line for ${name} is not selected`);
-    assert.match(await p.text("#ai-connect-line"), new RegExp(`^${program} mcp add .*-- npx -y github:`));
+    assert.match(await p.text("#ai-connect-line"), new RegExp(`^${program} mcp add .*-- npx --allow-git=root -y github:`));
   }
 });
 

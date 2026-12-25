@@ -23,7 +23,7 @@ Did you try one? [Tell us how it went](https://github.com/jamesyshd19-cmyk/runth
 
 ## The steps
 
-1. Run the join command of your team, for example `npx -y github:jamesyshd19-cmyk/runthrough join ana/plant-pal`.
+1. Run the join command of your team, for example `npx --allow-git=root -y github:jamesyshd19-cmyk/runthrough join ana/plant-pal`.
 2. It shows a list of AIs. Type the number of yours. It copies the project, adds you to the team and asks before it connects your AI.
 3. Is your AI not in the list? Choose **a different one**, and connect it with one of the parts below.
 4. Open the project folder in your AI and say: **Show the Runthrough team status.** The answer must have your name.
@@ -36,7 +36,7 @@ If the start line that the join command shows ends in `#` and a long number, it 
 
 1. Open the project folder in VS Code. In the chat, choose **Copilot** as the session target and **Agent** as the agent. **Ask** only answers questions.
 2. Open the Command Palette and run **MCP: Add Server**. Choose **Command (stdio)**.
-3. Type this command: `npx -y github:jamesyshd19-cmyk/runthrough`
+3. Type this command: `npx --allow-git=root -y github:jamesyshd19-cmyk/runthrough`
 4. Type the name `runthrough`. Choose **Global**, then **Copilot Global**. This is for all your projects.
 
 VS Code can ask you before it starts the server or uses a tool. Read the request before you agree.
@@ -49,7 +49,7 @@ Sources: [MCP servers in VS Code](https://code.visualstudio.com/docs/agent-custo
 Run this in a terminal. It is for all your projects:
 
 ```sh
-copilot mcp add runthrough -- npx -y github:jamesyshd19-cmyk/runthrough
+copilot mcp add runthrough -- npx --allow-git=root -y github:jamesyshd19-cmyk/runthrough
 ```
 
 Then run `copilot` in the project folder. It asks if you trust the folder, and it asks before it uses a tool.
@@ -61,7 +61,7 @@ Source: [MCP servers in Copilot CLI](https://docs.github.com/en/copilot/how-tos/
 Cursor has the new name Grok Build. It has a program for the terminal, `grok`. Run this in a terminal. It is for all your projects:
 
 ```sh
-grok mcp add --scope user runthrough -- npx -y github:jamesyshd19-cmyk/runthrough
+grok mcp add --scope user runthrough -- npx --allow-git=root -y github:jamesyshd19-cmyk/runthrough
 ```
 
 Then run `grok` in the project folder. In its usual mode, it can use a tool without a question. The command replaces an older entry with the name `runthrough`.
@@ -80,7 +80,7 @@ Make this file in the project folder. It is only for this project. If the file i
     "runthrough": {
       "type": "stdio",
       "command": "npx",
-      "args": ["-y", "github:jamesyshd19-cmyk/runthrough"],
+      "args": ["--allow-git=root", "-y", "github:jamesyshd19-cmyk/runthrough"],
       "env": { "RUNTHROUGH_REPOSITORY": "${workspaceFolder}" }
     }
   }
@@ -99,7 +99,7 @@ Since June 2026, Gemini CLI has no free plan and does not work with Google AI Pr
 Run this in a terminal. It is for all your projects:
 
 ```sh
-agy mcp add runthrough -- npx -y github:jamesyshd19-cmyk/runthrough
+agy mcp add runthrough -- npx --allow-git=root -y github:jamesyshd19-cmyk/runthrough
 ```
 
 It adds the entry, or replaces an older one with the name `runthrough`.
@@ -113,7 +113,7 @@ Sources: [MCP in Antigravity](https://antigravity.google/docs/mcp/), [prices](ht
 You need opencode 2 or newer. Run this in a terminal. It is for all your projects. Without `--global`, the command writes a file into the project:
 
 ```sh
-opencode mcp add runthrough --global -- npx -y github:jamesyshd19-cmyk/runthrough
+opencode mcp add runthrough --global -- npx --allow-git=root -y github:jamesyshd19-cmyk/runthrough
 opencode mcp list
 ```
 
@@ -131,7 +131,7 @@ Sources: [MCP in opencode](https://opencode.ai/docs/mcp-servers/), [models and p
 You need version 1.4.15 or newer. Run this in a terminal. It is for all your projects:
 
 ```sh
-muse mcp add runthrough --user -- npx -y github:jamesyshd19-cmyk/runthrough
+muse mcp add runthrough --user -- npx --allow-git=root -y github:jamesyshd19-cmyk/runthrough
 ```
 
 Then run `muse` in the project folder. Muse Code stops when a server does not start. If that happens, look at your internet connection and start it again.
@@ -145,17 +145,17 @@ Find the page about MCP servers in the documentation of your AI. Add a local ser
 
 - Name: `runthrough`
 - Command: `npx`
-- Arguments: `-y` and `github:jamesyshd19-cmyk/runthrough`
+- Arguments: `--allow-git=root`, `-y` and `github:jamesyshd19-cmyk/runthrough`
 
 These commands come from the documentation of each tool. We have not tested them:
 
 | AI | Command |
 | --- | --- |
-| [Devin CLI](https://docs.devin.ai/cli/extensibility/mcp/configuration.md) (was Windsurf), in the project folder | `devin mcp add -s local runthrough -- npx -y github:jamesyshd19-cmyk/runthrough` |
-| [Kiro CLI](https://kiro.dev/docs/reference/cli-commands/) | `kiro-cli mcp add --name runthrough --command "npx -y github:jamesyshd19-cmyk/runthrough" --scope global` |
-| [Factory Droid](https://docs.factory.com/harness/mcp.md) | `droid mcp add runthrough "npx -y github:jamesyshd19-cmyk/runthrough"` |
-| [Kimi CLI](https://moonshotai.github.io/kimi-cli/en/reference/kimi-mcp.html) | `kimi mcp add runthrough -- npx -y github:jamesyshd19-cmyk/runthrough` |
-| [Goose](https://github.com/block/goose/blob/main/documentation/docs/guides/goose-cli-commands.md), for one session | `goose session --with-extension "runthrough:npx -y github:jamesyshd19-cmyk/runthrough"` |
+| [Devin CLI](https://docs.devin.ai/cli/extensibility/mcp/configuration.md) (was Windsurf), in the project folder | `devin mcp add -s local runthrough -- npx --allow-git=root -y github:jamesyshd19-cmyk/runthrough` |
+| [Kiro CLI](https://kiro.dev/docs/reference/cli-commands/) | `kiro-cli mcp add --name runthrough --command "npx --allow-git=root -y github:jamesyshd19-cmyk/runthrough" --scope global` |
+| [Factory Droid](https://docs.factory.com/harness/mcp.md) | `droid mcp add runthrough "npx --allow-git=root -y github:jamesyshd19-cmyk/runthrough"` |
+| [Kimi CLI](https://moonshotai.github.io/kimi-cli/en/reference/kimi-mcp.html) | `kimi mcp add runthrough -- npx --allow-git=root -y github:jamesyshd19-cmyk/runthrough` |
+| [Goose](https://github.com/block/goose/blob/main/documentation/docs/guides/goose-cli-commands.md), for one session | `goose session --with-extension "runthrough:npx --allow-git=root -y github:jamesyshd19-cmyk/runthrough"` |
 
 ## If your team ran "runthrough setup"
 
@@ -167,7 +167,8 @@ So first trust the project and ask for the team status. If that works, you do no
 | You see | Do this |
 | --- | --- |
 | "This folder is not a Git repository", or a different team | Your AI starts Runthrough in a different folder. Add an environment variable to the server: `RUNTHROUGH_REPOSITORY`, with the full path of your project folder |
-| The server does not start on Windows | On Windows, the join command uses `cmd /c npx`. Try that if `npx` does not start: the command is `cmd`, and the arguments are `/c`, `npx`, `-y` and `github:jamesyshd19-cmyk/runthrough`. The commands on this page and in the app start `npx` directly |
+| The server does not start on Windows | On Windows, the join command uses `cmd /c npx`. Try that if `npx` does not start: the command is `cmd`, and the arguments are `/c`, `npx`, `--allow-git=root`, `-y` and `github:jamesyshd19-cmyk/runthrough`. The commands on this page and in the app start `npx` directly |
+| The server does not start, and `EALLOWGIT` is in its log | Your entry has the old command, and npm 12 does not start it. Put `--allow-git=root` before `-y` in the arguments, or connect Runthrough again with the command on this page |
 | Your AI answers without a tool | Say the name: "Use the tool team_status of Runthrough" |
 | "Join the team first" | Run the join command first, or say "Join the Runthrough team as" and your name |
 

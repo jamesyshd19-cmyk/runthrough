@@ -5,7 +5,7 @@ import { spawn } from "node:child_process";
 import { basename, delimiter, dirname, isAbsolute, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { AIS } from "../../src/ais.js";
-import { RUNTHROUGH } from "../../src/invite.js";
+import { ALLOW, RUNTHROUGH, startLine, startWords } from "../../src/invite.js";
 import { TeamError } from "../../src/team.js";
 
 const PROJECT_FILES = { claude: ".mcp.json", codex: ".codex/config.toml" };
@@ -20,37 +20,47 @@ export function packageAddress(folder = fileURLToPath(new URL("../..", import.me
   return RUNTHROUGH;
 }
 
-const isOurs = (command, args) => command === "npx" && args?.length === 2 && args[0] === "-y"
-  && (args[1] === RUNTHROUGH || new RegExp(`^${RUNTHROUGH}#(?:[0-9a-f]{40}|v\\d+\\.\\d+\\.\\d+(?:-[0-9a-z.-]+)?)$`).test(args[1]));
+const isAddress = (address) => address === RUNTHROUGH || typeof address === "string" && new RegExp(`^${RUNTHROUGH}#(?:[0-9a-f]{40}|v\\d+\\.\\d+\\.\\d+(?:-[0-9a-z.-]+)?)$`).test(address);
+/** "new", "old" or nothing. `words` is the command and its arguments. The old command, until 0.4.0-alpha.1, had no ALLOW. It is ours too, but npm 12 does not start it. */
+function formOf(words) {
+  const address = words.at(-1), ours = startWords(address), isSame = (others) => JSON.stringify(words) === JSON.stringify(others);
+  if (!isAddress(address)) return "";
+  return isSame(ours) ? "new" : isSame(ours.filter((word) => word !== ALLOW)) ? "old" : "";
+}
 
-const tomlEntry = (address) => `[mcp_servers.runthrough]\ncommand = "npx"\nargs = ["-y", "${address}"]\nstartup_timeout_sec = 60\n`;
+const tomlEntry = (address) => `[mcp_servers.runthrough]\ncommand = "npx"\nargs = [${startWords(address).slice(1).map((word) => `"${word}"`).join(", ")}]\nstartup_timeout_sec = 60\n`;
 
 /**
  * Which AIs the files in this repository connect. Another person wrote the files, so an entry with
  * the name "runthrough" that starts something else is "strange" and never counts.
- * `addresses` has the versions of Runthrough that the entries start.
+ * `addresses` has the versions of Runthrough that the entries start, and `old` the AIs whose entry has the old command.
  */
 export function readProjectFiles(folder) {
   const read = (file) => { try { return readFileSync(join(folder, file), "utf8"); } catch { return ""; } };
   let claude = "";
-  const addresses = [];
+  const addresses = [], old = [];
   const json = read(PROJECT_FILES.claude);
   if (json) {
     try {
       const entry = JSON.parse(json).mcpServers?.runthrough;
       // Every other field, such as "env", can change what starts.
-      if (entry) claude = Object.keys(entry).sort().join() === "args,command" && isOurs(entry.command, entry.args) ? "connected" : "strange";
-      if (claude === "connected") addresses.push(entry.args[1]);
+      const form = entry && Object.keys(entry).sort().join() === "args,command" && Array.isArray(entry.args) ? formOf([entry.command, ...entry.args]) : "";
+      if (entry) claude = form ? "connected" : "strange";
+      if (form) addresses.push(entry.args.at(-1));
+      if (form === "old") old.push("claude");
     } catch { claude = "strange"; }
   }
   const toml = read(PROJECT_FILES.codex).replaceAll("\r\n", "\n");
-  const entry = /^\[mcp_servers\.runthrough\]\ncommand = "npx"\nargs = \["-y", "([^"\n]+)"\]\nstartup_timeout_sec = 60\n(?=\s*(?:\[|$(?![\s\S])))/m.exec(toml); // A blank line does not end an entry.
+  const entry = /^\[mcp_servers\.runthrough\]\ncommand = "npx"\nargs = \[("[^"\n]+"(?:, "[^"\n]+")*)\]\nstartup_timeout_sec = 60\n(?=\s*(?:\[|$(?![\s\S])))/m.exec(toml); // A blank line does not end an entry.
   const rest = entry ? toml.replace(entry[0], "") : toml;
   // TOML can write the same entry in many forms. Only our own form counts, and only if no other line can change it.
   const isStrange = /mcp_servers\s*=|\[\s*["']?mcp_servers["']?\s*\]|mcp_servers[^\n]*(?:runthrough|\\)|["'][^"'\n]*\\[^"'\n]*["']\s*[.\]]/i.test(rest);
-  const codex = isStrange || (entry && !isOurs("npx", ["-y", entry[1]])) ? "strange" : entry ? "connected" : "";
-  if (codex === "connected") addresses.push(entry[1]);
-  return { claude, codex, addresses };
+  const words = entry ? ["npx", ...entry[1].slice(1, -1).split('", "')] : [];
+  const form = entry && formOf(words);
+  const codex = isStrange || (entry && !form) ? "strange" : entry ? "connected" : "";
+  if (codex === "connected") addresses.push(words.at(-1));
+  if (codex === "connected" && form === "old") old.push("codex");
+  return { claude, codex, addresses, old };
 }
 
 const isThere = (path) => { try { return lstatSync(path); } catch { return null; } };
@@ -65,7 +75,7 @@ function hasOnlyOurs(folder) {
   return Object.keys(all).join() === "mcpServers" && Object.keys(all.mcpServers).join() === "runthrough";
 }
 
-/** Writes the two files. Everything else in them stays. Gives the files that changed. */
+/** Writes the two files. An old entry of ours gets the new command and keeps its version. Everything else in the files stays. Gives the files that changed. */
 export function writeProjectFiles(folder, wanted = packageAddress()) {
   const changed = [];
   const save = (file, text) => { mkdirSync(dirname(join(folder, file)), { recursive: true }); writeFileSync(join(folder, file), text); changed.push(file); };
@@ -75,12 +85,16 @@ export function writeProjectFiles(folder, wanted = packageAddress()) {
     if ([dirname(join(folder, file)), join(folder, file)].some((path) => path !== folder && isThere(path)?.isSymbolicLink())) throw new TeamError(`${file} is a link to a different place. Runthrough changes only files in the project.`);
     if (now[ai] === "strange") throw new TeamError(`The file ${file} has a Runthrough entry that this version does not know. Look at it, remove the entry, and try again.`);
   }
-  if (!now.claude) {
+  if (!now.claude || now.old.includes("claude")) {
     const path = join(folder, PROJECT_FILES.claude);
     const old = isThere(path) ? JSON.parse(readFileSync(path, "utf8")) : {};
-    save(PROJECT_FILES.claude, `${JSON.stringify({ ...old, mcpServers: { ...old.mcpServers, runthrough: { command: "npx", args: ["-y", address] } } }, null, 2)}\n`);
+    const [command, ...args] = startWords(now.claude ? old.mcpServers.runthrough.args.at(-1) : address);
+    save(PROJECT_FILES.claude, `${JSON.stringify({ ...old, mcpServers: { ...old.mcpServers, runthrough: { command, args } } }, null, 2)}\n`);
   }
-  if (!now.codex) {
+  if (now.old.includes("codex")) {
+    const old = readFileSync(join(folder, PROJECT_FILES.codex), "utf8");
+    save(PROJECT_FILES.codex, old.replace(/^\[mcp_servers\.runthrough\]\r?\ncommand = "npx"\r?\nargs = \[(?="-y", )/m, (start) => `${start}"${ALLOW}", `));
+  } else if (!now.codex) {
     const path = join(folder, PROJECT_FILES.codex);
     const old = isThere(path) ? readFileSync(path, "utf8").trimEnd() : "";
     save(PROJECT_FILES.codex, `${old}${old ? "\n\n" : ""}${tomlEntry(address)}`);
@@ -133,10 +147,10 @@ export function folderWord(name, isWindows = process.platform === "win32") {
   return isWindows ? `"${path}"` : `'${path.replaceAll("'", "'\\''")}'`;
 }
 
-/** How a person opens the board by hand. Never from inside the project: npx reads settings of the folder in which it starts, and a teammate can push them. */
-export function boardLines(folder) {
+/** How a person opens the board by hand, or uses a different `word` of Runthrough for this folder. Never from inside the project: npx reads settings of the folder in which it starts, and a teammate can push them. */
+export function boardLines(folder, word = "open") {
   const name = basename(folder), canType = linesTo(name).length > 0;
-  return `${linesIn(dirname(folder), `npx -y ${RUNTHROUGH} open${canType ? ` "${name}"` : ""}`)}${canType ? "" : `\nAt the end of the last line, write the name of this folder: ${name}`}`;
+  return `${linesIn(dirname(folder), `${startLine()} ${word}${canType ? ` "${name}"` : ""}`)}${canType ? "" : `\nAt the end of the last line, write the name of this folder: ${name}`}`;
 }
 
 /**
@@ -167,5 +181,5 @@ export function runProgram(path, args, { cwd, show = false, env = process.env, t
 /** The words that connect an AI. Claude Code keeps it for this one folder. The others keep it for all projects. */
 export function connectWords(ai, address = packageAddress()) {
   // Without "cmd /c", Claude Code on Windows cannot start npx.
-  return AIS[ai].add([...(process.platform === "win32" ? ["cmd", "/c"] : []), "npx", "-y", address]);
+  return AIS[ai].add([...(process.platform === "win32" ? ["cmd", "/c"] : []), ...startWords(address)]);
 }

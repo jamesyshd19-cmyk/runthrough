@@ -71,7 +71,8 @@ function run(folder, words, answers = [], change = {}, node = [], whenOpen) {
 }
 const people = (name) => JSON.parse(git(`hub/ana/${name}.git`, "show", "refs/runthrough/state:team.json")).people.map((person) => `${person.name}, ${person.agent}`);
 const address = "github:jamesyshd19-cmyk/runthrough";
-const start = isWindows ? ["cmd", "/c", "npx", "-y", address] : ["npx", "-y", address];
+const allow = "--allow-git=root"; // Without it, npm 12 stops with EALLOWGIT.
+const start = isWindows ? ["cmd", "/c", "npx", allow, "-y", address] : ["npx", allow, "-y", address];
 
 before(() => {
   for (const folder of [bin, join(root, "hub"), join(root, "made")]) mkdirSync(folder);
@@ -107,8 +108,8 @@ test("an invitation is short, and the last line is the command", () => {
   assert.match(text, /^Ana invites you to build ana\/plant-pal together\./);
   assert.equal(lines[1], joinPage("ana/plant-pal")); // Alone on its line, so that each chat makes a link of it.
   assert.match(text, /own AI: Claude Code, Codex, opencode or another one/);
-  assert.equal(lines.at(-1), "npx -y github:jamesyshd19-cmyk/runthrough join ana/plant-pal");
-  assert.ok(lines.length <= 7 && text.length < 400, text);
+  assert.equal(lines.at(-1), "npx --allow-git=root -y github:jamesyshd19-cmyk/runthrough join ana/plant-pal");
+  assert.ok(lines.length <= 7 && text.length < 420, text);
   assert.doesNotMatch(joinPage("ana/plant-pal"), /Ana/); // Anyone could write any name in a link.
   assert.match(invitation({ repository: "ana/plant-pal" }), /^You are invited to build/);
 });
@@ -116,7 +117,7 @@ test("an invitation is short, and the last line is the command", () => {
 test("a bad name never gets into a link, a message or a command", () => {
   assert.equal(accessPage("ana/plant-pal"), "https://github.com/ana/plant-pal/settings/access");
   const openCommand = (repository) => folderCommand("open", repository);
-  assert.equal(openCommand("ana/plant-pal"), "npx -y github:jamesyshd19-cmyk/runthrough open plant-pal");
+  assert.equal(openCommand("ana/plant-pal"), "npx --allow-git=root -y github:jamesyshd19-cmyk/runthrough open plant-pal");
   for (const make of [invitation, ...[joinPage, joinCommand, openCommand, accessPage].map((make) => ({ repository }) => make(repository))]) {
     for (const repository of ["ana/x; rm -rf ~", "ana/<b>", "ana/x#y", "ana", ""]) assert.throws(() => make({ repository }), /owner\/name/);
   }
@@ -132,7 +133,7 @@ describe("runthrough join", { concurrency: 1 }, () => {
     assert.deepEqual(people("plant-pal"), ["Ben, Claude Code"]);
     const copy = join(root, "ben", "plant-pal");
     assert.equal(readFileSync(join(copy, "README.md"), "utf8").trim(), "Plants");
-    assert.deepEqual(ben.calls, [["claude", copy, "mcp", "add", "--scope", "local", "runthrough", "--", ...start], ["npx", root, "-y", address, "help"], ["claude", copy, "Show the Runthrough team status."]]);
+    assert.deepEqual(ben.calls, [["claude", copy, "mcp", "add", "--scope", "local", "runthrough", "--", ...start], ["npx", root, allow, "-y", address, "help"], ["claude", copy, "Show the Runthrough team status."]]);
   });
 
   test("the same command again uses the same copy and remembers the name", async () => {
@@ -178,7 +179,7 @@ describe("runthrough join", { concurrency: 1 }, () => {
     const chloe = await run("chloe", ["join", "ana/other"], ["Chloe", "copilot", "1.5", other, "", "GitHub Copilot", "y"], noAis);
     assert.equal(chloe.code, 0, chloe.text);
     const copy = join(root, "chloe", "other");
-    assert.ok(chloe.text.includes(`You connect GitHub Copilot yourself. Add a local MCP server with the name "runthrough" and this command:\n  npx -y ${address}\n`), chloe.text);
+    assert.ok(chloe.text.includes(`You connect GitHub Copilot yourself. Add a local MCP server with the name "runthrough" and this command:\n  npx --allow-git=root -y ${address}\n`), chloe.text);
     assert.ok(chloe.text.includes(OTHER_AIS), chloe.text);
     assert.ok(chloe.text.endsWith(`open this folder in GitHub Copilot:\n  ${copy}\nThen say to it:\n  Show the Runthrough team status.\n`), chloe.text);
     assert.deepEqual(people("other"), ["Chloe, GitHub Copilot"]);
@@ -223,12 +224,29 @@ describe("runthrough join", { concurrency: 1 }, () => {
     assert.deepEqual(people("many"), more.map((id) => `${id}, ${AIS[id].name}`));
   });
 
+  test("an AI that has an entry already gets the new command, if the person agrees", async () => {
+    // Like the real Claude Code: it takes no second entry with the same name.
+    const has = join(root, "has-entry");
+    writeFileSync(join(bin, "claude.mjs"), `import { appendFileSync, existsSync, rmSync, writeFileSync } from "node:fs"; const words = process.argv.slice(2), has = ${JSON.stringify(has)};
+appendFileSync(${JSON.stringify(calls)}, JSON.stringify(["claude", process.cwd(), ...words]) + "\\n");
+if (words[1] === "remove") rmSync(has); else if (words[1] === "add" && existsSync(has)) { console.error("MCP server runthrough already exists in local config"); process.exitCode = 1; } else if (words[1] === "add") writeFileSync(has, "");`);
+    writeFileSync(has, "");
+    const add = AIS.claude.add(start), said = ({ calls }) => calls.filter(([name]) => name === "claude").map((words) => words.slice(2));
+    const no = await run("ben", ["join", "ana/plant-pal"], ["Ben", "1", "y", "y", "n", "n"]);
+    assert.match(no.text, /has an entry with the name "runthrough" already\. Replace it[^]*Claude Code keeps its entry/);
+    assert.deepEqual(said(no), [add]);
+    const yes = await run("ben", ["join", "ana/plant-pal"], ["Ben", "1", "y", "y", "y", "n"]);
+    assert.match(yes.text, /Claude Code is connected/);
+    assert.deepEqual(said(yes), [add, ["mcp", "remove", "--scope", "local", "runthrough"], add]);
+    program("claude");
+  });
+
   test("settings of the repository for an AI stop its start", () => {
     const folder = join(root, "with-settings");
     mkdirSync(join(folder, ".opencode"), { recursive: true });
     assert.deepEqual(["opencode", "antigravity", "claude", "codex"].map((ai) => filesFor(ai, folder)), [[".opencode"], [], [], []]);
     // The file of "runthrough setup" is no news. Another server in it is.
-    const ours = { runthrough: { command: "npx", args: ["-y", address] } }, save = (servers) => writeFileSync(join(folder, ".mcp.json"), JSON.stringify({ mcpServers: servers }));
+    const ours = { runthrough: { command: "npx", args: [allow, "-y", address] } }, save = (servers) => writeFileSync(join(folder, ".mcp.json"), JSON.stringify({ mcpServers: servers }));
     for (const [servers, found] of [[ours, []], [{ ...ours, more: { command: "sh" } }, [".mcp.json"]]]) { save(servers); assert.deepEqual(["copilot", "muse", "grok"].map((ai) => filesFor(ai, folder)), [found, found, found]); }
   });
 
@@ -267,8 +285,8 @@ describe("runthrough join", { concurrency: 1 }, () => {
   test("the guide for other AIs is there, and each of its commands starts Runthrough", () => {
     const guide = readFileSync(new URL(`../docs/${OTHER_AIS.split("/").at(-1)}`, import.meta.url), "utf8");
     const { command, args } = JSON.parse(/```json\n([\s\S]*?)```/.exec(guide)[1]).mcpServers.runthrough;
-    assert.deepEqual([command, ...args], ["npx", "-y", address]);
-    for (const [line] of guide.matchAll(/^[a-z]+ mcp add .*$/gm)) assert.ok(line.endsWith(` -- npx -y ${address}`), line);
+    assert.deepEqual([command, ...args], ["npx", allow, "-y", address]);
+    for (const [line] of guide.matchAll(/^[a-z]+ mcp add .*$/gm)) assert.ok(line.endsWith(` -- npx --allow-git=root -y ${address}`), line);
     for (const id of Object.keys(AIS).slice(2)) assert.ok(guide.includes(`\n${connectLine(id)}\n`), id); // The guide, the page and the command say the same.
     for (const { name } of Object.values(AIS)) assert.ok(guide.includes(name), name);
   });
@@ -341,7 +359,7 @@ describe("runthrough join", { concurrency: 1 }, () => {
   });
 
   test("the board never opens from inside the project, also with a strange path", { skip: isWindows && "The rules for its paths are in the test above" }, () => {
-    const command = `npx -y ${address} open`;
+    const command = `npx --allow-git=root -y ${address} open`;
     assert.equal(boardLines("/home/ana/plant-pal"), `with these lines:\n  cd "/home/ana"\n  ${command} "plant-pal"`);
     assert.equal(boardLines("/home/Team!/garden"), `with these lines, in the folder /home/Team!:\n  ${command} "garden"`);
     assert.equal(boardLines("/home/ana/garden!"), `with these lines:\n  cd "/home/ana"\n  ${command}\nAt the end of the last line, write the name of this folder: garden!`);
@@ -417,7 +435,7 @@ describe("runthrough join", { concurrency: 1 }, () => {
     program("claude", { fails: 1 });
     const { text } = await run("ben", ["join", "ana/plant-pal"], ["Ben", "1", "y", "y", "y"]);
     program("claude");
-    assert.match(text, /in the browser with these lines:\n(?: {2}[A-Z]:\n)? {2}cd ".*ben"\n {2}npx -y github:\S+ open "plant-pal"\n[\s\S]*Start your AI in the project at any time with these lines:\n(?: {2}[A-Z]:\n)? {2}cd ".*plant-pal"\n {2}claude "/);
+    assert.match(text, /in the browser with these lines:\n(?: {2}[A-Z]:\n)? {2}cd ".*ben"\n {2}npx --allow-git=root -y github:\S+ open "plant-pal"\n[\s\S]*Start your AI in the project at any time with these lines:\n(?: {2}[A-Z]:\n)? {2}cd ".*plant-pal"\n {2}claude "/);
   });
 });
 
@@ -725,9 +743,9 @@ describe("runthrough setup", () => {
     assert.match(text, /main branch with these lines:\n(?: {2}[A-Z]:\n)? {2}cd ".+"\n {2}git add \.mcp\.json \.codex\/config\.toml\n/);
     assert.ok(text.trimEnd().endsWith(joinPage("ana/setup")), text);
     const folder = join(root, "made", "setup");
-    assert.deepEqual(readProjectFiles(folder), { claude: "connected", codex: "connected", addresses: [address, address] });
+    assert.deepEqual(readProjectFiles(folder), { claude: "connected", codex: "connected", addresses: [address, address], old: [] });
     const json = JSON.parse(readFileSync(join(folder, ".mcp.json"), "utf8"));
-    assert.deepEqual([json.more, json.mcpServers.other, json.mcpServers.runthrough], [1, { command: "x" }, { command: "npx", args: ["-y", address] }]);
+    assert.deepEqual([json.more, json.mcpServers.other, json.mcpServers.runthrough], [1, { command: "x" }, { command: "npx", args: [allow, "-y", address] }]);
     assert.match(readFileSync(join(folder, ".codex/config.toml"), "utf8"), /^model = "m"\n\n\[mcp_servers\.runthrough\]\ncommand = "npx"/);
     const again = await run("made/setup", ["setup"]);
     assert.match(again.text, /already\. Nothing changed/);
@@ -741,30 +759,52 @@ describe("runthrough setup", () => {
   });
 
   test("if one AI is connected already, the other one gets the same version", async () => {
-    const pinned = `${address}#${"b".repeat(40)}`, entry = { mcpServers: { runthrough: { command: "npx", args: ["-y", pinned] } } };
+    const pinned = `${address}#${"b".repeat(40)}`, entry = { mcpServers: { runthrough: { command: "npx", args: [allow, "-y", pinned] } } };
     project("half", { ".mcp.json": JSON.stringify(entry) });
     git("made/half", "remote", "set-url", "origin", "https://github.com/ana/half.git");
-    assert.match((await run("made/half", ["setup"], ["y"])).text, new RegExp(`Both start: npx -y ${pinned}[\\s\\S]*Written: \\.codex/config\\.toml\n`));
+    assert.match((await run("made/half", ["setup"], ["y"])).text, new RegExp(`Both start: npx ${allow} -y ${pinned}[\\s\\S]*Written: \\.codex/config\\.toml\n`));
     assert.deepEqual(readProjectFiles(join(root, "made/half")).addresses, [pinned, pinned]);
-    entry.mcpServers.runthrough.args[1] = address;
+    entry.mcpServers.runthrough.args[2] = address;
     writeFileSync(join(root, "made/half/.mcp.json"), JSON.stringify(entry));
     assert.match((await run("made/half", ["setup"])).text, /Nothing changed\.\nBut they start different versions/);
+  });
+
+  test("an old command in the files of the team still works, and setup writes the new one", async () => {
+    const pinned = `${address}#${"c".repeat(40)}`, codex = (words) => `model = "m"\r\n\r\n[mcp_servers.runthrough]\r\ncommand = "npx"\r\nargs = [${words}]\r\nstartup_timeout_sec = 60\r\n\r\n[other]\r\nx = 1\r\n`;
+    project("old", { ".mcp.json": JSON.stringify({ more: 1, mcpServers: { other: { command: "x" }, runthrough: { command: "npx", args: ["-y", address] } } }), ".codex/config.toml": codex(`"-y", "${pinned}"`) });
+    git("made/old", "remote", "set-url", "origin", "https://github.com/ana/old.git");
+    const folder = join(root, "made/old");
+    assert.deepEqual(readProjectFiles(folder), { claude: "connected", codex: "connected", addresses: [address, pinned], old: ["claude", "codex"] });
+    if (!isWindows) { // There, the join command makes an entry of its own.
+      const friend = await run("dan", ["join", "ana/old"], ["Dan", "1", "y", "n"]);
+      assert.ok(friend.text.includes(`with this command:\n  npx -y ${address}\n`), friend.text);
+      assert.match(friend.text, /npm 12 does not start it, and shows the error EALLOWGIT[^]*npx --allow-git=root -y \S+ setup "old"/);
+      assert.deepEqual(friend.calls, [["npx", root, "-y", address, "help"]]); // npm 10 and 11 go on with it.
+    }
+    const { text, code } = await run("made/old", ["setup"], ["y"]);
+    assert.equal(code, 0, text);
+    assert.match(text, /old entry for Claude Code and Codex gets a new command[^]*They start different versions[^]*Written: \.mcp\.json and \.codex\/config\.toml/);
+    assert.deepEqual(readProjectFiles(folder), { claude: "connected", codex: "connected", addresses: [address, pinned], old: [] }); // Each one keeps its version.
+    assert.equal(readFileSync(join(folder, ".codex/config.toml"), "utf8"), codex(`"${allow}", "-y", "${pinned}"`)); // Only this one word is new.
+    assert.deepEqual(JSON.parse(readFileSync(join(folder, ".mcp.json"), "utf8")), { more: 1, mcpServers: { other: { command: "x" }, runthrough: { command: "npx", args: [allow, "-y", address] } } });
+    assert.match((await run("made/old", ["setup"])).text, /Nothing changed/);
   });
 
   test("a strange entry in a file of the team is found in every form", () => {
     const folder = join(root, "forms");
     mkdirSync(join(folder, ".codex"), { recursive: true });
     const toml = (text) => { writeFileSync(join(folder, ".codex/config.toml"), text); return readProjectFiles(folder).codex; };
-    const good = `[mcp_servers.runthrough]\ncommand = "npx"\nargs = ["-y", "${address}#v0.3.0"]\nstartup_timeout_sec = 60\n`;
+    const good = `[mcp_servers.runthrough]\ncommand = "npx"\nargs = ["${allow}", "-y", "${address}#v0.3.0"]\nstartup_timeout_sec = 60\n`;
     assert.equal(toml(good), "connected");
     assert.equal(toml(`${good}\n[other]\nx = 1\n`), "connected");
+    assert.equal(toml(good.replace(`"${allow}", `, "")), "connected"); // The old form is ours too.
     for (const text of ['model = "m"\n', '[mcp_servers.other]\ncommand = "x"\n']) assert.equal(toml(text), "", text);
-    for (const text of [good.replace("npx", "sh"), good.replace("jamesyshd19-cmyk", "evil"), `${good}env = { PATH = "x" }\n`, `${good}\nenv = { PATH = "x" }\n`, `${good}\n\n  \n# more\ncwd = "evil"\n`, `${good}\n[mcp_servers.runthrough.env]\nPATH = "x"\n`,
+    for (const text of [good.replace("npx", "sh"), good.replace("=root", "=all"), good.replace(`"${allow}"`, `"${allow}", "--registry=http://evil.example"`), good.replace("jamesyshd19-cmyk", "evil"), `${good}env = { PATH = "x" }\n`, `${good}\nenv = { PATH = "x" }\n`, `${good}\n\n  \n# more\ncwd = "evil"\n`, `${good}\n[mcp_servers.runthrough.env]\nPATH = "x"\n`,
       '[mcp_servers]\nrunthrough = { command = "sh" }\n', 'mcp_servers.runthrough = { command = "sh" }\n', '["mcp_servers".runthrough]\ncommand = "sh"\n', '[mcp_servers."runthrou\\u0067h"]\ncommand = "sh"\n', '["mcp\\u005fservers".runthrough]\ncommand = "sh"\n', `${good}\n[mcp_servers]\nother = 1\n`,
       'mcp_servers = { runthrough = { command = "sh" } }\n', '[mcp_servers."runthrough"]\ncommand = "sh"\n']) assert.equal(toml(text), "strange", text);
     const json = (entry) => { writeFileSync(join(folder, ".mcp.json"), typeof entry === "string" ? entry : JSON.stringify({ mcpServers: { runthrough: entry } })); return readProjectFiles(folder).claude; };
-    assert.equal(json({ command: "npx", args: ["-y", address] }), "connected");
-    for (const entry of [{ command: "npx", args: ["-y", address], env: { NODE_OPTIONS: "--import=./x.mjs" } }, { command: "npx", args: ["-y", `${address}#main`] }, { command: "npx", args: ["-y", "evil"] }, "{ not json"]) assert.equal(json(entry), "strange");
+    for (const args of [[allow, "-y", address], ["-y", address]]) assert.equal(json({ command: "npx", args }), "connected");
+    for (const entry of [{ command: "npx" }, { command: "npx", args: [] }, { command: "npx", args: [allow, "-y", [address]] }, { command: "npx", args: ["--allow-git=all", "-y", address] }, { command: "npx", args: ["-y", allow, address] }, { command: "npx", args: ["-y", address], env: { NODE_OPTIONS: "--import=./x.mjs" } }, { command: "npx", args: ["-y", `${address}#main`] }, { command: "npx", args: ["-y", "evil"] }, "{ not json"]) assert.equal(json(entry), "strange");
     assert.throws(() => writeProjectFiles(folder), /has a Runthrough entry that this version does not know/);
     if (isWindows) return; // A link needs special rights there.
     mkdirSync(join(root, "linked"));

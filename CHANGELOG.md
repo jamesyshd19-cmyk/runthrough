@@ -2,6 +2,12 @@
 
 ## Not released yet
 
+The commands work with npm 12:
+
+- npm 12 gets nothing from GitHub without a permission, so the old command stopped with `EALLOWGIT`. Each command now begins with `npx --allow-git=root -y`. It works with npm 10 and 11 too.
+- An entry of your AI with the old command still counts as Runthrough. When you join again, Claude Code, GitHub Copilot CLI and Muse Code ask if they can replace it. Codex, opencode, Antigravity CLI and Grok Build replace it.
+- If the files of your project have the old command, the join command says so. `setup` writes the new command and keeps the version.
+
 More AIs with one choice:
 
 - The join command shows a list of AIs and says which ones are on your computer. It connects Claude Code, Codex, opencode, Antigravity CLI, GitHub Copilot CLI, Muse Code and Grok Build (was Cursor). The number for “a different one” is now 8.

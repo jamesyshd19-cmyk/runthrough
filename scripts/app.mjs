@@ -10,7 +10,7 @@ import { posix, win32 } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { RUNTHROUGH, joinCommand } from "../src/invite.js";
+import { joinCommand, startLine } from "../src/invite.js";
 import { TeamError } from "../src/team.js";
 import { createPage, firstPort, folderOf, listen, projectKey, wantsNoWindow } from "./serve.mjs";
 import { boardLines } from "./team/connect.mjs";
@@ -22,7 +22,7 @@ const NAME = "Runthrough";
 const MAC = process.platform === "darwin", WINDOWS = process.platform === "win32";
 const PORTS = 10; // How many addresses we try, from the first one.
 const GRACE = 2 * 60_000; // After the last window. A reload and a quick second look need no new start.
-const COMMAND = `npx -y ${RUNTHROUGH} app`;
+const COMMAND = `${startLine()} app`;
 
 /* Where the parts go, and the texts in them. Pure functions, so that each system can test all three. */
 

@@ -2,6 +2,11 @@
 import { TeamError } from "./team.js";
 
 export const RUNTHROUGH = "github:jamesyshd19-cmyk/runthrough";
+/** From version 12, npm gets nothing from GitHub without this word. "root" allows only the package that the command names. npm 10 and 11 take the word too. */
+export const ALLOW = "--allow-git=root";
+/** The start of every command. */
+export const startWords = (address = RUNTHROUGH) => ["npx", ALLOW, "-y", address];
+export const startLine = (address) => startWords(address).join(" ");
 const JOIN = "https://runthrough-app.vercel.app/join/";
 /** How to connect an AI that Runthrough cannot connect itself. */
 export const OTHER_AIS = "https://github.com/jamesyshd19-cmyk/runthrough/blob/main/docs/other-ais.md";
@@ -19,10 +24,10 @@ export function repositoryName(value) {
   try { return readRepository(value).full; } catch { return ""; }
 }
 
-export const joinCommand = (repository) => `npx -y ${RUNTHROUGH} join ${readRepository(repository).full}`;
+export const joinCommand = (repository) => `${startLine()} join ${readRepository(repository).full}`;
 
 /** For the place where the folder of the project is. The join command gives it the name of the project; the page of a team knows its real name. `word` is "open" or "app". */
-export const folderCommand = (word, repository, folder = readRepository(repository).name) => `npx -y ${RUNTHROUGH} ${word} ${folder}`;
+export const folderCommand = (word, repository, folder = readRepository(repository).name) => `${startLine()} ${word} ${folder}`;
 
 /**
  * The page that shows a friend each step. A browser does not send the part after "#", so no server learns the

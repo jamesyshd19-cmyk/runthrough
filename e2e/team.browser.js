@@ -121,7 +121,7 @@ scenario("the public website opens on an example team, asks no server and shows 
   assert.equal(await p.evaluate('JSON.stringify([{ ...localStorage }, { ...sessionStorage }]).includes("garden app")'), false);
   await p.click(/^Open the board of your team$/);
   await p.click("#copy-board");
-  await until(() => p.evaluate('window.copied === "npx -y github:jamesyshd19-cmyk/runthrough open plant-pal"'), "The command for the board was not copied");
+  await until(() => p.evaluate('window.copied === "npx --allow-git=root -y github:jamesyshd19-cmyk/runthrough open plant-pal"'), "The command for the board was not copied");
   await p.key("Escape");
   await p.click('.views a[href="#demo"]');
   assert.equal(await p.visible("#verdict"), true);
@@ -207,9 +207,9 @@ scenario("the address #install shows how to get the app, and closing it shows th
   const p = controls(await open(watchFetch));
   await p.go(`${p.url}?a#install`);
   await p.wait("#app-dialog");
-  assert.equal(await p.text("#app-command"), "npx -y github:jamesyshd19-cmyk/runthrough app plant-pal");
+  assert.equal(await p.text("#app-command"), "npx --allow-git=root -y github:jamesyshd19-cmyk/runthrough app plant-pal");
   await p.click("#copy-app");
-  await until(() => p.evaluate('window.copied === "npx -y github:jamesyshd19-cmyk/runthrough app plant-pal"'), "The command was not copied");
+  await until(() => p.evaluate('window.copied === "npx --allow-git=root -y github:jamesyshd19-cmyk/runthrough app plant-pal"'), "The command was not copied");
   await p.key("Escape");
   await until(async () => await p.evaluate("location.hash") === "#build", "The address kept #install");
   assert.equal(await p.visible("#view-build"), true);
@@ -922,8 +922,8 @@ scenario("the first step invites friends, and after the plan a button opens the 
   // The team's page keeps the commands that connect an AI by hand.
   await p.click("#team-connect");
   assert.equal(await p.visible("#setup-repository"), false);
-  assert.equal(await p.text("#setup-run"), "npx -y github:jamesyshd19-cmyk/runthrough open my-copy"); // The real folder: not the example, and not the name on GitHub.
-  assert.equal(await p.evaluate('document.querySelector("#app-command").textContent'), "npx -y github:jamesyshd19-cmyk/runthrough app my-copy");
+  assert.equal(await p.text("#setup-run"), "npx --allow-git=root -y github:jamesyshd19-cmyk/runthrough open my-copy"); // The real folder: not the example, and not the name on GitHub.
+  assert.equal(await p.evaluate('document.querySelector("#app-command").textContent'), "npx --allow-git=root -y github:jamesyshd19-cmyk/runthrough app my-copy");
   assert.equal(await p.evaluate('document.querySelector("#setup-ai-choice").value'), "claude"); // The page knows which AI Maya said.
   await p.click("#setup-ai-copy");
   await until(() => p.evaluate('/^claude mcp add --scope user runthrough/.test(window.copied)'), "The command was not copied");

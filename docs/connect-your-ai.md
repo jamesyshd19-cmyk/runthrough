@@ -37,6 +37,7 @@ To build with a team, use [the join command](build-together.md#join-once-for-eac
 Both commands below need [Node.js 22 or later](https://nodejs.org/), npm and [Git](https://git-scm.com/).
 Choose one setup below. For GitHub Copilot, Cursor (now Grok Build) and others, see [Use a different AI](other-ais.md). The assistant starts a small local program using the Model Context Protocol (MCP).
 [`npx -y`](https://docs.npmjs.com/cli/v11/commands/npx/) downloads and runs code from the repository without asking. Use only code you trust.
+From version 12, npm needs `--allow-git=root` to get a package from GitHub. Without it, you see the error `EALLOWGIT`. The word allows only the package in the command.
 To [pin a version](https://docs.npmjs.com/cli/v11/configuring-npm/package-json/#git-urls-as-dependencies), append
 `#COMMIT` to `github:jamesyshd19-cmyk/runthrough` in the setup. Replace `COMMIT` with the full commit hash you reviewed.
 
@@ -45,7 +46,7 @@ To [pin a version](https://docs.npmjs.com/cli/v11/configuring-npm/package-json/#
 Run this once in a terminal. The `--scope user` option makes Runthrough available in every folder.
 
 ```sh
-claude mcp add --scope user runthrough -- npx -y github:jamesyshd19-cmyk/runthrough
+claude mcp add --scope user runthrough -- npx --allow-git=root -y github:jamesyshd19-cmyk/runthrough
 claude mcp list
 ```
 
@@ -56,7 +57,7 @@ To remove it, run `claude mcp remove --scope user runthrough`. If you used the j
 Run this once with the Codex CLI. The desktop app, CLI and IDE extension share the settings on the same Codex host.
 
 ```sh
-codex mcp add runthrough -- npx -y github:jamesyshd19-cmyk/runthrough
+codex mcp add runthrough -- npx --allow-git=root -y github:jamesyshd19-cmyk/runthrough
 codex mcp list
 ```
 

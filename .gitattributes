@@ -1,2 +1,4 @@
 # The same line ends on every computer, also when Git on Windows wants to change them.
 * text=auto eol=lf
+# npx downloads the archive that GitHub makes of the whole project. The pictures of the guides are more than half of it, and no program needs them.
+/docs/images export-ignore

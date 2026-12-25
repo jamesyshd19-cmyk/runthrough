@@ -362,7 +362,7 @@ describe("the real launcher of this system", { concurrency: 1 }, () => {
     const { status, stdout, stderr } = await run(cli, [], plain);
     assert.equal(status, 1);
     assert.equal(stdout, "");
-    assert.match(stderr, /not a Git project, so nothing has changed\. First start or join a team, [^\n]*:\n  npx -y \S+ join ana\/plant-pal\nThen use this command, with the folder of the project:\n  npx -y \S+ app plant-pal\n/);
+    assert.match(stderr, /not a Git project, so nothing has changed\. First start or join a team, [^\n]*:\n  npx --allow-git=root -y \S+ join ana\/plant-pal\nThen use this command, with the folder of the project:\n  npx --allow-git=root -y \S+ app plant-pal\n/);
     for (const path of [places.top, places.entry].filter(Boolean)) assert.ok(!existsSync(path), path);
     assert.match((await run(cli, ["--remove"], plain)).stdout, /Nothing has changed/); // To take an app away, no project is necessary.
   });

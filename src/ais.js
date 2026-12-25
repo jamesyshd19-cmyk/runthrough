@@ -1,16 +1,17 @@
 // The AIs that Runthrough can connect. One list for the join command, the page and the guide.
 // Runthrough gives no AI usage and never sees a login: each AI is the person's own.
-import { RUNTHROUGH } from "./invite.js";
+import { startWords } from "./invite.js";
 
 /**
  * `program` is its name in a terminal. `add` has the words that give it the tools of Runthrough, and `begin` the words that start it with a first sentence.
  * `reads` names files of a project that can start other programs in this AI. The people of the team write them, so a person looks at them first.
  * `check` finds a program that is too old, or a different one with the same name. `replaces` is for an AI that overwrites an entry with the same name and says nothing.
+ * `remove` is for an AI that takes no second entry with the same name.
  */
 export const AIS = {
   claude: {
     name: "Claude Code", program: "claude", where: "only for this project",
-    add: (start, scope = "local") => ["mcp", "add", "--scope", scope, "runthrough", "--", ...start], begin: (words) => [words],
+    add: (start, scope = "local") => ["mcp", "add", "--scope", scope, "runthrough", "--", ...start], begin: (words) => [words], remove: ["mcp", "remove", "--scope", "local", "runthrough"],
     look: "claude mcp get runthrough", install: "https://code.claude.com/docs/en/overview",
   },
   codex: {
@@ -35,13 +36,13 @@ export const AIS = {
   copilot: {
     name: "GitHub Copilot CLI", program: "copilot", where: "for all your projects",
     add: (start) => ["mcp", "add", "runthrough", "--", ...start], begin: (words) => ["-i", words],
-    reads: [".mcp.json", ".github/mcp.json", ".github/hooks", ".copilot/mcp-config.json"],
+    remove: ["mcp", "remove", "runthrough"], reads: [".mcp.json", ".github/mcp.json", ".github/hooks", ".copilot/mcp-config.json"],
     look: "copilot mcp get runthrough", install: "https://docs.github.com/en/copilot/how-tos/copilot-cli",
   },
   muse: {
     name: "Muse Code", program: "muse", where: "for all your projects",
     add: (start) => ["mcp", "add", "runthrough", "--user", "--", ...start], begin: (words) => [words],
-    reads: [".mcp.json"],
+    remove: ["mcp", "remove", "runthrough"], reads: [".mcp.json"],
     look: "type /mcp in Muse Code", install: "https://dev.meta.ai/docs/muse-code",
   },
   grok: {
@@ -54,4 +55,4 @@ export const AIS = {
 };
 
 /** What a person types in a terminal to connect an AI by hand. For all their projects, because the page does not know the folder. */
-export const connectLine = (id) => [AIS[id].program, ...AIS[id].add(["npx", "-y", RUNTHROUGH], "user")].join(" ");
+export const connectLine = (id) => [AIS[id].program, ...AIS[id].add(startWords(), "user")].join(" ");

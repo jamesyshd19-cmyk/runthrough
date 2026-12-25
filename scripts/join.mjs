@@ -6,7 +6,7 @@ import { homedir } from "node:os";
 import { basename, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { AIS } from "../src/ais.js";
-import { OTHER_AIS, joinPage, readRepository, repositoryName } from "../src/invite.js";
+import { ALLOW, OTHER_AIS, joinPage, readRepository, repositoryName, startLine, startWords } from "../src/invite.js";
 import { NAME_TAKEN, TEAM_LIMITS, TeamError, nextTask } from "../src/team.js";
 import { boardLines, connectWords, filesFor, findProgram, linesIn, packageAddress, readProjectFiles, runProgram, writeProjectFiles } from "./team/connect.mjs";
 import { open } from "./serve.mjs";
@@ -145,11 +145,11 @@ async function hasFiles(path) {
 }
 
 /** An AI waits only some seconds for its tools. On slow Wi-Fi, the first download takes longer. So it comes now, and a problem here changes nothing. */
-async function prepare(talk, address) {
+async function prepare(talk, words) {
   const npx = findProgram("npx");
-  if (!npx) return;
+  if (!npx) return false;
   talk.say("Getting the tools for your AI. On slow Wi-Fi this takes a minute.");
-  await runProgram(npx, ["-y", address, "help"], { cwd: homedir(), timeout: 120_000 });
+  return (await runProgram(npx, [...words, "help"], { cwd: homedir(), timeout: 120_000 })).ok;
 }
 
 /** Connects the AI, or shows how. A problem here does not undo the join. */
@@ -158,24 +158,32 @@ async function connect(talk, { ai, name, program }, path) {
   // Other AIs, such as Copilot CLI, read these files too. So for them, a strange entry in each of the two counts.
   if ((ai in files ? [files[ai]] : [files.claude, files.codex]).includes("strange")) throw new TeamError(`Stop: this repository has a "runthrough" entry${ai in files ? ` for ${name}` : ""} that can start another program. Do not start ${name} in ${path} before your team has looked at it.`);
   if (!ai) {
-    talk.say(`\nYou connect ${name} yourself. Add a local MCP server with the name "runthrough" and this command:\n  npx -y ${packageAddress()}\nThis guide shows where, for Copilot in VS Code, the window of Grok Build and others:\n  ${OTHER_AIS}`);
+    talk.say(`\nYou connect ${name} yourself. Add a local MCP server with the name "runthrough" and this command:\n  ${startLine(packageAddress())}\nThis guide shows where, for Copilot in VS Code, the window of Grok Build and others:\n  ${OTHER_AIS}`);
     return false;
   }
-  const { where, look, replaces } = AIS[ai];
+  const { where, look, replaces, remove } = AIS[ai];
   const byProject = files[ai];
   if (byProject === "connected" && process.platform !== "win32") {
     const address = ai === "claude" ? files.addresses[0] : files.addresses.at(-1);
-    await prepare(talk, address);
-    talk.say(`✓ ${name} connects through the team's repository, with this command:\n  npx -y ${address}\n  At the first start, it asks if you trust the folder and what it starts.`);
-    return true;
+    const isOld = files.old.includes(ai), [npx, ...rest] = startWords(address).filter((word) => !isOld || word !== ALLOW);
+    const isReady = await prepare(talk, rest);
+    talk.say(`✓ ${name} connects through the team's repository, with this command:\n  ${[npx, ...rest].join(" ")}\n  At the first start, it asks if you trust the folder and what it starts.`);
+    if (isOld) talk.say(`! This command is old. npm 12 does not start it, and shows the error EALLOWGIT. One person of the team gets the new command ${boardLines(path, "setup")}`);
+    return isReady || !isOld; // The old command still works with npm 10 and 11.
   }
   const words = connectWords(ai);
   talk.say(`\nThis connects Runthrough to ${name}, ${where}:\n  ${AIS[ai].program} ${words.join(" ")}${replaces ? '\nIt replaces an older entry with the name "runthrough".' : ""}`);
   if (await talk.agree("Run it now?")) {
     // All others run outside the project, so that they read no settings of the repository.
-    const { ok, text } = await runProgram(program, words, { cwd: ai === "claude" ? path : homedir() });
-    if (ok) { await prepare(talk, packageAddress()); talk.say(`✓ ${name} is connected`); return true; }
-    if (/already exists/i.test(text)) { talk.say(`✓ ${name} has an entry with the name "runthrough" already. To see what it starts: ${look}`); return true; }
+    const tell = (what) => runProgram(program, what, { cwd: ai === "claude" ? path : homedir() });
+    let { ok, text } = await tell(words);
+    const isThere = !ok && /already exists/i.test(text);
+    // An entry from an older invitation has a command that npm 12 does not start.
+    if (isThere && remove && await talk.agree(`${name} has an entry with the name "runthrough" already. Replace it with the command above?`)) {
+      await tell(remove);
+      ({ ok, text } = await tell(words));
+    } else if (isThere) { talk.say(`✓ ${name} keeps its entry with the name "runthrough". To see what it starts: ${look}`); return true; }
+    if (ok) { await prepare(talk, startWords(packageAddress()).slice(1)); talk.say(`✓ ${name} is connected`); return true; }
     talk.say(`! ${name} did not take it: ${text.trim().split("\n").at(-1).slice(0, 200)}`);
   }
   talk.say(ai === "claude" ? `Run the command above yourself in ${path}.` : `Run the command above yourself, in a folder that is not the project. For example: ${homedir()}`);
@@ -257,18 +265,18 @@ export async function setupCommand({ folder = process.cwd(), input, output } = {
     const now = readProjectFiles(here.top);
     const repository = repositoryName(here.address);
     const invite = repository ? `\n\nSend your friends this page. It shows them each step:\n  ${joinPage(repository)}` : "";
-    if (now.claude === "connected" && now.codex === "connected") {
-      const [first, second] = now.addresses;
+    const [first = packageAddress(), second = first] = now.addresses; // If one entry is there, the other AI gets the same version.
+    if (now.claude === "connected" && now.codex === "connected" && !now.old.length) {
       return talk.say(`The repository connects Claude Code and Codex already. Nothing changed.${first === second ? "" : `\nBut they start different versions. Write the same one in both files:\n- Claude Code: ${first}\n- Codex: ${second}`}${invite}`);
     }
-    const address = now.addresses[0] ?? packageAddress();
     talk.say(["Connect the AI of each teammate through the repository", "",
       "This adds an entry to two files. At the first start, the AI of each teammate asks if they trust it.",
       "- .mcp.json for Claude Code", "- .codex/config.toml for Codex", "",
-      `Both start: npx -y ${address}`,
-      address.includes("#") ? "That is exactly this version. It stays the same until you change the files." : "This is not a fixed version. Each teammate gets the newest one.", ""].join("\n"));
+      ...now.old.length ? [`The old entry for ${now.old.map((ai) => AIS[ai].name).join(" and ")} gets a new command, because npm 12 does not start the old one.`, ""] : [],
+      ...first === second ? [`Both start: ${startLine(first)}`] : ["They start different versions:", `- Claude Code: ${startLine(first)}`, `- Codex: ${startLine(second)}`],
+      [first, second].every((address) => address.includes("#")) ? "That is exactly this version. It stays the same until you change the files." : "This is not a fixed version. Each teammate gets the newest one.", ""].join("\n"));
     if (!await talk.agree("Write the files?")) return talk.say("Stopped. Nothing changed.");
-    const changed = writeProjectFiles(here.top, address);
+    const changed = writeProjectFiles(here.top, first);
     talk.say(`✓ Written: ${changed.join(" and ")}\n\nLook at the files. Then send them to your team's main branch ${linesIn(here.top, `git add ${changed.join(" ")}`, 'git commit -m "Connect Runthrough"', "git push")}${invite}`);
   } finally {
     talk.close();
