@@ -304,7 +304,7 @@ To remove the plan for the whole team, run `git push origin --delete refs/runthr
 - The minutes are an estimate. An even division on paper can feel uneven later. Give a task to someone else when that happens.
 - If you change the work by hand during a squash merge, the board can keep saying that it is not merged. To repair a conflict before a squash, do it on the branch, for example with **Resolve conflicts** on GitHub. Then the board sees it, as long as the branch is still there.
 - Each person does one task at a time.
-- A plan has at most 60 tasks. The board keeps the last 300 messages. An older one goes away, also if somebody did not read it. The last 12 decisions always stay, and an AI sees them at the start of each task.
+- A plan has at most 60 tasks. The board keeps the last 300 messages. An older one goes away, also if somebody did not read it. The last 12 decisions stay, if everyone has [the newest version](#get-a-new-version). An AI sees them at the start of each task.
 - If a teammate has version 0.4.0-alpha.1 or older, the deadline disappears when their Runthrough saves something, and a decision becomes an ordinary message. The words stay. Set the deadline and send the decision again when everyone has [the new version](#get-a-new-version).
 - You need the internet to build together.
 

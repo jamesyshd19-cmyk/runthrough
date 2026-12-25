@@ -38,7 +38,7 @@ Less waiting:
 - The marble run starts in small steps, so the page can answer a click at the same time. A key press in Demo draws only what changed.
 - The marbles are there again after your graphics card had a problem, for example after the computer was asleep. If the card does not come back, one still marble takes their place.
 - A change of a friend brings only this change to your computer. Before, it brought all old versions of the plan again, and a long project became slower and slower.
-- After the join command, your AI starts its tools from the copy on your computer. So they start without internet too.
+- After the join command, your AI starts its tools from the copy on your computer, also without internet. If it uses the files of the project (`setup`), it still asks GitHub first.
 
 Fewer collisions:
 
@@ -52,7 +52,7 @@ Fewer collisions:
 - The board shows the last push of a task in work. If you wait for a task without new work for 45 minutes, the page and your AI say so.
 - Your AI does not offer a friend’s task that became ready a moment ago.
 - The team can have one deadline, which the AI of everyone knows. Set it on the page **Plan**, or tell your AI. The demo gets it too.
-- [Update together](docs/build-together.md#get-a-new-version). Version 0.4.0-alpha.1 removes the deadline when it saves, and a decision becomes an ordinary message.
+- [Update together](docs/build-together.md#get-a-new-version). Version 0.4.0-alpha.1 removes the deadline when it saves, and a decision becomes an ordinary message. Each version until now forgets a decision after 300 newer messages.
 - When your AI cancels a wait, it stops at once.
 - Work on the wrong branch does not get lost. At the end of a task, your AI hears where the work is, and which lines bring it to the right branch. If it is not clear what belongs to the task, it asks you first.
 - If a friend pushed to the same branch, your AI gets the lines that keep the work of both.
