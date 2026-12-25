@@ -186,6 +186,9 @@ export function runProgram(path, args, { cwd, show = false, env = process.env, t
 
 /** The words that connect an AI. Claude Code keeps it for this one folder. The others keep it for all projects. */
 export function connectWords(ai, address = packageAddress()) {
+  const words = startWords(address);
+  // A fixed commit never changes, so npx takes the copy on this computer first. Without internet, npm asks GitHub for more than a minute, and an AI gives up before.
+  if (/#[0-9a-f]{40}$/.test(address)) words.splice(1, 0, "--prefer-offline");
   // Without "cmd /c", Claude Code on Windows cannot start npx.
-  return AIS[ai].add([...(process.platform === "win32" ? ["cmd", "/c"] : []), ...startWords(address)]);
+  return AIS[ai].add([...(process.platform === "win32" ? ["cmd", "/c"] : []), ...words]);
 }

@@ -7,8 +7,9 @@ import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { AIS } from "../src/ais.js";
-import { readRepository } from "../src/invite.js";
+import { RUNTHROUGH, readRepository } from "../src/invite.js";
 import { TeamError } from "../src/team.js";
+import { connectWords } from "../scripts/team/connect.mjs";
 
 const root = realpathSync.native(mkdtempSync(join(tmpdir(), "runthrough-join-speed-")));
 after(() => rmSync(root, { recursive: true, force: true, maxRetries: 10 }));
@@ -29,6 +30,14 @@ test("the page for friends does not get the rules of a team", () => {
 
 test("a bad name of a repository is still the known kind of problem", () => {
   assert.throws(() => readRepository("ana"), (error) => error instanceof TeamError && error.code === "" && /owner\/name/.test(error.message));
+});
+
+test("an AI starts a fixed version from the copy on this computer, and asks GitHub only for the newest one", () => {
+  const fixed = `${RUNTHROUGH}#${"a1".repeat(20)}`;
+  for (const ai of Object.keys(AIS)) {
+    assert.match(connectWords(ai, fixed).join(" "), new RegExp(`npx --prefer-offline --allow-git=root -y ${fixed}`), ai);
+    assert.match(connectWords(ai, RUNTHROUGH).join(" "), new RegExp(`npx --allow-git=root -y ${RUNTHROUGH}(?!#)`), ai);
+  }
 });
 
 test("after the join, the command does not get the team from GitHub again", () => {
