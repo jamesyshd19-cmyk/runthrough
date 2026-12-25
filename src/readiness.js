@@ -72,6 +72,7 @@ export function runsToKeep(plan) {
   if (!words) return null;
   const pair = { from: last.fingerprint, to: fingerprint(plan) };
   const after = keepRuns(plan, pair);
-  const helps = goodRunStreak(after) > goodRunStreak(plan) || (open[0] === "drill" && runsFor(after).some(isBackupPractice));
+  const needed = (one) => Math.min(goodRunStreak(one), GOOD_RUNS_NEEDED);
+  const helps = needed(after) > needed(plan) || (open[0] === "drill" && runsFor(after).some(isBackupPractice));
   return helps ? { ...pair, words } : null;
 }

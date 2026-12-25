@@ -397,6 +397,12 @@ test("after a real change, the runs do not count, and going back brings them bac
   assert.equal(isReady(fixWord(kept, "Show the problem")), true); // The first version has its own runs.
 });
 
+test("there is no offer if the earlier runs help with nothing", () => {
+  const twice = practise(samplePlan(), ["worked", "worked"]), fixed = fixWord(twice);
+  assert.ok(runsToKeep(practise(fixed, ["worked"])));
+  assert.equal(runsToKeep(practise(fixed, ["worked", "worked"])), null); // Only the backup is missing, and nobody practised it.
+});
+
 test("Undo is a newer decision, in each order of two copies", () => {
   const ready = practise(samplePlan(), ALL);
   const fixed = { ...fixWord(ready), deletedRuns: [] };
