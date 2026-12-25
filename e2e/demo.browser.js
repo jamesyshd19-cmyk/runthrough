@@ -104,7 +104,7 @@ scenario("after a corrected word, the team can keep its runs by keyboard, and un
   assert.match(await p.text("#proof"), /0:3\d\s+0:3\d/);
   assert.equal(await p.text("#message-text"), "Runs kept. You said that only the words changed.");
   assert.equal(await p.visible(KEEP), false);
-  assert.equal(await focus(), "start");
+  assert.equal(await focus(), "start-run");
   await p.click(/^Undo$/);
   assert.match(await p.text("#verdict"), /Practise the backup/);
   await p.wait(KEEP);
@@ -246,6 +246,61 @@ scenario("phone, tablet and desktop layouts fit the screen", async open => {
   }
 });
 
+/** As in Safari 17 or Firefox 140: the styles cannot let a field grow. */
+const withoutGrowing = () => {
+  const { supports } = CSS;
+  CSS.supports = (...words) => !words.join().includes("field-sizing") && supports.apply(CSS, words);
+  const styles = new CSSStyleSheet();
+  styles.replaceSync(".grow { field-sizing: fixed !important; }");
+  document.adoptedStyleSheets = [styles];
+};
+scenario("an older browser shows all words of a field too", async open => {
+  const p = controls(await open(withoutGrowing));
+  await p.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 800, deviceScaleFactor: 1, mobile: true });
+  await p.click(/^See an example$/);
+  const cut = () => p.evaluate('[...document.querySelectorAll("textarea.grow")].filter((field) => field.clientHeight && field.scrollHeight > field.clientHeight + 2).map((field) => field.id)');
+  const high = () => p.evaluate('document.querySelector("#moment").offsetHeight');
+  for (const view of ["demo", "questions", "submission", "demo"]) {
+    await p.click(`.parts a[href="#${view}"]`);
+    await p.wait("#view-" + view);
+    assert.deepEqual(await cut(), [], view);
+  }
+  // On the big screen, the box for an answer is new each time, and it has its words already.
+  await p.click('.parts a[href="#questions"]');
+  await p.evaluate(`document.querySelectorAll('textarea[id^="answer-"]').forEach((box) => { box.value = "Each meal has its own number. ".repeat(12); box.dispatchEvent(new Event("input", { bubbles: true })); })`);
+  for (const button of [/^Practise the questions$/i, /^Show the answer$/i, /^Change it$/i]) await p.click(button);
+  await p.wait("#quiz-box");
+  assert.deepEqual(await cut(), []);
+  await p.click("#quiz-close");
+  await p.click('.parts a[href="#demo"]');
+  await p.wait("#view-demo");
+  const before = await high();
+  await p.fill("#moment", "Judges see how a friend takes the last meal. ".repeat(6));
+  const long = await high();
+  assert.deepEqual(await cut(), []);
+  await p.fill("#moment", "One meal");
+  assert.ok(long > before && await high() < before, `${before}, ${long}, ${await high()}`);
+  await p.fill("#moment", "Judges see how a friend takes the last meal. ".repeat(3));
+  await p.click('.parts a[href="#questions"]');
+  await p.send("Emulation.setDeviceMetricsOverride", { width: 320, height: 800, deviceScaleFactor: 1, mobile: true });
+  await until(async () => (await cut()).length === 0, "A narrow page cuts the words");
+  await p.click('.parts a[href="#demo"]'); // Nobody saw this field while the page became narrow.
+  await until(async () => (await cut()).length === 0, "A narrow page cuts the words of a field that was not on the screen");
+});
+
+scenario("on a phone, a message does not cover the button at the end of the page", async open => {
+  const p = controls(await open());
+  await p.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 800, deviceScaleFactor: 1, mobile: true });
+  await p.click(/^See an example$/);
+  await p.wait("#message");
+  const [button, message] = await p.evaluate(`(() => {
+    document.querySelector("#get-app").focus();
+    scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" });
+    return ["#get-app", "#message"].map((name) => document.querySelector(name).getBoundingClientRect().toJSON());
+  })()`);
+  assert.ok(button.bottom <= message.top, `The button ends at ${button.bottom}, and the message starts at ${message.top}`);
+});
+
 scenario("with a very large zoom, each step still starts with its words, and the buttons are below", async open => {
   const p = controls(await open());
   await p.click(/example/i);
@@ -298,4 +353,83 @@ scenario("times read as people write them, and a wrong time says why", async ope
   await write("#limit", "soon");
   assert.equal(await p.value("#limit"), "60");
   assert.match(await p.text("#message-text"), /“soon” is not a time/);
+});
+
+scenario("speaker notes announce the limit once per crossing below 50 characters", async open => {
+  const p = controls(await open());
+  await p.click(".step-notes button");
+  const field = ".step-notes textarea";
+  const counter = ".step-notes .hint";
+  const status = '.step-notes [role="status"]';
+  const limit = await p.evaluate('document.querySelector(".step-notes textarea").maxLength');
+  const leave = n => p.fill(field, "a".repeat(limit - n));
+  await leave(50);
+  assert.equal(await p.visible(counter), false);
+  await leave(49);
+  assert.equal(await p.text(counter), "49 characters left");
+  assert.equal(await p.text(status), "Fewer than 50 characters left");
+  await leave(1);
+  assert.equal(await p.text(counter), "1 character left");
+  assert.equal(await p.text(status), "Fewer than 50 characters left");
+  await leave(0);
+  assert.equal(await p.text(counter), "0 characters left");
+  await leave(50);
+  assert.equal(await p.text(status), "");
+  await leave(30);
+  assert.equal(await p.text(status), "Fewer than 50 characters left");
+});
+
+scenario("a screen reader hears the limit of the speaker notes one time, and not at each letter", async open => {
+  const p = controls(await open());
+  await p.click(".step-notes button");
+  const heard = await p.evaluate(`(async () => {
+    const field = document.querySelector(".step-notes textarea"), status = document.querySelector('.step-notes [role="status"]'), heard = [];
+    new MutationObserver(() => heard.push(status.textContent)).observe(status, { childList: true, characterData: true, subtree: true });
+    for (let left = 60; left >= 0; left -= 1) {
+      field.value = "a".repeat(field.maxLength - left);
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+      await null; // Now the observer knows this change.
+    }
+    return heard;
+  })()`);
+  assert.deepEqual(heard, ["Fewer than 50 characters left"]);
+  // A screen reader can also read the description of a field again when it changes.
+  assert.equal(await p.evaluate('document.querySelector(".step-notes textarea").hasAttribute("aria-describedby")'), false);
+});
+
+scenario("the advice after a run looks at the whole time too", async open => {
+  const p = controls(await open());
+  await p.click(/^See an example$/);
+  await p.click('.parts a[href="#practice"]');
+  const advice = (planned, ...runs) => p.evaluate(`(async () => {
+    const [{ app, replacePlan }, { addRun, createStep }] = await Promise.all([import("./src/ui/state.js"), import("./src/plan.js")]);
+    const runs = ${JSON.stringify(runs)};
+    let plan = { ...app.plan, limitSeconds: 180, runs: [], steps: runs[0].map((_, index) => createStep({ title: runs.join() + " part " + index, seconds: ${planned} })) }; // New words, so that the runs before do not count.
+    for (const actual of runs) {
+      const steps = plan.steps.map(({ id, title, seconds }, index) => ({ id, title, planned: seconds, actual: actual[index] }));
+      plan = addRun(plan, { at: new Date().toISOString(), seconds: actual.reduce((sum, seconds) => sum + seconds), steps, outcome: "worked", note: "" });
+    }
+    replacePlan(plan);
+    return document.querySelector("#lesson").textContent;
+  })()`);
+  // Each step is only a little late, and together they are too long.
+  assert.equal(await advice(35, [39, 39, 38, 39, 39]), "No step alone takes too long, but together they are 0:14 over the limit. Cut something.");
+  assert.equal(await advice(40, [30, 42, 43, 43, 43]), "No step alone takes too long, but together they are 0:21 over the limit. Cut something.");
+  assert.equal(await advice(35, [36, 36, 36, 36, 36]), "Every step is close to its planned time."); // Exactly the limit.
+  assert.equal(await advice(36, [35, 36, 35, 36, 38], [36, 35, 36, 35, 38]), "Every step is close to its planned time."); // Both runs too, although the rounded averages of the steps are 182 seconds.
+  assert.equal(await advice(36, [38, 38, 38, 38, 38], [36, 36, 36, 36, 36]), "No step alone takes too long, but together they are 0:05 over the limit. Cut something.");
+  assert.equal(await advice(35, [50, 35, 35, 35, 35]), "Step 1 takes 0:15 too long. Cut it, or give it more time.");
+});
+
+scenario("a long link in the backup makes the page no wider", async open => {
+  const p = controls(await open());
+  await p.click(/^See an example$/);
+  await p.fill("#backup-trigger", "The wifi is down");
+  await p.fill("#backup-action", "Play the video https://drive.google.com/file/d/1aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789/view?usp=sharing");
+  for (const width of [768, 820, 1024, 1280]) {
+    await p.send("Emulation.setDeviceMetricsOverride", { width, height: 800, deviceScaleFactor: 1, mobile: false });
+    const [page, first, second] = await p.evaluate('[document.documentElement.scrollWidth, ...["#backup-trigger", "#backup-action"].map((field) => document.querySelector(field).offsetWidth)]');
+    assert.equal(page, width);
+    assert.ok(Math.abs(first - second) <= 1, `${width}: ${first} and ${second}`);
+  }
 });

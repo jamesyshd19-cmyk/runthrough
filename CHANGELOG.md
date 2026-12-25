@@ -7,6 +7,8 @@ The commands work with npm 12:
 - npm 12 gets nothing from GitHub without a permission, so the old command stopped with `EALLOWGIT`. Each command now begins with `npx --allow-git=root -y`. It works with npm 10 and 11 too.
 - An entry of your AI with the old command still counts as Runthrough. When you join again, the join command asks before it replaces the entry of Claude Code, GitHub Copilot CLI or Muse Code. Codex, opencode, Antigravity CLI and Grok Build replace it.
 - If the files of your project have the old command, the join command says so. `setup` writes the new command and keeps the version.
+- To give everyone [a new version](docs/build-together.md#get-a-new-version), one person runs `setup` again. It shows both versions and asks. Then each person runs the join command again. In Claude Code, it also finds an older entry of your own, which would keep the old version.
+- After “always allow” in Codex, `setup` and the join command still know their entry. Before, they called it a strange one and stopped.
 
 More AIs with one choice:
 
@@ -32,25 +34,34 @@ Less waiting:
 - After a reload on Demo, an empty demo still starts with the goal and the people of the team.
 - “Draft it with your AI” is there until a step has a title, also when the plan has a goal already.
 - The tools of your AI answer faster: they show the messages of your team at once, and the end of a task does less work, most of all late in the project. The first board and “Send” are faster too.
+- They also ask GitHub two things at the same time, and a friend joins with one question less.
+- The website, the app and the page for friends load faster. On a second visit, your browser has most files already.
+- The marble run starts in small steps, so the page can answer a click at the same time. A key press in Demo draws only what changed.
+- The marbles are there again after your graphics card had a problem, for example after the computer was asleep. If the card does not come back, one still marble takes their place.
+- A change of a friend brings only this change to your computer. Before, it brought all old versions of the plan again, and a long project became slower and slower.
+- When the join command connects your AI with a fixed version, the tools start from the copy that npm keeps on your computer, also without internet. If your AI uses the files of the project (`setup`), it still asks GitHub first.
 
 Fewer collisions:
 
 - When finished work is not merged, **Build** shows the order. Your AI says it too when you have nothing to start.
-- Before the plan is saved, your AI asks for the names and the form of the data that two tasks share.
+- Before the plan is saved, your AI asks for the names and the form of the data that two tasks share. Runthrough also asks it to name each wish of your plan that is in no task.
+- When you ask your AI for something new that changes the work of a friend, or that needs its own check, Runthrough asks it to put this on the plan first.
 - A task that takes much longer than planned shows its planned time, and your AI offers ways to go on.
-- A decision of the team, for example “prices are in cents”, does not get lost. The AI of everyone sees it at the start of each task.
+- A decision of the team, for example “prices are in cents”, does not get lost, also after many newer messages. The AI of everyone sees it at the start of each task.
+- A new file in your folder is no reason for your AI to stop and ask before it starts a task.
 - “Done” says what the AI checked and what came out. The AI looks for messages after each push.
 - Your AI can wait for a friend’s task and then start yours. You say yes one time.
 - The board shows the last push of a task in work. If you wait for a task without new work for 45 minutes, the page and your AI say so.
 - Your AI does not offer a friend’s task that became ready a moment ago.
 - The team can have one deadline, which the AI of everyone knows. Set it on the page **Plan**, or tell your AI. The demo gets it too.
-- Update together. Version 0.4.0-alpha.1 removes the deadline when it saves, and a decision becomes an ordinary message.
+- [Update together](docs/build-together.md#get-a-new-version). Version 0.4.0-alpha.1 removes the deadline when it saves, and a decision becomes an ordinary message. Each version until now forgets a decision after 300 newer messages.
 - When your AI cancels a wait, it stops at once.
 - Work on the wrong branch does not get lost. At the end of a task, your AI hears where the work is, and which lines bring it to the right branch. If it is not clear what belongs to the task, it asks you first.
 - If a friend pushed to the same branch, your AI gets the lines that keep the work of both.
 - The lines of `setup` go to the main branch first, so the files do not land on the branch of a task.
 - If the connection stops during a save, Runthrough says that the change can be saved already. So nobody makes the same task two times.
 - If GitHub refuses a save, you see the reason of GitHub.
+- If a stopped Git command left its lock in your folder, your AI names the file.
 
 Safer start:
 
@@ -59,6 +70,8 @@ Safer start:
 The next step is clear:
 
 - When the join command opens the board, it says to start your AI in a new terminal window, with the lines. The page says it too when you copy a plan.
+- The command that opens the page says that the page stops with its terminal window.
+- **Practice** says how much to cut when each step is only a little late, but the whole demo is too long.
 - If GitHub shows a conflict, the list of branches to merge says what to ask the AI.
 - If your team has a deadline and the tasks need more time than there is, your AI says so before the plan is saved. This is a warning, and you decide.
 - If you have only the app of Claude or of ChatGPT, the join command says that it also needs the terminal program. There is a guide for the app of Antigravity.
@@ -66,8 +79,9 @@ The next step is clear:
 Calmer pages:
 
 - **Plan** shows the number of each task and which ones are done. A long lane on **Build** shows complete titles only for the work of now.
-- Long names have more place in the fields of Demo.
+- Long names have more place in the fields of Demo. A long link in the backup does not push the other field away.
 - A filled row of the demo shows only its words. The name of the plan, the parts and the tools share one row.
+- The speaker notes say how many characters are left when there are fewer than 50. Sandaani made this.
 - Your own task opens short. “My AI stopped” opens the rest. “Share or save” and “Use your own AI” are shorter too.
 - **Practice** explains a run in one short list, until you did the first one.
 - On the website, an empty demo first offers the demo of Ana’s team.

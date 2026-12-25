@@ -63,7 +63,8 @@ export function openSession(folder = process.cwd()) {
 
   /** All that the board needs. `maxAge` allows an older answer about merges. `merged` has the finished tasks whose work is in the main branch, and `newer` the ones that would be there too, but with newer work on the branch. `inside` has the open ones that come with the branch of another open task. `pushed` has the time of the last own commit on GitHub for tasks in work, if this copy knows the branches. `found` is a look at the branches from a moment ago, from the same action. `empty` is true when nobody can start yet. `folder` is the name of this copy for a command, and it can be different from the name on GitHub. */
   async function view(known, { maxAge = 0, found } = {}) {
-    const { team, look } = known || maxAge ? { team: known ?? await project.read(), look: found } : await readAll();
+    // A page asks all the time, and mostly nothing is new. So its question to GitHub stays small.
+    const { team, look } = known || maxAge ? { team: known ?? await project.read({ isNew: false }), look: found } : await readAll();
     const name = await who();
     const remote = await findRemote(git), address = await git(["remote", "get-url", remote]);
     const isMember = Boolean(team?.people.some((person) => person.name === name));

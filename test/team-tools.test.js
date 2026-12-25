@@ -475,7 +475,7 @@ test("a saved change counts, also when GitHub does not answer right after it", a
   // A decision was the user's own, and it still shows at the start of a task, with the sender.
   assert.match((await ana.call("send_message", { to: "Ana", text: "Cents", decision: true })).text, /for the whole team/);
   assert.match((await ana.call("send_message", { text: "Prices are in cents", decision: true })).text, /^Sent to everyone\.[^]*at the start of each task\./);
-  for (let time = 0; time < 2; time += 1) assert.match((await ana.call("start_task", { task: "T1" })).text, /The team decided this, the newest last\. If two do not agree, the newest one counts:\nAna, just now:\n> Prices are in cents\n/);
+  for (let time = 0; time < 2; time += 1) assert.match((await ana.call("start_task", { task: "T1" })).text, /The team decided this, the newest last\. If two do not agree, the newest one counts:\nAna, just now:\n> Prices are in cents\nIf this task cannot follow one of them, ask the user before you call finish_task\.\n/);
   git("quiet", "switch", "-q", "-c", "t1-data", "origin/main");
   mkdirSync(join(root, "quiet", "data"));
   writeFileSync(join(root, "quiet", "data", "meals.js"), "meals\n");
@@ -610,7 +610,7 @@ test("the assistant offers work to a person who waits or is finished, and moves 
   const silent = /- T1 \(Ana\) and T5 \(Cem\) start at the same time, but their details do not say which names they share\./;
   assert.match((await ana.call("plan_work", night)).text, silent);
   assert.doesNotMatch((await ana.call("plan_work", { ...night, tasks: night.tasks.map((one) => ({ ...one, details: "GET /api/meals" })) })).text, /which names they share/);
-  assert.match((await ana.call("plan_work", night)).text, /the project has no \.gitignore, and no task has it/);
+  assert.match((await ana.call("plan_work", night)).text, /Do this before you show the division: the project has no \.gitignore, and no task has it/);
   assert.doesNotMatch((await ana.call("plan_work", { ...night, tasks: [{ ...night.tasks[0], files: ["s/", ".gitignore"] }, ...night.tasks.slice(1)] })).text, /gitignore, and no task/);
   assert.doesNotMatch(saved, /Offer the user/);
   assert.doesNotMatch((await ben.call("start_task")).text, /Offer the user/, "Nobody started yet");
@@ -626,7 +626,7 @@ test("the assistant offers work to a person who waits or is finished, and moves 
   assert.match(late, /started 2 h 30 min ago, planned 30 min, nothing pushed yet\. Files/);
   assert.doesNotMatch(late, /due in/);
   // The assistant can set the deadline of the team, change it and take it away.
-  assert.match((await ana.call("team_status")).text, /\n\nNo deadline is saved yet\. If the user just told you when the project is due/);
+  assert.match((await ana.call("team_status")).text, /\n\nNo deadline is saved yet\. If the user just told you when the project is due, [^\n]* If not, say nothing about it\.\n/);
   const deadline = async (due) => (await ana.call("change_task", { change: "deadline", due })).text;
   assert.match(await deadline(new Date(Date.now() + 190 * 60_000).toISOString()), /^The project is due in 3 h (9|10) min\.$/);
   assert.match((await cem.call("team_status")).text, /\n\nThe project is due in 3 h (9|10) min\.\n\n[^]*Ana to everyone, just now:\n> The project is due on /);
@@ -635,7 +635,7 @@ test("the assistant offers work to a person who waits or is finished, and moves 
   assert.match(await deadline("2020-01-01T10:00"), /in the past/);
   assert.match((await ana.call("change_task", { change: "deadline" })).text, /^Say the deadline in due/);
   assert.equal(await deadline(""), "The project has no deadline now.");
-  assert.match((await ben.call("team_status")).text, /You wait\. T2 waits for T1 \(Ana\)\. T1 \(Ana\) has no new work on GitHub for 2 h 30 min\. The user can ask Ana if the AI stopped\./);
+  assert.match((await ben.call("team_status")).text, /You wait\. T2 waits for T1 \(Ana\)\. T1 \(Ana\) has no new work on GitHub for 2 h 3\d min\. The user can ask Ana if the AI stopped\./);
   await cem.call("start_task");
   assert.match((await cem.call("finish_task", { task: "T5", note: "ok", checked: "It runs", withoutCode: true })).text, /All your tasks are done\.$/m); // T3 and T4 move only together, so they are no offer.
 

@@ -10,6 +10,7 @@ import { NAME_TAKEN, isAllMerged, list, nobodyStarted, seenTask, waitsFor } from
 import { connectChoice } from "./connect.js";
 import { $, BLOCKED, ask, commandWords, isLive, keepFocus, make, project } from "./dom.js";
 import { app, newPlan, onDraw, readText, readyToLeave, replacePlan, storage, tabStorage, writeText } from "./state.js";
+import { fitFields } from "./grow.js";
 import { marble } from "./marble.js";
 import { toLocalInput } from "./submission.js";
 import { drawBoard, drawMerge, drawMessages, drawPeople, drawPlan, everyone, moodOf, taskFacts, tick } from "./team-board.js";
@@ -19,7 +20,7 @@ import { currentView, nameProject, onView, openView, setTasks, signTitle, stayOn
 const CHECK_MS = 15_000;
 const AWAY_MS = 60_000; // A page that nobody looks at asks less often. A browser slows its clock to about this too.
 const WAIT_MS = 60_000; // The server asks GitHub, and the internet at a hackathon can be slow.
-const NO_ANSWER = "Runthrough does not answer. Look at the terminal where you started it, and start it again if it stopped.";
+const NO_ANSWER = "Runthrough does not answer. If you closed the terminal window that runs it, start it again in the same way as before, and leave that window open.";
 const PLAN_LETTERS = 20_000;
 const GIVE = "Paste it into your AI, in the folder of your project. If it is not open yet, start it in a new terminal window. It shows you the division before it saves it.";
 const NEXT = "Do my next Runthrough task.";
@@ -34,6 +35,7 @@ let sending = 0;      // Actions that wait for an answer. A check then could sho
 let turn = 0;         // An answer to an old question must not replace a newer one.
 let timer = null;
 let drawn = "";       // What the board shows now, so that it is built again only after a change.
+let drawnMessages = ""; // The same for the messages: a new one builds no board, and a finished task builds no messages.
 let showAll = false;
 let openTask = "";
 let work = null;      // Is the work on the open task on GitHub? The last answer about it.
@@ -308,16 +310,23 @@ function drawTeam(team, hasTasks) {
   const { checkedAt, ...rest } = view;
   if (currentView() !== "build") newFrom = null;
   if (newFrom === null || lastRead() < newFrom) newFrom = lastRead(); // It only falls when another team has this address.
-  const now = JSON.stringify([rest, showAll, newFrom, app.plan.steps.map((step) => step.owner)]);
-  if (now === drawn) return;
+  const { messages, ...board } = team, colours = [...everyone(view).colours];
+  const now = JSON.stringify([{ ...rest, team: board }, colours]);
+  const nowMessages = JSON.stringify([messages, view.me, colours, showAll, newFrom]);
+  if (now === drawn && nowMessages === drawnMessages) return;
+  if (now !== drawn) {
+    $("team-progress").textContent = hasTasks ? progress(team) : "";
+    drawBoard(view, openTaskDialog);
+    drawMerge(view);
+    drawPlan(view, openTaskDialog);
+    drawPeople(view);
+  }
+  if (nowMessages !== drawnMessages) {
+    drawMessages(view, { showAll, newFrom });
+    if (isLive) watchMessages();
+  }
   drawn = now;
-  $("team-progress").textContent = hasTasks ? progress(team) : "";
-  drawBoard(view, openTaskDialog);
-  drawMerge(view);
-  drawPlan(view, openTaskDialog);
-  drawPeople(view);
-  drawMessages(view, { showAll, newFrom });
-  if (isLive) watchMessages();
+  drawnMessages = nowMessages;
   const wanted = draftTo || $("say-to").value, receivers = [["", "Everyone"], [DECISION, "Decision for all"], ...team.people.filter(({ name }) => name !== view.me).map(({ name }) => [name, name])];
   // This person left the team. Words for one person must never go to everyone, so the choice stays, also before the first word. Send says that nobody has this name.
   if (!receivers.some(([value]) => value === wanted)) receivers.push([wanted, `${wanted} (left)`]);
@@ -886,6 +895,7 @@ function connectForms() {
       $("say-text").value = "";
       if (isDecision && $("say-to").value === DECISION) $("say-to").value = ""; // The next message is mostly not one.
     }
+    fitFields(); // An empty field is small again, also in an older browser.
     ["say-text", "say-to"].forEach(saveDraft);
     if (!$("say-text").value && $("say-to").value === to) writeText(tabStorage, draftKey("say-to"), "");
     $("say-status").textContent = isDecision ? "Sent. Each AI sees this decision when it starts a task." : about ? `Sent, about ${about}.` : "Sent.";

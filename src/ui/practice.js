@@ -1,5 +1,5 @@
 // The Practice part: planned times against actual times, and every run so far.
-import { MIN_STEP_PRACTICE, deleteRun, formatTime, stepTimes, totalSeconds, useActualTimes, versionsFor } from "../plan.js";
+import { MIN_STEP_PRACTICE, comparedRuns, deleteRun, formatTime, stepTimes, totalSeconds, useActualTimes, versionsFor } from "../plan.js";
 import { MIN_BACKUP_SECONDS, isFullRun } from "../readiness.js";
 import { $, ask, make, makeButton } from "./dom.js";
 import { app, onDraw, replacePlan, replaceWithUndo } from "./state.js";
@@ -53,7 +53,10 @@ function drawCompare() {
   const late = times.map(({ planned, actual }) => (actual ?? planned) - planned);
   const most = Math.max(...late);
   const early = -late.reduce((sum, seconds) => sum + seconds, 0);
+  const compared = comparedRuns(app.plan);
+  const over = Math.round(compared.reduce((sum, run) => sum + run.seconds, 0) / compared.length) - app.plan.limitSeconds; // Not from the steps, because each of them is rounded.
   if (most >= CLOSE) $("lesson").textContent = `Step ${late.indexOf(most) + 1} takes ${formatTime(most)} too long. Cut it, or give it more time.`;
+  else if (over > 0) $("lesson").textContent = `No step alone takes too long, but together they are ${formatTime(over)} over the limit. Cut something.`;
   else if (late.every((seconds) => seconds > -CLOSE)) $("lesson").textContent = "Every step is close to its planned time.";
   else $("lesson").textContent = `No step takes too long.${early >= CLOSE ? ` You finish ${formatTime(early)} earlier than planned.` : ""}`;
 
@@ -83,9 +86,9 @@ function drawCompare() {
 
   const suggested = useActualTimes(app.plan);
   $("use-actual-box").hidden = suggested.steps.every((step, index) => step.seconds === app.plan.steps[index].seconds);
-  const over = totalSeconds(suggested) - app.plan.limitSeconds;
-  $("use-actual-over").hidden = over <= 0;
-  $("use-actual-over").textContent = `These times are ${formatTime(over)} over your limit, so you must cut something too.`;
+  const tooMuch = totalSeconds(suggested) - app.plan.limitSeconds;
+  $("use-actual-over").hidden = tooMuch <= 0;
+  $("use-actual-over").textContent = `These times are ${formatTime(tooMuch)} over your limit, so you must cut something too.`;
 }
 
 // ---------- The list of runs ----------
@@ -93,9 +96,14 @@ function drawCompare() {
 /** The title that shows now: the one of the list, or before the first run, the one that says how a run works. */
 export const runsHeading = () => (app.plan.runs.length ? "all-runs-heading" : "runs-heading");
 
+let drawn = ""; // What the list shows now. This also runs at each letter in the demo, and a long list takes time to build.
+
 function drawRuns() {
   const versions = versionsFor(app.plan);
-  const { runs } = app.plan;
+  const { runs, limitSeconds, steps } = app.plan;
+  const now = JSON.stringify([runs, runs.map((run) => versions.has(run.fingerprint)), limitSeconds, steps.map((step) => step.seconds)]);
+  if (now === drawn) return;
+  drawn = now;
   $("practice-count").textContent = runs.length || "";
   $("no-runs").hidden = runs.length > 0;
   $("all-runs").hidden = runs.length === 0;

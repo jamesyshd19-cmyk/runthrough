@@ -54,6 +54,35 @@ page("a visitor changes the size of the team and stops the marbles", async (open
   await until(() => p.evaluate(`window.pictures > ${before + 4}`), "The run did not go on"); // A computer without a graphics card draws a few pictures in a second.
 });
 
+page("the marbles are there again after the graphics card was lost, also when they stand still", async (open) => {
+  const p = await visit(open);
+  await isRunning(p);
+  const isStopped = () => p.evaluate('document.getElementById("stop").getAttribute("aria-pressed") === "true"');
+  while (!await isStopped()) await p.click("#stop");
+  const picture = async () => (await p.send("Page.captureScreenshot")).data;
+  let before;
+  await until(async () => before === (before = await picture()), "The marbles still move"); // The last picture can come late on a slow computer.
+  /** How much of the page clearly looks different from before. The eyes can move a little with each picture. */
+  const change = async () => p.evaluate(`(async () => {
+    const [a, b] = await Promise.all(${JSON.stringify([before, await picture()])}.map(async (data) => {
+      const image = await createImageBitmap(new Blob([Uint8Array.from(atob(data), (letter) => letter.charCodeAt())]));
+      const context = new OffscreenCanvas(image.width, image.height).getContext("2d");
+      context.drawImage(image, 0, 0);
+      return context.getImageData(0, 0, image.width, image.height).data;
+    }));
+    let count = 0;
+    for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] + a[i + 1] + a[i + 2] - b[i] - b[i + 1] - b[i + 2]) > 36) count++;
+    return count / (a.length / 4);
+  })()`);
+  await p.evaluate('window.card = document.getElementById("run").getContext("webgl2").getExtension("WEBGL_lose_context"); card.loseContext()');
+  await until(async () => await change() > 0.01, "The marbles did not go away");
+  await until(() => p.visible("#still"), "The still marble does not take their place"); // Not each graphics card comes back.
+  assert.equal(await p.visible("#stop"), false);
+  await p.evaluate("card.restoreContext()");
+  await until(async () => !await p.visible("#still") && await p.visible("#stop"), "The still marble stays");
+  await until(async () => await change() < 0.003, "The marbles do not look as before"); // With their light too.
+});
+
 page("“It broke” shows the backup in its place, and goes back", async (open) => {
   const p = await visit(open);
   const line = () => p.text("#line"), high = () => p.evaluate("document.documentElement.scrollHeight");
@@ -129,6 +158,7 @@ page("without 3D or a graphics card the page has one still marble, and with less
   await calm.go(calm.url);
   await until(() => calm.evaluate('document.getElementById("stop").hasAttribute("aria-pressed")'), "The marble run did not start");
   assert.equal(await calm.visible("#stop"), false);
+  await until(() => calm.evaluate("window.pictures > 1"), "The still picture did not come");
   await until(async () => await drawn(calm) === 0, "The run still draws");
   assert.equal(await calm.evaluate("window.pictures"), 2); // The words of the page, then one still picture, and no more work.
 });

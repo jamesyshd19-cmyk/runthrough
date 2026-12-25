@@ -657,13 +657,17 @@ export function isFullRun(plan, run) {
 /** The team gets faster, so old runs would teach it wrong times. */
 const RUNS_TO_COMPARE = 2;
 
-/** Compares each planned time with the average time in the last complete runs of this version that worked. */
-export function stepTimes(plan) {
+/** The last complete runs of this version that worked. A run that broke or stopped early has steps with no real time, so it would teach us wrong times. */
+export function comparedRuns(plan) {
   const versions = versionsFor(plan);
-  // A run that broke or stopped early has steps with no real time, so it would teach us wrong times.
-  const goodRuns = plan.runs
+  return plan.runs
     .filter((run) => run.outcome === "worked" && versions.has(run.fingerprint) && isFullRun(plan, run))
     .slice(-RUNS_TO_COMPARE);
+}
+
+/** Compares each planned time with the average time in these runs. */
+export function stepTimes(plan) {
+  const goodRuns = comparedRuns(plan);
   return plan.steps.map((step, index) => {
     const times = goodRuns.map((run) => run.steps[index].actual);
     const total = times.reduce((sum, time) => sum + time, 0);

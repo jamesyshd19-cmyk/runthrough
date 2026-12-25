@@ -65,7 +65,7 @@ The command downloads and runs code from the Runthrough repository. [Connect you
 npx --allow-git=root -y github:jamesyshd19-cmyk/runthrough open plant-pal
 ```
 
-The page opens in your browser. It runs only on your computer. It has three places:
+The page opens in your browser. It runs only on your computer. Leave the terminal window open, because the page stops when you close it. Your AI does not need the page. It has three places:
 
 - **Plan** shows the first steps. When there is a plan, it shows all tasks to read.
 - **Build** has one lane for each person, with their tasks. Your own lane comes first. A task that is merged puts a marble into the tube **main**. The messages are below the lanes.
@@ -100,9 +100,16 @@ This is optional. One person runs `npx --allow-git=root -y github:jamesyshd19-cm
 
 After that, each teammate starts their AI in the project. The AI asks if you trust the folder and the server. Look at what it shows, and say yes. Then ask it for the Runthrough team status to see that it is connected. In Claude Code and Codex, `/mcp` shows it too.
 
-The first time, both files name exactly the version of Runthrough that writes them, so everyone uses the same one. It is the long number after `#`. If there is no number, each person gets the newest version. If one file has an entry already, that entry keeps its version, and the other AI gets the same one. If an entry has the old command without `--allow-git=root`, it gets the new one, because npm 12 does not start the old one.
+The first time, both files name exactly the version of Runthrough that writes them, so everyone uses the same one. It is the long number after `#`. If there is no number, each person gets the newest version. If one file has an entry already, that entry keeps its version, and the other AI gets the same one. If an entry has the old command without `--allow-git=root`, it gets the new one, because npm 12 does not start the old one. To change the version later, see [Get a new version](#get-a-new-version).
 
 A file like this can start a program on the computer of each teammate. So accept changes to it only from people you trust. On Windows, the join command uses `cmd /c npx`. Try that if `npx` does not start.
+
+### Get a new version
+
+The page and the app always start the newest version. The tools of an AI keep their version, so that a team does not get a different one in the middle of the work. Change it together:
+
+- **Your project has the two files of `setup`:** one person runs the `setup` command again. It shows both versions, and asks before it changes the files. Push them to your main branch. Then each person finishes the task of now, goes to the main branch and gets the files with `git pull`. After that, run the join command again. It also finds an older entry of your own, which would keep the old version. Then start your AI again, and say yes to the new command.
+- **You used only the join command:** each person runs it again, and says yes if it asks to replace the entry. Then start your AI again.
 
 ## Plan the work
 
@@ -297,8 +304,8 @@ To remove the plan for the whole team, run `git push origin --delete refs/runthr
 - The minutes are an estimate. An even division on paper can feel uneven later. Give a task to someone else when that happens.
 - If you change the work by hand during a squash merge, the board can keep saying that it is not merged. To repair a conflict before a squash, do it on the branch, for example with **Resolve conflicts** on GitHub. Then the board sees it, as long as the branch is still there.
 - Each person does one task at a time.
-- A plan has at most 60 tasks. The board shows the last 300 messages. At the start of a task, an AI sees the last 12 decisions among them.
-- If a teammate has version 0.4.0-alpha.1 or older, the deadline disappears when their Runthrough saves something, and a decision becomes an ordinary message. The words stay. Set the deadline and send the decision again when everyone has the new version.
+- A plan has at most 60 tasks. The board keeps the last 300 messages. An older one goes away, also if somebody did not read it. The last 12 decisions stay, if everyone has [the newest version](#get-a-new-version). An AI sees them at the start of each task.
+- If a teammate has version 0.4.0-alpha.1 or older, the deadline disappears when their Runthrough saves something, and a decision becomes an ordinary message. The words stay. Set the deadline and send the decision again when everyone has [the new version](#get-a-new-version).
 - You need the internet to build together.
 
 ## Problems
@@ -307,6 +314,9 @@ To remove the plan for the whole team, run `git push origin --delete refs/runthr
 | --- | --- |
 | Your AI does not know Runthrough | Start a new chat. Then run `claude mcp list` or `codex mcp list`. For a different AI, see [its guide](other-ais.md) |
 | The first start takes too long | The first download can be slow. Start your AI again |
+| The command ends after a few seconds and shows nothing | npm could not reach GitHub. Check your internet connection, and run the same command again |
+| `git pull` stops because of your changes to `.codex/config.toml` | Codex wrote there which tools you always allow. Run `git stash push .codex/config.toml`, then `git pull`, and then `git stash pop` |
+| `spawn git` and `ENOENT`, or "Git is not installed" | Install [Git](https://git-scm.com), open a new terminal window, and run the command again |
 | `EALLOWGIT`, or "Fetching packages of type git have been disabled" | The command is from an older invitation, and npm 12 does not start it. Write `--allow-git=root` after `npx`, and run it again. If the entry of your AI is old, run the join command again. If the old command is in the files of the project, use [`setup`](#connect-the-ai-of-everyone-at-once) again |
 | The first start fails in Claude Code on Windows | Use `cmd /c npx` in place of `npx` in the command |
 | PowerShell on Windows refuses a command, or says "unknown option" | Run the same command in Command Prompt (`cmd`) |
@@ -320,7 +330,7 @@ To remove the plan for the whole team, run `git push origin --delete refs/runthr
 | "Join the team first" | Say "Join the Runthrough team as" and your name. Each copy of the repository needs this once |
 | Your AI has no usage left | See [When an AI stops in the middle](#when-an-ai-stops-in-the-middle) |
 | A task "has already been started" | Another chat of yours can be on it. If not, ask your AI to put the task back |
-| "The team's shared project … cannot be read", or each tool gives the same error about one task | First start your AI again, so that it can get a newer Runthrough. If that does not help, somebody changed the shared plan by hand. Ask your team. Then run `git fetch origin refs/runthrough/state`, and after it `git push origin +FETCH_HEAD~1:refs/runthrough/state`. This takes back the last change of the plan. If the error stays, run both lines again |
+| "The team's shared project … cannot be read", or each tool gives the same error about one task | First everyone gets [the newest version](#get-a-new-version). If that does not help, somebody changed the shared plan by hand. Ask your team. Then run `git fetch origin refs/runthrough/state`, and after it `git push origin +FETCH_HEAD~1:refs/runthrough/state`. This takes back the last change of the plan. If the error stays, run both lines again |
 | "The branch … has work that is not in the main branch" | Your AI wanted to finish a task without its code. Tell it to finish the task with the branch. If nobody needs that work, delete the branch on GitHub first |
 | "Merged, but newer work is not", or your AI says that a merged branch "has newer commits" | Merge the branch again. If nobody needs the commits, delete the branch on GitHub. |
 | A merge conflict | Runthrough cannot repair it. Fix it with Git or on GitHub, and talk to the owner of the other task |
@@ -337,6 +347,7 @@ Each line works alone. If you want all of them, begin at the top.
 | The connection of Codex | `codex mcp remove runthrough` |
 | A connection that you made by hand, or for a different AI | See [Connect your AI](connect-your-ai.md#terminal-setup-for-claude-code-or-codex) or [Use a different AI](other-ais.md) |
 | Your name in this copy of the project | In its folder: `git config --local --unset runthrough.me` |
+| The number of the last plan in this copy | In its folder: `git update-ref -d RUNTHROUGH_HEAD` |
 | The folder of the project | It is a normal copy of your code. Push your work first. Then you can delete the folder |
 | The copy that `npx` keeps, about 1 MB | `npm cache npx ls` shows its key. Then use `npm cache npx rm` and the key. If your npm does not know this, `npm config get cache` names a folder. Delete the folder of Runthrough inside its folder `_npx`. `npm cache clean` leaves this copy there |
 | Your demo plans in the browser | Under **Demo**, open **Your plans** and press **Delete** |

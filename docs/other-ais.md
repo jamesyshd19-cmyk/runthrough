@@ -145,7 +145,7 @@ The list must show `runthrough` as connected. If the list is empty, or says that
 It also starts the servers that a file in the project names, without a question. So open only projects of people you know. If the project has such a file, the join command says so and does not start opencode.
 The command replaces an older entry with the name `runthrough`. To remove Runthrough, delete the part `runthrough` from the file `~/.config/opencode/opencode.json`.
 
-The program is open source. You need an AI model for it. Some models are free for a limited time, and need no login. Our test used one of them.
+opencode is open source. You need an AI model for it. Some models are free for a limited time, and need no login. Our test used one of them.
 Sources: [MCP in opencode](https://opencode.ai/docs/mcp-servers/), [models and prices](https://opencode.ai/docs/console/models/).
 
 ## Muse Code

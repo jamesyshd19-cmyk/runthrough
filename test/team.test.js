@@ -636,6 +636,11 @@ test("the oldest messages go at the limit, and a number is never used again", ()
   assert.equal(team.messages.length, TEAM_LIMITS.messages);
   assert.deepEqual([team.messages[0].text, team.messages[0].number, team.messages.at(-1).number], ["m2", 3, TEAM_LIMITS.messages + 2]);
   assert.equal(new Set(team.messages.map(({ number }) => number)).size, TEAM_LIMITS.messages);
+  // Newer messages never push out a decision, because each AI must see it at the start of each task.
+  team = say(team, { from: "Ana", text: "Prices are in cents", decision: true }, NOW);
+  for (let index = 0; index < TEAM_LIMITS.messages + 2; index += 1) team = say(team, { from: "Ben", text: `n${index}` }, NOW);
+  assert.deepEqual([team.messages.length, team.messages[0].text, team.messages[1].text], [TEAM_LIMITS.messages, "Prices are in cents", "n3"]);
+  assert.deepEqual(decisions(readTeam(JSON.parse(JSON.stringify(team)))).map(({ text }) => text), ["Prices are in cents"]);
 });
 
 test("long text is cut at the limits", () => {

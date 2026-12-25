@@ -10,7 +10,7 @@ import { basename, delimiter, dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { ALERT, desktopEntry, findServer, icns, ico, infoPlist, lastingNode, lastingPath, launchScript, placesFor, putBack, serveWindows, shellWord, shortcut, takeAway, windowCommand } from "../scripts/app.mjs";
-import { projectKey, serve } from "../scripts/serve.mjs";
+import { listen, projectKey, serve } from "../scripts/serve.mjs";
 
 const cli = fileURLToPath(new URL("../scripts/cli.mjs", import.meta.url));
 const WINDOWS = process.platform === "win32";
@@ -130,15 +130,22 @@ test("the server gives the files of the page and nothing else", async (t) => {
 
 describe("the server of the app window", () => {
   test("a second start finds the first server, also when a different program has the port", async (t) => {
-    const folder = temporary(t), first = await freePort();
-    const other = createServer((request, response) => response.end("{}")).listen(first, "127.0.0.1");
+    const folder = temporary(t), other = createServer((request, response) => response.end("{}")), starts = [];
+    // Also after a failure, and also a server that comes later, because the tests wait for each one that is open.
+    t.after(async () => { for (const { value: server } of await Promise.allSettled([other, ...starts])) if (server) { server.close(); server.closeAllConnections(); } });
+    // Linux, macOS and Windows usually give away higher ports by themselves, so other programs seldom come and go next to this one.
+    let first = 20_000 + Math.floor(Math.random() * 10_000);
+    while (!await listen(other, first)) first++; // Another program can have it. The test keeps the one that it gets.
+    const start = () => {
+      starts.push(serveWindows(folder, { first, end() {} }));
+      return starts.at(-1);
+    };
     // Two clicks at the same time.
-    const servers = await Promise.all([1, 2].map(() => serveWindows(folder, { first, end() {} })));
-    t.after(() => { for (const server of [other, ...servers.filter(Boolean)]) { server.close(); server.closeAllConnections(); } });
-    assert.equal(servers.filter(Boolean).length, 1);
+    const started = (await Promise.all([start(), start()])).filter(Boolean);
+    assert.equal(started.length, 1);
     const url = await findServer(folder, first);
-    assert.equal(Number(new URL(url).port), servers.find(Boolean).address().port);
-    assert.equal(await serveWindows(folder, { first, end() {} }), null);
+    assert.equal(Number(new URL(url).port), started[0].address().port);
+    assert.equal(await start(), null);
     assert.equal(await findServer(temporary(t), first), "", "another project is not the same");
   });
 

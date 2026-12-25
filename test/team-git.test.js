@@ -608,9 +608,9 @@ test("the page looks at the branches one time for a message, and again after eac
   await a.git("push", "-q", "origin", branch);
   await a.finishTask({ task: "T1", note: "Ready." });
   await a.git("remote", "set-head", "origin", "main"); // As in a normal copy. Git before 2.48 does not do this at a fetch.
-  // A new session, for example after a restart: the copy knows the branch, so both questions start together.
+  // A new session, for example after a restart: the copy knows the branch and has the last plan, so all questions start together.
   const fresh = await traced(() => openSession(a.folder).view());
-  assert.deepEqual(asksGitHub(fresh.runs), ["fetch", "ls-remote", "ls-remote"]);
+  assert.deepEqual(asksGitHub(fresh.runs), ["fetch", "fetch", "ls-remote", "ls-remote"]);
 
   const { server, url } = await serve(0, a.folder);
   t.after(() => server.close());
