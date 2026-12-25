@@ -154,9 +154,10 @@ scenario("an empty part says what it is for and has one strong button", async op
   const firstOf = view => p.evaluate(`document.querySelector("#view-${view} .actions button").innerText`);
   const go = view => p.click(`.parts a[href="#${view}"]`);
   await go("practice");
-  assert.match(await p.text("#view-practice"), /out loud[^]*who speaks[^]*needs a title/);
+  assert.match(await p.text("#view-practice"), /^How a run works[^]*out loud[^]*who speaks[^]*what to do next\.$/);
   assert.equal(await p.visible("#all-runs"), false);
-  assert.deepEqual(await strong("practice"), []); // The strong button at the top goes to the steps too.
+  assert.deepEqual(await strong("practice"), []); // The page has its one strong button above.
+  assert.deepEqual(await p.evaluate('[...document.querySelectorAll("#planner .primary")].filter(button => button.checkVisibility()).map(button => button.innerText)'), ["Write the goal"]);
   await go("questions");
   assert.match(await p.text("#questions-text"), /who answers/);
   assert.deepEqual(await strong("questions"), ["Add common questions"]);
@@ -174,6 +175,23 @@ scenario("an empty part says what it is for and has one strong button", async op
   await p.click(/^Add the usual items$/);
   assert.equal(await firstOf("submission"), "Add an item");
   assert.deepEqual(await strong("submission"), []);
+});
+
+scenario("a filled row is only its words, and each field keeps its name and its space on a small phone", async open => {
+  const p = controls(await open());
+  await p.click("#example");
+  const boxes = () => p.evaluate(`[...document.querySelectorAll("#steps :is(input, textarea)")].filter(field => getComputedStyle(field).backgroundColor !== "rgba(0, 0, 0, 0)" && field !== document.activeElement).length`);
+  await p.click("#add-step");
+  await p.fill('#steps > li:last-child .step-title textarea', "Thank the judges");
+  assert.equal(await boxes(), 1); // Only the owner of the new step is empty.
+  assert.equal(await p.evaluate('document.querySelector("#steps > li:last-child .step-owner input").placeholder'), "Who");
+  for (const width of [1440, 768, 320]) {
+    await p.send("Emulation.setDeviceMetricsOverride", { width, height: 800, deviceScaleFactor: 1, mobile: width < 700 });
+    // A label that only a screen reader gets still has a box. "display: none" would take the name away.
+    assert.equal(await p.evaluate('[...document.querySelectorAll("#steps :is(input, textarea)")].every(field => field.labels[0]?.innerText.trim() && field.labels[0].checkVisibility())'), true, width);
+    assert.deepEqual(await p.evaluate('[...document.querySelectorAll("#steps input")].filter(field => field.scrollWidth > field.clientWidth).map(field => field.value)'), [], width);
+    assert.ok(await p.evaluate("document.scrollingElement.scrollWidth <= innerWidth"), width);
+  }
 });
 
 scenario("open a downloaded file and treat markup in a file as text", async open => {

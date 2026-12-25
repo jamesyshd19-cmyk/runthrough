@@ -72,9 +72,9 @@ function drawItem(item, index) {
   const done = make("input", {
     id: `done-${item.id}`, type: "checkbox", className: "item-done", checked: item.done, "aria-label": `Item ${number} is done`,
   });
-  const text = lineBox({ id: `item-${item.id}`, value: item.text, maxLength: LIMITS.longText });
+  const text = lineBox({ id: `item-${item.id}`, value: item.text, maxLength: LIMITS.longText, placeholder: "What" });
   const owner = make("input", {
-    id: `item-owner-${item.id}`, value: item.owner, maxLength: LIMITS.shortText, autocomplete: "off", list: "people",
+    id: `item-owner-${item.id}`, value: item.owner, maxLength: LIMITS.shortText, autocomplete: "off", list: "people", placeholder: "Who",
   });
   done.addEventListener("change", () => { item.done = done.checked; changed(); });
   text.addEventListener("input", () => { item.text = text.value; changed(); });

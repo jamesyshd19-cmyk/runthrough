@@ -149,14 +149,14 @@ input.project:is(:hover, :focus, :placeholder-shown) { border-color: var(--ink);
 
 /* The marble stands on the edge of the page below it. */
 .face { grid-column: 2; align-self: end; justify-self: end; margin-bottom: -2.5rem; }
-#demo-face { grid-row: 3 / span 2; }
 #team-unread { background: var(--cream); }
 .actions:has(#team-unread[hidden]) #team-act[data-act="stopped"] { margin-left: 0; }
 #team-act[data-act="stopped"] { padding-inline: 0; margin-left: .4rem; background: none; text-decoration: underline 2px; text-underline-offset: .2em; }
 /* Questions and Submission have a title of their own. */
 :is([data-view="questions"], [data-view="submission"]) .band-in > :is(.now, .face, .check-list) { display: none; }
-/* When the page offers a whole demo below, that is the main button. */
-.planner:has(:is(#team-demo, #demo-example):not([hidden])) :is(#fix, #start) { color: var(--ink); background: var(--soft); }
+/* When the page offers a whole demo, that is the one thing to start with. A person can still write in the fields. */
+.planner:has(#team-demo:not([hidden]) #team-demo-keep[hidden]) :is(.for-demo .actions, .check-list, .starters), .band-in:has(#show-example:not([hidden])) .check-list { display: none; }
+.planner:has(#team-demo:not([hidden])) :is(#fix, #start) { color: var(--ink); background: var(--soft); }
 .face .marble { width: clamp(8.5rem, 16vw, 14rem); animation: roll-in .9s cubic-bezier(.2, .9, .3, 1.1); }
 .face .pupils { transition: transform .12s; }
 @keyframes roll-in { from { transform: translateX(var(--from, 60vw)) rotate(calc(var(--turn, 1) * 1.4turn)); } }
@@ -175,6 +175,23 @@ input.project:is(:hover, :focus, :placeholder-shown) { border-color: var(--ink);
 
 .desk { padding: 1.75rem var(--side) 3rem; }
 .parts { grid-column: 1 / -1; width: fit-content; max-width: 100%; margin-block: 1rem .75rem; overflow-x: auto; }
+@media (min-width: 44.01rem) {
+  #demo-face { grid-row: 2 / span 2; }
+  .now.for-demo { padding-top: 1.75rem; }
+}
+/* The name, the parts and the tools of the demo share one row, or two on a tablet. */
+@media (min-width: 80.01rem) {
+  [data-part="demo"] .band-top { align-items: center; }
+  .about.for-demo { flex: 0 1 auto; max-width: 17rem; }
+  .band-top .parts { flex: none; margin: 0; }
+  .tools { margin-left: auto; }
+}
+@media (min-width: 44.01rem) and (max-width: 80rem) {
+  [data-part="demo"] .band-top { flex-wrap: wrap; row-gap: 1rem; }
+  .band-top .parts { order: 3; margin: 0; }
+  .about.for-demo { flex: 1 1 12rem; }
+}
+:is([data-view="questions"], [data-view="submission"]) .band-in { padding-bottom: 1.25rem; }
 main { display: grid; gap: 2.5rem; }
 main > *, .view > * { min-width: 0; }
 .view { display: grid; gap: 3rem; }
@@ -239,7 +256,7 @@ footer { display: flex; flex-wrap: wrap; gap: .5rem 2rem; align-items: baseline;
 
 /* ---------- Plan ---------- */
 
-.plan-people { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(21rem, 100%), 1fr)); gap: 1.1rem; align-items: start; margin-top: 1.75rem; }
+.plan-people { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr)); gap: 1.1rem; align-items: start; margin-top: 1.75rem; }
 .plan-people > li { min-width: 0; padding: 1.25rem; background: var(--tint); border-radius: 32px; }
 .plan-people .person-name { justify-content: start; }
 .plan-people .person-name .marble { width: 3.5rem; }
@@ -322,6 +339,7 @@ summary { width: fit-content; min-height: var(--control); padding-block: calc((v
 
 .moment { margin: .9rem 0 .6rem; padding: .9rem 1.2rem; font-size: 1.375rem; font-weight: 700; line-height: 1.35; border-radius: 22px; }
 .starters { margin-top: .9rem; }
+section:has(> .starters #draft-ai[hidden]) > :is(#moment-hint, .starters) { display: inline; } /* Only a link is left, so it follows the hint. */
 .heading-row { display: flex; flex-wrap: wrap; gap: .75rem 1.5rem; align-items: center; justify-content: space-between; }
 .part-top { flex: 1 1 20rem; }
 :is(.part-title, #merge-heading) + :is(.lead, .hint) { margin-top: .5rem; }
@@ -342,12 +360,16 @@ summary { width: fit-content; min-height: var(--control); padding-block: calc((v
 .timeline-text.over { color: var(--bad); font-weight: 800; }
 
 /* Steps, questions and submission items share one kind of row. */
-.rows { display: grid; gap: .6rem; }
+.rows { display: grid; gap: .4rem; }
 .rows:not(:empty) { margin-bottom: 1rem; }
 .rows:empty { display: none; }
-.row { display: grid; gap: .5rem .75rem; align-items: start; padding: .75rem; background: #fff; border-radius: 26px; }
-.row :is(input:not([type="checkbox"]), textarea) { border-color: transparent; background: var(--softer); }
+.row { display: grid; gap: 0 .75rem; align-items: start; padding: .75rem; background: #fff; border-radius: 26px; }
+/* A field with words is only the words. An empty field, or the one in use, is a box. */
+.row :is(input:not([type="checkbox"]), textarea) { border-color: transparent; background: none; }
+.row :is(input:not([type="checkbox"]), textarea):is(:hover, :focus, :placeholder-shown) { background: var(--softer); }
 .row :is(input, textarea):is(:hover, :focus) { border-color: var(--edge); }
+.step-title textarea { font-weight: 700; }
+:is(.step-notes, .question-answer) textarea { color: var(--muted); }
 .tile { width: var(--control); height: var(--control); color: var(--on-owner); background: var(--owner); border-radius: 50%; font-size: 1.1875rem; font-weight: 900; line-height: var(--control); text-align: center; }
 .row label { color: var(--muted); font-size: .9375rem; }
 .row-buttons { display: flex; }
@@ -356,7 +378,7 @@ summary { width: fit-content; min-height: var(--control); padding-block: calc((v
 .row-buttons button:disabled { visibility: hidden; }
 .step, .step-head { grid-template-columns: var(--control) minmax(0, 1fr) 9.5rem 6rem calc(3 * var(--control)); }
 .step-notes { grid-column: 2 / 5; }
-.step-notes .link { min-height: 1.75rem; color: var(--muted); font-size: .9375rem; }
+.step-notes .link { min-height: 1.75rem; margin-left: 1rem; color: var(--muted); font-size: .9375rem; }
 .step-head { display: grid; gap: .75rem; padding: 0 .75rem .35rem; color: var(--muted); font-size: .9375rem; font-weight: 700; }
 .step-head span { padding-left: .9rem; }
 .step-head span:first-child { grid-column: 2; }
@@ -374,10 +396,9 @@ summary { width: fit-content; min-height: var(--control); padding-block: calc((v
 .countdown.late { color: var(--bad); }
 .countdown.none { color: var(--muted); font-size: 1rem; font-weight: 500; line-height: var(--control); letter-spacing: 0; }
 
-.empty { display: grid; gap: 1rem; justify-items: start; margin-top: 1.25rem; }
-.first-run { display: grid; width: 100%; grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr)); gap: .75rem; counter-reset: run; }
-.first-run li { padding: 1.25rem; background: #fff; border-radius: 26px; counter-increment: run; }
-.first-run li::before { display: block; margin-bottom: .4rem; font-size: 2rem; font-weight: 900; line-height: 1; content: counter(run); }
+.first-run { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); gap: .6rem 2.5rem; margin-top: 1rem; counter-reset: run; }
+.first-run li { display: grid; grid-template-columns: 1.1rem minmax(0, 1fr); counter-increment: run; }
+.first-run li::before { font-weight: 900; content: counter(run); }
 .lesson { margin: .75rem 0 .25rem; font-size: 1.1875rem; font-weight: 700; }
 .compare { margin: 1rem 0; }
 table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
@@ -405,10 +426,9 @@ th, td { padding: .6rem .6rem .6rem 0; text-align: left; vertical-align: top; bo
 .finish-result { font-weight: 800; }
 .finish-result.good { color: var(--good); }
 
-/* On a wide screen one line of headings is enough. */
-@media (min-width: 60.01rem) {
-  .step > :is(.step-title, .step-owner, .step-seconds) label, .item > :is(.item-text, .item-owner) label, .question > :is(.question-text, .question-owner) label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-}
+/* The number of the row, the line of headings and the words in an empty field already say what these are. A screen reader still reads the labels. */
+.row > :not(.step-seconds) > label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (min-width: 44.01rem) { .step-seconds label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
 
 /* Undo is easy to reach, and never on top of the field in use. */
 .message-bar { position: fixed; right: 0; bottom: calc(1rem + env(safe-area-inset-bottom)); left: 0; z-index: 5; display: grid; justify-items: center; padding-inline: 1rem; pointer-events: none; }
@@ -433,7 +453,7 @@ dialog .actions { position: sticky; bottom: calc(-1 * var(--pad)); z-index: 1; m
 .dialog-top { display: flex; gap: 1rem; align-items: start; justify-content: space-between; margin-bottom: 1rem; }
 .dialog-top h2 { flex: 1; padding-top: .35rem; }
 #task-face .marble { width: 3.25rem; }
-#app-dialog > * + *:not(:empty) { margin-top: 1rem; }
+#app-computer > * + *:not(:empty) { margin-top: 1rem; }
 .close { margin: -.25rem -.5rem 0 0; background: var(--soft); }
 fieldset { display: grid; min-width: 0; border: 0; }
 legend { font-weight: 800; }
@@ -453,7 +473,9 @@ legend { font-weight: 800; }
   @keyframes slide { from { opacity: 0; transform: translateX(4rem); } }
 }
 #task-dialog { margin-top: .75rem; } /* From the top, so that a longer text moves nothing above it. */
-#task-form, .task-ways { margin-top: 1.5rem; }
+#task-change { margin-top: .75rem; }
+#task-change:has(> summary[hidden]) { margin-top: 1.25rem; }
+.task-ways { margin-block: .25rem 1.25rem; }
 .is-away { display: none !important; }
 /* The title has space for the longest answer. */
 .task-save { display: grid; grid-template-columns: minmax(0, 1fr) 7.5rem; gap: .6rem 1rem; align-items: center; margin-block: 1rem; padding: .75rem .75rem .75rem 1.2rem; background: #fff; border-radius: 1.75rem; }
@@ -471,12 +493,14 @@ dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after {
 #task-to { text-overflow: ellipsis; }
 .ways { display: grid; gap: .5rem; }
 
-.plan-list, .choices { display: grid; gap: .6rem; }
+.plan-list { display: grid; gap: .6rem; }
+.choices { background: #fff; border-radius: 24px; }
 .plan-list li { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; justify-content: space-between; padding: 1rem 1.15rem; background: #fff; border-radius: 24px; }
 .plan-list li > div:first-child { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }
 .plan-goal { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .plan-buttons { display: flex; flex-wrap: wrap; gap: .4rem; }
-.choices li { display: grid; grid-template-columns: 11rem 1fr; gap: .5rem 1.25rem; align-items: center; padding: 1rem; background: #fff; border-radius: 24px; }
+.choices li { display: grid; grid-template-columns: 11rem 1fr; gap: .5rem 1.25rem; align-items: center; padding: .9rem 1rem; }
+.choices li + li { border-top: 2px solid var(--softer); }
 .choices .tick { margin-top: .4rem; font-size: .95rem; line-height: 1.35; }
 #copy-fallback { margin-top: 1rem; }
 .shared-plan { display: grid; gap: .6rem; padding: 1.25rem; background: #fff; border-radius: 24px; overflow-wrap: anywhere; }
@@ -487,14 +511,14 @@ dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after {
 .setup-phone { margin-bottom: 1.25rem; padding: 1.25rem; background: #fff; border-radius: 24px; overflow-wrap: anywhere; }
 .setup-phone button { width: 100%; margin-top: 1rem; }
 .ai .actions { position: static; margin: .75rem 0 0; padding: 0; background: none; }
-.ai-jobs { gap: .4rem; margin: 1.25rem 0 1.75rem; }
-.ai-jobs legend { margin-bottom: .5rem; }
-.ai-jobs .tick { padding: 0 1rem; background: #fff; border-radius: 99px; }
-.ai-jobs .tick:has(:checked) { font-weight: 800; background: var(--sun); }
+.ai-jobs { margin-bottom: 1.25rem; padding: .25rem 1rem .4rem; background: #fff; border-radius: 22px; }
+.ai-jobs legend { float: left; width: 100%; padding-top: .5rem; } /* In the box, and not on its edge. */
+.ai-jobs .tick:has(:checked) { font-weight: 700; }
+#ai-sends { font-weight: 500; }
 #ai-about { min-height: 5rem; } /* Safari does not count the lines of the hint. */
 .ai-problem { margin-top: .75rem; padding: .9rem 1.2rem; color: var(--bad); background: #fff; border-radius: 22px; font-weight: 700; overflow-wrap: anywhere; }
 /* Two ways to use an assistant. They are radio buttons that look like one switch. */
-.ai-ways { display: grid; grid-template-columns: 1fr 1fr; gap: .25rem; margin: 1.25rem 0; padding: .25rem; background: var(--soft); border-radius: 99px; }
+.ai-ways { display: grid; grid-template-columns: 1fr 1fr; gap: .25rem; margin: 1rem 0; padding: .25rem; background: var(--soft); border-radius: 99px; }
 .ai-ways label { position: relative; display: grid; place-items: center; min-height: var(--control); padding: .25rem .75rem; border-radius: 99px; line-height: 1.2; text-align: center; cursor: pointer; }
 .ai-ways input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .ai-ways label:has(:checked) { color: #fff; background: var(--ink); }
@@ -564,11 +588,6 @@ dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after {
 /* ---------- Small screens ---------- */
 
 @media (max-width: 60rem) {
-  /* Each box has its own label here, so the number and the buttons start one label lower. */
-  .step-head { display: none; }
-  .questions, .item-head:not([hidden]) + .items { margin-top: 1.25rem; }
-  .step :is(.tile, .row-buttons), .question :is(.tile, .row-buttons), .item .row-buttons { margin-top: 1.85rem; }
-  .item .item-done { margin-top: calc(1.85rem + (var(--control) - 1.75rem) / 2); }
   .check-list { margin-top: .6rem; }
   .tasks:has(> :nth-child(2)) { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); border-radius: 3.1rem 0 0 3.1rem; }
   /* The name is above its lane, so that it never breaks. */
@@ -625,14 +644,20 @@ dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after {
   .command :is(span, code) { flex-basis: 100%; }
   .ai-jobs .tick, .ai-ways label { padding-block: .5rem; }
   .ai-ways, .ai-ways label { border-radius: 1.9rem; }
-  .step { grid-template-columns: var(--control) minmax(0, 1fr) 5.5rem; }
+  .step-head { display: none; }
+  .questions, .item-head:not([hidden]) + .items { margin-top: 1.25rem; }
+  .step { grid-template-columns: var(--control) minmax(0, 1fr) auto; }
+  .step-seconds { display: flex; flex-direction: row-reverse; align-items: center; } /* “30 seconds” */
+  .step-seconds label { margin: 0; font-weight: 500; text-transform: lowercase; }
+  .step-seconds input { width: 3.75rem; padding-inline: .35rem; text-align: right; }
   .step .tile { grid-row: 1; }
   .step-title, .step-notes { grid-column: 2 / -1; }
   .step-owner { grid-column: 2; }
   .step-notes .link { min-height: var(--control); }
   :is(.team-line, footer) .link { min-height: var(--control); margin-block: -.75rem; } /* Easy to press, and nothing moves. */
   /* Below the number, so they do not make the step longer. */
-  .step .row-buttons { flex-direction: column; grid-row: 2 / 5; grid-column: 1; margin-top: 0; }
+  .step .row-buttons { flex-direction: column; grid-row: 2 / 5; grid-column: 1; }
+  .step .row-buttons:not(:has(:enabled)) { display: none; } /* One step alone cannot move or go away, so it needs no place for the buttons. */
   .pair textarea:placeholder-shown { min-height: 4.75rem; } /* Safari does not count the lines of the hint. */
   #ai-copy { flex: 1 0 100%; }
   #ai-about { min-height: 6.5rem; }
@@ -643,10 +668,7 @@ dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after {
   .question-owner, .item-owner { grid-column: 2; }
   .question .row-buttons { grid-column: 3; }
   .deadline div { flex-grow: 1; }
-  /* The logo, the number or the box already shows what these are. A screen reader still reads the words. */
-  .wordmark span, :is(.item-text, .question-text) label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .question .tile { margin-top: 0; }
-  .item .item-done { margin-top: calc((var(--control) - 1.75rem) / 2); }
+  .wordmark span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } /* The logo already shows the name. A screen reader still reads the words. */
 
   .compare thead { display: none; }
   .compare, .compare tbody { display: block; }
@@ -680,6 +702,11 @@ dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after {
   #task-dialog .dialog-top { flex-wrap: wrap; gap: .5rem; }
   #task-dialog h2 { flex-basis: 100%; order: 1; padding: 0; }
   .parts a { padding-inline: .3rem; font-size: .875rem; }
+  /* Space for the name of the person, next to the seconds. */
+  .step-owner input { padding-right: .2rem; }
+  .step-seconds { margin-left: -.5rem; }
+  .step-seconds input { width: 3rem; padding-inline: .2rem; }
+  .step-seconds label { font-size: .875rem; }
   .tube div:has(> :nth-child(5)) :is(.marble, i) { width: 1.65rem; height: 1.65rem; }
   .stage-actions button { font-size: .9375rem; white-space: nowrap; }
 }

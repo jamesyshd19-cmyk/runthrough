@@ -5,7 +5,7 @@ import { $, connectTime, field, isLive, lineBox, make, makeButton, showTime } fr
 import { app, changed, forgetUndo, onDraw, readyToLeave, replacePlan, replaceWithUndo, say, switchTo } from "./state.js";
 import { paint, people } from "./people.js";
 import { EXAMPLE_MESSAGE, showExample } from "./sharing.js";
-import { currentView, nameProject, onView } from "./views.js";
+import { currentView, nameProject, openView } from "./views.js";
 
 // ---------- Drawing ----------
 
@@ -30,21 +30,17 @@ function drawResults() {
   const empty = isUntouched(app.plan);
   $("draft-ai").hidden = app.plan.steps.some((step) => step.title.trim()); // Also with the goal and the people of the team.
   $("example").classList.toggle("link", !empty); // A real button for a new visitor, and a quiet link later.
-  drawExampleBar();
+  $("example").hidden = isNewVisitor(); // The top has the same button.
 }
 
-/** The visitor of the website comes from the example on Build, and this plan is their own. One button goes on with the example. */
-function drawExampleBar() {
-  const isNew = !isLive && isUntouched(app.plan);
-  $("demo-example").hidden = !isNew || !["demo", "practice"].includes(currentView());
-  $("example").hidden = isNew; // The bar has the same button.
-}
+/** The visitor of the website comes from the example on Build, and has no demo plan yet. So the top shows the way to the example first. */
+export const isNewVisitor = () => !isLive && isUntouched(app.plan);
 
 function drawStep(step, index, steps) {
   const number = index + 1;
-  const title = lineBox({ id: `title-${step.id}`, value: step.title, maxLength: LIMITS.longText });
+  const title = lineBox({ id: `title-${step.id}`, value: step.title, maxLength: LIMITS.longText, placeholder: "What the judges see" });
   const owner = make("input", {
-    id: `owner-${step.id}`, value: step.owner, maxLength: LIMITS.shortText, autocomplete: "off", list: "people",
+    id: `owner-${step.id}`, value: step.owner, maxLength: LIMITS.shortText, autocomplete: "off", list: "people", placeholder: "Who",
   });
   const seconds = make("input", {
     id: `seconds-${step.id}`, maxLength: 12, autocomplete: "off", inputMode: "numeric",
@@ -165,7 +161,6 @@ async function openExample() {
 
 export function connectDemo() {
   onDraw({ full: drawInputs, results: drawResults });
-  onView(drawExampleBar);
 
   connectText("name", (plan, value) => { plan.name = value; });
   connectText("moment", (plan, value) => { plan.moment = value; });
@@ -189,4 +184,5 @@ export function connectDemo() {
   });
   new ResizeObserver(fitNames).observe($("timeline"));
   for (const id of ["example", "show-example"]) $(id).addEventListener("click", openExample);
+  $("own-goal").addEventListener("click", () => openView("demo", "moment"));
 }

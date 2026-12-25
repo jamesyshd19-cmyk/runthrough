@@ -35,12 +35,12 @@ function drawResults() {
 
 function drawQuestion(question, index) {
   const number = index + 1;
-  const text = lineBox({ id: `question-${question.id}`, value: question.text, maxLength: LIMITS.longText });
+  const text = lineBox({ id: `question-${question.id}`, value: question.text, maxLength: LIMITS.longText, placeholder: "Question" });
   const owner = make("input", {
-    id: `answerer-${question.id}`, value: question.owner, maxLength: LIMITS.shortText, autocomplete: "off", list: "people",
+    id: `answerer-${question.id}`, value: question.owner, maxLength: LIMITS.shortText, autocomplete: "off", list: "people", placeholder: "Who answers",
   });
   const answer = make("textarea", {
-    id: `answer-${question.id}`, className: "grow", rows: 1, value: question.answer, maxLength: LIMITS.longText,
+    id: `answer-${question.id}`, className: "grow", rows: 1, value: question.answer, maxLength: LIMITS.longText, placeholder: "Answer",
   });
   text.addEventListener("input", () => { question.text = text.value; changed(); });
   owner.addEventListener("input", () => { question.owner = owner.value; changed(); });

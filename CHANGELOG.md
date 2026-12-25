@@ -34,6 +34,14 @@ Fewer collisions:
 - Your AI does not offer a friend’s task that became ready a moment ago.
 - The team can have one deadline, which the AI of everyone knows. Set it on the page **Plan**, or tell your AI. The demo gets it too.
 - A request that your AI cancels stops at once.
+
+Calmer pages:
+
+- A filled row of the demo shows only its words. The name of the plan, the parts and the tools share one row.
+- Your own task opens short. “My AI stopped” opens the rest. “Share or save” and “Use your own AI” are shorter too.
+- **Practice** explains a run in one short list, until you did the first one.
+- On the website, an empty demo first offers the demo of Ana’s team.
+- On a phone, “Get the app” sends the link to your computer.
 Fewer surprises between the parts:
 
 - The list of branches to merge shows as soon as finished work is not in the main branch, and not only at the end.

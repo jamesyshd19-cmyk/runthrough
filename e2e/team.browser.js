@@ -4,6 +4,7 @@ import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { checkName, checkSeen, emptyTeam, finish, hand, join, nextTask, reopen, release, removeTask, say, seenTask, setDue, setPlan, start, waitsFor } from "../src/team.js";
 import { invitation, joinCommand, joinPage } from "../src/invite.js";
+import { examplePlan } from "../src/starters.js";
 import { exampleTeam } from "../src/team-example.js";
 import { scenario, until } from "./browser.js";
 import { controls } from "./controls.js";
@@ -222,14 +223,20 @@ scenario("the example goes on in the demo, and never replaces what the visitor w
   const p = controls(await open(watchFetch));
   await p.go(`${p.url}?a#practice`);
   assert.equal(await p.evaluate("document.title"), "Practice · Runthrough");
-  assert.match(await p.text("#demo-example"), /^This is your own empty demo plan\./);
+  assert.equal(await p.text("#verdict"), "See Ana’s team practise");
+  assert.equal(await p.text("#start-hint"), `Their demo has ${examplePlan().steps.length} steps, a person for each one, and a backup if it breaks.`);
+  assert.equal(await p.evaluate('JSON.stringify({ ...localStorage }).includes("Plant Pal")'), false); // Nothing opens without a press.
   for (const [view, isThere] of [["questions", false], ["build", false], ["demo", true]]) {
     await p.click(`${view === "questions" ? ".parts" : ".views"} a[href="#${view}"]`);
-    assert.equal(await p.visible("#demo-example"), isThere, view);
+    assert.equal(await p.visible("#show-example"), isThere, view);
   }
   assert.equal(await p.visible("#example"), false); // One button is enough.
+  await p.click('.parts a[href="#practice"]');
+  await p.click(/^Write my own goal$/);
+  assert.deepEqual(await p.evaluate('[location.hash, document.activeElement.id]'), ["#demo", "moment"]);
   await p.fill("#moment", "A lamp turns on");
-  assert.equal(await p.visible("#demo-example"), false);
+  assert.equal(await p.visible("#show-example"), false);
+  assert.doesNotMatch(await p.text("#verdict"), /Ana/);
   await p.click("#example");
   await p.click("#shared-close"); // A plan with text gets a preview first.
   assert.equal(await p.value("#moment"), "A lamp turns on");
@@ -239,7 +246,7 @@ scenario("the example goes on in the demo, and never replaces what the visitor w
   await p.click('.parts a[href="#practice"]');
   await p.click(/^Show the Plant Pal demo$/);
   await until(() => p.evaluate('document.title === "Practice · Plant Pal (example) · Runthrough"'), "The example did not open");
-  assert.equal(await p.visible("#demo-example"), false);
+  assert.equal(await p.visible("#show-example"), false);
   assert.equal(await p.evaluate("document.activeElement.id"), "runs-heading");
   assert.equal(await p.evaluate('JSON.stringify({ ...localStorage }).includes("A lamp turns on")'), true); // The visitor's plan is still there.
   assert.equal(await p.evaluate("window.requests"), 0);
@@ -370,7 +377,7 @@ ${plan}
   await until(async () => await p.evaluate("location.hash") === "#build", "The address kept #start");
   assert.equal(await p.visible("#setup-dialog"), false);
   assert.equal(await p.visible("#team-build"), true);
-  assert.equal(await p.evaluate('document.querySelector("#demo-example").hidden'), true);
+  assert.equal(await p.evaluate('document.querySelector("#show-example").hidden'), true);
 
   // The demo is empty, so it starts with this team. After “Undo” a button does the same.
   await p.click('.views a[href="#demo"]');
@@ -423,12 +430,16 @@ scenario("the board has your row first, and only a person can hand over or put b
   const rolling = () => p.evaluate('document.querySelectorAll("#team-tube .rolls-in").length');
   assert.equal(await rolling(), 0); // This work was in the main branch before.
   await p.click("#open-T4");
+  assert.equal(await p.visible("#task-change-title"), false); // Not your task, so nothing is folded.
   await p.fill("#task-to", "Chloe");
   await p.click(/^Give it$/);
   await until(() => busy.state.team.tasks[3].owner === "Chloe", "The task was not given");
   await until(async () => !await p.visible("#task-dialog"), "The dialog stayed open");
   await until(() => p.evaluate('document.querySelector(".person .tasks").children.length === 2'), "The board did not change");
   await p.click("#open-T3");
+  assert.equal(await p.visible("#task-form"), false); // Your own work goes well, so you see only the task.
+  assert.match(await p.text("#task-facts"), /^Done when/);
+  await p.click(/^My AI stopped, or change the task$/);
   await p.fill("#task-note", "Lunch");
   await p.click(/^Put it back$/);
   await until(async () => /Ready/.test(await task(p, "T3")), "The task was not put back");
@@ -842,6 +853,14 @@ scenario("on a phone, the setup of the website sends its link to a computer firs
   await copying.click("#send-setup");
   await see(copying, "#send-setup-status", /^Copied\. Send it to yourself, for example in an email\.$/);
   assert.equal(await copying.evaluate("window.copied"), `${copying.url}#start`);
+  // The app needs a terminal too, so a phone gets the link and not the command.
+  await copying.key("Escape");
+  await copying.click("#get-app");
+  assert.match(await copying.text("#app-dialog"), /You need a computer.*Copy the link$/s);
+  assert.equal(await copying.visible("#app-command"), false);
+  await copying.click("#send-app");
+  await see(copying, "#send-app-status", /^Copied\. Send it to yourself/);
+  assert.equal(await copying.evaluate("window.copied"), `${copying.url}#install`);
 }, visitor.serve);
 
 const inviting = teamServer({ folder: "my-copy" });
@@ -1306,6 +1325,7 @@ scenario("a late answer about the work moves no button", async open => {
       await p.click(`#open-${id}`);
       await see(p, "#save-title", /^Looking at (your|the) work…$/);
       await p.evaluate('Promise.all(document.querySelector("#task-dialog").getAnimations().map(one => one.finished)).then(() => {})');
+      if (id === "T2") await p.click("#task-change-title"); // Her own task, so the rest is folded.
       const before = await places();
       assert.ok(before.some(one => one.startsWith("task-give ")));
       answer();

@@ -42,6 +42,12 @@
             <input id="name" class="project" maxlength="80" autocomplete="off" placeholder="Untitled plan">
             <a id="top-deadline" href="#submission" hidden></a>
           </div>
+          <nav class="parts for-demo" aria-label="Parts of the demo">
+            <a href="#demo">Steps</a>
+            <a href="#practice">Practice <span id="practice-count" class="count"></span></a>
+            <a href="#questions">Questions <span id="questions-count" class="count"></span></a>
+            <a href="#submission">Submission <span id="submission-count" class="count"></span></a>
+          </nav>
           <div id="team-tools" class="tools for-team" hidden>
             <button type="button" id="team-invite">Invite</button>
             <button type="button" id="team-connect">Connect your AI</button>
@@ -52,12 +58,6 @@
             <button type="button" id="share">Share or save</button>
           </div>
         </div>
-        <nav class="parts for-demo" aria-label="Parts of the demo">
-          <a href="#demo">Steps</a>
-          <a href="#practice">Practice <span id="practice-count" class="count"></span></a>
-          <a href="#questions">Questions <span id="questions-count" class="count"></span></a>
-          <a href="#submission">Submission <span id="submission-count" class="count"></span></a>
-        </nav>
         <div class="now for-team">
           <h2 id="team-verdict" tabindex="-1"></h2>
           <p id="team-hint" class="lead"></p>
@@ -76,6 +76,8 @@
           <p id="proof" class="proof" hidden></p>
           <div class="actions">
             <button type="button" id="fix" class="primary"></button>
+            <button type="button" id="show-example" class="primary" hidden>Show the Plant Pal demo</button>
+            <button type="button" id="own-goal" hidden>Write my own goal</button>
             <button type="button" id="start" aria-describedby="start-hint">Start a run</button>
             <button type="button" id="keep-runs" hidden>Only fixed the wording? Keep your earlier runs</button>
           </div>
@@ -97,7 +99,7 @@
         <p id="team-empty" class="notice for-team" role="status" hidden><b>The repository on GitHub has no files yet.</b> One person adds a README on GitHub, or pushes a first commit. Before that, nobody can start a task.</p>
 
         <section id="team-join" class="for-team" aria-labelledby="join-heading" hidden>
-          <h2 id="join-heading">Join this team</h2>
+          <h2 id="join-heading" class="visually-hidden">Join this team</h2>
           <form id="join-form" class="join">
             <div>
               <label for="join-name">Your name</label>
@@ -230,17 +232,13 @@
           </div>
         </section>
 
-        <!-- The start of a demo: from the team, or from the example -->
+        <!-- The start of a demo from the team -->
         <div id="team-demo" class="notice" hidden>
           <p id="team-demo-text"></p>
           <div class="actions">
             <button type="button" id="team-demo-keep" hidden>Yes, it is ours</button>
             <button type="button" id="team-to-demo" class="primary"></button>
           </div>
-        </div>
-        <div id="demo-example" class="notice" hidden>
-          <p>This is your own empty demo plan.</p>
-          <button type="button" id="show-example" class="primary">Show the Plant Pal demo</button>
         </div>
 
         <!-- Demo -->
@@ -286,18 +284,13 @@
 
         <!-- Practice -->
         <div id="view-practice" class="view" hidden>
-          <section aria-labelledby="runs-heading">
-            <h2 id="runs-heading" class="part-title" tabindex="-1">Practise the whole demo</h2>
-            <p class="lead">Do it out loud, with the real product. Mistakes are normal, and now is the time to find them.</p>
-            <div id="no-runs" class="empty">
-              <ol class="first-run">
-                <li>The screen shows who speaks, what to say and the time left.</li>
-                <li>Press “It broke” if something fails, or on purpose. Your backup plan appears.</li>
-                <li>At the end, say what happened. Runthrough tells you what to do next.</li>
-              </ol>
-              <p id="no-steps">Each step of the demo needs a title before you can start.</p>
-              <button type="button" id="write-step"></button>
-            </div>
+          <section id="no-runs" aria-labelledby="runs-heading">
+            <h2 id="runs-heading" tabindex="-1">How a run works</h2>
+            <ol class="first-run">
+              <li>Do it out loud, with the real product. The screen shows who speaks, what to say and the time left.</li>
+              <li>Press “It broke” if something fails, or on purpose. Your backup plan appears.</li>
+              <li>At the end, say what happened. Runthrough tells you what to do next.</li>
+            </ol>
           </section>
           <section id="compare" aria-labelledby="compare-heading">
             <h2 id="compare-heading">Planned and actual times</h2>
@@ -453,10 +446,19 @@
       <h2 id="app-title">Get the app</h2>
       <button type="button" class="close icon icon-close" aria-label="Close"></button>
     </div>
-    <p>Runthrough gets its own icon and its own window on your Mac, Windows or Linux computer. <span id="app-first">First, <a href="#start">start or join a team</a>.</span> Open a terminal where the folder of your project is, and run this. The last word is the name of that folder:</p>
-    <div class="command"><code id="app-command"></code><button type="button" id="copy-app" aria-label="Copy the command that makes the app">Copy</button></div>
-    <p id="app-status" class="plan-status" role="status"></p>
-    <p class="hint">You need Node.js 22 or newer, and Git. The app opens this one project. For a new version or a different project, run the command again. With <code class="whole">--remove</code> as the last word, it takes the app away.</p>
+    <div id="app-phone" class="setup-phone" hidden>
+      <h3>You need a computer</h3>
+      <p>Runthrough gets its own icon and its own window there. Open this page on a Mac, Windows or Linux computer.</p>
+      <button type="button" id="send-app" class="primary">Send me the link</button>
+      <p id="send-app-status" class="plan-status" role="status"></p>
+      <p id="send-app-link" hidden></p>
+    </div>
+    <div id="app-computer">
+      <p>Runthrough gets its own icon and its own window on your Mac, Windows or Linux computer. <span id="app-first">First, <a href="#start">start or join a team</a>.</span> Open a terminal where the folder of your project is, and run this. The last word is the name of that folder:</p>
+      <div class="command"><code id="app-command"></code><button type="button" id="copy-app" aria-label="Copy the command that makes the app">Copy</button></div>
+      <p id="app-status" class="plan-status" role="status"></p>
+      <p class="hint">You need Node.js 22 or newer, and Git. The app opens this one project. For a new version or a different project, run the command again. With <code class="whole">--remove</code> as the last word, it takes the app away.</p>
+    </div>
   </dialog>
 
   <!-- The invitation is in the first step until there is a plan, and then here -->
@@ -487,28 +489,31 @@
       <p id="save-status" class="plan-status" role="status"></p>
     </div>
     <dl id="task-facts" class="facts"></dl>
-    <section id="task-ways" class="task-ways" aria-labelledby="ways-title" hidden>
-      <h3 id="ways-title">How to go on</h3>
-      <ul class="ways">
-        <li><b>Wait.</b> Later, say “Do my next Runthrough task.” Your AI goes on with this one.</li>
-        <li><b>Use another AI</b> on this computer. Connect it, start it in the same folder, and say the same words.</li>
-        <li id="way-give"><b>Give it to a teammate</b> here. Their AI goes on from the work on GitHub.</li>
-      </ul>
-    </section>
-    <form id="task-form">
-      <div id="task-hand" class="task-hand">
-        <div><label for="task-to">Give it to</label><select id="task-to"></select></div>
-        <label id="task-rest" class="tick task-rest" hidden><input type="checkbox" id="task-all"><span id="task-others"></span></label>
-      </div>
-      <div id="task-why"><label for="task-note">Why? (optional)</label><input id="task-note" maxlength="400" autocomplete="off"></div>
-      <p id="task-problem" class="form-problem" role="alert" hidden></p>
-      <div class="actions">
-        <button type="submit" id="task-give" value="hand">Give it</button>
-        <button type="submit" id="task-release" value="release">Put it back</button>
-        <button type="submit" id="task-reopen" value="reopen">Open it again</button>
-        <button type="submit" id="task-remove" value="remove">Remove the task</button>
-      </div>
-    </form>
+    <details id="task-change">
+      <summary id="task-change-title">My AI stopped, or change the task</summary>
+      <section id="task-ways" class="task-ways" aria-labelledby="ways-title" hidden>
+        <h3 id="ways-title">How to go on</h3>
+        <ul class="ways">
+          <li><b>Wait.</b> Later, say “Do my next Runthrough task.” Your AI goes on with this one.</li>
+          <li><b>Use another AI</b> on this computer. Connect it, start it in the same folder, and say the same words.</li>
+          <li id="way-give"><b>Give it to a teammate</b> here. Their AI goes on from the work on GitHub.</li>
+        </ul>
+      </section>
+      <form id="task-form">
+        <div id="task-hand" class="task-hand">
+          <div><label for="task-to">Give it to</label><select id="task-to"></select></div>
+          <label id="task-rest" class="tick task-rest" hidden><input type="checkbox" id="task-all"><span id="task-others"></span></label>
+        </div>
+        <div id="task-why"><label for="task-note">Why? (optional)</label><input id="task-note" maxlength="400" autocomplete="off"></div>
+        <p id="task-problem" class="form-problem" role="alert" hidden></p>
+        <div class="actions">
+          <button type="submit" id="task-give" value="hand">Give it</button>
+          <button type="submit" id="task-release" value="release">Put it back</button>
+          <button type="submit" id="task-reopen" value="reopen">Open it again</button>
+          <button type="submit" id="task-remove" value="remove">Remove the task</button>
+        </div>
+      </form>
+    </details>
   </dialog>
 
   <dialog id="plans-dialog" aria-labelledby="plans-title">
@@ -531,9 +536,9 @@
     </div>
     <ul class="choices">
       <li>
-        <button type="button" id="copy-link">Copy a link</button>
+        <button type="button" id="copy-link" class="primary">Copy a link</button>
         <div>
-          <p class="hint">The goal, steps, names, times and backup, for your team. It opens on the website as a separate copy. Anyone with the link can read it.</p>
+          <p class="hint">A separate copy of the plan, for your team. Anyone with the link can read it.</p>
           <label class="tick"><input type="checkbox" id="link-all"> Add speaker notes, questions and submission</label>
         </div>
       </li>
@@ -560,7 +565,6 @@
     </div>
 
     <div id="ai-copy-way">
-      <p class="hint">Works with any assistant, also on a phone. You send the prompt yourself.</p>
       <fieldset class="ai-jobs">
         <legend>What do you want help with?</legend>
         <label class="tick"><input type="radio" name="ai-job" value="draft" checked> Draft a demo plan</label>
@@ -574,7 +578,6 @@
             <label for="ai-about">What did you build? Who is on the team?</label>
             <textarea id="ai-about" class="grow" rows="2" maxlength="6000" placeholder="An app that shows leftover campus food. Maya talks, Leo runs the phone."></textarea>
           </div>
-          <p id="ai-sends" class="hint" hidden>The prompt includes your plan: the goal, steps, names, times, backup and questions.</p>
           <label id="ai-notes-box" class="tick"><input type="checkbox" id="ai-notes"> Include my speaker notes</label>
           <div class="actions">
             <button type="button" id="ai-copy" class="primary">Copy the prompt</button>
@@ -582,7 +585,7 @@
             <a class="button" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">Open ChatGPT<span class="visually-hidden"> (opens a new tab)</span></a>
           </div>
           <details id="ai-see">
-            <summary>See exactly what you will send</summary>
+            <summary>See exactly what you will send<span id="ai-sends" hidden>: your plan, with names, times, backup and questions</span></summary>
             <textarea id="ai-prompt" rows="8" readonly aria-label="The prompt"></textarea>
           </details>
         </li>
@@ -604,7 +607,7 @@
       <p class="hint">For an AI on your computer. For Claude or ChatGPT on the web or a phone, use copy and paste.</p>
       <ol class="ai-steps">
         <li>
-          <h3>Add Runthrough to your assistant</h3>
+          <h3>Add Runthrough to your AI</h3>
           <div id="ai-connect" class="your-ai"></div>
           <div id="ai-desktop" class="your-ai">
             <a class="button" href="https://runthrough-app.vercel.app/runthrough.mcpb" download>Get the extension</a>

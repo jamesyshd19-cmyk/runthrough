@@ -90,15 +90,14 @@ function drawCompare() {
 
 // ---------- The list of runs ----------
 
+/** The title that shows now: the one of the list, or before the first run, the one that says how a run works. */
+export const runsHeading = () => (app.plan.runs.length ? "all-runs-heading" : "runs-heading");
+
 function drawRuns() {
   const versions = versionsFor(app.plan);
   const { runs } = app.plan;
   $("practice-count").textContent = runs.length || "";
-  // A run needs a title for every step. Until then, there is no "Start a run" button.
-  const untitled = app.plan.steps.findIndex((step) => !step.title.trim()) + 1;
-  $("no-runs").hidden = runs.length > 0 && !untitled;
-  $("no-steps").hidden = $("write-step").hidden = !untitled;
-  $("write-step").textContent = `Write step ${untitled}`;
+  $("no-runs").hidden = runs.length > 0;
   $("all-runs").hidden = runs.length === 0;
   // Remember which runs were open, so a redraw does not close them.
   const open = new Set([...document.querySelectorAll("#runs details[open]")].map((element) => element.dataset.run));
@@ -146,13 +145,13 @@ async function askToDelete(run, when) {
   });
   if (!sure) return;
   replacePlan(deleteRun(app.plan, run.id), "Run deleted.");
-  $(app.plan.runs.length ? "all-runs-heading" : "runs-heading").focus();
+  $(runsHeading()).focus();
 }
 
 export function connectPractice() {
   onDraw({ results: () => { drawCompare(); drawRuns(); } });
   $("use-actual").addEventListener("click", () => {
     replaceWithUndo(useActualTimes(app.plan), "The plan now uses the actual times. Practise this version again.");
-    $("runs-heading").focus();
+    $(runsHeading()).focus();
   });
 }

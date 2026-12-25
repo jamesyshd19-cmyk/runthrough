@@ -472,7 +472,8 @@ function fillDemo() {
 
 // ---------- One task ----------
 
-function openTaskDialog(id) {
+/** `wantsChange` is true after “My AI stopped”. */
+function openTaskDialog(id, wantsChange = false) {
   openTask = id;
   work = null;
   looked = {};
@@ -481,6 +482,7 @@ function openTaskDialog(id) {
   $("task-problem").hidden = true;
   $("save-status").textContent = "";
   showSave(false);
+  $("task-change").open = wantsChange;
   drawTaskDialog();
   $("task-dialog").showModal();
 }
@@ -524,7 +526,7 @@ function drawWork() {
 /** The rest of the window goes away in the meantime: a later answer can then move no button under a finger. */
 function showSave(isShown) {
   $("save-more").hidden = !isShown;
-  for (const id of ["task-facts", "task-ways", "task-form"]) $(id).classList.toggle("is-away", isShown);
+  for (const id of ["task-facts", "task-change"]) $(id).classList.toggle("is-away", isShown);
 }
 
 /** The other open tasks of the same person. A person who leaves can give them all in one step. */
@@ -552,7 +554,11 @@ function drawTaskDialog() {
     done: "Open it again when its check failed.",
   }[state];
   setText("task-about", `${task.owner}. ${stateOf(view, task, Date.now()).text}. ${canChange ? why : ""}`.trim());
-  $("task-form").hidden = !canChange;
+  $("task-change").hidden = !canChange;
+  // Your own work usually goes well, so you first see only the task, and the rest is one press away. For all other tasks, the choice is why a person opens them.
+  const isFolded = state === "doing" && task.owner === view.me;
+  $("task-change-title").hidden = !isFolded;
+  if (!isFolded) $("task-change").open = true;
   if (!canChange) return;
   const others = view.team.people.filter(({ name }) => name !== task.owner).map(({ name }) => [name, name]);
   fillSelect($("task-to"), others);
@@ -752,22 +758,26 @@ function openSetup() {
   if (isLive && view?.me) chooseAi(view.team?.people.find(({ name }) => name === view.me)?.agent ?? "");
   document.querySelectorAll("#setup-dialog .on-website").forEach((step) => { step.hidden = isLive; }); // The page of a team has its own field for the plan.
   document.querySelectorAll("#setup-dialog .on-team").forEach((step) => { step.hidden = !isLive; });
-  $("setup-phone").hidden = isLive || !hasNoKeys;
-  $("send-setup-status").textContent = "";
-  $("send-setup-link").hidden = true;
+  showSend("setup");
   drawRepository(); // A browser can put back the text of the field after a reload.
   $("setup-dialog").showModal();
 }
 
-/** A phone has no terminal, so the person opens this window on a computer. */
-function connectSend() {
-  const link = $("send-setup-link");
-  link.textContent = `${location.origin}${location.pathname}#start`;
-  if (!navigator.share) $("send-setup").textContent = "Copy the link";
-  $("send-setup").addEventListener("click", () => sendLink("Start a team · Runthrough", link.textContent, () => {
+/** A phone has no terminal, so the person opens this window on a computer. `name` is "setup" or "app". */
+function connectSend(name, title, hash) {
+  const link = $(`send-${name}-link`);
+  link.textContent = `${location.origin}${location.pathname}${hash}`;
+  if (!navigator.share) $(`send-${name}`).textContent = "Copy the link";
+  $(`send-${name}`).addEventListener("click", () => sendLink(title, link.textContent, () => {
     link.hidden = false; // If the browser blocks the copy, the person takes it from here.
-    return copy(link.textContent, $("send-setup-status"), link, "Copied. Send it to yourself, for example in an email.");
+    return copy(link.textContent, $(`send-${name}-status`), link, "Copied. Send it to yourself, for example in an email.");
   }));
+}
+
+function showSend(name) {
+  $(`${name}-phone`).hidden = isLive || !hasNoKeys;
+  $(`send-${name}-status`).textContent = "";
+  $(`send-${name}-link`).hidden = true;
 }
 
 /** The address "#start". On the website it opens the setup at once. A team that has its page already sees only its board. */
@@ -783,6 +793,8 @@ export function openStart() {
 export function openApp() {
   $("app-status").textContent = "";
   $("app-first").hidden = isLive; // The page of a team has its team.
+  showSend("app");
+  $("app-computer").hidden = !$("app-phone").hidden;
   if (!$("app-dialog").open) $("app-dialog").showModal();
 }
 
@@ -804,7 +816,7 @@ function act() {
       $("say-text").focus();
       break;
     case "check": checkNow(); break;
-    case "stopped": openTaskDialog(view.next); break;
+    case "stopped": openTaskDialog(view.next, true); break;
   }
 }
 
@@ -891,7 +903,8 @@ function connectForms() {
 export function connectTeam() {
   connectForms();
   connectInvite();
-  connectSend();
+  connectSend("setup", "Start a team · Runthrough", "#start");
+  connectSend("app", "Get the app · Runthrough", "#install");
   drawFolder("");
   connectCopy("copy-run", "setup-run", "setup-status");
   connectCopy("copy-board", "setup-board", "setup-status");

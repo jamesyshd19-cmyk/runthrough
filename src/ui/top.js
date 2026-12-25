@@ -2,8 +2,11 @@
 import { formatTime, keepRuns, totalSeconds, versionsFor } from "../plan.js";
 import { checkReadiness, goodRunStreak, isFullRun, runsToKeep } from "../readiness.js";
 import { $, make, makeButton } from "./dom.js";
+import { examplePlan } from "../starters.js";
 import { app, decideWithUndo, onDraw } from "./state.js";
+import { isNewVisitor } from "./demo.js";
 import { marble } from "./marble.js";
+import { runsHeading } from "./practice.js";
 import { openView } from "./views.js";
 
 const CHECK_TEXT = {
@@ -25,11 +28,16 @@ function goToCheck(id) {
     steps: ["demo", untitled ? `title-${untitled.id}` : `owner-${(unowned ?? steps[0]).id}`],
     time: ["demo", `seconds-${steps[0].id}`],
     backup: ["demo", backup.trigger.trim() && !backup.action.trim() ? "backup-action" : "backup-trigger"],
-    drill: ["practice", "runs-heading"],
-    runs: ["practice", "runs-heading"],
+    drill: ["practice", runsHeading()],
+    runs: ["practice", runsHeading()],
   };
   openView(...targets[id]);
 }
+
+const EXAMPLE = {
+  title: "See Ana’s team practise",
+  hint: `Their demo has ${examplePlan().steps.length} steps, a person for each one, and a backup if it breaks.`,
+};
 
 /** What to say about the first check that is not done yet. */
 function nextThing(check) {
@@ -119,7 +127,8 @@ function drawTop() {
   const { ready, checks } = checkReadiness(app.plan);
   const done = checks.filter((check) => check.ok).length;
   const next = checks.find((check) => !check.ok);
-  const { title, hint = "", button = "" } = nextThing(next);
+  const isNew = isNewVisitor();
+  const { title, hint = "", button = "" } = isNew ? EXAMPLE : nextThing(next);
 
   drawOffer(); // It can move the focus to "Start a run".
   // The run that made the demo ready just ended, or the team kept its runs, and the focus is back on "Start a run". Show the good news.
@@ -139,6 +148,7 @@ function drawTop() {
   $("start-hint").hidden = !hint;
   $("fix").hidden = !button;
   $("fix").textContent = button;
+  $("show-example").hidden = $("own-goal").hidden = !isNew;
 
   $("checks").replaceChildren(...checks.map(drawCheck));
 }
@@ -161,7 +171,6 @@ export function connectTop() {
   onDraw({ results: drawTop });
   $("keep-runs").addEventListener("click", askToKeep);
   $("keep-dialog").addEventListener("close", keepDialogClosed);
-  $("write-step").addEventListener("click", () => goToCheck("steps"));
   $("fix").addEventListener("click", () => {
     const next = checkReadiness(app.plan).checks.find((check) => !check.ok);
     if (next) goToCheck(next.id);
