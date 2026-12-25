@@ -400,8 +400,9 @@ export function changedWords(plan, run) {
   const before = { ...run.practised, steps };
   if (fingerprint(before) !== run.fingerprint || withoutWords(before) !== withoutWords(plan)) return null;
   if (!isEqual(run.practised.stepIds, idsOf(plan.steps))) return null; // Two steps with the same owner and time changed places.
-  const titles = plan.steps.map((step) => step.title.trim()), isMoved = ({ title }, index) => title.trim() !== titles[index] && titles.includes(title.trim());
-  if (steps.some(isMoved)) return null; // The words of one step are in another step now. That is a new order.
+  const old = steps.map((step) => step.title.trim()), titles = plan.steps.map((step) => step.title.trim());
+  // The words of one step are in the place of another one now. That is a new order.
+  if (old.some((title, index) => title !== titles[index] && titles.some((now, place) => now === title && old[place] !== title))) return null;
   const words = [[before.moment, plan.moment], ...steps.map((step, index) => [step.title, plan.steps[index].title])];
   return words.map(([one, two], step) => ({ step, before: one.trim(), now: two.trim() })).filter((text) => text.before !== text.now);
 }

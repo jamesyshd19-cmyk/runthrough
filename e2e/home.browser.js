@@ -109,7 +109,7 @@ page("without 3D the page has one still marble, and with less motion it has no b
   await until(() => calm.evaluate('document.getElementById("stop").hasAttribute("aria-pressed")'), "The marble run did not start");
   assert.equal(await calm.visible("#stop"), false);
   await until(async () => await drawn(calm) === 0, "The run still draws");
-  assert.equal(await calm.evaluate("window.pictures"), 1); // One still picture, and no more work.
+  assert.equal(await calm.evaluate("window.pictures"), 2); // The words of the page, then one still picture, and no more work.
 });
 
 page("the app that the browser opens early starts only when the person opens it", async (open) => {
