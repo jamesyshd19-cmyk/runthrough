@@ -4,13 +4,12 @@ import { createHash } from "node:crypto";
 import { basename } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
 import {
-  TEAM_LIMITS, TeamError, addTask, checkBranch, checkName, checkSeen, findPerson, findTask, finish, hand, isAllMerged, isFileOf, join, leave, list, nextTask, isPackageFile, numbersOf, packagesOfOthers, release, removeTask, reopen, say, setDue, setPlan, start, startersOf, strayFiles, under, waitsFor,
+  TeamError, addTask, checkBranch, checkName, checkSeen, findPerson, findTask, finish, hand, isAllMerged, isFileOf, join, leave, list, nextTask, isPackageFile, numbersOf, packagesOfOthers, release, removeTask, reopen, say, setDue, setPlan, start, startersOf, strayFiles, under, waitsFor,
 } from "../../src/team.js";
 import { folderWord, linesTo } from "./connect.mjs";
 import { findRemote, openBranches, openProject, openRepository, repositoryOf } from "./git.mjs";
 
 const ME = "runthrough.me";
-const IGNORE = ".gitignore";
 
 /** A time as people in the team read it, with the difference to UTC, for example "2026-12-25 14:00 (UTC-05:00)". */
 function clock(at) {
@@ -109,17 +108,12 @@ export function openSession(folder = process.cwd()) {
     return mergedCommits(theTeam(team), { found: look });
   }
 
-  /**
-   * The division that a plan would give now, with a code for exactly this division in exactly this team and its present plan.
-   * Two people who add ".gitignore" get a conflict. So if the project has none and no task names it, the task that comes first gets it.
-   */
-  function dividePlan(team, plan, hasIgnore = true) {
+  /** The division that a plan would give now, with a code for exactly this division in exactly this team and its present plan. */
+  function dividePlan(team, plan) {
     const next = setDue(setPlan(theTeam(team), plan), plan.dueAt ?? team.dueAt, Date.now());
-    const first = !hasIgnore && next.people.length > 1 && !next.tasks.some((task) => isFileOf(task, IGNORE)) && next.tasks.find(({ files, needs }) => files.length && files.length < TEAM_LIMITS.files && !needs.length);
-    if (first) first.files = [...first.files, IGNORE];
     const code = createHash("sha256").update(JSON.stringify([team.tasks, team.dueAt, next.planned, next.people.map((person) => person.name), next.name, next.goal, next.tasks, next.dueAt])).digest("hex").slice(0, 8);
     const renamed = numbersOf(plan.tasks).map((was, index) => [was, next.tasks[index].id]).filter(([was, id]) => was !== id);
-    return { team: next, code, replaces: theTeam(team).tasks.length, old: team.tasks.filter((task) => task.branch), renamed, ignoreIn: first ? first.id : "" };
+    return { team: next, code, replaces: theTeam(team).tasks.length, old: team.tasks.filter((task) => task.branch), renamed };
   }
 
   /** Saves a plan only if it is the division that the person saw. Someone else can have saved a plan in the meantime. */
@@ -128,8 +122,8 @@ export function openSession(folder = process.cwd()) {
     const before = (await project.read())?.tasks.filter((task) => task.branch) ?? [];
     const onGitHub = await branches.pushed(before.map((task) => task.branch)), merged = await mergedOf(before.filter((task) => task.commit)); // Also of a task that somebody opened again.
     return project.update((team) => {
-      const now = [true, false].map((hasIgnore) => dividePlan(team, plan, hasIgnore)).find((division) => division.code === code);
-      if (!now) throw new TeamError("This is not the division that the user agreed to. The team or the plan changed. Call plan_work without division, and show the new division to the user.");
+      const now = dividePlan(team, plan);
+      if (now.code !== code) throw new TeamError("This is not the division that the user agreed to. The team or the plan changed. Call plan_work without division, and show the new division to the user.");
       const told = tellDue(team, now.team, from, at);
       if (!now.old.length) return told;
       // A message has a limit, so a long list goes into more than one. No branch may get lost.
@@ -357,12 +351,10 @@ export function openSession(folder = process.cwd()) {
     async previewPlan(plan) {
       await me();
       const { team: read, look } = await both(), team = theTeam(read);
-      let next = dividePlan(team, plan);
-      const merged = await mergedOf(next.old.filter((task) => task.commit), { found: look });
+      const next = dividePlan(team, plan), merged = await mergedOf(next.old.filter((task) => task.commit), { found: look });
       // If GitHub does not answer, nobody knows, so there is no warning.
-      const names = await isEmpty() ? [] : await branches.check(null, look).then(() => branches.filesNamed((file) => file === IGNORE || isPackageFile(file))).catch(() => null);
-      const hasIgnore = !names || names.includes(IGNORE), hasPackages = !names || names.some(isPackageFile);
-      if (!hasIgnore) next = dividePlan(team, plan, false);
+      const names = await isEmpty() ? [] : await branches.check(null, look).then(() => branches.filesNamed((file) => file === ".gitignore" || isPackageFile(file))).catch(() => null);
+      const hasIgnore = !names || names.includes(".gitignore"), hasPackages = !names || names.some(isPackageFile);
       return { ...next, hasIgnore, hasPackages, unmerged: next.old.filter((task) => task.commit && !merged.includes(task.commit)) };
     },
     read: () => project.read(),
