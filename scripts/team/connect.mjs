@@ -56,9 +56,11 @@ export function readProjectFiles(folder) {
       if (form === "old") old.push("claude");
     } catch { claude = "strange"; }
   }
-  const allowed = [];
-  const toml = read(PROJECT_FILES.codex).replaceAll("\r\n", "\n").replace(/^\[mcp_servers\.runthrough\.tools\.(\w+)\]\napproval_mode = "(\w+)"\n?(?=\s*(?:\[|$(?![\s\S])))/gm, (_, tool, mode) => {
-    if (mode !== "prompt") allowed.push(tool);
+  const allowed = [], seen = new Set();
+  const toml = read(PROJECT_FILES.codex).replaceAll("\r\n", "\n").replace(/^\[mcp_servers\.runthrough\.tools\.(\w+)\]\napproval_mode = "(approve|auto|prompt|writes)"\n?(?=\s*(?:\[|$(?![\s\S])))/gm, (all, tool, mode) => {
+    if (seen.has(tool)) return all; // Codex does not read a file with the same table twice, so this one is strange.
+    seen.add(tool);
+    if (mode === "approve") allowed.push(tool);
     return "";
   });
   const entry = /^\[mcp_servers\.runthrough\]\ncommand = "npx"\nargs = \[("[^"\n]+"(?:, "[^"\n]+")*)\]\nstartup_timeout_sec = 60\n(?=\s*(?:\[|$(?![\s\S])))/m.exec(toml); // A blank line does not end an entry.

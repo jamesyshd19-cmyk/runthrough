@@ -41,7 +41,7 @@ test("setup brings the version that runs now into the files of the team, after a
   const { folder, read, setup } = project("update", old, old), before = read();
   assert.match(await setup("\n"), /with a different version of Runthrough than this one\.[^]*- Claude Code: \S+#(a1){20}\n- Codex: \S+#(a1){20}\n[^]*for both: \S+#(b2){20}\n[^]*\[y\/N\] Stopped\. Nothing changed\./);
   assert.deepEqual(read(), before); // Enter alone changes nothing.
-  assert.match(await setup("y\n"), /Written: \.mcp\.json and \.codex\/config\.toml[^]*git commit -m "Update Runthrough"[^]*each person runs "git pull" in the project and then the join command again/);
+  assert.match(await setup("y\n"), /Written: \.mcp\.json and \.codex\/config\.toml[^]*git commit -m "Update Runthrough"[^]*goes to the main branch, runs "git pull" and then the join command again/);
   assert.deepEqual(readProjectFiles(folder), { claude: "connected", codex: "connected", addresses: [own, own], old: [] });
   const [json, toml] = read();
   assert.equal(json.replace(/\s/g, ""), before[0].replace(old, own)); // Also a number with more digits than JavaScript can count.
@@ -95,6 +95,12 @@ test("the lines that Codex writes for “always allow” are no strange entry", 
   assert.deepEqual(readProjectFiles(folder), { claude: "connected", codex: "connected", addresses: [old, old], old: [], allowed: ["join_team", "plan_work"] });
   await setup("y\n");
   assert.equal(read()[1], before.replace(old, own)); // The choice of the person stays.
+  writeFileSync(toml, `${read()[1]}${allow("team_status").replace("approve", "prompt")}`);
+  assert.deepEqual(readProjectFiles(folder).allowed, ["join_team", "plan_work"]); // "prompt" is a question each time.
+  for (const wrong of [allow("join_team"), allow("team_status", "").replace("approve", "maybe")]) { // The same table twice, or a word that Codex does not know.
+    writeFileSync(toml, before + wrong);
+    assert.equal(readProjectFiles(folder).codex, "strange", wrong);
+  }
   // Any other line can start something else.
   for (const more of ['command = "x"\r\n', '[mcp_servers.runthrough.env]\r\nNODE_OPTIONS = "x"\r\n']) {
     writeFileSync(toml, before + allow("send_message", more));
@@ -118,9 +124,9 @@ test("the join command finds an older entry of the person in Claude Code", { ski
   git(folder, "add", "-A");
   git(folder, "commit", "-qm", "First");
   git(folder, "push", "-q", "origin", "HEAD:main");
-  const joinAs = async (answer) => {
+  const joinAs = async (answer, ai = "1") => {
     const input = new PassThrough(), words = [];
-    input.end(["Ana", "1", "y", ...answer, "n"].join("\n"));
+    input.end(["Ana", ai, "y", ...answer, "n"].join("\n"));
     await joinCommand("ana/plants", { folder, input, output: new Writable({ write(part, _, done) { words.push(String(part)); done(); } }) });
     return { text: words.join(""), calls: readFileSync(calls, "utf8").trim().split("\n") };
   };
@@ -144,5 +150,10 @@ test("the join command finds an older entry of the person in Claude Code", { ski
     const no = await joinAs(["n"]);
     assert.match(no.text, /Your own entry is still there\. To remove it, run this in \S+: claude mcp remove --scope local runthrough/);
     assert.deepEqual(no.calls, ["mcp get runthrough"]);
+    // Codex adds "always allow" of the project to an own entry too. So each friend hears it, also when the file has nothing else.
+    writeFileSync(join(bin, "codex"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+    writeFileSync(join(folder, files[1]), '[mcp_servers.runthrough.tools.plan_work]\napproval_mode = "approve"\n');
+    assert.deepEqual([readProjectFiles(folder).codex, readProjectFiles(folder).allowed], ["", ["plan_work"]]);
+    assert.match((await joinAs(["y"], "2")).text, /without a question, because somebody in the team chose “always allow”: plan_work\.[^]*✓ Codex is connected/);
   } finally { process.env.PATH = before; }
 });

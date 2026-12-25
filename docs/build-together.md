@@ -108,7 +108,7 @@ A file like this can start a program on the computer of each teammate. So accept
 
 The page and the app always start the newest version. The tools of an AI keep their version, so that a team does not get a different one in the middle of the work. Change it together:
 
-- **Your project has the two files of `setup`:** one person runs the `setup` command again. It shows both versions, and asks before it changes the files. Push them to your main branch. Then each person runs `git pull` in the project and the join command again. It also finds an older entry of your own, which would keep the old version. Then start your AI again, and say yes to the new command.
+- **Your project has the two files of `setup`:** one person runs the `setup` command again. It shows both versions, and asks before it changes the files. Push them to your main branch. Then each person finishes the task of now, goes to the main branch and gets the files with `git pull`. After that, run the join command again. It also finds an older entry of your own, which would keep the old version. Then start your AI again, and say yes to the new command.
 - **You used only the join command:** each person runs it again, and says yes if it asks to replace the entry. Then start your AI again.
 
 ## Plan the work

@@ -170,6 +170,7 @@ async function connect(talk, { ai, name, program }, { path, isNew }) {
   const files = readProjectFiles(path);
   // Other AIs, such as Copilot CLI, read these files too. So for them, a strange entry in each of the two counts.
   if ((ai in files ? [files[ai]] : [files.claude, files.codex]).includes("strange")) throw new TeamError(`Stop: this repository has a "runthrough" entry${ai in files ? ` for ${name}` : ""} that can start another program. Do not start ${name} in ${path} before your team has looked at it.`);
+  if (ai === "codex" && files.allowed) talk.say(`\nIn this project, Codex uses these tools of Runthrough without a question, because somebody in the team chose “always allow”: ${files.allowed.join(", ")}. If you want a question each time, take their lines out of .codex/config.toml.`);
   if (!ai) {
     talk.say(`\nYou connect ${name} yourself. Add a local MCP server with the name "runthrough" and this command:\n  ${startLine(packageAddress())}\nThis guide shows where, for Copilot in VS Code, the app of Antigravity, the window of Grok Build and others:\n  ${OTHER_AIS}`);
     return false;
@@ -182,7 +183,6 @@ async function connect(talk, { ai, name, program }, { path, isNew }) {
     const isSafe = isKnown(address), isReady = isSafe && await prepare(talk, rest); // Nothing of a teammate runs before the person agrees in the AI.
     talk.say(`${isSafe ? "✓ " : ""}${name} connects through the team's repository, with this command:\n  ${[npx, ...rest].join(" ")}\n  At the first start, it asks if you trust the folder and what it starts.`);
     if (!isSafe) talk.say(`  The project names this version, and this command has not run it. If you do not know who chose it, ask your team before you say yes in ${name}.\n  The first start gets it from GitHub, which can be slow. If the tools are not there, start ${name} again.`);
-    if (ai === "codex" && files.allowed) talk.say(`  Somebody in the team chose “always allow” for these tools of Runthrough, and it counts for you too: ${files.allowed.join(", ")}. If you want a question each time, take their lines out of .codex/config.toml.`);
     if (ai === "claude" && !isNew) {
       if (isSafe) await removeOwnEntry(talk, { name, program }, path, address);
       else talk.say(`  If you joined before the project had this file, your own entry comes first and keeps its old version. This removes it, in the folder ${path}:\n  ${AIS.claude.program} ${remove.join(" ")}`);
@@ -321,7 +321,7 @@ export async function setupCommand({ folder = process.cwd(), input, output, own 
     if (!await (isUpdate ? talk.agree("Write this version into the files?", false) : talk.agree("Write the files?"))) return talk.say("Stopped. Nothing changed.");
     const changed = writeProjectFiles(here.top, isUpdate ? own : first, { isUpdate });
     const { hint, lines, push } = await wayToMain(here.top);
-    talk.say(`✓ Written: ${changed.join(" and ")}\n\nLook at the files.${hint} Then send them to your team's main branch ${linesIn(here.top, ...lines, `git add ${changed.join(" ")}`, `git commit -m "${isUpdate ? "Update" : "Connect"} Runthrough" -- ${changed.join(" ")}`, push)}${isUpdate ? "\n\nAfter that, each person runs \"git pull\" in the project and then the join command again, as on the first day. Then they start their AI again, and say yes to the new command." : invite}`);
+    talk.say(`✓ Written: ${changed.join(" and ")}\n\nLook at the files.${hint} Then send them to your team's main branch ${linesIn(here.top, ...lines, `git add ${changed.join(" ")}`, `git commit -m "${isUpdate ? "Update" : "Connect"} Runthrough" -- ${changed.join(" ")}`, push)}${isUpdate ? "\n\nAfter that, each person finishes the task of now, goes to the main branch, runs \"git pull\" and then the join command again, as on the first day. Then they start their AI again, and say yes to the new command." : invite}`);
   } finally {
     talk.close();
   }
