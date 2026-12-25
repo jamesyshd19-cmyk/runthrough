@@ -436,7 +436,7 @@ test("the README shows the refusal with the words that an AI gets", () => {
   const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8");
   const team = start(plan([task({ id: "T1", owner: "Ben", files: ["sensor/"] }), task({ id: "T2", owner: "Ana", files: ["server/"] })]), "Ben", "T1", NOW);
   assert.throws(() => finish(team, "Ben", "T1", { changed: ["sensor/read.py", "server/send.js"] }, NOW), ({ message }) => {
-    assert.ok(readme.includes(`\n> ${message}\n`), message);
+    assert.ok(message.startsWith(/^> (This branch changes files .*)$/m.exec(readme)[1]), message); // The README has the first sentences.
     return true;
   });
 });
@@ -1159,11 +1159,11 @@ test("a package file of another person: a warning before the start, and the way 
   assert.deepEqual(packagesOfOthers(team, "T2"), [{ file: "package.json", id: "T1", owner: "Ana" }]);
   assert.deepEqual(packagesOfOthers(team, "T1"), []);
   const busy = start(team, "Ben", "T2", NOW);
-  refused(() => finish(busy, "Ben", "T2", { changed: ["web/a.js", "package.json"] }, NOW), /package\.json \(T1, Ana\)\. Undo those changes, and commit\. But do not finish without a package that your work needs\. Ask Ana to add it and to finish T1\. .*Then merge the finished branch that has the package into yours, .*finish T2 again\./);
-  refused(() => finish(busy, "Ben", "T2", { changed: ["server/a.js"] }, NOW), /server\/a\.js \(T1, Ana\)\. Undo those changes\. Then ask the owner to make them/);
+  refused(() => finish(busy, "Ben", "T2", { changed: ["web/a.js", "package.json"] }, NOW), /package\.json \(T1, Ana\)\. Undo those changes, and commit\. But do not finish without a package that your work needs\. Ask Ana to add it and to finish T1\. .*Then merge the finished branch that has the package into yours, .*finish T2 again\. But if these changes came with commits of a teammate, do not delete or revert them, /);
+  refused(() => finish(busy, "Ben", "T2", { changed: ["server/a.js"] }, NOW), /server\/a\.js \(T1, Ana\)\. Undo those changes\. Then ask the owner to make them, .* But if these changes came with commits of a teammate, do not delete or revert them, because that also removes their work from the main branch\. Make the branch again from the main branch with only your own commits, with git switch -C and git cherry-pick\.$/);
   // The owner of the package cannot go first if that task waits for this one.
   const waiting = start(plan([task({ owner: "Ana", files: ["package.json"], needs: ["T2"] }), task({ owner: "Ben", files: ["web/"] })]), "Ben", "T2", NOW);
-  refused(() => finish(waiting, "Ben", "T2", { changed: ["web/a.js", "package.json"] }, NOW), /Undo those changes, commit, push, and finish T2 again\. If your work needs a package, tell Ana its name with send_message, and write it in the note\. T1 waits for T2, so Ana adds/);
+  refused(() => finish(waiting, "Ben", "T2", { changed: ["web/a.js", "package.json"] }, NOW), /Undo those changes, commit, push, and finish T2 again\. If your work needs a package, tell Ana its name with send_message, and write it in the note\. T1 waits for T2, so Ana adds .* But if these changes came with commits of a teammate, /);
   // Work that is in the main branch belongs to everyone.
   const done = finish(start(team, "Ana", "T1", NOW), "Ana", "T1", { commit: "c1" }, NOW);
   assert.deepEqual([packagesOfOthers(done, "T2").length, packagesOfOthers(done, "T2", [], ["c1"])], [1, []]);

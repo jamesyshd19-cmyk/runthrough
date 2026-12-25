@@ -230,7 +230,7 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
 
   // The person has only a terminal: each line goes through the real shell of this computer, as they would type it.
   const type = async (person, lines) => { for (const line of lines) await promisify(exec)(line, { cwd: person.folder, timeout: 30_000 }); };
-  const T1 = "t1-build-a";
+  const T1 = "t1-build-a", T2 = "t2-build-b";
 
   test("half-finished work gets its commands, and is safe after them, wherever the person stopped", async () => {
     const setups = {
@@ -1723,6 +1723,102 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
       assert.equal(await onGitHub(a, T1), "a\nbase\nhelp");
       assert.equal(await a.git("show", `origin/${T1}:a`), "newer work");
     }
+  });
+
+  for (const first of ["Ana", "Ben"]) test(`work on the open branch of a friend comes to its own branch without the friend's commits, and a merge of both keeps all files, ${first} first`, async () => {
+    const { a, b } = await twoTasks();
+    await a.git("switch", "-qc", T1);
+    await a.commit("a", "of Ana");
+    await a.git("push", "-q", "-u", "origin", T1);
+    await b.startTask(); // Ben looks at the branch of Ana, and forgets the lines of this answer.
+    await b.git("fetch", "-q");
+    await b.git("switch", "-q", T1);
+    const commits = [await b.commit("b", "of Ben"), await b.commit("helper", "in no task")];
+    const lines = `git switch -c ${T2} --no-track origin/main\ngit cherry-pick ${commits.join(" ")}\ngit push -u origin ${T2}\n`;
+    const words = await runLines(b, b.finishTask({}));
+    assert.ok(words.includes(`on ${T1} on this computer: b. This place also has unfinished commits of a teammate, and these lines leave them out. Run:\n${lines}`), words);
+    assert.match(words, /If the cherry-pick conflicts, /);
+    assert.equal(await onGitHub(b, T2), "b\nbase\nhelper");
+    // The branch exists already. Then the new commit goes on top of it.
+    await b.git("switch", "-q", T1);
+    const more = await b.commit("b", "more of Ben");
+    assert.ok((await runLines(b, b.finishTask({}))).includes(`Run:\ngit switch ${T2}\ngit cherry-pick ${more}\ngit push`));
+    assert.equal((await b.finishTask({})).task.state, "done");
+    assert.equal((await a.finishTask({})).task.state, "done");
+    await a.git("fetch", "-q");
+    await a.git("switch", "-q", "main");
+    for (const branch of first === "Ana" ? [T1, T2] : [T2, T1]) await a.git("merge", "-q", "--no-ff", "--no-edit", `origin/${branch}`);
+    assert.equal(await a.git("ls-files"), "a\nb\nbase\nhelper");
+    assert.equal(await a.git("show", "HEAD:b"), "more of Ben");
+  });
+
+  test("a branch that has the commits of a friend is made again, and the friend's file stays in the main branch", async () => {
+    const { a, b } = await twoTasks();
+    await a.git("switch", "-qc", T1);
+    await a.commit("a", "of Ana");
+    await a.git("push", "-q", "-u", "origin", T1);
+    await b.startTask();
+    await b.git("fetch", "-q");
+    await b.git("switch", "-qc", T2, "--no-track", `origin/${T1}`);
+    const commit = await b.commit("b", "of Ben");
+    await b.git("push", "-q", "origin", T2);
+    await refused(b.finishTask({}), /changes files of other people: a \(T1, Ana\)\. Undo those changes\. .* But if these changes came with commits of a teammate, do not delete or revert them, .*with git switch -C and git cherry-pick/);
+    await b.git("switch", "-q", "-C", T2, "--no-track", "origin/main");
+    await b.git("cherry-pick", commit);
+    assert.match(await runLines(b, b.finishTask({})), /has a version that this computer had before/);
+    assert.equal((await b.finishTask({})).task.state, "done");
+    assert.equal(await onGitHub(b, T2), "b\nbase");
+  });
+
+  test("after an amend or a removed commit, the old version does not come back, and only the user can replace it on GitHub", async () => {
+    const changes = {
+      "1 commit is not on GitHub yet. ": {
+        amend: async (a) => { a.write("a", "without the key"); await a.git("commit", "-qa", "--amend", "-m", "Work"); },
+        "a dropped commit, and a new one": async (a) => { await a.git("reset", "-q", "--hard", "HEAD~1"); await a.commit("a", "without the key"); },
+      },
+      "": { "only a dropped commit": async (a) => { await a.git("reset", "-q", "--hard", "HEAD~1"); } },
+    };
+    for (const [start, ways] of Object.entries(changes)) for (const [name, change] of Object.entries(ways)) {
+      const { a, b } = await twoTasks();
+      await a.git("switch", "-qc", T1);
+      if (name !== "amend") await a.commit("a");
+      const old = await a.commit(name === "amend" ? "a" : ".env", "KEY=secret");
+      await a.git("push", "-q", "-u", "origin", T1);
+      await change(a);
+      const line = `git push --force-with-lease=${T1}:${old} origin ${T1}`;
+      const expected = `${start}The branch ${T1} on GitHub has a version that this computer had before. Commits were changed or removed here after the push. Ask the user if the version on GitHub can be replaced. After a yes, run:\n${line}\nAfter a no, merge origin/${T1} into ${T1}, and then push. If a password or key was in it, make a new one: GitHub can still have the old commit.`;
+      await refused(a.finishTask({}), new RegExp(`^${expected.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`));
+      if (name === "amend") {
+        // A friend pushes after this answer. The line does not delete that commit.
+        await b.git("fetch", "-q");
+        await b.git("switch", "-q", T1);
+        const theirs = await b.commit("help", "of Ben");
+        await b.git("push", "-q");
+        await assert.rejects(a.git(...line.split(" ").slice(1)), /stale info/);
+        assert.equal((await b.git("ls-remote", "origin", T1)).split("\t")[0], theirs);
+        await refused(a.finishTask({}), /also has work that this computer does not have\. Run:\ngit fetch/);
+        continue;
+      }
+      await runLines(a, a.finishTask({}));
+      assert.equal((await a.finishTask({})).task.state, "done", name);
+      assert.equal(await onGitHub(a, T1), "a\nbase");
+    }
+  });
+
+  test("a branch on GitHub with commits of another person is a question first, with the name of the person", async () => {
+    const { a, b } = await twoTasks();
+    await b.git("switch", "-qc", "ben-draft");
+    b.write("a", "of Ben");
+    await b.git("add", "a");
+    await b.git("commit", "-qm", "Draft", "--author", "Ben\u200b Lee <ben@example.invalid>");
+    await b.git("push", "-q", "origin", "ben-draft");
+    const end = "Only after a yes, run:\ngit switch -c t1-build-a --no-track origin/ben-draft\ngit push -u origin t1-build-a\nThen finish T1 again, without withoutCode.";
+    const words = `The branch ben-draft on GitHub, with commits by Ben Lee, also changes files of T1: a. Ask the user first if this is work on T1. If not, finish T1 again with withoutCode and unsaved_ok, or push its real work first. ${end}`;
+    for (const withoutCode of [true, false]) await assert.rejects(a.finishTask({ withoutCode }), (error) => { assert.equal(error.message, words); return true; });
+    // Work of this person is the first place in the answer.
+    await a.commit("a", "of Ana");
+    await a.git("switch", "-q", "--detach", "origin/main");
+    await refused(a.finishTask({}), /^The work on T1 is not on its branch t1-build-a\. There are commits with files of T1 on main on this computer: a\. Run:[^]*There are also commits with files of T1 on ben-draft on GitHub, with commits by Ben Lee: a\. Ask the user/);
   });
 
   test("a connection that ends after a save says that the change can be saved already", async () => {

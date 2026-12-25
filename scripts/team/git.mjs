@@ -579,10 +579,17 @@ export function openBranches(git) {
     return open;
   }
 
+  /** The branch on GitHub has a version that this computer had before, for example from before an amend. A merge would bring back what the person removed. */
+  const isOld = async (branch, own, ref) => !await isIn(ref, own) && (await git(["log", "--walk-reflogs", "--format=%H", `refs/heads/${branch}`, "--"]).catch(() => "")).split("\n").includes(ref);
+
   /** The lines that bring the own commits of the branch to GitHub. GitHub refuses a push without the newest work of the branch, and a force push would delete that work. */
   async function pushWay(branch, remote, own, ref) {
     const push = `git push -u ${remote} ${branch}`;
     if (!ref || await isIn(ref, own)) return `Run: ${push}`;
+    // A pull puts commits of a friend in the reflog too, so only the user can say yes. The line fails if somebody pushed in the meantime.
+    if (await isOld(branch, own, ref)) return [`The branch ${branch} on GitHub has a version that this computer had before. Commits were changed or removed here after the push. Ask the user if the version on GitHub can be replaced. After a yes, run:`,
+      `git push --force-with-lease=${branch}:${ref} ${remote} ${branch}`,
+      `After a no, merge ${remote}/${branch} into ${branch}, and then push. If a password or key was in it, make a new one: GitHub can still have the old commit.`].join("\n");
     const isOn = await git(["branch", "--show-current"]) === branch;
     return [`The branch ${branch} on GitHub also has work that this computer does not have. Run:`, ...(isOn ? [] : [`git switch ${branch}`]), `git fetch ${remote}`, `git merge --no-edit ${remote}/${branch}`, push,
       "If the merge conflicts, keep the work of both, commit, and then push. Do not use a force push: it deletes the other work on GitHub."].join("\n");
@@ -594,6 +601,7 @@ export function openBranches(git) {
    * It looks at the present place of this folder, and with `isEverywhere` also at the other branches here and on GitHub. A commit counts if it changes
    * files of this task and is not in the main branch, in finished work, or on the branch of a teammate's task, also not as the same change or the same file.
    * `ref` and `own` are the commits of the branch on GitHub and here. `others` has the other tasks of the team.
+   * `authors` has the other people who made the commits, and `isMine` is false if this person made none. `picks` has all own commits of a place that also has unfinished commits of a teammate.
    */
   async function strays(task, { remote, main: base, there }, { ref = "", own = "", finished = [], others = [], isEverywhere = false }) {
     if (!task.files.length) return []; // Without a place, each commit would count.
@@ -620,12 +628,13 @@ export function openBranches(git) {
     if (!places.length) return [];
     const safe = [...safePlaces, ...known, ...others.filter(({ owner }) => owner !== task.owner).map(({ branch }) => there.get(branch)).filter(Boolean)].map((commit) => `^${commit}`);
     const paths = ["--", ...task.files.map((file) => `:(top,literal,icase)${file}`)];
-    const list = async (options, names) => (await git([...options, "--ignore-missing", "--no-merges", "--stdin"], { input: [...names, ...paths].join("\n") + "\n" })).split("\n").filter(Boolean);
+    const list = async (options, names, places = paths) => (await git([...options, "--ignore-missing", "--no-merges", "--stdin"], { input: [...names, ...places].join("\n") + "\n" })).split("\n").filter(Boolean);
     if (!(await list(["rev-list", "--max-count=1"], [...places.map(({ commit }) => commit), ...safe])).length) return [];
 
     // From here on, there is something to look at. The same change or the same file on a safe place is no lost work.
     const versions = [...safePlaces];
     for (const other of finished) if (other.commit && other.files?.some((one) => task.files.some((two) => placesMeet(one, two))) && await has(other.commit)) versions.push(other.commit);
+    const me = /<([^>]*)>/.exec(await git(["var", "GIT_AUTHOR_IDENT"]).catch(() => ""))?.[1].toLowerCase();
     const found = await fourAtATime(places, async (place) => {
       const { commit: tip, name } = place;
       let commits = await list(["rev-list", ...(since(place) > 0 ? [`--max-age=${since(place)}`] : [])], [tip, ...safe]);
@@ -645,27 +654,41 @@ export function openBranches(git) {
       }
       if (!files.length) return null;
       for (const version of safePlaces) if (await isMerged(tip, version)) return null;
-      return { ...place, commits, files };
+      const people = (await git(["log", "--no-walk", "--format=%ae %an", "--stdin"], { input: commits.join("\n") + "\n" })).split("\n").map((row) => [row.split(" ", 1)[0].toLowerCase(), fileName(row.slice(row.indexOf(" ")))]);
+      const strangers = people.filter(([email]) => me && email !== me), authors = [...new Set(strangers.map(([, name]) => name))];
+      const unfinished = (more) => list(["rev-list", "--reverse"], [tip, ...more], []);
+      const mine = await unfinished(safe), isShared = mine.length < (await unfinished([...safePlaces, ...known].map((commit) => `^${commit}`))).length;
+      // The oldest one first, and no change that the branch has already: Git stops at such a commit.
+      const fresh = isShared ? await list(["rev-list", "--cherry-pick", "--right-only"], [`${own || ref || base}...${tip}`], []) : [];
+      const picks = mine.filter((commit) => fresh.includes(commit));
+      return { ...place, commits, files, authors, isMine: strangers.length < people.length, picks };
     });
     // A place that has nothing more than another one says nothing new. The present place of the folder comes first.
     const real = found.filter(Boolean), holds = (one, two) => two.commits.every((commit) => one.commits.includes(commit));
-    return real.filter((place, index) => !real.some((other, at) => other !== place && holds(other, place) && (!holds(place, other) || at < index)));
+    return real.filter((place, index) => !real.some((other, at) => other !== place && holds(other, place) && (!holds(place, other) || at < index))).sort((one, two) => two.isMine - one.isMine);
   }
 
   /** What to do with work that is not on the branch of its task. `isPart` says that the branch has other work already. */
-  async function strayWords({ id, branch }, places, remote, { ref, own, isPart = false }) {
-    const where = ({ name, isLocal }) => (!name ? "a commit without a branch on this computer" : `${fileName(name)} ${isLocal ? "on this computer" : "on GitHub"}`);
+  async function strayWords({ id, branch }, places, { remote, main: base }, { ref, own, isPart = false }) {
+    const where = ({ name, isLocal, authors }) => `${!name ? "a commit without a branch on this computer" : `${fileName(name)} ${isLocal ? "on this computer" : "on GitHub"}`}${authors.length ? `, with commits by ${authors.slice(0, 3).join(", ")}` : ""}`;
     const what = ({ files }) => `${files.slice(0, 5).map(fileName).join(", ")}${files.length > 5 ? ` and ${files.length - 5} more` : ""}`;
     const target = ({ name, isLocal, commit }) => (!name || !isPlainName(name) ? commit : isLocal ? name : `${remote}/${name}`);
-    const [first, ...more] = places, merge = (place) => `git merge --no-edit ${target(place)}`;
+    // A merge would bring the unfinished commits of a teammate to this branch.
+    const [first, ...more] = places, merge = (place) => (place.picks.length ? `git cherry-pick ${place.picks.join(" ")}` : `git merge --no-edit ${target(place)}`);
     const lines = own || ref ? [own ? `git switch ${branch}` : `git switch -c ${branch} --track ${remote}/${branch}`, ...(own && ref && !await isIn(ref, own) ? [`git merge --no-edit ${remote}/${branch}`] : []), merge(first)]
+      : first.picks.length ? [`git switch -c ${branch} --no-track ${base}`, merge(first)]
       : [`git switch -c ${branch}${first.isHead ? "" : ` --no-track ${target(first)}`}`];
+    const without = isPart ? "unsaved_ok" : "withoutCode and unsaved_ok";
+    const leaves = first.picks.length ? " This place also has unfinished commits of a teammate, and these lines leave them out." : "";
+    const conflict = first.picks.length ? "If the cherry-pick conflicts, repair the files, add them, run git cherry-pick --continue, and then push. " : own || ref ? "If the merge conflicts, repair the files, commit, and then push. " : "";
     return [
-      `${isPart ? `The branch ${branch} does not have all the work on ${id}` : `The work on ${id} is not on its branch ${branch}`}. There are commits with files of ${id} on ${where(first)}: ${what(first)}. Run:`,
+      // The same person can have a different email on each computer. So this is a question, and not silence.
+      !first.isMine ? `${first.name ? "The branch " : ""}${where(first)}, also changes files of ${id}: ${what(first)}. Ask the user first if this is work on ${id}. If not, finish ${id} again with ${without}${isPart ? "" : ", or push its real work first"}.${leaves} Only after a yes, run:`
+        : `${isPart ? `The branch ${branch} does not have all the work on ${id}` : `The work on ${id} is not on its branch ${branch}`}. There are commits with files of ${id} on ${where(first)}: ${what(first)}.${leaves} Run:`,
       ...lines, `git push -u ${remote} ${branch}`,
-      `${own || ref ? "If the merge conflicts, repair the files, commit, and then push. " : ""}Then finish ${id} again, without withoutCode.`,
+      `${conflict}Then finish ${id} again, without withoutCode.`,
       more.length && `There are also commits with files of ${id} on ${more.slice(0, 3).map((place) => `${where(place)}: ${what(place)}`).join("; ")}. Ask the user if they are for ${id} too. If yes, run this before the push:\n${more.slice(0, 3).map(merge).join("\n")}`,
-      `If the commits${more.length ? "" : ` on ${where(first)}`} are not for ${id}, or if nobody needs them, do not run these lines. Tell the user what is there, and ask. After a yes, finish ${id} again with ${isPart ? "unsaved_ok" : "withoutCode and unsaved_ok if it has no code, or push its real work first"}.`,
+      first.isMine && `If the commits${more.length ? "" : ` on ${where(first)}`} are not for ${id}, or if nobody needs them, do not run these lines. Tell the user what is there, and ask. After a yes, finish ${id} again with ${without}${isPart ? "" : " if it has no code, or push its real work first"}.`,
     ].filter(Boolean).join("\n");
   }
 
@@ -691,7 +714,7 @@ export function openBranches(git) {
       if (files.length) throw new TeamError(`The branch ${task.branch} on GitHub has work that is not in the main branch: ${files.slice(0, 5).map(fileName).join(", ")}. Finish ${task.id} without withoutCode, so that the team can merge it. If the main branch has this work in another form, or if nobody needs it, tell the user. Only the user decides that: they delete the branch on GitHub, and then you finish ${task.id} again.`);
     }
     const lost = unsavedOk ? [] : await strays(task, await found, { ref, own, finished, others, isEverywhere: true });
-    if (lost.length) throw new TeamError(await strayWords(task, lost, remote, { ref, own }));
+    if (lost.length) throw new TeamError(await strayWords(task, lost, await found, { ref, own }));
     return { files: [], open, commit: "", link: "" };
   }
 
@@ -707,7 +730,7 @@ export function openBranches(git) {
     /** Stops the end of the task if its work is on another branch. */
     const checkStrays = async (options) => {
       const places = unsavedOk ? [] : await strays(task, await found, { ref, own, finished, others, ...options });
-      if (places.length) throw new TeamError(await strayWords(task, places, remote, { ref, own, isPart: !options.isEverywhere }));
+      if (places.length) throw new TeamError(await strayWords(task, places, await found, { ref, own, isPart: !options.isEverywhere }));
     };
     const IS_MERGED = "in the main branch on GitHub already";
     if (!isThere) {
@@ -718,7 +741,8 @@ export function openBranches(git) {
     }
     if (own) {
       const waiting = Number(await git(["rev-list", "--count", `${ref}..${own}`]));
-      if (waiting) throw new TeamError(`${waiting} ${waiting === 1 ? "commit is" : "commits are"} not on GitHub yet. ${await pushWay(task.branch, remote, own, ref)}`);
+      // Without a new commit, a removed one counts too: the team would get it.
+      if (waiting || (own !== ref && await isOld(task.branch, own, ref))) throw new TeamError(`${waiting ? `${waiting} ${waiting === 1 ? "commit is" : "commits are"} not on GitHub yet. ` : ""}${await pushWay(task.branch, remote, own, ref)}`);
     }
     const [lost] = await missing(await missing(earlier, await commitAt(base), finished), ref, finished);
     if (lost) throw new TeamError(`Your branch does not have the finished work of ${lost.id} (${lost.owner}). Run: git merge --no-edit ${lost.commit}`);
