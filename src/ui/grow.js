@@ -24,8 +24,10 @@ export function connectGrow() {
   document.addEventListener("input", fitFields);
   onDraw({ results: fitFields });
   onView(fitFields);
-  addEventListener("resize", () => {
+  const fitAgain = () => {
     fitted = new WeakMap(); // Also for a field that nobody sees now.
     fitFields();
-  });
+  };
+  addEventListener("resize", fitAgain);
+  document.fonts.ready.then(fitAgain); // The letters of the page can come after the first look.
 }
