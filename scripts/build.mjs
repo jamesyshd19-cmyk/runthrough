@@ -31,7 +31,7 @@ export async function build(dist = new URL("dist/", root)) {
 /** Lines of a script that have only a comment. A line inside a text that looks the same would go too, so test/build-size.test.js checks that no script has one. */
 export const COMMENTS = /^[ \t]*(?:\/\/.*|\/\*\*(?:[^*]|\*(?!\/))*\*\/[ \t]*)\r?\n/gm;
 
-/** A visitor does not download the comments of our scripts. The files in vendor/ keep their license notices. */
+/** A visitor does not download the lines of our scripts that are only a comment. The files in vendor/ keep their license notices. */
 async function removeComments(dist) {
   for (const name of await readdir(dist, { recursive: true })) {
     if (!name.endsWith(".js") || name.startsWith("vendor")) continue;
