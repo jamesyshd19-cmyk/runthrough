@@ -7,7 +7,8 @@ The commands work with npm 12:
 - npm 12 gets nothing from GitHub without a permission, so the old command stopped with `EALLOWGIT`. Each command now begins with `npx --allow-git=root -y`. It works with npm 10 and 11 too.
 - An entry of your AI with the old command still counts as Runthrough. When you join again, the join command asks before it replaces the entry of Claude Code, GitHub Copilot CLI or Muse Code. Codex, opencode, Antigravity CLI and Grok Build replace it.
 - If the files of your project have the old command, the join command says so. `setup` writes the new command and keeps the version.
-- To give everyone [a new version](docs/build-together.md#get-a-new-version), one person runs `setup` again. It shows both versions and asks.
+- To give everyone [a new version](docs/build-together.md#get-a-new-version), one person runs `setup` again. It shows both versions and asks. Then each person runs the join command again. In Claude Code, it also finds an older entry of your own, which would keep the old version.
+- After “always allow” in Codex, `setup` and the join command still know their entry. Before, they called it a strange one and stopped.
 
 More AIs with one choice:
 
@@ -43,7 +44,7 @@ Less waiting:
 Fewer collisions:
 
 - When finished work is not merged, **Build** shows the order. Your AI says it too when you have nothing to start.
-- Before the plan is saved, your AI asks for the names and the form of the data that two tasks share.
+- Before the plan is saved, your AI asks for the names and the form of the data that two tasks share. It also names each wish of your plan that is in no task.
 - A task that takes much longer than planned shows its planned time, and your AI offers ways to go on.
 - A decision of the team, for example “prices are in cents”, does not get lost, also after many newer messages. The AI of everyone sees it at the start of each task.
 - A new file in your folder is no reason for your AI to stop and ask before it starts a task.
@@ -59,6 +60,7 @@ Fewer collisions:
 - The lines of `setup` go to the main branch first, so the files do not land on the branch of a task.
 - If the connection stops during a save, Runthrough says that the change can be saved already. So nobody makes the same task two times.
 - If GitHub refuses a save, you see the reason of GitHub.
+- If a stopped Git command left its lock in your folder, your AI names the file.
 
 Safer start:
 
@@ -67,6 +69,8 @@ Safer start:
 The next step is clear:
 
 - When the join command opens the board, it says to start your AI in a new terminal window, with the lines. The page says it too when you copy a plan.
+- The command that opens the page says that the page stops with its terminal window.
+- **Practice** says how much to cut when each step is only a little late, but the whole demo is too long.
 - If GitHub shows a conflict, the list of branches to merge says what to ask the AI.
 - If your team has a deadline and the tasks need more time than there is, your AI says so before the plan is saved. This is a warning, and you decide.
 - If you have only the app of Claude or of ChatGPT, the join command says that it also needs the terminal program. There is a guide for the app of Antigravity.
@@ -74,7 +78,7 @@ The next step is clear:
 Calmer pages:
 
 - **Plan** shows the number of each task and which ones are done. A long lane on **Build** shows complete titles only for the work of now.
-- Long names have more place in the fields of Demo.
+- Long names have more place in the fields of Demo. A long link in the backup does not push the other field away.
 - A filled row of the demo shows only its words. The name of the plan, the parts and the tools share one row.
 - The speaker notes say how many characters are left when there are fewer than 50. Sandaani made this.
 - Your own task opens short. “My AI stopped” opens the rest. “Share or save” and “Use your own AI” are shorter too.
