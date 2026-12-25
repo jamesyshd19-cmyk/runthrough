@@ -62,7 +62,7 @@ export function openRepository(folder) {
         }
         if (error.code !== 1 && error.code !== 129) git.troubles += 1; // 1 is a clear "no", and 129 is an option that an old Git does not know.
         if (ok) return resolve(false);
-        if (error.code === "ENOENT") return reject(new TeamError("Git is not installed, or the project folder is gone."));
+        if (error.code === "ENOENT") return reject(new TeamError("Git is not installed, or the project folder is gone. Get Git from https://git-scm.com, and then open a new terminal window."));
         reject(Object.assign(new TeamError(explain(error, stderr)), { git: stderr, output: stdout, exit: error.code }));
       });
       child.stdin.on("error", () => {});
