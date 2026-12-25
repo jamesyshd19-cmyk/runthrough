@@ -39,6 +39,7 @@ const tomlEntry = (address) => `[mcp_servers.runthrough]\ncommand = "npx"\nargs 
  * Which AIs the files in this repository connect. Another person wrote the files, so an entry with
  * the name "runthrough" that starts something else is "strange" and never counts.
  * `addresses` has the versions of Runthrough that the entries start, and `old` the AIs whose entry has the old command.
+ * `allowed`, if it is there, has the tools of Runthrough that Codex uses here without a question. Codex writes them into this file when a person answers "always allow".
  */
 export function readProjectFiles(folder) {
   const read = (file) => { try { return readFileSync(join(folder, file), "utf8"); } catch { return ""; } };
@@ -55,7 +56,11 @@ export function readProjectFiles(folder) {
       if (form === "old") old.push("claude");
     } catch { claude = "strange"; }
   }
-  const toml = read(PROJECT_FILES.codex).replaceAll("\r\n", "\n");
+  const allowed = [];
+  const toml = read(PROJECT_FILES.codex).replaceAll("\r\n", "\n").replace(/^\[mcp_servers\.runthrough\.tools\.(\w+)\]\napproval_mode = "(\w+)"\n?(?=\s*(?:\[|$(?![\s\S])))/gm, (_, tool, mode) => {
+    if (mode !== "prompt") allowed.push(tool);
+    return "";
+  });
   const entry = /^\[mcp_servers\.runthrough\]\ncommand = "npx"\nargs = \[("[^"\n]+"(?:, "[^"\n]+")*)\]\nstartup_timeout_sec = 60\n(?=\s*(?:\[|$(?![\s\S])))/m.exec(toml); // A blank line does not end an entry.
   const rest = entry ? toml.replace(entry[0], "") : toml;
   // TOML can write the same entry in many forms. Only our own form counts, and only if no other line can change it.
@@ -65,7 +70,7 @@ export function readProjectFiles(folder) {
   const codex = isStrange || (entry && !form) ? "strange" : entry ? "connected" : "";
   if (codex === "connected") addresses.push(words.at(-1));
   if (codex === "connected" && form === "old") old.push("codex");
-  return { claude, codex, addresses, old };
+  return { claude, codex, addresses, old, ...(allowed.length && { allowed }) };
 }
 
 const isThere = (path) => { try { return lstatSync(path); } catch { return null; } };

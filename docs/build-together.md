@@ -65,7 +65,7 @@ The command downloads and runs code from the Runthrough repository. [Connect you
 npx --allow-git=root -y github:jamesyshd19-cmyk/runthrough open plant-pal
 ```
 
-The page opens in your browser. It runs only on your computer. It has three places:
+The page opens in your browser. It runs only on your computer. Leave the terminal window open, because the page stops when you close it. Your AI does not need the page. It has three places:
 
 - **Plan** shows the first steps. When there is a plan, it shows all tasks to read.
 - **Build** has one lane for each person, with their tasks. Your own lane comes first. A task that is merged puts a marble into the tube **main**. The messages are below the lanes.
@@ -108,7 +108,7 @@ A file like this can start a program on the computer of each teammate. So accept
 
 The page and the app always start the newest version. The tools of an AI keep their version, so that a team does not get a different one in the middle of the work. Change it together:
 
-- **Your project has the two files of `setup`:** one person runs the `setup` command again. It shows both versions, and asks before it changes the files. Push them to your main branch. Then everyone gets them with `git pull`, starts their AI again, and says yes to the new command.
+- **Your project has the two files of `setup`:** one person runs the `setup` command again. It shows both versions, and asks before it changes the files. Push them to your main branch. Then each person runs `git pull` in the project and the join command again. It also finds an older entry of your own, which would keep the old version. Then start your AI again, and say yes to the new command.
 - **You used only the join command:** each person runs it again, and says yes if it asks to replace the entry. Then start your AI again.
 
 ## Plan the work
@@ -315,6 +315,7 @@ To remove the plan for the whole team, run `git push origin --delete refs/runthr
 | Your AI does not know Runthrough | Start a new chat. Then run `claude mcp list` or `codex mcp list`. For a different AI, see [its guide](other-ais.md) |
 | The first start takes too long | The first download can be slow. Start your AI again |
 | The command ends after a few seconds and shows nothing | npm could not reach GitHub. Check your internet connection, and run the same command again |
+| `git pull` stops because of your changes to `.codex/config.toml` | Codex wrote there which tools you always allow. Run `git stash push .codex/config.toml`, then `git pull`, and then `git stash pop` |
 | `spawn git` and `ENOENT`, or "Git is not installed" | Install [Git](https://git-scm.com), open a new terminal window, and run the command again |
 | `EALLOWGIT`, or "Fetching packages of type git have been disabled" | The command is from an older invitation, and npm 12 does not start it. Write `--allow-git=root` after `npx`, and run it again. If the entry of your AI is old, run the join command again. If the old command is in the files of the project, use [`setup`](#connect-the-ai-of-everyone-at-once) again |
 | The first start fails in Claude Code on Windows | Use `cmd /c npx` in place of `npx` in the command |

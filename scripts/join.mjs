@@ -153,8 +153,20 @@ async function prepare(talk, words) {
 }
 
 const TRIAL = "runthrough-new";
+/**
+ * Claude Code uses an own entry of the person before the one of the project. Somebody who joined before "setup" has one, and it keeps its old
+ * version, also when the team gets a new one. `address` is the version of the project. "mcp get" starts no entry of a project that the person did not accept.
+ */
+async function removeOwnEntry(talk, { name, program }, path, address) {
+  const { text } = await runProgram(program, ["mcp", "get", "runthrough"], { cwd: path, timeout: 30_000 });
+  if (!/^\s*Scope: Local/m.test(text) || text.split(/\s+/).includes(address)) return;
+  const { remove } = AIS.claude, isYes = await talk.agree(`${name} also has an entry of your own for this project, with a different version. It comes first, so you would not get the version of the team. Remove your own entry?`);
+  if (isYes && (await runProgram(program, remove, { cwd: path })).ok) talk.say("✓ Your own entry is gone, and the one of the team counts");
+  else talk.say(`Your own entry is still there. To remove it, run this in ${path}: ${AIS.claude.program} ${remove.join(" ")}`);
+}
+
 /** Connects the AI, or shows how. A problem here does not undo the join. */
-async function connect(talk, { ai, name, program }, path) {
+async function connect(talk, { ai, name, program }, { path, isNew }) {
   const files = readProjectFiles(path);
   // Other AIs, such as Copilot CLI, read these files too. So for them, a strange entry in each of the two counts.
   if ((ai in files ? [files[ai]] : [files.claude, files.codex]).includes("strange")) throw new TeamError(`Stop: this repository has a "runthrough" entry${ai in files ? ` for ${name}` : ""} that can start another program. Do not start ${name} in ${path} before your team has looked at it.`);
@@ -170,6 +182,8 @@ async function connect(talk, { ai, name, program }, path) {
     const isSafe = isKnown(address), isReady = isSafe && await prepare(talk, rest); // Nothing of a teammate runs before the person agrees in the AI.
     talk.say(`${isSafe ? "✓ " : ""}${name} connects through the team's repository, with this command:\n  ${[npx, ...rest].join(" ")}\n  At the first start, it asks if you trust the folder and what it starts.`);
     if (!isSafe) talk.say(`  The project names this version, and this command has not run it. If you do not know who chose it, ask your team before you say yes in ${name}.\n  The first start gets it from GitHub, which can be slow. If the tools are not there, start ${name} again.`);
+    if (ai === "codex" && files.allowed) talk.say(`  Somebody in the team chose “always allow” for these tools of Runthrough, and it counts for you too: ${files.allowed.join(", ")}. If you want a question each time, take their lines out of .codex/config.toml.`);
+    if (ai === "claude" && isSafe && !isNew) await removeOwnEntry(talk, { name, program }, path, address);
     if (isOld) talk.say(`! This command is old. npm 12 does not start it, and shows the error EALLOWGIT. One person of the team gets the new command ${boardLines(path, "setup")}`);
     return isReady || !isOld; // The old command still works with npm 10 and 11.
   }
@@ -237,7 +251,7 @@ export async function joinCommand(repositoryText, { folder = process.cwd(), inpu
     for (const [key, words] of [["user.name", "Your Name"], ["user.email", "you@example.com"]]) if (!await git(["config", "--get", key]).catch(() => "")) missing.push(`  git config --global ${key} "${words}"`);
     if (missing.length) talk.say(`\nGit does not know your name or your email address yet, so it cannot save your work well. Run this with your own words before you start. It counts for all your projects:\n${missing.join("\n")}\nEveryone who can see a project sees your name and your address. To keep your address private, use the one that GitHub gives you on https://github.com/settings/emails`);
 
-    const isConnected = await connect(talk, chosen, copy.path);
+    const isConnected = await connect(talk, chosen, copy);
     const task = nextTask(team, name);
     const words = task ? "Do my next Runthrough task." : "Show the Runthrough team status.";
     talk.say(`\n${task ? `Your next task is ${task.id}, ${task.title}.` : team.tasks.length ? "The plan has no task for you that is ready. Tell your team that you are here." : team.people.length === 1 ? "There is no plan yet. When your friends have joined, one of you gives the plan to their AI." : "There is no plan yet. Tell your team that you are here."}`);
@@ -304,7 +318,7 @@ export async function setupCommand({ folder = process.cwd(), input, output, own 
     if (!await (isUpdate ? talk.agree("Write this version into the files?", false) : talk.agree("Write the files?"))) return talk.say("Stopped. Nothing changed.");
     const changed = writeProjectFiles(here.top, isUpdate ? own : first, { isUpdate });
     const { hint, lines, push } = await wayToMain(here.top);
-    talk.say(`✓ Written: ${changed.join(" and ")}\n\nLook at the files.${hint} Then send them to your team's main branch ${linesIn(here.top, ...lines, `git add ${changed.join(" ")}`, `git commit -m "${isUpdate ? "Update" : "Connect"} Runthrough" -- ${changed.join(" ")}`, push)}${isUpdate ? "\n\nAfter that, everyone gets the files from the main branch, starts their AI again, and says yes to the new command." : invite}`);
+    talk.say(`✓ Written: ${changed.join(" and ")}\n\nLook at the files.${hint} Then send them to your team's main branch ${linesIn(here.top, ...lines, `git add ${changed.join(" ")}`, `git commit -m "${isUpdate ? "Update" : "Connect"} Runthrough" -- ${changed.join(" ")}`, push)}${isUpdate ? "\n\nAfter that, each person runs \"git pull\" in the project and then the join command again, as on the first day. Then they start their AI again, and say yes to the new command." : invite}`);
   } finally {
     talk.close();
   }
