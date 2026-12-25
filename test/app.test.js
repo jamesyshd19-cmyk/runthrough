@@ -24,13 +24,10 @@ const temporary = (t) => {
 const status = (url, path, options = {}) => new Promise((resolve, reject) => {
   request(new URL(url), { ...options, path }, (answer) => { answer.resume(); resolve({ status: answer.statusCode, type: answer.headers["content-type"] }); }).on("error", reject).end();
 });
-/** The first of ten free ports. No system gives these numbers to a program by itself, so other tests do not come and go next to it. */
-async function freePort() {
-  const first = 20_000 + Math.floor(Math.random() * 10_000), servers = Array.from({ length: 10 }, () => createServer());
-  const free = await Promise.all(servers.map((server, index) => listen(server, first + index)));
-  await Promise.all(servers.map((server, index) => free[index] && new Promise((done) => server.close(done))));
-  return free.includes(false) ? freePort() : first;
-}
+// Linux, macOS and Windows usually give away higher ports by themselves, so other programs do not come and go next to these.
+let quiet = 20_000 + Math.floor(Math.random() * 10_000);
+/** The first of ten ports for one test. They are never the ones of an earlier test, because `fetch` can still hold a connection to those. */
+const quietPort = () => (quiet += 10);
 
 test("the shell reads a path with quotes and spaces as one word", { skip: WINDOWS }, () => {
   assert.equal(shellWord("it's"), "'it'\\''s'");
@@ -134,8 +131,8 @@ describe("the server of the app window", () => {
     const folder = temporary(t), other = createServer((request, response) => response.end("{}")), servers = [other];
     // Also after a failure, because the tests wait for each server that is open.
     t.after(() => { for (const server of servers) { server.close(); server.closeAllConnections(); } });
-    let first;
-    do first = await freePort(); while (!await listen(other, first)); // Somebody can take a free port in between.
+    let first = quietPort();
+    while (!await listen(other, first)) first++; // Another program can have this port. The test keeps the one that it gets.
     const start = async () => {
       const server = await serveWindows(folder, { first, end() {} });
       if (server) servers.push(server);
@@ -152,7 +149,7 @@ describe("the server of the app window", () => {
 
   test("it lives as long as a window is open", async (t) => {
     let ended = 0;
-    const server = await serveWindows(temporary(t), { first: await freePort(), grace: 400, end: () => ended++ });
+    const server = await serveWindows(temporary(t), { first: quietPort(), grace: 400, end: () => ended++ });
     t.after(() => { server.close(); server.closeAllConnections(); });
     const url = `http://127.0.0.1:${server.address().port}/`;
     assert.match(await (await fetch(url)).text(), /<script type="module" src="\/app-window\.js">/);
@@ -170,7 +167,7 @@ describe("the server of the app window", () => {
   });
 
   test("a window of another project gets no answer", async (t) => {
-    const folder = temporary(t), server = await serveWindows(folder, { first: await freePort(), end: () => {} });
+    const folder = temporary(t), server = await serveWindows(folder, { first: quietPort(), end: () => {} });
     t.after(() => { server.close(); server.closeAllConnections(); });
     const url = `http://127.0.0.1:${server.address().port}/`;
     const ask = (key, more) => fetch(`${url}api/team`, { ...more, headers: { "X-Runthrough-Project": key, "X-Runthrough": "1", "Content-Type": "application/json" } });
@@ -193,7 +190,7 @@ describe("the server of the app window", () => {
   });
 
   test("another website cannot keep it running", async (t) => {
-    const server = await serveWindows(temporary(t), { first: await freePort(), end: () => {} });
+    const server = await serveWindows(temporary(t), { first: quietPort(), end: () => {} });
     t.after(() => { server.close(); server.closeAllConnections(); });
     const url = `http://127.0.0.1:${server.address().port}/`;
     for (const path of ["/api/window", "/api/app"]) assert.equal((await status(url, path, { headers: { "Sec-Fetch-Site": "cross-site" } })).status, 403, path);
@@ -201,7 +198,7 @@ describe("the server of the app window", () => {
 
   test("another website cannot stop it", async (t) => {
     let ended = 0;
-    const server = await serveWindows(temporary(t), { first: await freePort(), end: () => ended++ });
+    const server = await serveWindows(temporary(t), { first: quietPort(), end: () => ended++ });
     t.after(() => { server.close(); server.closeAllConnections(); });
     const url = `http://127.0.0.1:${server.address().port}/`;
     for (const method of ["DELETE", "POST"]) assert.equal((await status(url, "/api/window", { method })).status, 405);
@@ -233,7 +230,7 @@ describe("the real launcher of this system", { concurrency: 1 }, () => {
       execFileSync("git", ["init", "-q", folder]);
       execFileSync("git", ["remote", "add", "origin", hub], { cwd: folder });
     }
-    first = await freePort();
+    first = quietPort();
     const { NODE_TEST_CONTEXT, ...rest } = process.env; // The tests set NO_OPEN, so no window opens.
     env = { ...rest, HOME: top, USERPROFILE: top, LOCALAPPDATA: join(top, "Local"), APPDATA: join(top, "Roaming"), XDG_DATA_HOME: join(top, "data"), NO_OPEN: "1", PORT: String(first) };
     places = placesFor(process.platform, env, top);
