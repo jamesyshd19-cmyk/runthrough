@@ -105,8 +105,8 @@ export function explain(error, stderr) {
   if (/could not resolve (host|proxy)|unable to access 'https?:|failed to connect|(connection|operation) timed out|connection (refused|reset|closed)|closed by remote host|broken pipe|no route to host|network is (unreachable|down)/i.test(stderr)) return "GitHub cannot be reached. Check the connection, then try again.";
   if (/could not read from remote|access rights/i.test(stderr)) return refused;
   // A Git command that somebody stopped hard leaves its lock, and then each new one stops at once. The last line of Git does not name the file.
-  const lock = /Unable to create '[^'\n]*?((?:\.git|worktrees)\/[^'\n]+\.lock)': File exists/i.exec(stderr)?.[1];
-  if (lock) return `${UNKNOWN} another Git command works in this folder, or an old one stopped in the middle. Wait one minute, then try again. If it stays and no Git command runs, delete this file: ${shown(lock)}`;
+  const lock = /Unable to create '(?:.*\/)?(\.git\/[^'\n]+\.lock)': File exists/i.exec(stderr)?.[1];
+  if (lock && shown(lock) === lock) return `${UNKNOWN} another Git command works in this folder, or an old one stopped in the middle. Wait one minute, then try again. If it stays and no Git command runs, delete this file: ${lock}`;
   return `${UNKNOWN} ${reason || shown(stderr.trim().split("\n").at(-1)) || "no reason given"}`;
 }
 

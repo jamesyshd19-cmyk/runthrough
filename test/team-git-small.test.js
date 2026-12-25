@@ -85,7 +85,9 @@ test("a copy that gets its files later brings only the change too", async () => 
 test("a lock that an old Git command left has its name in the answer", () => {
   const text = (path) => explain({}, `fatal: Unable to create '${path}': File exists.\n\nAnother git process seems to be running in this repository, or the lock file may be stale\n`);
   assert.match(text("/Users/ana/plants/.git/shallow.lock"), /^Git could not do this: another Git command works in this folder, or an old one stopped in the middle\. [^]*delete this file: \.git\/shallow\.lock$/);
-  assert.match(text("C:/Users/ana/plants/.git/refs/remotes/origin/main.lock"), /delete this file: \.git\/refs\/remotes\/origin\/main\.lock$/);
+  assert.match(text("C:/Users/o'brien/worktrees/plants/.git/refs/remotes/origin/main.lock"), /delete this file: \.git\/refs\/remotes\/origin\/main\.lock$/);
+  // Only a complete name. With half of one, somebody could delete the wrong file.
+  for (const path of [`/plants/.git/refs/heads/${"long-".repeat(50)}name.lock`, "/plants/.git/refs/heads/a\u001b[2Kb.lock", "/plants/other.lock"]) assert.doesNotMatch(text(path), /delete/, path);
 });
 
 test("after somebody cleaned the folder, the project still comes", async () => {
