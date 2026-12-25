@@ -56,7 +56,14 @@ export function readProjectFiles(folder) {
 const isThere = (path) => { try { return lstatSync(path); } catch { return null; } };
 
 /** The files of a project that can start programs in this AI. A teammate can write them, so a person looks at them before the AI starts here. */
-export const filesFor = (ai, folder) => (AIS[ai].reads ?? []).filter((file) => isThere(join(folder, file)));
+export const filesFor = (ai, folder) => (AIS[ai].reads ?? []).filter((file) => isThere(join(folder, file)) && !(file === PROJECT_FILES.claude && hasOnlyOurs(folder)));
+
+/** The file of "runthrough setup", with nothing else in it. */
+function hasOnlyOurs(folder) {
+  if (readProjectFiles(folder).claude !== "connected") return false;
+  const all = JSON.parse(readFileSync(join(folder, PROJECT_FILES.claude), "utf8"));
+  return Object.keys(all).join() === "mcpServers" && Object.keys(all.mcpServers).join() === "runthrough";
+}
 
 /** Writes the two files. Everything else in them stays. Gives the files that changed. */
 export function writeProjectFiles(folder, wanted = packageAddress()) {

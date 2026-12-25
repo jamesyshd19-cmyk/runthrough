@@ -8,13 +8,13 @@ const HINT = "Run this in a terminal, one time. It counts for all your projects,
 /** `desktop` is the id of a part of the page for Claude Desktop, which needs no terminal. Returns a function that chooses an AI by its name. */
 export function connectChoice(id, desktop) {
   const options = [...(desktop ? [["desktop", "Claude Desktop"]] : []), ...Object.entries(AIS).map(([ai, { name }]) => [ai, name]), ["", "A different one"]];
-  const choice = make("select", { id: `${id}-choice` }, options.map(([value, text]) => make("option", { value, text })));
-  const code = make("code", { id: `${id}-line` }), status = make("p", { className: "hint", role: "status" }), hint = make("p", { className: "hint" });
+  const choice = make("select", { id: `${id}-choice`, "aria-describedby": `${id}-hint` }, options.map(([value, text]) => make("option", { value, text })));
+  const code = make("code", { id: `${id}-line` }), status = make("p", { className: "hint", role: "status" }), hint = make("p", { id: `${id}-hint`, className: "hint" });
   const line = make("div", { className: "command" }, [code, makeButton("Copy", async () => {
     status.textContent = "";
     try {
       await navigator.clipboard.writeText(code.textContent);
-      status.textContent = AIS[choice.value].file ? "Copied." : "Copied. Paste it into a terminal.";
+      status.textContent = "Copied. Paste it into a terminal.";
     } catch {
       getSelection().selectAllChildren(code);
       status.textContent = BLOCKED;
@@ -27,8 +27,8 @@ export function connectChoice(id, desktop) {
     hint.hidden = choice.value === "desktop";
     if (desktop) $(desktop).hidden = choice.value !== "desktop";
     if (ai) {
-      code.replaceChildren(...(ai.file ? [connectLine(choice.value)] : commandWords(connectLine(choice.value))));
-      hint.textContent = ai.file ? `${ai.name} has no command for this. Put this text into the file ${ai.file}. If the file has text already, add only the “runthrough” part.` : [HINT, ai.note].filter(Boolean).join(" ");
+      code.replaceChildren(...commandWords(connectLine(choice.value)));
+      hint.textContent = [HINT, ai.replaces && "It replaces an older entry with the name “runthrough”.", ai.note].filter(Boolean).join(" ");
     } else hint.replaceChildren("Your AI must work in the files on your computer and use MCP tools. ", make("a", { href: OTHER_AIS, target: "_blank", rel: "noopener" }, ["See how to connect it", make("span", { className: "visually-hidden", text: " (opens a new tab)" })]), ".");
   };
   choice.addEventListener("change", draw);

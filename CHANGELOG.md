@@ -4,9 +4,10 @@
 
 More AIs with one choice:
 
-- The join command shows a list of AIs and says which ones are on your computer. It connects Claude Code, Codex, opencode, Antigravity CLI and GitHub Copilot CLI, and shows the text for the settings of Muse Code.
+- The join command shows a list of AIs and says which ones are on your computer. It connects Claude Code, Codex, opencode, Antigravity CLI, GitHub Copilot CLI, Muse Code and Grok Build (was Cursor). The number for “a different one” is now 8.
 - The page has one choice, “Your AI”, and one line to copy. Before, it showed only Claude Code and Codex.
-- If the repository has own settings for opencode, Antigravity CLI or Copilot CLI, the join command says so and does not start the AI, because such a file can start other programs.
+- If the repository has own settings for one of the five new AIs, the join command says so and does not start the AI, because such a file can start other programs.
+- It finds an opencode that is too old, and a different program with the name `grok`, before it changes anything.
 - An entry with a fixed alpha version, such as `#v0.4.0-alpha.1`, counts as a Runthrough entry.
 
 ## 0.4.0-alpha.1

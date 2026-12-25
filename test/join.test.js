@@ -16,6 +16,7 @@ import { boardLines, filesFor, findProgram, runProgram, folderWord, linesTo, pac
 import { readAnswer } from "../scripts/team/sign-in.mjs";
 import { projectKey } from "../scripts/serve.mjs";
 
+const other = String(Object.keys(AIS).length + 1); // The last number in the list of AIs.
 const cli = fileURLToPath(new URL("../scripts/cli.mjs", import.meta.url));
 const isWindows = process.platform === "win32";
 const root = realpathSync.native(mkdtempSync(join(tmpdir(), "runthrough-join-")));
@@ -30,11 +31,11 @@ const env = {
 };
 const git = (folder, ...args) => execFileSync("git", args, { cwd: join(root, folder), env, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
 
-/** `fails`: the program does not start when it gets this many words. */
-function program(name, { folder = bin, label = name, fails = 0 } = {}) {
+/** `fails`: the program does not start when it gets this many words. `says`: what it prints. */
+function program(name, { folder = bin, label = name, fails = 0, says = "" } = {}) {
   mkdirSync(folder, { recursive: true });
   const code = join(folder, `${name}.mjs`);
-  writeFileSync(code, `import { appendFileSync } from "node:fs"; appendFileSync(${JSON.stringify(calls)}, JSON.stringify([${JSON.stringify(label)}, process.cwd(), ...process.argv.slice(2)]) + "\\n"); process.exitCode = process.argv.length - 2 === ${fails} ? 1 : 0;`);
+  writeFileSync(code, `import { appendFileSync } from "node:fs"; appendFileSync(${JSON.stringify(calls)}, JSON.stringify([${JSON.stringify(label)}, process.cwd(), ...process.argv.slice(2)]) + "\\n"); console.log(${JSON.stringify(says)}); process.exitCode = process.argv.length - 2 === ${fails} ? 1 : 0;`);
   if (isWindows) return writeFileSync(join(folder, `${name}.cmd`), `@node "${code}" %*\r\n`);
   writeFileSync(join(folder, name), `#!/bin/sh\nexec node "${code}" "$@"\n`);
   chmodSync(join(folder, name), 0o755);
@@ -174,7 +175,7 @@ describe("runthrough join", { concurrency: 1 }, () => {
   test("a person with a different AI joins, and gets the command, the guide and the words", async () => {
     project("other");
     // "copilot" is not an answer to a question with numbers. It must not become Codex.
-    const chloe = await run("chloe", ["join", "ana/other"], ["Chloe", "copilot", "7", "", "GitHub Copilot", "y"], noAis);
+    const chloe = await run("chloe", ["join", "ana/other"], ["Chloe", "copilot", "1.5", other, "", "GitHub Copilot", "y"], noAis);
     assert.equal(chloe.code, 0, chloe.text);
     const copy = join(root, "chloe", "other");
     assert.ok(chloe.text.includes(`You connect GitHub Copilot yourself. Add a local MCP server with the name "runthrough" and this command:\n  npx -y ${address}\n`), chloe.text);
@@ -183,46 +184,60 @@ describe("runthrough join", { concurrency: 1 }, () => {
     assert.deepEqual(people("other"), ["Chloe, GitHub Copilot"]);
     assert.equal(git("chloe/other", "status", "--short"), ""); // No settings of another tool appear.
     // A name with signs that move the cursor of a terminal, or that is too long, is short and clean everywhere.
-    const strange = await run("chloe", ["join", "ana/other"], ["", "7", "\u0007", `My\u001b[2J AI ${"x".repeat(90)}`, "y"], noAis);
+    const strange = await run("chloe", ["join", "ana/other"], ["", other, "\u0007", `My\u001b[2J AI ${"x".repeat(90)}`, "y"], noAis);
     assert.equal(strange.code, 0, strange.text);
     assert.doesNotMatch(strange.text, /[\u0007\u001b]|x{40}/);
     assert.match(people("other")[0], /^Chloe, My \[2J AI x+$/);
     // If the answers end, the command ends too.
-    for (const answers of [[""], ["", "7"]]) assert.match((await run("chloe", ["join", "ana/other"], answers, noAis)).text, /Stopped\. Run the same command again/);
+    for (const answers of [[""], ["", other]]) assert.match((await run("chloe", ["join", "ana/other"], answers, noAis)).text, /Stopped\. Run the same command again/);
     // The same with Claude Code on the computer: it stays as it is.
-    const again = await run("chloe", ["join", "ana/other"], ["", "7", "Cursor", "y"]);
+    const again = await run("chloe", ["join", "ana/other"], ["", other, "Cursor", "y"]);
     assert.deepEqual([again.code, again.calls, people("other")], [0, [], ["Chloe, Cursor"]]);
   });
 
   test("each AI in the list joins with its own words, and starts with a first sentence", async () => {
     project("many");
     const names = Object.values(AIS).map(({ name }) => name);
-    for (const id of ["opencode", "antigravity", "copilot"]) {
-      const { name, program: file, add, begin } = AIS[id], number = String(Object.keys(AIS).indexOf(id) + 1);
+    const says = { opencode: "opencode v2.5.1", grok: "Usage: grok mcp add [OPTIONS]\n  --scope <SCOPE>" }, more = Object.keys(AIS).filter((id) => !["claude", "codex"].includes(id));
+    for (const id of more) {
+      const { name, program: file, add, begin, check, replaces } = AIS[id], number = String(Object.keys(AIS).indexOf(id) + 1);
       const none = await run(id, ["join", "ana/many"], [name, number, "y"]);
       assert.equal(none.code, 1);
       assert.ok(none.text.includes(`${name} is not on this computer. Install it`), none.text);
-      program(file);
+      if (check) { // An old version, or a different program with this name, gets no words that it does not know.
+        program(file, { says: "1.19.6" });
+        const old = await run(id, ["join", "ana/many"], [id, number, "y"]);
+        assert.ok(old.code === 1 && old.text.includes(`${check.otherwise}, then run the same command again. Nothing changed.`), old.text);
+      }
+      program(file, { says: says[id] });
       const { text, calls } = await run(id, ["join", "ana/many"], [id, number, "y", "y", "n"]);
+      assert.ok(text.includes(`Continue as ${id}, with ${name}?`), text);
+      assert.equal(text.includes("It replaces an older entry"), Boolean(replaces));
       assert.ok(text.includes(`  ${number} ${name} (on this computer)`), text);
       const ours = calls.filter(([one]) => one === file).map((words) => words.slice(2));
-      assert.deepEqual(ours, [add(start)], text); // Without a plan there is nothing to start.
+      assert.deepEqual(ours, [...(check ? [check.words] : []), add(start)], text); // Without a plan there is nothing to start.
       const said = begin("Hello").join(" ");
       assert.ok(text.includes(`${file} ${said.replace("Hello", '"Show the Runthrough team status."')}`), text);
     }
     assert.equal(names.length, new Set(names).size);
-    assert.deepEqual(people("many"), ["opencode, opencode", "antigravity, Antigravity CLI", "copilot, GitHub Copilot CLI"]);
-    program("muse");
-    const muse = await run("muse", ["join", "ana/many"], ["Mia", String(Object.keys(AIS).indexOf("muse") + 1), "y"]);
-    assert.equal(muse.code, 0, muse.text);
-    assert.match(muse.text, /Muse Code has no command for this[^]*settings\.json[^]*"mode": "optional"[^]*type \/mcp in Muse Code/);
-    assert.deepEqual(muse.calls.filter(([one]) => one === "muse"), []); // Its settings are the person's own.
+    assert.deepEqual(people("many"), more.map((id) => `${id}, ${AIS[id].name}`));
   });
 
   test("settings of the repository for an AI stop its start", () => {
     const folder = join(root, "with-settings");
     mkdirSync(join(folder, ".opencode"), { recursive: true });
     assert.deepEqual(["opencode", "antigravity", "claude", "codex"].map((ai) => filesFor(ai, folder)), [[".opencode"], [], [], []]);
+    // The file of "runthrough setup" is no news. Another server in it is.
+    const ours = { runthrough: { command: "npx", args: ["-y", address] } }, save = (servers) => writeFileSync(join(folder, ".mcp.json"), JSON.stringify({ mcpServers: servers }));
+    for (const [servers, found] of [[ours, []], [{ ...ours, more: { command: "sh" } }, [".mcp.json"]]]) { save(servers); assert.deepEqual(["copilot", "muse", "grok"].map((ai) => filesFor(ai, folder)), [found, found, found]); }
+  });
+
+  test("a person hears about settings of the repository also when there is no plan yet", async () => {
+    project("set", { "opencode.json": "{}" });
+    program("opencode", { says: "opencode v2.5.1" });
+    const { text, calls } = await run("ben", ["join", "ana/set"], ["Ben", String(Object.keys(AIS).indexOf("opencode") + 1), "y", "y"]);
+    assert.match(text, /This repository has settings for opencode: opencode\.json\..*Look at them before you start it\.[^]*Start your AI in the project/);
+    assert.ok(!calls.some((words) => words.includes("--prompt")), text);
   });
 
   test("any AI that speaks MCP gets the tools in the folder of a person who joined", async (t) => {
@@ -251,8 +266,8 @@ describe("runthrough join", { concurrency: 1 }, () => {
     const guide = readFileSync(new URL(`../docs/${OTHER_AIS.split("/").at(-1)}`, import.meta.url), "utf8");
     const { command, args } = JSON.parse(/```json\n([\s\S]*?)```/.exec(guide)[1]).mcpServers.runthrough;
     assert.deepEqual([command, ...args], ["npx", "-y", address]);
-    for (const [line] of guide.matchAll(/^.* mcp add .*$/gm)) assert.ok(line.endsWith(` -- npx -y ${address}`), line);
-    for (const id of ["opencode", "antigravity", "copilot", "muse"]) assert.ok(guide.includes(`\n${connectLine(id)}\n`), id); // The guide, the page and the command say the same.
+    for (const [line] of guide.matchAll(/^[a-z]+ mcp add .*$/gm)) assert.ok(line.endsWith(` -- npx -y ${address}`), line);
+    for (const id of Object.keys(AIS).slice(2)) assert.ok(guide.includes(`\n${connectLine(id)}\n`), id); // The guide, the page and the command say the same.
     for (const { name } of Object.values(AIS)) assert.ok(guide.includes(name), name);
   });
 
@@ -376,7 +391,7 @@ describe("runthrough join", { concurrency: 1 }, () => {
     const { text, code, calls } = await run("ben", ["join", "ana/bad"], ["Ben", "1", "y", "y", "y"]);
     assert.match(text, /entry for Claude Code that can start another program\. Do not start Claude Code in .*bad before/);
     assert.deepEqual([code, calls], [1, []]);
-    const other = await run("ben", ["join", "ana/bad"], ["Ben", "7", "Cursor", "y"]); // Other AIs read this file too.
+    const other = await run("ben", ["join", "ana/bad"], ["Ben", other, "Cursor", "y"]); // Other AIs read this file too.
     assert.match(other.text, /entry that can start another program\. Do not start Cursor in .*bad before/);
     assert.equal(other.code, 1);
     program("copilot");

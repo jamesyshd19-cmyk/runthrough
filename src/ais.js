@@ -5,7 +5,7 @@ import { RUNTHROUGH } from "./invite.js";
 /**
  * `program` is its name in a terminal. `add` has the words that give it the tools of Runthrough, and `begin` the words that start it with a first sentence.
  * `reads` names files of a project that can start other programs in this AI. The people of the team write them, so a person looks at them first.
- * `file` is for an AI that has no command for this: the person adds `entry` to that file.
+ * `check` finds a program that is too old, or a different one with the same name. `replaces` is for an AI that overwrites an entry with the same name and says nothing.
  */
 export const AIS = {
   claude: {
@@ -22,33 +22,36 @@ export const AIS = {
   opencode: {
     name: "opencode", program: "opencode", where: "for all your projects",
     add: (start) => ["mcp", "add", "runthrough", "--global", "--", ...start], begin: (words) => ["--prompt", words],
+    check: { words: ["--version"], fits: /(?:^|[^\d.])v?(?:[2-9]|\d{2,})\.\d+\.\d+/, otherwise: "Runthrough needs opencode 2 or newer. Update it" }, replaces: true,
     reads: ["opencode.json", "opencode.jsonc", ".opencode"], note: "opencode normally uses tools and runs commands without a question.",
     look: "opencode mcp list", install: "https://opencode.ai/docs/",
   },
   antigravity: {
     name: "Antigravity CLI", program: "agy", where: "for all your projects",
     add: (start) => ["mcp", "add", "runthrough", "--", ...start], begin: (words) => ["-i", words],
-    reads: [".agents/mcp_config.json"],
+    reads: [".agents/mcp_config.json"], replaces: true,
     look: "agy mcp list", install: "https://antigravity.google/docs/cli/",
   },
   copilot: {
     name: "GitHub Copilot CLI", program: "copilot", where: "for all your projects",
     add: (start) => ["mcp", "add", "runthrough", "--", ...start], begin: (words) => ["-i", words],
-    reads: [".github/mcp.json"],
+    reads: [".mcp.json", ".github/mcp.json", ".copilot/mcp-config.json"],
     look: "copilot mcp get runthrough", install: "https://docs.github.com/en/copilot/how-tos/copilot-cli",
   },
   muse: {
     name: "Muse Code", program: "muse", where: "for all your projects",
-    file: "~/.config/muse/settings.json", entry: { schema_version: 1, mcp_servers: { runthrough: { mode: "optional", transport: "stdio", command: "npx", args: ["-y", RUNTHROUGH] } } },
-    look: "/mcp", install: "https://dev.meta.ai/docs/muse-code",
+    add: (start) => ["mcp", "add", "runthrough", "--user", "--", ...start], begin: (words) => [words],
+    reads: [".mcp.json"],
+    look: "type /mcp in Muse Code", install: "https://dev.meta.ai/docs/muse-code",
+  },
+  grok: {
+    name: "Grok Build", program: "grok", where: "for all your projects",
+    add: (start) => ["mcp", "add", "--scope", "user", "runthrough", "--", ...start], begin: (words) => [words],
+    check: { words: ["mcp", "add", "--help"], fits: /--scope/, otherwise: 'The program "grok" on this computer is too old, or it is not Grok Build. Get the newest one' }, replaces: true,
+    reads: [".mcp.json", ".grok/config.toml", ".cursor/mcp.json"], note: "Grok Build can use a tool without a question.",
+    look: "grok mcp list", install: "https://docs.grok.com/build/overview",
   },
 };
 
-/** The text for the settings file, with a short list on one line. */
-export const entryText = ({ entry }) => JSON.stringify(entry, null, 2).replace(/\[\s+([^\]]+?)\s+\]/g, (_, words) => `[${words.replace(/\s+/g, " ")}]`);
-
-/** What a person types in a terminal to connect an AI by hand, or the text for its settings file. For all their projects, because the page does not know the folder. */
-export const connectLine = (id) => {
-  const { add, program } = AIS[id];
-  return add ? [program, ...add(["npx", "-y", RUNTHROUGH], "user")].join(" ") : entryText(AIS[id]);
-};
+/** What a person types in a terminal to connect an AI by hand. For all their projects, because the page does not know the folder. */
+export const connectLine = (id) => [AIS[id].program, ...AIS[id].add(["npx", "-y", RUNTHROUGH], "user")].join(" ");

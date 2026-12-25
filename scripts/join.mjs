@@ -96,15 +96,16 @@ async function chooseAi(talk) {
   if (!usual) talk.say("\nNo AI that Runthrough can connect is on this computer. A different AI must work in the files on your computer and use MCP tools.\nRunthrough gives no AI usage. You need your own AI.");
   talk.say(["\nWhich AI do you use?", ...ids.map((id, index) => `  ${index + 1} ${AIS[id].name}${programs[id] ? " (on this computer)" : ""}`), `  ${other} a different one`].join("\n"));
   let answer = 0;
-  while (!(answer >= 1 && answer <= other)) answer = Number(await talk.ask(`Type its number${usual ? ` [${usual}]` : ""}: `) || usual);
+  while (!(Number.isInteger(answer) && answer >= 1 && answer <= other)) answer = Number(await talk.ask(`Type its number${usual ? ` [${usual}]` : ""}: `) || usual);
   if (answer === other) {
     let name = "";
     // The plan keeps the same short, clean form. This command prints the name too.
-    while (!name) name = (await talk.ask("Which one? For example Grok Build: ")).replace(/[\p{Cc}\p{Cf}]+/gu, " ").trim().slice(0, TEAM_LIMITS.name).trim();
+    while (!name) name = (await talk.ask("Which one? For example Kiro: ")).replace(/[\p{Cc}\p{Cf}]+/gu, " ").trim().slice(0, TEAM_LIMITS.name).trim();
     return { ai: "", name, program: "" };
   }
-  const ai = ids[answer - 1], { name, install } = AIS[ai];
+  const ai = ids[answer - 1], { name, install, check } = AIS[ai];
   if (!programs[ai]) throw new TeamError(`${name} is not on this computer. Install it, then run the same command again. Nothing changed.\n  ${install}`);
+  if (check && !check.fits.test((await runProgram(programs[ai], check.words, { cwd: homedir(), timeout: 30_000 })).text)) throw new TeamError(`${check.otherwise}, then run the same command again. Nothing changed.\n  ${install}`);
   return { ai, name, program: programs[ai] };
 }
 
@@ -156,10 +157,10 @@ async function connect(talk, { ai, name, program }, path) {
   // Other AIs, such as Copilot CLI, read these files too. So for them, a strange entry in each of the two counts.
   if ((ai in files ? [files[ai]] : [files.claude, files.codex]).includes("strange")) throw new TeamError(`Stop: this repository has a "runthrough" entry${ai in files ? ` for ${name}` : ""} that can start another program. Do not start ${name} in ${path} before your team has looked at it.`);
   if (!ai) {
-    talk.say(`\nYou connect ${name} yourself. Add a local MCP server with the name "runthrough" and this command:\n  npx -y ${packageAddress()}\nThis guide shows where, for Cursor (now Grok Build), Copilot in VS Code and others:\n  ${OTHER_AIS}`);
+    talk.say(`\nYou connect ${name} yourself. Add a local MCP server with the name "runthrough" and this command:\n  npx -y ${packageAddress()}\nThis guide shows where, for Copilot in VS Code, the window of Grok Build and others:\n  ${OTHER_AIS}`);
     return false;
   }
-  const { where, look, file } = AIS[ai];
+  const { where, look, replaces } = AIS[ai];
   const byProject = files[ai];
   if (byProject === "connected" && process.platform !== "win32") {
     const address = ai === "claude" ? files.addresses[0] : files.addresses.at(-1);
@@ -167,16 +168,10 @@ async function connect(talk, { ai, name, program }, path) {
     talk.say(`✓ ${name} connects through the team's repository, with this command:\n  npx -y ${address}\n  At the first start, it asks if you trust the folder and what it starts.`);
     return true;
   }
-  if (file) {
-    talk.say(`\n${name} has no command for this. Put this text into the file ${file}. If the file has text already, add only the "runthrough" part:\n${entryText(AIS[ai]).replace(/^/gm, "  ")}`);
-    await prepare(talk, packageAddress());
-    talk.say(`Then type ${look} in ${name}. The list must have "runthrough".`);
-    return false;
-  }
   const words = connectWords(ai);
-  talk.say(`\nThis connects Runthrough to ${name}, ${where}:\n  ${AIS[ai].program} ${words.join(" ")}`);
+  talk.say(`\nThis connects Runthrough to ${name}, ${where}:\n  ${AIS[ai].program} ${words.join(" ")}${replaces ? '\nIt replaces an older entry with the name "runthrough".' : ""}`);
   if (await talk.agree("Run it now?")) {
-    // Codex runs outside the project, so that it reads no settings of the repository.
+    // All others run outside the project, so that they read no settings of the repository.
     const { ok, text } = await runProgram(program, words, { cwd: ai === "claude" ? path : homedir() });
     if (ok) { await prepare(talk, packageAddress()); talk.say(`✓ ${name} is connected`); return true; }
     if (/already exists/i.test(text)) { talk.say(`✓ ${name} has an entry with the name "runthrough" already. To see what it starts: ${look}`); return true; }
@@ -201,7 +196,7 @@ export async function joinCommand(repositoryText, { folder = process.cwd(), inpu
     let name = "";
     while (!name) name = await talk.ask(copy.name ? `Your first name [${copy.name}]: ` : "Your first name: ") || copy.name;
     const chosen = await chooseAi(talk);
-    if (!await talk.agree("Continue?")) return talk.say("Stopped. Nothing changed.");
+    if (!await talk.agree(`Continue as ${name}, with ${chosen.name}?`)) return talk.say("Stopped. Nothing changed.");
     talk.say();
 
     // Before anything changes, also in a copy from before: the AI must be able to push later without a question.
@@ -232,6 +227,10 @@ export async function joinCommand(repositoryText, { folder = process.cwd(), inpu
     const { program, begin, note } = AIS[chosen.ai] ?? {};
     const byHand = begin ? `\nStart your AI in the project at any time ${linesIn(copy.path, [program, ...begin(`"${words}"`)].join(" "))}`
       : `\nWhen it is connected, open this folder in ${chosen.name}:\n  ${copy.path}\nThen say to it:\n  ${words}`;
+    // Each way to start the AI comes after this, also the one by hand.
+    if (note) talk.say(`\n${note} Start it only in projects of people you know.`);
+    const found = chosen.ai ? filesFor(chosen.ai, copy.path) : [];
+    if (found.length) talk.say(`\nThis repository has settings for ${chosen.name}: ${found.join(", ")}. They can start other programs. Look at them before you start it.`);
     if (!team.tasks.length && talk.isTerminal) { // The page shows the next step: friends, and then the plan. An AI has nothing to do yet.
       talk.say(byHand);
       if (!await talk.agree("\nOpen the board of your team in the browser now?").catch(() => false)) return; // The person has joined already, so no answer is no problem.
@@ -239,10 +238,7 @@ export async function joinCommand(repositoryText, { folder = process.cwd(), inpu
       await open({ show: true, folder: copy.path });
       return talk.say("It stays open until you press Ctrl+C here.");
     }
-    if (note) talk.say(`\n${note} Start it only in projects of people you know.`);
-    const found = chosen.ai ? filesFor(chosen.ai, copy.path) : [];
-    if (found.length) return talk.say(`\nThis repository has settings for ${chosen.name}: ${found.join(", ")}. They can start other programs. Look at them before you start it.\n${byHand}`);
-    if (!isConnected || !await talk.agree(`Start ${chosen.name} here now, and ask it: "${words}"`)) return talk.say(byHand);
+    if (found.length || !isConnected || !await talk.agree(`Start ${chosen.name} here now, and ask it: "${words}"`)) return talk.say(byHand);
     talk.close();
     const { ok } = await runProgram(chosen.program, begin(words), { cwd: copy.path, show: true });
     if (!ok) talk.say(byHand);

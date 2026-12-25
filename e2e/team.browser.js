@@ -108,7 +108,7 @@ scenario("the public website opens on an example team, asks no server and shows 
   await p.click('.views a[href="#plan"]');
   assert.match(await p.text("#plan-people"), /Ana You.*2 tasks, 1 h 45 min.*Ben.*Chloe.*1 task, 1 h 30 min/s);
   await p.click("#team-use");
-  assert.equal(await p.visible("#setup-claude"), false); // The join command connects the AI.
+  assert.equal(await p.visible("#setup-ai"), false); // The join command connects the AI.
   assert.equal(await p.visible("#plan-text"), false); // What comes later is there, but closed.
   await p.click(/^Write the plan now$/);
   await p.fill("#plan-text", "Build a garden app");
@@ -895,7 +895,8 @@ scenario("the first step invites friends, and after the plan a button opens the 
   assert.equal(await p.visible("#setup-repository"), false);
   assert.equal(await p.text("#setup-run"), "npx -y github:jamesyshd19-cmyk/runthrough open my-copy"); // The real folder: not the example, and not the name on GitHub.
   assert.equal(await p.evaluate('document.querySelector("#app-command").textContent'), "npx -y github:jamesyshd19-cmyk/runthrough app my-copy");
-  await p.click("#copy-codex");
+  assert.equal(await p.evaluate('document.querySelector("#setup-ai-choice").value'), "codex"); // The page knows which AI Maya said.
+  await p.click("#setup-ai-copy");
   await until(() => p.evaluate('/^codex mcp add runthrough/.test(window.copied)'), "The command was not copied");
 }, inviting.serve);
 

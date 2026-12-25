@@ -11,11 +11,12 @@ Runthrough gives no AI usage. You use your own AI, with its own limits and price
 | Codex | The join command does it | Yes, a small project on GitHub |
 | [opencode](#opencode) | The join command does it | Only the connection, with version 2.5.1 on a Mac |
 | [Antigravity CLI from Google](#antigravity-cli) | The join command does it | Not yet |
-| [GitHub Copilot CLI](#github-copilot-cli) | The join command does it | Not yet |
-| [Muse Code from Meta](#muse-code) | The join command shows a text for its settings file | Not yet |
+| [GitHub Copilot CLI](#github-copilot-cli) | The join command does it | Only the command that connects it, with version 1.0.129 on a Mac |
+| [Muse Code from Meta](#muse-code) | The join command does it | Not yet |
+| [Grok Build in a terminal](#grok-build) (was Cursor) | The join command does it | Only the command that connects it, with version 1.0.116 on a Mac |
 | [GitHub Copilot in VS Code](#github-copilot-in-vs-code) | By hand | Not yet |
-| [Cursor, now Grok Build](#cursor-now-grok-build) | By hand | Not yet |
-| [A different one](#an-ai-that-is-not-in-the-list) | By hand | Not yet |
+| [Grok Build, only the window](#the-window-of-grok-build) | By hand | Not yet |
+| [Devin CLI, Kiro and others](#an-ai-that-is-not-in-the-list) | By hand | Not yet |
 
 The settings come from the official page of each tool, as it was on 24 December 2026. The pages can change.
 Did you try one? [Tell us how it went](https://github.com/jamesyshd19-cmyk/runthrough/issues/11).
@@ -55,7 +56,20 @@ Then run `copilot` in the project folder. It asks if you trust the folder, and i
 The plans are the same as for Copilot in VS Code. To remove the server, run `copilot mcp remove runthrough`.
 Source: [MCP servers in Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers).
 
-## Cursor, now Grok Build
+## Grok Build
+
+Cursor has the new name Grok Build. It has a program for the terminal, `grok`. Run this in a terminal. It is for all your projects:
+
+```sh
+grok mcp add --scope user runthrough -- npx -y github:jamesyshd19-cmyk/runthrough
+```
+
+Then run `grok` in the project folder. In its usual mode, it can use a tool without a question. The command replaces an older entry with the name `runthrough`.
+To remove the server, run `grok mcp remove runthrough`. The free plan has a limited number of agent requests.
+A different program has the name `grok` too. If the command does not know `--scope`, you have that one, or an old version.
+Sources: [MCP](https://docs.grok.com/build/features/mcp-servers.md), [permissions](https://docs.grok.com/build/features/permissions.md), [prices](https://grok.com/pricing).
+
+### The window of Grok Build
 
 Cursor has a [new name](https://grok.com/news/cursor-is-now-grok-build) since 30 November 2026: Grok Build. The file still has the name `.cursor/mcp.json`.
 Make this file in the project folder. It is only for this project. If the file is there already, add only the `runthrough` part:
@@ -88,6 +102,7 @@ Run this in a terminal. It is for all your projects:
 agy mcp add runthrough -- npx -y github:jamesyshd19-cmyk/runthrough
 ```
 
+It adds the entry, or replaces an older one with the name `runthrough`.
 Then run `agy` in the project folder. It asks before it uses a tool. To remove the server, run `agy mcp remove runthrough`.
 
 The plan for individuals costs nothing and has limits.
@@ -95,7 +110,7 @@ Sources: [MCP in Antigravity](https://antigravity.google/docs/mcp/), [prices](ht
 
 ## opencode
 
-Run this in a terminal. It is for all your projects. Without `--global`, the command writes a file into the project:
+You need opencode 2 or newer. Run this in a terminal. It is for all your projects. Without `--global`, the command writes a file into the project:
 
 ```sh
 opencode mcp add runthrough --global -- npx -y github:jamesyshd19-cmyk/runthrough
@@ -106,31 +121,22 @@ The list must show `runthrough` as connected. The first time, run the second lin
 
 **opencode normally runs commands and MCP tools without a question.** It asks only for a few things, for example before it reads most `.env` files. You can [change this](https://opencode.ai/docs/permissions/).
 It also starts the servers that a file in the project names, without a question. So open only projects of people you know. If the project has such a file, the join command says so and does not start opencode.
-The command replaces an older entry with the name `runthrough`.
+The command replaces an older entry with the name `runthrough`. To remove Runthrough, delete the part `runthrough` from the file `~/.config/opencode/opencode.json`.
 
 The program is open source. You need an AI model for it. Some models are free for a limited time.
 Sources: [MCP in opencode](https://opencode.ai/docs/mcp-servers/), [models and prices](https://opencode.ai/docs/console/models/).
 
 ## Muse Code
 
-Muse Code from Meta has no command that adds a server. Put this text into the file `~/.config/muse/settings.json`. It is for all your projects. If the file has text already, add only the `runthrough` part:
+You need version 1.4.15 or newer. Run this in a terminal. It is for all your projects:
 
-```json
-{
-  "schema_version": 1,
-  "mcp_servers": {
-    "runthrough": {
-      "mode": "optional",
-      "transport": "stdio",
-      "command": "npx",
-      "args": ["-y", "github:jamesyshd19-cmyk/runthrough"]
-    }
-  }
-}
+```sh
+muse mcp add runthrough --user -- npx -y github:jamesyshd19-cmyk/runthrough
 ```
 
-Then run `muse` in the project folder and type `/mcp`. The list must have `runthrough`. Without `"mode": "optional"`, Muse Code stops when a server does not start.
-By its documentation, it asks before it uses a tool that can change something. To remove Runthrough, delete the part from the file.
+Then run `muse` in the project folder. Muse Code stops when a server does not start. If that happens, look at your internet connection and start it again.
+By its documentation, it asks before it uses a tool that can change something. To remove the server, run `muse mcp remove runthrough`.
+We found no free plan. If you want only a model from Meta, look at the models in [opencode](#opencode).
 Sources: [MCP in Muse Code](https://dev.meta.ai/docs/muse-code/extending), [settings](https://dev.meta.ai/docs/muse-code/configuration), [plans](https://dev.meta.ai/docs/muse-code/subscriptions).
 
 ## An AI that is not in the list
@@ -141,9 +147,19 @@ Find the page about MCP servers in the documentation of your AI. Add a local ser
 - Command: `npx`
 - Arguments: `-y` and `github:jamesyshd19-cmyk/runthrough`
 
+These commands come from the documentation of each tool. We have not tested them:
+
+| AI | Command |
+| --- | --- |
+| [Devin CLI](https://docs.devin.ai/cli/extensibility/mcp/configuration.md) (was Windsurf), in the project folder | `devin mcp add -s local runthrough -- npx -y github:jamesyshd19-cmyk/runthrough` |
+| [Kiro CLI](https://kiro.dev/docs/reference/cli-commands/) | `kiro-cli mcp add --name runthrough --command "npx -y github:jamesyshd19-cmyk/runthrough" --scope global` |
+| [Factory Droid](https://docs.factory.com/harness/mcp.md) | `droid mcp add runthrough "npx -y github:jamesyshd19-cmyk/runthrough"` |
+| [Kimi CLI](https://moonshotai.github.io/kimi-cli/en/reference/kimi-mcp.html) | `kimi mcp add runthrough -- npx -y github:jamesyshd19-cmyk/runthrough` |
+| [Goose](https://github.com/block/goose/blob/main/documentation/docs/guides/goose-cli-commands.md), for one session | `goose session --with-extension "runthrough:npx -y github:jamesyshd19-cmyk/runthrough"` |
+
 ## If your team ran "runthrough setup"
 
-Then the project has a file `.mcp.json` that starts Runthrough. By its documentation, Copilot CLI reads this file too. Copilot in VS Code can perhaps use it.
+Then the project has a file `.mcp.json` that starts Runthrough. By their documentation, Copilot CLI, Muse Code and Grok Build read this file too. Copilot in VS Code can perhaps use it.
 So first trust the project and ask for the team status. If that works, you do not have to connect Runthrough yourself. We have not tested this.
 
 ## Problems
@@ -151,7 +167,7 @@ So first trust the project and ask for the team status. If that works, you do no
 | You see | Do this |
 | --- | --- |
 | "This folder is not a Git repository", or a different team | Your AI starts Runthrough in a different folder. Add an environment variable to the server: `RUNTHROUGH_REPOSITORY`, with the full path of your project folder |
-| The server does not start on Windows | On Windows, the join command uses `cmd /c npx`. Try that if `npx` does not start: the command is `cmd`, and the arguments are `/c`, `npx`, `-y` and `github:jamesyshd19-cmyk/runthrough` |
+| The server does not start on Windows | On Windows, the join command uses `cmd /c npx`. Try that if `npx` does not start: the command is `cmd`, and the arguments are `/c`, `npx`, `-y` and `github:jamesyshd19-cmyk/runthrough`. The commands on this page and in the app start `npx` directly |
 | Your AI answers without a tool | Say the name: "Use the tool team_status of Runthrough" |
 | "Join the team first" | Run the join command first, or say "Join the Runthrough team as" and your name |
 
