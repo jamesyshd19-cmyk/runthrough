@@ -1891,8 +1891,12 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
         },
       },
       "another branch on GitHub has the commit of Ben": { change: again, after: (b) => b.git("push", "-q", "origin", "HEAD:refs/heads/ben-help") },
+      "the new version has other spaces in the file of Ben": { async change(a) { await again(a); await a.commit("help", "ofBen"); }, names: "help" },
+      "Git has no email here now": { async change(a) { await again(a); await a.git("config", "user.email", ""); }, names: "help", after: (b) => b.git("config", "user.email", "") },
+      // Windows has no such name.
+      ...(process.platform !== "win32" && { "the name of a file starts with a sign that nobody sees": { change: again, file: "\u0001help", names: "help" } }),
     };
-    await Promise.all(Object.entries(ways).map(async ([name, { change, names, push, after }]) => {
+    await Promise.all(Object.entries(ways).map(async ([name, { change, names, push, after, file = "help" }]) => {
       const { a, b } = await twoTasks();
       await a.git("switch", "-qc", T1);
       await a.commit("a");
@@ -1901,8 +1905,8 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
       await b.git("switch", "-q", T1);
       if (push) await push(b);
       else {
-        b.write("help", "of Ben");
-        await b.git("add", "help");
+        b.write(file, "of Ben");
+        await b.git("add", file);
         await b.git("commit", "-qm", "Help", ...byBen);
       }
       await b.git("push", "-q", "origin", T1);
@@ -1914,12 +1918,12 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
       const friend = names ? `It also has work of Ben Lee: ${names}. A replacement deletes it there, so ask Ben Lee too. ` : "";
       assert.ok(words.includes(` were changed or removed here after the push. ${friend}Ask the user if the version on GitHub can be replaced. After a yes, run:\ngit push --force-with-lease=${T1}:${old} origin ${T1}\n`), `${name}: ${words}`);
       assert.equal((await a.finishTask({})).task.state, "done", name);
-      assert.equal((await onGitHub(a, T1)).includes("help"), name.includes("stays"), name);
+      assert.equal((await onGitHub(a, T1)).includes("help"), /stays|spaces/.test(name), name);
     }));
   });
 
   test("a task whose branch is not on this computer gets lines that make it first", async () => {
-    const make = `git switch -c ${T1}`, get = `git fetch origin\n${make} --track origin/${T1}`;
+    const make = `git switch -c ${T1}`, get = `git fetch origin\ngit switch --no-overwrite-ignore -c ${T1} --no-track origin/${T1}`;
     const ways = [
       ["", `The branch ${T1} is not on this computer, and not on GitHub yet. Run:\n${make}\n`],
       ["open", `These files of T1 are not committed, so the team would not get them: a. The branch ${T1} is not on this computer. Run:\n${make}\n`],
@@ -1938,6 +1942,22 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
       assert.equal((await a.finishTask({})).task.state, "done");
       assert.equal(await onGitHub(a, T1), "a\nbase");
     })));
+    // A clone of only one branch, and an ignored file here that a friend has in the branch: Git must stop and keep the file.
+    const other = await twoTasks(), ana = other.a, ben = other.b;
+    await ben.git("switch", "-qc", T1);
+    await ben.commit("secret", "of Ben");
+    await ben.git("push", "-q", "origin", T1);
+    await ana.git("config", "remote.origin.fetch", "+refs/heads/main:refs/remotes/origin/main");
+    ana.write(".git/info/exclude", "secret\n");
+    ana.write("secret", "of Ana");
+    ana.write("a", "new");
+    const [, line] = (await ana.finishTask({}).then(() => assert.fail(), (error) => error.message)).split("\n").filter((text) => text.startsWith("git "));
+    assert.equal(line, get.split("\n")[1]);
+    await assert.rejects(ana.git(...line.split(" ").slice(1)), /secret/);
+    assert.equal(readFileSync(join(ana.folder, "secret"), "utf8"), "of Ana");
+    await ana.git("clean", "-qfx", "secret");
+    await ana.git(...line.split(" ").slice(1));
+    assert.equal(await ana.git("branch", "--show-current"), T1);
     // With the branch here, "git push" is enough.
     const { a } = await twoTasks();
     await a.git("switch", "-qc", T1);

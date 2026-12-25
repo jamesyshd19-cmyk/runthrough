@@ -572,8 +572,11 @@ export function openBranches(git) {
     return own.filter((file) => !inMain.has(file) || notInMain.has(file));
   }
 
-  /** The lines for work that is not committed, when its branch is not on this computer. Git cannot push a branch that is not there. */
-  const makeWay = (branch, remote, isOnGitHub) => ["Run:", ...(isOnGitHub ? [`git fetch ${remote}`, `git switch -c ${branch} --track ${remote}/${branch}`] : [`git switch -c ${branch}`]),
+  /**
+   * The lines for work that is not committed, when its branch is not on this computer. Git cannot push a branch that is not there.
+   * Git must not write over a file that it ignores here, for example one with a password. In a clone of only one branch, "--track" would fail.
+   */
+  const makeWay = (branch, remote, isOnGitHub) => ["Run:", ...(isOnGitHub ? [`git fetch ${remote}`, `git switch --no-overwrite-ignore -c ${branch} --no-track ${remote}/${branch}`] : [`git switch -c ${branch}`]),
     "Commit your work there, then run:", `git push -u ${remote} ${branch}`].join("\n");
 
   /** The files that are not committed. A person does one task at a time, so the ones in the places of the task belong to it, also on another branch. */
@@ -593,17 +596,29 @@ export function openBranches(git) {
   /** The email of this person in lower case, as Git writes it into a commit, or undefined. */
   const myEmail = async () => /<([^>]*)>/.exec(await git(["var", "GIT_AUTHOR_IDENT"]).catch(() => ""))?.[1].toLowerCase();
 
-  /** Says whose work a replacement of `ref` with `own` deletes on GitHub, or "". The same change in `own`, or a commit that another branch on GitHub has, is no loss. */
+  /**
+   * Says whose work a replacement of `ref` with `own` deletes on GitHub, or "". A file that is the same in `own`, or a commit that another branch on GitHub has, is no loss.
+   * The files are compared, not the changes: for Git, two changes with different spaces are the same. One question too many is better than lost work.
+   */
   async function friendWords(branch, there, own, ref) {
-    const range = [`${own}...${ref}`, ...[...there].filter(([name]) => name !== branch).map(([, commit]) => `^${commit}`)];
-    // For a merge, "--cc" names only the files that are different from both sides, for example after a conflict.
-    const [me, log] = await Promise.all([myEmail(), git(["log", "--cherry-pick", "--right-only", "--ignore-missing", "--format=%x01%ae%x00%an", "--cc", "--name-only", "--no-renames", "-z", "--stdin"], { input: range.join("\n") + "\n" })]);
-    const authors = new Set(), files = new Set();
-    for (const row of me ? log.split("\x01").slice(1) : []) {
-      const [email, author, ...changed] = row.split("\0").map((text) => text.replace(/^\n+/, "")), names = changed.filter(Boolean);
-      if (email.toLowerCase() === me || !names.length) continue;
+    const range = [ref, `^${own}`, ...[...there].filter(([name]) => name !== branch).map(([, commit]) => `^${commit}`)];
+    const [me, different, log] = await Promise.all([
+      myEmail(),
+      git(["diff", "--name-only", "--no-renames", "--no-ext-diff", "-z", own, ref]).then((text) => new Set(text.split("\0"))),
+      // For a merge, "--cc" names only the files that are different from both sides, for example after a conflict.
+      git(["log", "--ignore-missing", "--format=%x01%H%x00%ae%x00%an", "--cc", "--name-only", "--no-renames", "-z", "--stdin"], { input: range.join("\n") + "\n" }),
+    ]);
+    const rows = [], authors = new Set(), files = new Set();
+    for (const text of log.split("\0")) {
+      if (/^\n?\x01[0-9a-f]{40,64}$/.test(text)) rows.push([]);
+      else rows.at(-1)?.push(text);
+    }
+    for (const [email, author, ...changed] of rows) {
+      // Git can have no email here now. Then each author counts.
+      const lost = changed.map((file, index) => index ? file : file.replace(/^\n+/, "")).filter((file) => different.has(file) && file);
+      if ((me && email.toLowerCase() === me) || !lost.length) continue;
       authors.add(fileName(author));
-      for (const file of names) files.add(fileName(file));
+      for (const file of lost) files.add(fileName(file));
     }
     const people = shorten([...authors]);
     return people && `It also has work of ${people}: ${shorten([...files])}. A replacement deletes it there, so ask ${people} too. `;
