@@ -152,6 +152,7 @@ async function prepare(talk, words) {
   return (await runProgram(npx, [...words, "help"], { cwd: homedir(), timeout: 120_000 })).ok;
 }
 
+const TRIAL = "runthrough-new";
 /** Connects the AI, or shows how. A problem here does not undo the join. */
 async function connect(talk, { ai, name, program }, path) {
   const files = readProjectFiles(path);
@@ -180,8 +181,15 @@ async function connect(talk, { ai, name, program }, path) {
     const isThere = !ok && /already exists/i.test(text);
     // An entry from an older invitation has a command that npm 12 does not start.
     if (isThere && remove && await talk.agree(`${name} has an entry with the name "runthrough" already. Replace it with the command above?`)) {
-      await tell(remove);
-      ({ ok, text } = await tell(words));
+      // First under a second name. If the AI does not take that, the old entry stays as it was.
+      const [trial, undo] = [words, remove].map((all) => all.map((word) => (word === "runthrough" ? TRIAL : word)));
+      ({ ok, text } = await tell(trial));
+      if (ok) {
+        await tell(remove);
+        ({ ok, text } = await tell(words));
+        if (!ok) { talk.say(`✓ ${name} is connected, with an entry that has the name "${TRIAL}"`); return true; }
+        await tell(undo);
+      } else talk.say(`Nothing has changed. The old entry of ${name} is still there. To see what it starts: ${look}`);
     } else if (isThere) { talk.say(`✓ ${name} keeps its entry with the name "runthrough". To see what it starts: ${look}`); return true; }
     if (ok) { await prepare(talk, startWords(packageAddress()).slice(1)); talk.say(`✓ ${name} is connected`); return true; }
     talk.say(`! ${name} did not take it: ${text.trim().split("\n").at(-1).slice(0, 200)}`);

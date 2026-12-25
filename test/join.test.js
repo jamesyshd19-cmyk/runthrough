@@ -226,18 +226,36 @@ describe("runthrough join", { concurrency: 1 }, () => {
 
   test("an AI that has an entry already gets the new command, if the person agrees", async () => {
     // Like the real Claude Code: it takes no second entry with the same name.
-    const has = join(root, "has-entry");
-    writeFileSync(join(bin, "claude.mjs"), `import { appendFileSync, existsSync, rmSync, writeFileSync } from "node:fs"; const words = process.argv.slice(2), has = ${JSON.stringify(has)};
+    const file = join(root, "entries.json"), names = () => JSON.parse(readFileSync(file, "utf8")), add = AIS.claude.add(start);
+    const second = add.map((word) => (word === "runthrough" ? "runthrough-new" : word)), remove = (name) => ["mcp", "remove", "--scope", "local", name];
+    /** `refuses`: the test, in the words of the program, for an entry that it does not take. */
+    const has = (refuses = "false") => {
+      writeFileSync(file, '["runthrough"]');
+      writeFileSync(join(bin, "claude.mjs"), `import { appendFileSync, readFileSync, writeFileSync } from "node:fs"; const words = process.argv.slice(2), file = ${JSON.stringify(file)}, names = JSON.parse(readFileSync(file, "utf8"));
 appendFileSync(${JSON.stringify(calls)}, JSON.stringify(["claude", process.cwd(), ...words]) + "\\n");
-if (words[1] === "remove") rmSync(has); else if (words[1] === "add" && existsSync(has)) { console.error("MCP server runthrough already exists in local config"); process.exitCode = 1; } else if (words[1] === "add") writeFileSync(has, "");`);
-    writeFileSync(has, "");
-    const add = AIS.claude.add(start), said = ({ calls }) => calls.filter(([name]) => name === "claude").map((words) => words.slice(2));
-    const no = await run("ben", ["join", "ana/plant-pal"], ["Ben", "1", "y", "y", "n", "n"]);
+const name = words.find((word) => /^runthrough(-new)?$/.test(word)), stop = (text) => { console.error(text); process.exit(1); };
+if (words[1] === "remove") writeFileSync(file, JSON.stringify(names.filter((one) => one !== name)));
+if (words[1] === "add") { if (names.includes(name)) stop("MCP server " + name + " already exists in local config"); if (${refuses}) stop("The disk is full"); writeFileSync(file, JSON.stringify([...names, name])); }`);
+    };
+    const said = ({ calls }) => calls.filter(([name]) => name === "claude").map((words) => words.slice(2));
+    const answer = (replace) => run("ben", ["join", "ana/plant-pal"], ["Ben", "1", "y", "y", replace, "n"]);
+    has();
+    const no = await answer("n");
     assert.match(no.text, /has an entry with the name "runthrough" already\. Replace it[^]*Claude Code keeps its entry/);
-    assert.deepEqual(said(no), [add]);
-    const yes = await run("ben", ["join", "ana/plant-pal"], ["Ben", "1", "y", "y", "y", "n"]);
-    assert.match(yes.text, /Claude Code is connected/);
-    assert.deepEqual(said(yes), [add, ["mcp", "remove", "--scope", "local", "runthrough"], add]);
+    assert.deepEqual([said(no), names()], [[add], ["runthrough"]]);
+    const yes = await answer("y");
+    assert.match(yes.text, /✓ Claude Code is connected\n/);
+    assert.deepEqual([said(yes), names()], [[add, second, remove("runthrough"), add, remove("runthrough-new")], ["runthrough"]]);
+    // The AI does not take the new command: the old entry was never away.
+    has('name === "runthrough-new"');
+    const full = await answer("y");
+    assert.match(full.text, /Nothing has changed\. The old entry of Claude Code is still there[^]*! Claude Code did not take it: The disk is full/);
+    assert.deepEqual([said(full), names()], [[add, second], ["runthrough"]]);
+    // It takes the second name only: that entry stays, and the person hears its name.
+    has('name === "runthrough"');
+    const other = await answer("y");
+    assert.match(other.text, /✓ Claude Code is connected, with an entry that has the name "runthrough-new"/);
+    assert.deepEqual(names(), ["runthrough-new"]);
     program("claude");
   });
 

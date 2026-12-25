@@ -1163,6 +1163,20 @@ scenario("a message that was on the screen is not new any more, and half written
   assert.equal(await p.visible("#team-unread"), false);
   assert.equal(await marks(), 0);
   assert.deepEqual([await p.value("#say-text"), await p.value("#say-to")], ["I am half", "Ben"]);
+  // The person leaves the team. The words were for one person, so they never go to everyone.
+  const whole = reader.state.team, sent = reader.state.posts.length;
+  reader.state.team = { ...whole, people: whole.people.filter(({ name }) => name !== "Ben"), tasks: whole.tasks.map((task) => (task.owner === "Ben" ? { ...task, owner: "Ana" } : task)) };
+  for (const again of [() => p.click("#team-check"), reload]) {
+    await again();
+    await until(() => p.evaluate(`document.querySelector("#say-to").selectedOptions[0].text === "Ben (left)"`), "The receiver changed");
+    await p.click(/^Send$/);
+    await see(p, "#say-problem", /Ben is not in the team/);
+    assert.equal(await p.value("#say-text"), "I am half");
+  }
+  assert.equal(reader.state.posts.slice(sent).every(({ body }) => body.to === "Ben"), true);
+  reader.state.team = whole;
+  await p.click("#team-check");
+  await until(() => p.evaluate(`document.querySelector("#say-to").selectedOptions[0].text === "Ben"`), "The person did not come back");
   await p.click(/^Send$/);
   await see(p, "#say-status", /^Sent/);
   // One that arrives above the screen is not read.

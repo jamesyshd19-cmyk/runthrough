@@ -318,8 +318,11 @@ function drawTeam(team, hasTasks) {
   drawPeople(view);
   drawMessages(view, { showAll, newFrom });
   if (isLive) watchMessages();
-  fillSelect($("say-to"), [["", "Everyone"], [DECISION, "Decision for all"], ...team.people.filter(({ name }) => name !== view.me).map(({ name }) => [name, name])]);
-  if (draftTo && [...$("say-to").options].some(({ value }) => value === draftTo)) $("say-to").value = draftTo; // Only if this person is still in the team.
+  const wanted = draftTo || $("say-to").value, receivers = [["", "Everyone"], [DECISION, "Decision for all"], ...team.people.filter(({ name }) => name !== view.me).map(({ name }) => [name, name])];
+  // This person left the team. Words for one person must never go to everyone, so the choice stays, and Send says that nobody has this name.
+  if ($("say-text").value.trim() && !receivers.some(([value]) => value === wanted)) receivers.push([wanted, `${wanted} (left)`]);
+  fillSelect($("say-to"), receivers);
+  if (receivers.some(([value]) => value === draftTo)) $("say-to").value ||= draftTo;
   draftTo = "";
 }
 
