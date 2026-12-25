@@ -14,6 +14,7 @@ import { connectSharing, openSharedLink } from "./ui/sharing.js";
 import { connectAssistant } from "./ui/assist.js";
 import { connectPrint } from "./ui/print.js";
 import { connectStage, offerLastRun } from "./ui/stage.js";
+import { connectGrow } from "./ui/grow.js";
 
 document.getElementById("not-started").remove(); // All files are here.
 connectViews();
@@ -28,6 +29,7 @@ connectSharing();
 connectAssistant();
 connectPrint();
 connectStage({ onEnd: openSharedLink });
+connectGrow(); // The last one, because it looks at what the others drew.
 followMouse();
 
 redrawAll();

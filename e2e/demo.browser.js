@@ -246,6 +246,35 @@ scenario("phone, tablet and desktop layouts fit the screen", async open => {
   }
 });
 
+/** As in Safari 17 or Firefox 140: the styles cannot let a field grow. */
+const withoutGrowing = () => {
+  const { supports } = CSS;
+  CSS.supports = (...words) => !words.join().includes("field-sizing") && supports.apply(CSS, words);
+  const styles = new CSSStyleSheet();
+  styles.replaceSync(".grow { field-sizing: fixed !important; }");
+  document.adoptedStyleSheets = [styles];
+};
+scenario("an older browser shows all words of a field too", async open => {
+  const p = controls(await open(withoutGrowing));
+  await p.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 800, deviceScaleFactor: 1, mobile: true });
+  await p.click(/^See an example$/);
+  const cut = () => p.evaluate('[...document.querySelectorAll("textarea.grow")].filter((field) => field.clientHeight && field.scrollHeight > field.clientHeight + 2).map((field) => field.id)');
+  const high = () => p.evaluate('document.querySelector("#moment").offsetHeight');
+  for (const view of ["demo", "questions", "submission", "demo"]) {
+    await p.click(`.parts a[href="#${view}"]`);
+    await p.wait("#view-" + view);
+    assert.deepEqual(await cut(), [], view);
+  }
+  const before = await high();
+  await p.fill("#moment", "Judges see how a friend takes the last meal. ".repeat(6));
+  const long = await high();
+  assert.deepEqual(await cut(), []);
+  await p.fill("#moment", "One meal");
+  assert.ok(long > before && await high() < before, `${before}, ${long}, ${await high()}`);
+  await p.send("Emulation.setDeviceMetricsOverride", { width: 320, height: 800, deviceScaleFactor: 1, mobile: true });
+  await until(async () => (await cut()).length === 0, "A narrow page cuts the words");
+});
+
 scenario("on a phone, a message does not cover the button at the end of the page", async open => {
   const p = controls(await open());
   await p.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 800, deviceScaleFactor: 1, mobile: true });
