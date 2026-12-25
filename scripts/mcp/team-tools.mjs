@@ -301,7 +301,7 @@ const calls = {
         !hasIgnore && !isAlone(next) && !next.tasks.some((task) => isFileOf(task, ".gitignore")) && "Do this before you show the division: the project has no .gitignore, and no task has it. If two people add it, their work conflicts. Put it into the files of the task that comes first, and call plan_work again without division.",
         !hasPackages && !isAlone(next) && !next.tasks.some((task) => task.files.some(isPackageFile)) && "If the project installs packages: it has no package file yet, for example package.json, and no task names one. If two people add it, their work conflicts. Put it into the files of the task that comes first, and call plan_work again without division.",
         renamed.length && `The tasks have new numbers: ${renamed.map(([was, id]) => `${was} is now ${id}`).join(", ")}. The needs are right already. If a title, a check or details name a task by its number, write the new numbers in the plan, also as id and in needs, and call plan_work again without division.`,
-        `Stop here and show it to the user. They have not seen this division, so an earlier sentence of them is not a yes. If they agree, call plan_work again with the same plan and division: "${code}".`];
+        `Stop here and show it to the user. Name each wish of their plan that is in no task, so that nobody thinks that it gets built. They have not seen this division, so an earlier sentence of them is not a yes. If they agree, call plan_work again with the same plan and division: "${code}".`];
     }
     const team = await session.savePlan(plan, division);
     const me = await session.me();
