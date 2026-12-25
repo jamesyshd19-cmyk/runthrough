@@ -980,8 +980,7 @@ scenario("a project without an address on GitHub says why it has no invitation",
 
 const timed = teamServer({ team: setPlan(join(emptyTeam("Garden"), { name: "Maya", agent: "Codex" }), { goal: "Water the plant", tasks: [{ title: "Read the sensor", owner: "Maya", files: ["sensor/"], done: "It runs." }] }), me: "Maya" });
 scenario("the team has one deadline, and each page shows the time that is left", async open => {
-  const p = controls(await open());
-  await p.evaluate("localStorage.clear(); sessionStorage.clear()"); // This page opened on Demo first, so the demo started without a deadline.
+  const p = controls(await open(undefined, "about:blank")); // Not on Demo first: the demo would start before the team has a deadline.
   await p.go(p.url);
   await p.click('.views a[href="#plan"]');
   await p.click("#due-title");
@@ -992,11 +991,11 @@ scenario("the team has one deadline, and each page shows the time that is left",
   await write(5);
   await sizes(p);
   await p.click(/^Save$/);
-  await see(p, "#due-left", /^4 h 59 min left$/);
+  await see(p, "#due-left", /^4 h 5[89] min left$/); // The field has no seconds, so a new minute can start at any moment.
   assert.equal(await p.evaluate("document.activeElement.id"), "due-title");
   assert.ok(Math.abs(timed.state.team.dueAt - Date.now() - 5 * 3_600_000) < 120_000);
   await p.click('.views a[href="#build"]');
-  await see(p, "#team-line", /^4 h 59 min left Checked/);
+  await see(p, "#team-line", /^4 h 5[89] min left Checked/);
   await p.click('.views a[href="#demo"]'); // The empty demo starts with the goal of the team, and with its deadline.
   await until(() => p.evaluate('document.querySelector("#due").value !== ""'), "The demo has no deadline");
   // Somebody moves the deadline. The demo keeps its own one, and offers the new one.
