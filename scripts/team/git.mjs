@@ -9,6 +9,7 @@ import { TeamError, absentOf, emptyTeam, fileName, isFileOf, placesMeet, readTea
 
 const REF = "refs/runthrough/state";
 const FILE = "team.json";
+const HERE = "RUNTHROUGH_HEAD"; // A file in the Git folder, next to HEAD: the last commit of the project that this folder has. It is no branch, so no list and no picture of the history shows it.
 const TRIES = 8;
 const RECENT = 30_000; // An older project is mostly not the newest one any more, and a try with it would only cost time.
 // Windows looks for a program in the present folder first. That is the team's repository, and a "git.exe" in it must not run.
@@ -125,17 +126,28 @@ const MAYBE_SAVED = "The connection to GitHub stopped while Runthrough saved thi
 /** The team's shared project: `read` gets the newest one, and `update` changes it safely. */
 export function openProject(git) {
   let last = { at: 0 }; // The project that this program got from GitHub or saved there last.
-  const keepLast = (commit, team) => { last = { commit, team, at: Date.now() }; return last; };
+  const keepLast = (commit, team) => {
+    if (commit && commit !== last.commit) git(["update-ref", HERE, commit]).catch(() => {}); // For the next program in this folder. Without it, that one only needs more time.
+    last = { commit, team, at: Date.now() };
+    return last;
+  };
+  let before;
+  const fromBefore = () => before ??= git(["rev-parse", "--verify", "--quiet", `${HERE}^{commit}`]).catch(() => "");
 
   /**
    * `signal` stops the question to GitHub, for a person who does not wait any more. A project that is probably new (`isNew`) comes at the
    * same time as its number, because each question can take a second. If that brings nothing, the usual way below still does it.
-   * A new session does not know if there is a project, so it asks for the number first.
+   * A folder that never had a project asks for the number first.
    */
-  async function newest({ signal, isNew = Boolean(last.commit) && Date.now() - last.at > RECENT } = {}) {
-    const remote = await findRemote(git);
-    const get = () => git(["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", remote, REF], { signal });
-    const early = isNew && get().catch((problem) => problem);
+  async function newest({ signal, isNew } = {}) {
+    const [remote, known] = await Promise.all([findRemote(git), last.commit || fromBefore()]);
+    // No branch has the commits of the project. So Git does not tell GitHub by itself that they are here, and each change would bring the whole history again.
+    const tips = known ? [`--negotiation-tip=${known}`, `--negotiation-tip=refs/remotes/${remote}/*`] : [];
+    const get = (here = tips) => git(["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", ...here, remote, REF], { signal }).catch((problem) => {
+      if (!here.length || !problem.message.startsWith(UNKNOWN)) throw problem;
+      return get([]); // Somebody can have cleaned the folder, and Git stops if it does not find that commit.
+    });
+    const early = (isNew ?? (known && Date.now() - last.at > RECENT)) && get().catch((problem) => problem);
     const found = await findRef(git, remote, REF, { signal });
     if (!found) return keepLast("", null);
     if (found === last.commit) return keepLast(found, last.team); // A commit never changes.
