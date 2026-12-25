@@ -155,7 +155,7 @@ The form at the end of a run says at once if the run counts, with the same rules
 
 - That run is of another version, and `changedWords` says that only words changed since then.
 - The first four checks pass, and one of the last two does not.
-- With these runs, the backup counts as practised, or there are more good runs in a row.
+- With these runs, the backup counts as practised, or there are more good runs in a row and the demo needs them.
 
 `goodRunStreak(plan)` returns how many of the most recent live runs of the current version, counting back from the newest, are good. It skips the same runs as check 6.
 
