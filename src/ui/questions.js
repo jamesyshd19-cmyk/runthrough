@@ -37,7 +37,7 @@ function drawQuestion(question, index) {
   const number = index + 1;
   const text = lineBox({ id: `question-${question.id}`, value: question.text, maxLength: LIMITS.longText, placeholder: "Question" });
   const owner = make("input", {
-    id: `answerer-${question.id}`, value: question.owner, maxLength: LIMITS.shortText, autocomplete: "off", list: "people", placeholder: "Who answers",
+    id: `answerer-${question.id}`, value: question.owner, maxLength: LIMITS.shortText, autocomplete: "off", list: "people", placeholder: "Who",
   });
   const answer = make("textarea", {
     id: `answer-${question.id}`, className: "grow", rows: 1, value: question.answer, maxLength: LIMITS.longText, placeholder: "Answer",
@@ -49,7 +49,7 @@ function drawQuestion(question, index) {
     make("div", { className: "row question", role: "group", "aria-label": `Question ${number}` }, [
       make("span", { className: "tile", text: number, "aria-hidden": "true" }),
       field("question-text", "Question", text),
-      field("question-owner", "Who answers", owner),
+      field("question-owner", "Who", owner),
       make("div", { className: "row-buttons" }, [
         makeButton("", () => deleteQuestion(index), { className: "icon icon-delete", "aria-label": `Delete question ${number}` }),
       ]),

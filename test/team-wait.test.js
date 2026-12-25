@@ -168,7 +168,7 @@ test("a list of requests counts with all its requests, and a cancel reaches each
   for (let round = 0; round < 300; round += 1) sendAll([{ method: "notifications/initialized" }, { method: "notifications/progress", params: {} }]);
   sendAll([1, 2].map((requestId) => ({ method: "notifications/cancelled", params: { requestId } })));
   await new Promise((resolve) => setTimeout(resolve, 1000));
-  assert.equal(child.stdin.writableLength, 0);
+  if (process.platform !== "win32") assert.equal(child.stdin.writableLength, 0); // On Windows, Node itself stops at a full pipe until the client reads.
   child.stdout.resume();
   let reply = await next();
   while (reply[0].error) reply = await next();
