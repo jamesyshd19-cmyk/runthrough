@@ -5,7 +5,7 @@
 The commands work with npm 12:
 
 - npm 12 gets nothing from GitHub without a permission, so the old command stopped with `EALLOWGIT`. Each command now begins with `npx --allow-git=root -y`. It works with npm 10 and 11 too.
-- An entry of your AI with the old command still counts as Runthrough. When you join again, Claude Code, GitHub Copilot CLI and Muse Code ask if they can replace it. Codex, opencode, Antigravity CLI and Grok Build replace it.
+- An entry of your AI with the old command still counts as Runthrough. When you join again, the join command asks before it replaces the entry of Claude Code, GitHub Copilot CLI or Muse Code. Codex, opencode, Antigravity CLI and Grok Build replace it.
 - If the files of your project have the old command, the join command says so. `setup` writes the new command and keeps the version.
 
 More AIs with one choice:
@@ -14,13 +14,12 @@ More AIs with one choice:
 - The page has one choice, “Your AI”, and one line to copy. Before, it showed only Claude Code and Codex.
 - If the repository has its own settings for one of the five new AIs, the join command says so and does not start the AI, because such a file can start other programs.
 - It finds an opencode that is too old, and a different program with the name `grok`, before it changes anything.
-- An entry with a fixed alpha version, such as `#v0.4.0-alpha.1`, counts as a Runthrough entry.
 
 A clearer website:
 
 - The first sentence says which AIs you can use, and the website shows the lanes of the Build page.
 - “What you need” is a short list.
-- On a phone, the title has two lines, the marbles are larger, and the buttons lead to things that a phone can do. “Send me the link” sends the app to your computer.
+- On a phone, the title has two lines, the marbles are larger, and the buttons lead to things that a phone can do. “Send me the link” shares a link that you open on your computer.
 - The example plan is fair for six friends too.
 
 Less waiting:
@@ -35,16 +34,17 @@ Less waiting:
 
 Fewer collisions:
 
-- When the first tasks are done, your AI says that you can merge and try the project already, and not only at the end.
+- When finished work is not merged, **Build** shows the order. Your AI says it too when you have nothing to start.
 - Before the plan is saved, your AI asks for the names and the form of the data that two tasks share.
 - A task that takes much longer than planned shows its planned time, and your AI offers ways to go on.
 - A decision of the team, for example “prices are in cents”, does not get lost. The AI of everyone sees it at the start of each task.
 - “Done” says what the AI checked and what came out. The AI looks for messages after each push.
 - Your AI can wait for a friend’s task and then start yours. You say yes one time.
-- The board shows the last push of a task in work, and says when a task has been quiet for 45 minutes.
+- The board shows the last push of a task in work. If you wait for a task without new work for 45 minutes, the page and your AI say so.
 - Your AI does not offer a friend’s task that became ready a moment ago.
 - The team can have one deadline, which the AI of everyone knows. Set it on the page **Plan**, or tell your AI. The demo gets it too.
-- A request that your AI cancels stops at once.
+- Update together. Version 0.4.0-alpha.1 removes the deadline when it saves, and a decision becomes an ordinary message.
+- When your AI cancels a wait, it stops at once.
 - Work on the wrong branch does not get lost. At the end of a task, your AI hears where the work is, and which lines bring it to the right branch.
 - If a friend pushed to the same branch, your AI gets the lines that keep the work of both.
 - If the connection stops during a save, Runthrough says that the change can be saved already. So nobody makes the same task two times.
@@ -52,7 +52,7 @@ Fewer collisions:
 
 Safer start:
 
-- If the files of a project name a version of Runthrough that nobody knows, the join command does not start it. You decide in your AI. GitHub gives a commit from anyone’s copy of Runthrough also under the name of Runthrough.
+- If the files of a project name a version of Runthrough that nobody knows, the join command does not start it. You decide in your AI. Such a version can come from a stranger’s copy.
 
 The next step is clear:
 
@@ -69,7 +69,6 @@ Calmer pages:
 - Your own task opens short. “My AI stopped” opens the rest. “Share or save” and “Use your own AI” are shorter too.
 - **Practice** explains a run in one short list, until you did the first one.
 - On the website, an empty demo first offers the demo of Ana’s team.
-- On a phone, “Get the app” sends the link to your computer.
 
 For developers:
 
