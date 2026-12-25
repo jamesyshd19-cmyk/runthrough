@@ -60,10 +60,12 @@ test("setup changes both files or none", async () => {
   chmodSync(join(folder, files[1]), 0o444);
   await assert.rejects(setup("y\n"), /^Error: Runthrough cannot write \.codex\/config\.toml \((EACCES|EPERM)\)\. Nothing changed\. /);
   assert.deepEqual(read(), before);
-  assert.deepEqual([...readdirSync(folder), ...readdirSync(join(folder, ".codex"))].sort(), [".codex", ".git", ".mcp.json", "config.toml"]); // No copy stays.
+  const names = () => [...readdirSync(folder), ...readdirSync(join(folder, ".codex"))].sort(), usual = [".codex", ".git", ".mcp.json", "config.toml"];
+  assert.deepEqual(names(), usual); // No copy stays.
   chmodSync(join(folder, files[1]), 0o600);
   await setup("y\n");
   assert.deepEqual(readProjectFiles(folder).addresses, [own, own]);
+  assert.deepEqual(names(), usual);
   if (process.platform !== "win32") assert.equal(statSync(join(folder, files[1])).mode & 0o777, 0o600); // The rights of a file stay.
   // A project without the files: the first one goes away again if there is no place for the second one.
   const empty = join(root, "empty");

@@ -1,6 +1,6 @@
 // Connects a person's own AI to Runthrough: with two small files in the team's repository,
 // or with the command of the AI itself. Runthrough never sees a login.
-import { accessSync, chmodSync, constants, copyFileSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { accessSync, chmodSync, constants, copyFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { basename, delimiter, dirname, isAbsolute, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -86,30 +86,33 @@ function hasOnlyOurs(folder) {
  * Everything that needs space or a right comes first, next to the old files. So a full disk or a locked file stops it before anything is different.
  */
 function writeAll(folder, texts) {
-  const parts = texts.map(([file, text]) => {
-    const path = join(folder, file);
-    return { file, text, path, next: `${path}.new-${process.pid}`, old: isThere(path) ? `${path}.old-${process.pid}` : "" };
-  });
+  const parts = texts.map(([file, text]) => ({ file, text, path: join(folder, file) }));
   const changed = [], lost = [];
   let part;
   try {
     for (part of parts) {
-      part.made = mkdirSync(dirname(part.path), { recursive: true });
-      if (part.old) accessSync(part.path, constants.W_OK);
-      if (part.old) copyFileSync(part.path, part.old);
-      writeFileSync(part.next, part.text);
-      if (part.old) chmodSync(part.next, statSync(part.path).mode);
+      const { path, text } = part, place = dirname(path);
+      part.made = mkdirSync(place, { recursive: true });
+      part.own = mkdtempSync(join(place, ".runthrough-")); // A new folder that only this person can read, because the settings can have secrets.
+      part.next = join(part.own, "new");
+      if (isThere(path)) {
+        accessSync(path, constants.W_OK);
+        part.old = join(part.own, "old");
+        copyFileSync(path, part.old);
+      }
+      writeFileSync(part.next, text);
+      if (part.old) chmodSync(part.next, statSync(path).mode);
     }
     for (part of parts) {
       renameSync(part.next, part.path);
       changed.push(part);
     }
   } catch (problem) {
-    for (const { path, old } of changed) try { if (old) renameSync(old, path); else rmSync(path); } catch { lost.push(old || path); }
+    for (const { path, old } of changed) try { if (old) renameSync(old, path); else rmSync(path); } catch { lost.push(old ?? path); }
     throw new TeamError(`Runthrough cannot write ${part.file} (${problem.code}). ${lost.length ? `Look at this file, because it could not go back: ${lost.join(", ")}.` : "Nothing changed. Check the space on the disk and who may write this file and its folder. Then run the command again."}`);
   } finally {
-    for (const { next, old, made } of parts) {
-      for (const path of [next, old]) if (path && isThere(path) && !lost.includes(path)) try { rmSync(path); } catch { /* A copy that stays does no harm. */ }
+    for (const { own, old, made } of parts) {
+      if (own && !lost.includes(old)) try { rmSync(own, { recursive: true, force: true }); } catch { /* A copy that stays does no harm. */ }
       if (made && changed.length < parts.length) try { rmdirSync(made); } catch { /* Something is in it. */ }
     }
   }
