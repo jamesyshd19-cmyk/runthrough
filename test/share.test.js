@@ -139,6 +139,16 @@ test("a plan is the same after toFile and fromFile", () => {
   assert.deepEqual(fromFile(toFile(samplePlan())), samplePlan());
 });
 
+test("saving and reopening a plan preserves Arabic names and diacritics", () => {
+  const plan = samplePlan();
+  plan.name = "صديق النبات";
+  plan.steps[0].owner = "مُنى";
+  plan.steps[1].owner = "ياسر";
+  plan.runs[0].presenter = "لَيْلى";
+
+  assert.deepEqual(fromFile(toFile(plan)), plan);
+});
+
 test("fromFile throws PlanError when the text is not a plan", () => {
   for (const text of ["", "hello", '{"version": 1,', "null", '{"version": 2, "steps": []}']) {
     assert.throws(() => fromFile(text), PlanError);
