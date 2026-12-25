@@ -578,7 +578,8 @@ export function openBranches(git) {
    * over a file that it ignores here, for example one with a password. In a clone of only one branch, "--track" would fail.
    */
   async function makeWay(branch, remote, isOnGitHub) {
-    const isBusy = (await Promise.all(["MERGE_HEAD", "REBASE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD"].map(has))).includes(true);
+    // In a rebase, no branch is the present one.
+    const isBusy = !await git(["branch", "--show-current"]) || (await Promise.all(["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD"].map(has))).includes(true);
     let name = isOnGitHub ? `${branch}-saved` : branch;
     for (let number = 2; isOnGitHub && await has(`refs/heads/${name}`); number += 1) name = `${branch}-saved-${number}`;
     return [`${isBusy ? "If Git is in the middle of a merge, a rebase or a cherry-pick, end that first. Then run" : "Run"}:`, `git switch -c ${name}`, "Commit your work there, then run:",
@@ -603,26 +604,29 @@ export function openBranches(git) {
   const myEmail = async () => /<([^>]*)>/.exec(await git(["var", "GIT_AUTHOR_IDENT"]).catch(() => ""))?.[1].toLowerCase();
 
   /**
-   * Says whose work a replacement of `ref` with `own` deletes on GitHub, or "". A file that is the same in `own`, or a commit that another branch on GitHub has, is no loss.
+   * Says whose work a replacement of `ref` with `own` deletes on GitHub, or "". A file that is there and the same in `own`, or a commit that another branch on GitHub has, is no loss.
    * The files are compared, not the changes: for Git, two changes with different spaces are the same. One question too many is better than lost work.
    */
   async function friendWords(branch, there, own, ref) {
     const range = [ref, `^${own}`, ...[...there].filter(([name]) => name !== branch).map(([, commit]) => `^${commit}`)];
-    const [me, different, log] = await Promise.all([
+    const start = `\x01${randomUUID()}`; // A friend chooses the names of files, so only a word that nobody can know starts a commit.
+    const [me, inOwn, different, log] = await Promise.all([
       myEmail(),
+      git(["ls-tree", "-r", "--full-tree", "--name-only", "-z", own]).then((text) => new Set(text.split("\0"))),
       git(["diff", "--name-only", "--no-renames", "--no-ext-diff", "-z", own, ref]).then((text) => new Set(text.split("\0"))),
       // For a merge, "--cc" names only the files that are different from both sides, for example after a conflict.
-      git(["log", "--ignore-missing", "--format=%x01%H%x00%ae%x00%an%x00%ce%x00%cn", "--cc", "--name-only", "--no-renames", "-z", "--stdin"], { input: range.join("\n") + "\n" }),
+      git(["log", "--ignore-missing", `--format=${start}%x00%ae%x00%an%x00%ce%x00%cn`, "--cc", "--name-only", "--no-renames", "-z", "--stdin"], { input: range.join("\n") + "\n" }),
     ]);
     const rows = [], authors = new Set(), files = new Set();
     for (const text of log.split("\0")) {
-      if (/^\n?\x01[0-9a-f]{40,64}$/.test(text)) rows.push([]);
+      if (text === start) rows.push([]);
       else rows.at(-1)?.push(text);
     }
     // Git can have no email here now. Then each person counts. GitHub itself commits a change that somebody makes on its page.
     const isOther = (email) => !me || ![me, "noreply@github.com"].includes(email.toLowerCase());
     for (const [email, author, byEmail, by, ...changed] of rows) {
-      const lost = changed.map((file, index) => index ? file : file.replace(/^\n+/, "")).filter((file) => different.has(file) && file);
+      // Git writes one line break before the first name. A file that is on no side now can have a new name on GitHub.
+      const lost = changed.map((file, index) => index ? file : file.replace(/^\n/, "")).filter((file) => file && (different.has(file) || !inOwn.has(file)));
       // A friend can also change a commit of this person: then the friend is only the one who committed it.
       const name = isOther(email) ? author : isOther(byEmail) ? by : "";
       if (!name || !lost.length) continue;

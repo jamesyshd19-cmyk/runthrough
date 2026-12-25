@@ -787,7 +787,7 @@ describe("runthrough setup", () => {
     git("made/away-2", "switch", "-qc", "t4-server");
     const { text } = await run("made/away-2", ["setup"], ["y"]);
     const lines = text.split("\n").map((line) => line.trim()).filter((line) => line.startsWith("git "));
-    assert.deepEqual(lines, ["git switch main", "git pull", "git add .mcp.json .codex/config.toml", 'git commit -m "Connect Runthrough"', "git push"]);
+    assert.deepEqual(lines, ["git switch --no-overwrite-ignore main", "git fetch origin", "git merge --ff-only --no-overwrite-ignore origin/main", "git add .mcp.json .codex/config.toml", 'git commit -m "Connect Runthrough"', "git push origin main"]);
     git("made/away-2", "remote", "set-url", "origin", hub);
     for (const line of lines) git("made/away-2", ...line.split(" ").slice(1).map((word) => word.replaceAll('"', "")).filter((word) => word !== "Runthrough"));
     assert.match(git("hub/ana/away.git", "ls-tree", "-r", "--name-only", "main"), /^\.codex\/config\.toml\n\.mcp\.json\n/);

@@ -1902,7 +1902,17 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
         },
       },
       // Windows has no such name.
-      ...(process.platform !== "win32" && { "the name of a file starts with a sign that nobody sees": { change: again, file: "\u0001help", names: "help" } }),
+      ...(process.platform !== "win32" && Object.fromEntries(["\u0001help", "\nhelp", `\u0001${"a".repeat(40)}`].map((file, number) => [`a strange name of a file, ${number}`, { change: again, file, names: number < 2 ? "help" : "a".repeat(40) }]))),
+      "Ana gave the file of Ben a new name": {
+        names: "help",
+        async change(a) {
+          await a.git("mv", "help", "newhelp");
+          await a.git("commit", "-qm", "Rename");
+          await a.git("push", "-q");
+          await a.git("reset", "-q", "--hard", "HEAD~2");
+          await a.commit("a", "newer");
+        },
+      },
     };
     await Promise.all(Object.entries(ways).map(async ([name, { change, names, push, after, file = "help" }]) => {
       const { a, b } = await twoTasks();
@@ -1921,8 +1931,8 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
       await after?.(b);
       await a.git("fetch", "-q");
       await a.git("reset", "-q", "--hard", `origin/${T1}`);
-      const old = await a.git("rev-parse", "HEAD");
       await change(a);
+      const old = await a.git("rev-parse", `origin/${T1}`);
       const words = await runLines(a, a.finishTask({}));
       const friend = names ? `It also has work of Ben Lee: ${names}. A replacement deletes it there, so ask Ben Lee too. ` : "";
       assert.ok(words.includes(` were changed or removed here after the push. ${friend}Ask the user if the version on GitHub can be replaced. After a yes, run:\ngit push --force-with-lease=${T1}:${old} origin ${T1}\n`), `${name}: ${words}`);
@@ -1975,7 +1985,7 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     await ana.git(...get.split(" ").slice(1));
     await assert.rejects(ana.git(...change.split(" ").slice(1)));
     assert.equal(readFileSync(join(ana.folder, "secret"), "utf8"), "of Ana");
-    // Git cannot make a branch in the middle of a merge.
+    // Git cannot make a branch in the middle of a merge or a rebase.
     const { a: busy } = await twoTasks();
     await busy.git("switch", "-qc", "side");
     await busy.commit("side");
@@ -1983,6 +1993,10 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     await busy.git("merge", "-q", "--no-ff", "--no-commit", "side");
     busy.write("a", "new");
     await refused(busy.finishTask({}), /The branch t1-build-a is not on this computer\. If Git is in the middle of a merge, a rebase or a cherry-pick, end that first\. Then run:\ngit switch -c t1-build-a\n/);
+    await busy.git("merge", "--abort");
+    await busy.git("checkout", "-q", "--detach");
+    busy.write("a", "new");
+    await refused(busy.finishTask({}), /not on this computer\. If Git is in the middle of a merge, a rebase/);
     // With the branch here, "git push" is enough.
     const { a } = await twoTasks();
     await a.git("switch", "-qc", T1);

@@ -266,13 +266,17 @@ export async function joinCommand(repositoryText, { folder = process.cwd(), inpu
   }
 }
 
-/** What comes before the lines for the main branch, if this copy can be on a different one. There, "git push" would send the files to the branch of a task. */
+/**
+ * What comes before and after the lines for the main branch, if this copy can be on a different one. There, "git push" would send the files to the branch of a task.
+ * Git must not write over a file that it ignores here. "git pull" can do that, and with some settings it refuses open files.
+ */
 async function wayToMain(folder) {
   const git = openRepository(folder), remote = await findRemote(git);
   const [main, now] = await Promise.all([git(["symbolic-ref", "--quiet", "--short", `refs/remotes/${remote}/HEAD`]).then((name) => name.slice(remote.length + 1)), git(["branch", "--show-current"])].map((look) => look.catch(() => "")));
-  // The name comes from the repository, so only a plain one goes into a command.
-  if (!/^\w[\w./-]*$/.test(main)) return { hint: " If you are on a different branch, go to the main branch first.", lines: [] };
-  return { hint: "", lines: now === main ? [] : [`git switch ${main}`, "git pull"] };
+  if (now === main && now) return { hint: "", lines: [], push: "git push" };
+  // The names come from the repository, so only plain ones go into a command.
+  if (![main, remote].every((name) => /^\w[\w./-]*$/.test(name))) return { hint: " If you are on a different branch, go to the main branch first.", lines: [], push: "git push" };
+  return { hint: "", lines: [`git switch --no-overwrite-ignore ${main}`, `git fetch ${remote}`, `git merge --ff-only --no-overwrite-ignore ${remote}/${main}`], push: `git push ${remote} ${main}` };
 }
 
 /** For the person who starts the team: two files in the repository that connect everyone's AI. */
@@ -296,8 +300,8 @@ export async function setupCommand({ folder = process.cwd(), input, output } = {
       [first, second].every((address) => address.includes("#")) ? "That is exactly this version. It stays the same until you change the files." : "This is not a fixed version. Each teammate gets the newest one.", ""].join("\n"));
     if (!await talk.agree("Write the files?")) return talk.say("Stopped. Nothing changed.");
     const changed = writeProjectFiles(here.top, first);
-    const { hint, lines } = await wayToMain(here.top);
-    talk.say(`✓ Written: ${changed.join(" and ")}\n\nLook at the files.${hint} Then send them to your team's main branch ${linesIn(here.top, ...lines, `git add ${changed.join(" ")}`, 'git commit -m "Connect Runthrough"', "git push")}${invite}`);
+    const { hint, lines, push } = await wayToMain(here.top);
+    talk.say(`✓ Written: ${changed.join(" and ")}\n\nLook at the files.${hint} Then send them to your team's main branch ${linesIn(here.top, ...lines, `git add ${changed.join(" ")}`, 'git commit -m "Connect Runthrough"', push)}${invite}`);
   } finally {
     talk.close();
   }
