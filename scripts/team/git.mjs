@@ -127,17 +127,25 @@ export function openProject(git) {
   let last = { at: 0 }; // The project that this program got from GitHub or saved there last.
   const keepLast = (commit, team) => { last = { commit, team, at: Date.now() }; return last; };
 
-  /** `signal` stops the question to GitHub, for a person who does not wait any more. */
-  async function newest({ signal } = {}) {
+  /**
+   * `signal` stops the question to GitHub, for a person who does not wait any more. A project that is probably new (`isNew`) comes at the
+   * same time as its number, because each question can take a second. If that brings nothing, the usual way below still does it.
+   * A new session does not know if there is a project, so it asks for the number first.
+   */
+  async function newest({ signal, isNew = Boolean(last.commit) && Date.now() - last.at > RECENT } = {}) {
     const remote = await findRemote(git);
+    const get = () => git(["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", remote, REF], { signal });
+    const early = isNew && get().catch((problem) => problem);
     const found = await findRef(git, remote, REF, { signal });
     if (!found) return keepLast("", null);
     if (found === last.commit) return keepLast(found, last.team); // A commit never changes.
     // The page and the assistant use the same folder. While one of them gets a new project, its commit can be there before its file.
     const read = () => git(["cat-file", "blob", `${found}:${FILE}`]).catch(() => "");
+    const problem = await early;
     let text = await read(), value = null;
     if (!text) {
-      await git(["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", remote, REF], { signal });
+      if (problem instanceof TeamError && !problem.message.startsWith(UNKNOWN)) throw problem; // No connection: a second try would only wait again.
+      await get();
       text = await read();
     }
     try { value = JSON.parse(text); } catch { /* The next line says that nobody can read it. */ }
@@ -191,7 +199,7 @@ export function openProject(git) {
         // The wait comes before the look, so that the next push stands on a project that is as new as possible.
         await new Promise((resolve) => setTimeout(resolve, Math.random() * 150 * (attempt + 1)));
         // The answer can get lost after GitHub took the change. Then the project already has it.
-        const now = await newest({ signal }).catch((problem) => {
+        const now = await newest({ signal, isNew: true }).catch((problem) => {
           signal?.throwIfAborted();
           // GitHub does not answer now, so nobody knows if it has the change. A second try could save the same task or message two times.
           throw typeof problem.git === "string" && !NOT_SENT.test(error.git ?? "") ? new TeamError(MAYBE_SAVED) : problem;
@@ -337,7 +345,8 @@ export function openBranches(git) {
    */
   async function isTaskMerged({ commit: work, branch }, ref, newest) {
     if (await isMerged(work, ref)) return true;
-    const [tip, base] = await Promise.all([newest ?? `refs/remotes/${await findRemote(git)}/${branch}`, ref].map((name) => name && git(["rev-parse", "--verify", "--quiet", `${name}^{commit}`]).catch(() => "")));
+    // A full number needs no question, only a look if its commit is here.
+    const [tip, base] = await Promise.all([newest, ref].map(async (name) => /^[0-9a-f]{40,64}$/.test(name) ? (await has(name) ? name : "") : name && commitAt(name).catch(() => "")));
     if (!branch || !tip || tip === work || !await isIn(work, tip)) return false;
     return remember(`repaired ${work} ${tip} ${base}`, async () => {
       if (!(await conflictsOf(base, work)).length || !await isMerged(tip, base)) return false;
@@ -352,6 +361,12 @@ export function openBranches(git) {
       }
       return false;
     });
+  }
+
+  /** The commit of each branch of GitHub that this computer knows, by the name of the branch. */
+  async function knownBranches(remote) {
+    const place = `refs/remotes/${remote}/`;
+    return new Map((await git(["for-each-ref", "--format=%(refname) %(objectname)", place])).split("\n").map((row) => row.slice(place.length).split(" ")));
   }
 
   const isMainWords = ({ id, branch }) => `${branch} is the main branch of this repository, so ${id} cannot use it. Ask your team to add a new task.`;
@@ -499,13 +514,15 @@ export function openBranches(git) {
   /** The earlier tasks whose work is not in this version of the code yet, also not inside the work of another finished task. */
   async function missing(earlier, ref, finished = earlier) {
     const found = [];
+    if (!earlier.some((item) => item.commit)) return found;
+    const tips = await knownBranches(await findRemote(git)), isIn = (task) => isTaskMerged(task, ref, tips.get(task.branch) ?? "");
     for (const task of earlier.filter((item) => item.commit)) {
       if (!await has(task.commit)) throw new TeamError(`The finished work of ${task.id} is not on GitHub any more. Ask ${task.owner} to push ${task.branch} again.`);
-      if (!await isTaskMerged(task, ref)) found.push(task);
+      if (!await isIn(task)) found.push(task);
     }
     if (!found.length) return found;
     const others = finished.filter((task) => task.commit && !found.includes(task));
-    const isThere = await fourAtATime(others, async (task) => await has(task.commit) && await isTaskMerged(task, ref));
+    const isThere = await fourAtATime(others, async (task) => await has(task.commit) && await isIn(task));
     const inOthers = await within(found, others.filter((_, index) => isThere[index]));
     return found.filter(({ commit }) => !inOthers.includes(commit));
   }
@@ -858,9 +875,9 @@ export function openBranches(git) {
 
   async function lookAt(tasks, key, found) {
     const { remote, main: base, there, turn } = await (found ?? refresh());
-    const commits = new Set(), before = git.troubles, place = `refs/remotes/${remote}/`;
+    const commits = new Set(), before = git.troubles;
     // All commits come from the same answer of GitHub: the names on this computer can be a moment newer. They count only for a branch that somebody deleted.
-    const known = new Map((await git(["for-each-ref", "--format=%(refname) %(objectname)", place])).split("\n").map((row) => row.slice(place.length).split(" ")));
+    const known = await knownBranches(remote);
     const tips = new Map([...known, ...there]), tip = tips.get(base.slice(remote.length + 1)) ?? "", here = [...known.values()];
     for (const commit of [tip, ...tasks.map(({ branch }) => tips.get(branch))]) {
       if (!commit || here.includes(commit) || await has(commit)) continue;
