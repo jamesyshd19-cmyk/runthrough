@@ -679,6 +679,7 @@ dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after {
     .row > :is(.question-owner, .item-owner):not(:has(:placeholder-shown)) > input { padding-left: 1rem; }
   }
   :is(.team-line, footer) .link { min-height: var(--control); margin-block: -.75rem; } /* Easy to press, and nothing moves. */
+  footer { padding-bottom: 5rem; } /* A message stands at the bottom. At the end of the page, it must not cover the button. */
   /* Below the number, so they do not make the step longer. */
   .step .row-buttons { flex-direction: column; grid-row: 2 / 5; grid-column: 1; }
   @media (min-width: 24rem) {

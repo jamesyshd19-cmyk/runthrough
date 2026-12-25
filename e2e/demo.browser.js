@@ -246,6 +246,19 @@ scenario("phone, tablet and desktop layouts fit the screen", async open => {
   }
 });
 
+scenario("on a phone, a message does not cover the button at the end of the page", async open => {
+  const p = controls(await open());
+  await p.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 800, deviceScaleFactor: 1, mobile: true });
+  await p.click(/^See an example$/);
+  await p.wait("#message");
+  const [button, message] = await p.evaluate(`(() => {
+    document.querySelector("#get-app").focus();
+    scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" });
+    return ["#get-app", "#message"].map((name) => document.querySelector(name).getBoundingClientRect().toJSON());
+  })()`);
+  assert.ok(button.bottom <= message.top, `The button ends at ${button.bottom}, and the message starts at ${message.top}`);
+});
+
 scenario("with a very large zoom, each step still starts with its words, and the buttons are below", async open => {
   const p = controls(await open());
   await p.click(/example/i);
