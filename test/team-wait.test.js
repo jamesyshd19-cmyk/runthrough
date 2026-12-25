@@ -164,6 +164,8 @@ test("a list of requests counts with all its requests, and a cancel reaches each
   // This client reads no answer now, although there are many. The program still reads all requests, so the cancel arrives.
   child.stdout.pause();
   for (let round = 0; round < 60; round += 1) sendAll(Array.from({ length: 98 }, (_, index) => ({ id: 100 + index, method: "ping" })));
+  // Notifications do not wait behind the slow request, so they take no place. After this many, a real request would get an error.
+  for (let round = 0; round < 300; round += 1) sendAll([{ method: "notifications/initialized" }, { method: "notifications/progress", params: {} }]);
   sendAll([1, 2].map((requestId) => ({ method: "notifications/cancelled", params: { requestId } })));
   await new Promise((resolve) => setTimeout(resolve, 1000));
   assert.equal(child.stdin.writableLength, 0);

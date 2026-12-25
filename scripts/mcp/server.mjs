@@ -20,6 +20,8 @@ function failure(id, code, message, data) {
   return { jsonrpc: "2.0", id, error: { code, message, data } };
 }
 
+const tooMany = (id) => failure(id, -32000, "Too many requests wait. Send them again later, and not so many at a time.");
+
 const object = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
 
 /** Answers requests until the client closes the connection. `instructions` tell the assistant when to use the tools. */
@@ -81,36 +83,41 @@ export async function serveTools({ tools, callTool, instructions }) {
     return failure(id, -32601, "Method not found");
   }
 
-  /** Runs at once, also while a request runs. It gives back what to do when the ones before it are done. */
+  const isNotification = (message) => object(message) && message.jsonrpc === "2.0" && typeof message.method === "string" && message.id === undefined;
+
+  /**
+   * Runs at once, also while a request runs. `run` gives the answer when the ones before it are done, and `count` says for how many it waits.
+   * Without `run`, there is nothing to do later: `now` is the answer, if there is one.
+   */
   function receive(line) {
+    const later = (run, count = 1) => (waiting + count > MOST_WAITING ? { now: tooMany(null) } : { run, count });
+    if (!line) return later(() => failure(null, -32600, "Request exceeds 256 KiB."));
     let input;
     try {
       input = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(line));
     } catch {
-      return () => failure(null, -32700, "Invalid JSON");
+      return later(() => failure(null, -32700, "Invalid JSON"));
     }
-    const all = [input].flat().filter(object);
+    const isList = Array.isArray(input), all = [input].flat().filter(object);
     for (const { method, params } of all) {
       const request = method === "notifications/cancelled" && open.get(params?.requestId);
       if (request) request.isCancelled = true, request.stop.abort();
     }
+    // Notifications need no answer. In the queue, they would have no limit.
+    if (isList ? sessionVersion === "2025-03-26" && input.length && input.every(isNotification) : isNotification(input)) return {};
     const ids = all.filter(({ id, method }) => method !== undefined && (typeof id === "string" || Number.isInteger(id)))
-      .map(({ id }) => id);
-    if (waiting + ids.length > MOST_WAITING) {
-      const errors = ids.map((id) => failure(id, -32000, "Too many requests wait. Send them again later, and not so many at a time."));
-      return { now: Array.isArray(input) ? errors : errors[0] };
-    }
+      .map(({ id }) => id), count = Math.max(1, ids.length);
+    if (waiting + count > MOST_WAITING) return { now: isList && ids.length ? ids.map(tooMany) : tooMany(ids[0] ?? null) };
     const own = ids.map((id) => ({ id, isCancelled: false, stop: new AbortController() }));
     for (const request of own) open.set(request.id, request);
     if (isOver) own.forEach(({ stop }) => stop.abort());
-    const run = async () => {
+    return later(async () => {
       try {
         return await dispatch(input);
       } finally {
         for (const request of own) if (open.get(request.id) === request) open.delete(request.id);
       }
-    };
-    return Object.assign(run, { count: ids.length });
+    }, count);
   }
 
   async function dispatch(input) {
@@ -137,16 +144,18 @@ export async function serveTools({ tools, callTool, instructions }) {
   // oversized line and resume at the next request. Count bytes, not characters.
   const line = Buffer.alloc(256 * 1024);
   let length = 0, last = Promise.resolve(), waiting = 0;
-  const write = async (reply) => { if (reply && !process.stdout.write(JSON.stringify(reply) + "\n")) await once(process.stdout, "drain"); };
+  let drained; // One for all writes that wait, because Node warns about many listeners.
+  async function write(reply) {
+    if (reply && !process.stdout.write(JSON.stringify(reply) + "\n")) await (drained ??= once(process.stdout, "drain").finally(() => { drained = undefined; }));
+  }
   async function finishLine() {
-    const run = length > line.length ? () => failure(null, -32600, "Request exceeds 256 KiB.") : receive(line.subarray(0, length));
+    const { run, count, now: answer } = receive(length > line.length ? null : line.subarray(0, length));
     length = 0;
-    if ("now" in run) {
-      const written = write(run.now);
+    if (!run) {
+      const written = write(answer);
       if (process.stdout.writableLength > MOST_UNREAD) await written;
       return;
     }
-    const { count = 1 } = run;
     waiting += count;
     last = last.then(async () => {
       await write(await run());
