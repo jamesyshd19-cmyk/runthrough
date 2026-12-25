@@ -424,3 +424,9 @@ stop.addEventListener("click", () => {
 });
 await renderer.compileAsync(scene, camera); // The shaders of the first picture, also without a wait of the page.
 go();
+
+// A graphics card can stop, for example when the computer sleeps, and not each one comes back. Then the still marble takes the place of the run.
+const still = document.getElementById("still");
+let missing;
+canvas.addEventListener("webglcontextlost", () => { missing = setTimeout(() => { still.removeAttribute("hidden"); stop.hidden = true; }, 2000); });
+canvas.addEventListener("webglcontextrestored", () => { clearTimeout(missing); still.setAttribute("hidden", ""); stop.hidden = calm.matches; });

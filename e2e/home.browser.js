@@ -76,7 +76,10 @@ page("the marbles are there again after the graphics card was lost, also when th
   })()`);
   await p.evaluate('window.card = document.getElementById("run").getContext("webgl2").getExtension("WEBGL_lose_context"); card.loseContext()');
   await until(async () => await change() > 0.01, "The marbles did not go away");
+  await until(() => p.visible("#still"), "The still marble does not take their place"); // Not each graphics card comes back.
+  assert.equal(await p.visible("#stop"), false);
   await p.evaluate("card.restoreContext()");
+  await until(async () => !await p.visible("#still") && await p.visible("#stop"), "The still marble stays");
   await until(async () => await change() < 0.003, "The marbles do not look as before"); // With their light too.
 });
 
