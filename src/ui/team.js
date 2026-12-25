@@ -880,9 +880,9 @@ function connectForms() {
     const about = taskIn(text, view.team.tasks), isDecision = $("say-to").value === DECISION;
     if (!(await send($("say-form"), "say-problem", { do: "say", text, task: about, ...(isDecision ? { decision: true } : { to: $("say-to").value }) })).ok) return;
     if ($("say-text").value === text) $("say-text").value = ""; // The user may have written more in the meantime.
-    saveDraft("say-text");
-    if (!$("say-text").value) writeText(tabStorage, draftKey("say-to"), "");
     if (isDecision && $("say-to").value === DECISION) $("say-to").value = ""; // The next message is mostly not one. A choice that was made in the meantime stays.
+    ["say-text", "say-to"].forEach(saveDraft);
+    if (!$("say-text").value) writeText(tabStorage, draftKey("say-to"), "");
     $("say-status").textContent = isDecision ? "Sent. Each AI sees this decision when it starts a task." : about ? `Sent, about ${about}.` : "Sent.";
   });
   $("due-form").addEventListener("submit", (event) => {

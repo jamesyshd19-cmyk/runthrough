@@ -526,6 +526,18 @@ scenario("text of the team stays text, a message arrives, and a typed one is not
   release();
   await see(p, "#say-status", /Each AI sees this decision/);
   assert.deepEqual([await p.value("#say-to"), await p.value("#say-text")], [markup, "Only for you"]);
+  // And the other way: a decision that the person writes while a slow message goes out stays a decision.
+  hostile.state.hold = new Promise((done) => { release = done; });
+  await p.click(/^Send$/);
+  await until(() => hostile.state.posts.length > sent + 1, "The page did not send the message");
+  await p.evaluate('document.querySelector("#say-to").selectedIndex = 1');
+  await p.fill("#say-text", "Prices are in euros.");
+  hostile.state.hold = null;
+  release();
+  await see(p, "#say-status", /^Sent\.$/);
+  await p.click(/^Send$/);
+  await see(p, "#say-status", /Each AI sees this decision/);
+  assert.deepEqual(hostile.state.posts.at(-1).body, { do: "say", text: "Prices are in euros.", decision: true });
   await p.fill("#say-text", "");
   await p.evaluate('document.querySelector("#say-to").selectedIndex = 0');
 
