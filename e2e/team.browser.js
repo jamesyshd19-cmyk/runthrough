@@ -1166,6 +1166,10 @@ scenario("a message that was on the screen is not new any more, and half written
   // The person leaves the team. The words were for one person, so they never go to everyone.
   const whole = reader.state.team, sent = reader.state.posts.length;
   reader.state.team = { ...whole, people: whole.people.filter(({ name }) => name !== "Ben"), tasks: whole.tasks.map((task) => (task.owner === "Ben" ? { ...task, owner: "Ana" } : task)) };
+  await p.fill("#say-text", ""); // Also when the person deletes the words to write others.
+  await p.click("#team-check");
+  await until(() => p.evaluate(`document.querySelector("#say-to").selectedOptions[0].text === "Ben (left)"`), "The receiver changed while there were no words");
+  await p.fill("#say-text", "I am half");
   for (const again of [() => p.click("#team-check"), reload]) {
     await again();
     await until(() => p.evaluate(`document.querySelector("#say-to").selectedOptions[0].text === "Ben (left)"`), "The receiver changed");
