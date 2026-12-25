@@ -130,6 +130,8 @@ Each person says:
 
 > Do my next Runthrough task.
 
+![The pages of two people, side by side. Ana’s AI works on T2. Ben’s page says that he waits for Ana, and it has a button to write to her.](images/two-laptops.webp)
+
 Your AI gets your next task that is ready, with its files, its check and its branch. The branch starts with the finished work that the task needs.
 Your AI can ask for your permission to use a tool or to run Git. Read the request before you agree.
 

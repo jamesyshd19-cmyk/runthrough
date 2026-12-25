@@ -28,6 +28,7 @@ Fewer collisions:
 
 - When the first tasks are done, your AI says that you can merge and try the project already, and not only at the end.
 - Before the plan is saved, your AI asks for the names and the form of the data that two tasks share.
+- A task that takes much longer than planned shows its planned time, and your AI offers ways to go on.
 - “Done” says what the AI checked and what came out. The AI looks for messages after each push.
 - Your AI can wait for a friend’s task and then start yours. You say yes one time.
 - The board shows the last push of a task in work, and says when a task has been quiet for 45 minutes.
@@ -42,13 +43,11 @@ Calmer pages:
 - **Practice** explains a run in one short list, until you did the first one.
 - On the website, an empty demo first offers the demo of Ana’s team.
 - On a phone, “Get the app” sends the link to your computer.
-Fewer surprises between the parts:
 
-- The list of branches to merge shows as soon as finished work is not in the main branch, and not only at the end.
-- Your AI says when people start at the same time and the plan does not say which names their parts share.
-- Your AI looks for messages after each push.
-- A finished task says what was checked and what came out.
-- A task that takes much longer than planned shows its planned time and ways to go on.
+For developers:
+
+- The README has a short moving picture of the Build page, a clear drawing of how Runthrough works, and a table of the AIs that you can use.
+- `npm run example` shows the page with an example team.
 
 ## 0.4.0-alpha.1
 

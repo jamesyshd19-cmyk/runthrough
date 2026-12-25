@@ -1,7 +1,8 @@
 # Contributing to Runthrough
 
 Clone the repository or extract the ZIP. Use Node.js 22 or newer.
-Run `npm start` in the project folder. No install step is needed.
+Run `npm run example` in the project folder. It shows the page with an example team. No install step is needed.
+`npm start` is for the project of a real team, so it does not help here.
 
 ## Who decides
 
@@ -19,7 +20,7 @@ Building together has three layers:
 - `scripts/team/` reads and changes the shared plan in the team's Git repository.
 - `scripts/mcp/team-tools.mjs` has the tools that Claude Code and Codex call. `src/ui/team.js` shows the same plan on the pages Plan and Build.
 
-To try it without GitHub, make a shared folder and two copies of it. Then run `node <path to this project>/scripts/cli.mjs` in each copy, in two terminals. Each one opens its own page:
+To try a real team without GitHub, make a shared folder and two copies of it. Then run `node <path to this project>/scripts/cli.mjs` in each copy, in two terminals. Each one opens its own page:
 
 ```sh
 git init --bare -b main shared.git
@@ -61,6 +62,7 @@ Describe the change and your checks in the pull request. Use fictional demo data
 | `scripts/app.mjs` | The app for a computer: its icon, its launcher and its window |
 | `scripts/mcp.mjs` | The demo tools for Claude Desktop |
 | `site/`, `site/join/` | Project website, and the page behind the link of an invitation. It uses `src/invite.js` and `src/phone.js`, so look at it after `npm run build`. `site/marbles.svg` is the one source of the drawings of the website |
+| `scripts/example.mjs` | The page with an example team, for a developer |
 | `scripts/` | Local server and build |
 
 ## Tests and build
@@ -76,11 +78,11 @@ Describe the change and your checks in the pull request. Use fictional demo data
 - Show on the Build page how long a task took, next to its estimate.
 - Do one task with an AI from [Use a different AI](docs/other-ais.md), and correct the guide. You can also add one more AI. Test it first.
 - Add a short guide to moving a saved demo between two laptops.
-- Add a print option to hide speaker notes on the run sheet.
-- Add a count of remaining characters to the speaker notes field.
+- [Print the run sheet without speaker notes](https://github.com/jamesyshd19-cmyk/runthrough/issues/41).
+- [Show how many characters are left in the speaker notes](https://github.com/jamesyshd19-cmyk/runthrough/issues/42).
 - Add a second example plan for a software demo.
 - Add a button to copy only the unfinished submission tasks.
-- Add a test that opens a plan with right-to-left text and checks the saved file.
+- [Test a plan with right-to-left text](https://github.com/jamesyshd19-cmyk/runthrough/issues/43).
 
 These need a person with the right computer or team: [a first real team](https://github.com/jamesyshd19-cmyk/runthrough/issues/7), [a Windows laptop](https://github.com/jamesyshd19-cmyk/runthrough/issues/8), [a screen reader](https://github.com/jamesyshd19-cmyk/runthrough/issues/9), [Firefox and Safari](https://github.com/jamesyshd19-cmyk/runthrough/issues/10) and [more AIs](https://github.com/jamesyshd19-cmyk/runthrough/issues/11).
 
