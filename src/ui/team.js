@@ -11,8 +11,9 @@ import { connectChoice } from "./connect.js";
 import { $, BLOCKED, ask, commandWords, isLive, keepFocus, make, project } from "./dom.js";
 import { app, newPlan, onDraw, readText, readyToLeave, replaceWithUndo, storage, tabStorage, writeText } from "./state.js";
 import { marble } from "./marble.js";
+import { toLocalInput } from "./submission.js";
 import { drawBoard, drawMerge, drawMessages, drawPeople, drawPlan, everyone, moodOf, taskFacts, tick } from "./team-board.js";
-import { aloneNote, checked, count, nextThing, planWords, progress, savedWords, stateOf, taskIn, theirWork, unread, whoReads } from "./team-words.js";
+import { aloneNote, checked, count, dueWords, nextThing, planWords, progress, savedWords, stateOf, taskIn, theirWork, unread, whoReads } from "./team-words.js";
 import { currentView, nameProject, onView, openView, setTasks, signTitle, stayOnPlan } from "./views.js";
 
 const CHECK_MS = 15_000;
@@ -402,6 +403,24 @@ function drawChecked() {
   $("team-check").disabled = sending > 0;
   if (view) $("team-checked").textContent = isChecking ? "Checking…" : checked(view.checkedAt, Date.now());
   else $("team-checked").textContent = "";
+  drawDue();
+}
+
+/** The one deadline of the team. The field keeps what a person writes while it is open. */
+function drawDue() {
+  const dueAt = view?.team?.dueAt ?? 0, left = dueWords(view?.team ?? {}, Date.now());
+  $("due-form").hidden = !view?.me || (view.team.tasks.length === 0);
+  for (const id of ["due-left", "team-left"]) if ($(id).textContent !== left) $(id).textContent = left;
+  $("due-title").textContent = dueAt ? "Change the deadline" : "Set a deadline";
+  $("due-remove").hidden = !dueAt;
+  if (!$("due-fold").open) $("team-due").value = dueAt ? toLocalInput(new Date(dueAt).toISOString()) : "";
+}
+
+async function saveDue(at) {
+  if (!(await send($("due-form"), "due-problem", { do: "due", at })).ok) return;
+  $("due-fold").open = false;
+  drawDue();
+  $("due-title").focus({ preventScroll: true });
 }
 
 /**
@@ -446,7 +465,8 @@ function fillDemo() {
   const seconds = Math.min(30, Math.floor(app.plan.limitSeconds / team.people.length / 5) * 5); // Also a large team starts within the time.
   const steps = team.people.slice(0, LIMITS.steps).map(({ name }) => createStep({ owner: name, seconds }));
   keepDemo();
-  replaceWithUndo({ ...app.plan, name: team.name.slice(0, LIMITS.shortText), moment: team.goal.slice(0, LIMITS.longText), steps }, "The demo is only on this computer. One person writes it, and sends it to the others with “Share or save”.");
+  const submission = team.dueAt ? { ...app.plan.submission, dueAt: new Date(team.dueAt).toISOString() } : app.plan.submission;
+  replaceWithUndo({ ...app.plan, name: team.name.slice(0, LIMITS.shortText), moment: team.goal.slice(0, LIMITS.longText), steps, submission }, "The demo is only on this computer. One person writes it, and sends it to the others with “Share or save”.");
 }
 
 // ---------- One task ----------
@@ -838,6 +858,8 @@ function connectForms() {
     if (!$("say-text").value) writeText(tabStorage, draftKey("say-to"), "");
     $("say-status").textContent = about ? `Sent, about ${about}.` : "Sent.";
   });
+  $("due-form").addEventListener("submit", (event) => { event.preventDefault(); saveDue(new Date($("team-due").value).getTime()); });
+  $("due-remove").addEventListener("click", () => saveDue(0));
   $("plan-form").addEventListener("submit", copyPlan);
   $("plan-text").addEventListener("input", () => {
     clearPlanStatus(); // The text on the clipboard is old now.

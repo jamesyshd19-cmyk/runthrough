@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
-import { checkName, checkSeen, emptyTeam, finish, hand, join, nextTask, reopen, release, removeTask, say, seenTask, setPlan, start, waitsFor } from "../src/team.js";
+import { checkName, checkSeen, emptyTeam, finish, hand, join, nextTask, reopen, release, removeTask, say, seenTask, setDue, setPlan, start, waitsFor } from "../src/team.js";
 import { invitation, joinCommand, joinPage } from "../src/invite.js";
 import { exampleTeam } from "../src/team-example.js";
 import { scenario, until } from "./browser.js";
@@ -20,6 +20,7 @@ function teamServer({ team = null, me = "", merged = [], empty = false, website 
     release: ({ task, note }) => { state.team = release(state.team, task, note); },
     reopen: ({ task, note }) => { state.team = reopen(state.team, task, note); },
     remove: ({ task }) => { state.team = removeTask(state.team, task); },
+    due: ({ at }) => { state.team = setDue(state.team, at, Date.now()); },
   };
   const answer = () => state.problem ? { ok: false, problem: state.problem } : {
     ok: true, me: state.me, repository: state.repository, folder: state.folder, team: state.team, merged: state.merged, empty: state.empty, isPublic: state.isPublic, checkedAt: Date.now(),
@@ -908,6 +909,33 @@ scenario("a project without an address on GitHub says why it has no invitation",
   assert.equal(await p.visible("#copy-invite"), false);
   assert.equal(await p.visible("#invite-access"), false);
 }, elsewhere.serve);
+
+const timed = teamServer({ team: setPlan(join(emptyTeam("Garden"), { name: "Maya", agent: "Codex" }), { goal: "Water the plant", tasks: [{ title: "Read the sensor", owner: "Maya", files: ["sensor/"], done: "It runs." }] }), me: "Maya" });
+scenario("the team has one deadline, and each page shows the time that is left", async open => {
+  const p = controls(await open());
+  await p.go(p.url);
+  await p.click('.views a[href="#plan"]');
+  await p.click("#due-title");
+  const write = (hours) => p.evaluate(`(() => { const at = new Date(Date.now() + ${hours} * 3600000), two = (n) => String(n).padStart(2, "0"); document.querySelector("#team-due").value = at.getFullYear() + "-" + two(at.getMonth() + 1) + "-" + two(at.getDate()) + "T" + two(at.getHours()) + ":" + two(at.getMinutes()); })()`);
+  await write(-2);
+  await p.click(/^Save$/);
+  await see(p, "#due-problem", /in the past/);
+  await write(5);
+  await sizes(p);
+  await p.click(/^Save$/);
+  await see(p, "#due-left", /^4 h 59 min left$/);
+  assert.equal(await p.evaluate("document.activeElement.id"), "due-title");
+  assert.ok(Math.abs(timed.state.team.dueAt - Date.now() - 5 * 3_600_000) < 120_000);
+  await p.click('.views a[href="#build"]');
+  await see(p, "#team-line", /^4 h 59 min left Checked/);
+  await p.click('.views a[href="#demo"]'); // The empty demo starts with the goal of the team, and with its deadline.
+  await until(() => p.evaluate('document.querySelector("#due").value !== ""'), "The demo has no deadline");
+  await p.click('.views a[href="#plan"]');
+  await p.click("#due-title");
+  await p.click("#due-remove");
+  await see(p, "#due-left", /^$/);
+  assert.equal(timed.state.team.dueAt, 0);
+}, timed.serve);
 
 const blocked = teamServer({ team: join(emptyTeam("Garden"), { name: "Maya", agent: "Codex" }), me: "Maya" });
 scenario("a blocked copy shows the invitation with its text selected", async open => {

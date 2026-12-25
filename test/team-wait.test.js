@@ -171,17 +171,17 @@ test("the team has one deadline, from the plan, the assistant or the page", asyn
 test("the board knows the last push of a task in work, without the commits from its start", async () => {
   const { ana, ben } = await team("push");
   const row = (owner, file) => ({ owner, title: `Part ${file}`, files: [`${file}/`], minutes: 30, done: "It runs" });
-  assert.deepEqual((await ben.view()).pushed, {}); // Nobody looked at the branches yet.
+  assert.deepEqual((await ben.view()).pushed, { T1: 0 }); // Also before the first task is done.
   await ben.act("add", { task: row("Ben", "c") });
   await ben.startTask("T3");
-  // Finished work, so that the board looks at the branches. The time of its commit is after the start of the next task.
+  // The time of this commit is after the start of the next task.
   const soon = Math.floor(Date.now() / 1000) + 600, at = (seconds) => ({ GIT_COMMITTER_DATE: `${seconds} +0000` });
   git("push ben", ["switch", "-qc", "t3-part-c"]);
   writeFileSync(join(root, "push ben", "c"), "c\n");
   git("push ben", ["add", "-A"]);
   git("push ben", ["commit", "-qm", "C"], at(soon));
   git("push ben", ["push", "-q", "origin", "HEAD"]);
-  assert.equal((await ben.view()).pushed.T3, undefined);
+  assert.equal((await ben.view()).pushed.T3, soon * 1000);
   await ben.finishTask({ task: "T3", note: "" });
   assert.deepEqual((await ana.view()).pushed, { T1: 0 });
 

@@ -255,6 +255,12 @@ footer { display: flex; flex-wrap: wrap; gap: .5rem 2rem; align-items: baseline;
 .facts dd { white-space: pre-line; }
 .facts code { display: block; }
 .team-again { max-width: 44rem; margin-top: 1.5rem; }
+.due { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; align-items: baseline; margin-top: .75rem; font-variant-numeric: tabular-nums; }
+.due > b:empty, .team-line > b:empty { display: none; }
+.due-row { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; margin-top: .5rem; }
+.due-row label { flex: 0 0 100%; }
+.due-row input { width: auto; }
+.team-line > b { color: var(--ink); }
 summary { width: fit-content; min-height: var(--control); padding-block: calc((var(--control) - 1.5em) / 2); font-weight: 700; cursor: pointer; }
 
 .join { display: grid; grid-template-columns: 1fr 1fr auto; gap: .75rem; align-items: end; max-width: 46rem; margin-top: .9rem; }

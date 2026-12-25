@@ -9,7 +9,7 @@ import { paint } from "./people.js";
 const REDRAW_MS = 10_000;
 
 /** The saved time is in UTC. The input needs local time, such as "2026-05-02T18:00". */
-function toLocalInput(iso) {
+export function toLocalInput(iso) {
   if (!iso) return "";
   const date = new Date(iso);
   const two = (number) => String(number).padStart(2, "0");

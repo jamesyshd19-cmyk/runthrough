@@ -172,6 +172,19 @@
 
           <section id="team-plan" aria-labelledby="plan-goal" hidden>
             <h2 id="plan-goal" class="big"></h2>
+            <form id="due-form" class="due" hidden>
+              <b id="due-left"></b>
+              <details id="due-fold">
+                <summary id="due-title">Set a deadline</summary>
+                <div class="due-row">
+                  <label for="team-due">Your project is due</label>
+                  <input type="datetime-local" id="team-due" aria-describedby="due-problem" required>
+                  <button type="submit" class="primary">Save</button>
+                  <button type="button" id="due-remove">No deadline</button>
+                </div>
+                <p id="due-problem" class="form-problem" role="alert" hidden></p>
+              </details>
+            </form>
             <ol id="plan-people" class="plan-people"></ol>
             <details id="team-again" class="team-again" hidden>
               <summary>Give another plan</summary>
@@ -195,7 +208,7 @@
           </section>
         </div>
 
-        <p id="team-line" class="team-line for-team" hidden><span id="team-checked"></span> <button type="button" id="team-check" class="link">Check now</button></p>
+        <p id="team-line" class="team-line for-team" hidden><b id="team-left"></b> <span id="team-checked"></span> <button type="button" id="team-check" class="link">Check now</button></p>
 
         <section id="team-messages" class="for-team" aria-labelledby="messages-heading" hidden>
           <h2 id="messages-heading" tabindex="-1">Messages</h2>
