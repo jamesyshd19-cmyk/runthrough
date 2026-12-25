@@ -494,9 +494,11 @@ dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after {
 .ai-ways label:has(:checked) { color: #fff; background: var(--ink); }
 .ai-ways label:has(:focus-visible) { outline: 3px solid var(--blue); outline-offset: 2px; }
 .ai-connect > .ai-steps { margin: 1.5rem 0; }
-.ai-apps { display: grid; gap: 1rem; }
-.ai-apps dt { margin-bottom: .35rem; font-weight: 800; }
-.ai-apps dd .hint, .ai [role="status"]:not(:empty) { margin-top: .5rem; }
+.your-ai { display: grid; gap: .5rem; }
+.your-ai label { font-weight: 800; }
+.your-ai code { white-space: pre-wrap; }
+#ai-desktop { margin-top: .5rem; justify-items: start; }
+.ai [role="status"]:not(:empty) { margin-top: .5rem; }
 .command { display: flex; gap: .5rem; align-items: center; padding: .3rem .3rem .3rem 1.2rem; background: #fff; border-radius: 1.75rem; }
 .command :is(span, code) { flex: 1; min-width: 0; }
 .command button { padding-inline: 1rem; }

@@ -4,11 +4,11 @@ import { accessSync, constants, lstatSync, mkdirSync, readFileSync, realpathSync
 import { spawn } from "node:child_process";
 import { basename, delimiter, dirname, isAbsolute, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { AIS } from "../../src/ais.js";
 import { RUNTHROUGH } from "../../src/invite.js";
 import { TeamError } from "../../src/team.js";
 
 const PROJECT_FILES = { claude: ".mcp.json", codex: ".codex/config.toml" };
-export const AI_NAMES = { claude: "Claude Code", codex: "Codex" };
 
 /** The commit that runs now, if npx got it from GitHub. Then a team can pin exactly the version that the person tried. */
 export function packageAddress(folder = fileURLToPath(new URL("../..", import.meta.url))) {
@@ -21,7 +21,7 @@ export function packageAddress(folder = fileURLToPath(new URL("../..", import.me
 }
 
 const isOurs = (command, args) => command === "npx" && args?.length === 2 && args[0] === "-y"
-  && (args[1] === RUNTHROUGH || new RegExp(`^${RUNTHROUGH}#(?:[0-9a-f]{40}|v\\d+\\.\\d+\\.\\d+)$`).test(args[1]));
+  && (args[1] === RUNTHROUGH || new RegExp(`^${RUNTHROUGH}#(?:[0-9a-f]{40}|v\\d+\\.\\d+\\.\\d+(?:-[0-9a-z.-]+)?)$`).test(args[1]));
 
 const tomlEntry = (address) => `[mcp_servers.runthrough]\ncommand = "npx"\nargs = ["-y", "${address}"]\nstartup_timeout_sec = 60\n`;
 
@@ -54,6 +54,9 @@ export function readProjectFiles(folder) {
 }
 
 const isThere = (path) => { try { return lstatSync(path); } catch { return null; } };
+
+/** The files of a project that can start programs in this AI. A teammate can write them, so a person looks at them before the AI starts here. */
+export const filesFor = (ai, folder) => (AIS[ai].reads ?? []).filter((file) => isThere(join(folder, file)));
 
 /** Writes the two files. Everything else in them stays. Gives the files that changed. */
 export function writeProjectFiles(folder, wanted = packageAddress()) {
@@ -154,9 +157,8 @@ export function runProgram(path, args, { cwd, show = false, env = process.env, t
   });
 }
 
-/** The words that connect an AI by hand. Claude Code keeps it for this one folder. Codex can only keep it for all projects. */
+/** The words that connect an AI. Claude Code keeps it for this one folder. The others keep it for all projects. */
 export function connectWords(ai, address = packageAddress()) {
   // Without "cmd /c", Claude Code on Windows cannot start npx.
-  const start = [...(process.platform === "win32" ? ["cmd", "/c"] : []), "npx", "-y", address];
-  return ai === "claude" ? ["mcp", "add", "--scope", "local", "runthrough", "--", ...start] : ["mcp", "add", "runthrough", "--", ...start];
+  return AIS[ai].add([...(process.platform === "win32" ? ["cmd", "/c"] : []), "npx", "-y", address]);
 }

@@ -41,7 +41,7 @@ export function invitation({ repository, from = "" }) {
     `${from.trim() ? `${from.trim()} invites you` : "You are invited"} to build ${full} together. This page shows you each step:`,
     joinPage(full),
     "",
-    "Each person uses their own AI: Claude Code, Codex or a different one.",
+    "Each person uses their own AI: Claude Code, Codex, opencode or another one.",
     "",
     "Do you have Node.js 22 or newer, Git, your AI and access on GitHub? Then run this in a terminal (on Windows, Command Prompt):",
     joinCommand(full),

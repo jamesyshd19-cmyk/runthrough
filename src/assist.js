@@ -2,13 +2,8 @@
 // It sends nothing. An answer is untrusted data, so only the fields named here can reach a plan.
 import { LIMITS, PlanError, createPlan, createQuestion, createStep, formatTime, normalizePlan, parseTime, totalSeconds } from "./plan.js";
 
-const SOURCE = "github:jamesyshd19-cmyk/runthrough";
-/** What the user types in a terminal to connect an assistant to Runthrough, and then what to ask it. */
-export const CONNECT_COMMANDS = {
-  claude: `claude mcp add --scope user runthrough -- npx -y ${SOURCE}`,
-  codex: `codex mcp add runthrough -- npx -y ${SOURCE}`,
-  ask: "Plan my hackathon demo with Runthrough. We built [your project]. The team is [names]. We have [3] minutes.",
-};
+/** What the user asks an assistant that is connected. */
+export const ASK = "Plan my hackathon demo with Runthrough. We built [your project]. The team is [names]. We have [3] minutes.";
 
 /** The shape of an answer with a whole plan. */
 export const DRAFT_SHAPE = `{

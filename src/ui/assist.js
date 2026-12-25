@@ -1,8 +1,9 @@
 // The dialog for help from the user's own AI. The app writes a prompt, and the user sends it.
 // Then the user pastes the answer here. The app itself sends nothing.
 import { LIMITS, PlanError } from "../plan.js";
-import { CONNECT_COMMANDS, addQuestions, hasContent, makeFix, makePrompt, planFromDraft, questionsFromDraft, readAnswer } from "../assist.js";
+import { ASK, addQuestions, hasContent, makeFix, makePrompt, planFromDraft, questionsFromDraft, readAnswer } from "../assist.js";
 import { openPlan } from "../storage.js";
+import { connectChoice } from "./connect.js";
 import { $, BLOCKED, make } from "./dom.js";
 import { showPlan } from "./sharing.js";
 import { app, onDraw, replaceWithUndo, storage } from "./state.js";
@@ -52,14 +53,10 @@ function chooseWay(way) {
   drawWay();
 }
 
-function connectCommand(name, message) {
-  const code = $(`ai-command-${name}`);
-  code.textContent = CONNECT_COMMANDS[name];
-  const button = $(`ai-copy-${name}`);
-  const status = addStatus(button.parentElement);
-  button.addEventListener("click", () => copy(code.textContent, status, message, () => {
-    getSelection().selectAllChildren(code);
-  }));
+function connectAsk() {
+  const words = $("ai-command-ask"), status = addStatus($("ai-copy-ask").parentElement);
+  words.textContent = ASK;
+  $("ai-copy-ask").addEventListener("click", () => copy(ASK, status, "Copied. Change the words between [ and ].", () => getSelection().selectAllChildren(words)));
 }
 
 // ---------- The prompt ----------
@@ -181,9 +178,8 @@ function useAnswer() {
 export function connectAssistant() {
   promptStatus = addStatus($("ai-copy").parentElement);
   fixStatus = addStatus($("ai-use").parentElement);
-  connectCommand("claude", "Copied. Paste it into a terminal.");
-  connectCommand("codex", "Copied. Paste it into a terminal.");
-  connectCommand("ask", "Copied. Change the words between [ and ].");
+  connectChoice("ai-connect", "ai-desktop");
+  connectAsk();
   document.querySelectorAll('[name="ai-way"]').forEach((choice) => choice.addEventListener("change", drawWay));
   drawWay(); // Some browsers remember the choice after a reload.
 

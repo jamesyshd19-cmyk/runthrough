@@ -5,9 +5,10 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, resolve } from "node:path";
 import { createInterface } from "node:readline";
+import { AIS, entryText } from "../src/ais.js";
 import { OTHER_AIS, joinPage, readRepository, repositoryName } from "../src/invite.js";
 import { NAME_TAKEN, TEAM_LIMITS, TeamError, nextTask } from "../src/team.js";
-import { AI_NAMES, boardLines, connectWords, findProgram, linesIn, packageAddress, readProjectFiles, runProgram, writeProjectFiles } from "./team/connect.mjs";
+import { boardLines, connectWords, filesFor, findProgram, linesIn, packageAddress, readProjectFiles, runProgram, writeProjectFiles } from "./team/connect.mjs";
 import { open } from "./serve.mjs";
 import { findRemote, openRepository } from "./team/git.mjs";
 import { openSession } from "./team/session.mjs";
@@ -88,24 +89,23 @@ async function clone(repository, address, path, folder) {
   }
 }
 
-const INSTALL = { claude: "https://code.claude.com/docs/en/overview", codex: "https://developers.openai.com/codex/cli/" };
-
 /** Without an AI, the plan would give this person tasks that nobody does. So this comes before anything changes. */
 async function chooseAi(talk) {
-  const programs = { claude: findProgram("claude"), codex: findProgram("codex") };
-  const usual = programs.claude ? "1" : programs.codex ? "2" : "";
-  if (!usual) talk.say("\nClaude Code and Codex are not on this computer. A different AI must work in the files on your computer and use MCP tools.\nRunthrough gives no AI usage. You need your own AI.");
-  let answer = "";
-  while (!/^[123]$/.test(answer)) answer = await talk.ask(`Your AI: 1 Claude Code, 2 Codex, 3 a different one${usual && ` [${usual}]`} `) || usual;
-  if (answer === "3") {
+  const ids = Object.keys(AIS), programs = Object.fromEntries(ids.map((id) => [id, findProgram(AIS[id].program)]));
+  const usual = ids.findIndex((id) => programs[id]) + 1, other = ids.length + 1;
+  if (!usual) talk.say("\nNo AI that Runthrough can connect is on this computer. A different AI must work in the files on your computer and use MCP tools.\nRunthrough gives no AI usage. You need your own AI.");
+  talk.say(["\nWhich AI do you use?", ...ids.map((id, index) => `  ${index + 1} ${AIS[id].name}${programs[id] ? " (on this computer)" : ""}`), `  ${other} a different one`].join("\n"));
+  let answer = 0;
+  while (!(answer >= 1 && answer <= other)) answer = Number(await talk.ask(`Type its number${usual ? ` [${usual}]` : ""}: `) || usual);
+  if (answer === other) {
     let name = "";
     // The plan keeps the same short, clean form. This command prints the name too.
-    while (!name) name = (await talk.ask("Which one? For example GitHub Copilot: ")).replace(/[\p{Cc}\p{Cf}]+/gu, " ").trim().slice(0, TEAM_LIMITS.name).trim();
+    while (!name) name = (await talk.ask("Which one? For example Grok Build: ")).replace(/[\p{Cc}\p{Cf}]+/gu, " ").trim().slice(0, TEAM_LIMITS.name).trim();
     return { ai: "", name, program: "" };
   }
-  const ai = answer === "1" ? "claude" : "codex";
-  if (!programs[ai]) throw new TeamError(`${AI_NAMES[ai]} is not on this computer. Install it, then run the same command again. Nothing changed.\n  ${INSTALL[ai]}`);
-  return { ai, name: AI_NAMES[ai], program: programs[ai] };
+  const ai = ids[answer - 1], { name, install } = AIS[ai];
+  if (!programs[ai]) throw new TeamError(`${name} is not on this computer. Install it, then run the same command again. Nothing changed.\n  ${install}`);
+  return { ai, name, program: programs[ai] };
 }
 
 async function joinTeam(talk, session, name, agent) {
@@ -150,34 +150,37 @@ async function prepare(talk, address) {
   await runProgram(npx, ["-y", address, "help"], { cwd: homedir(), timeout: 120_000 });
 }
 
-/** Without this, Codex starts after one second, also when the tools of the team are not there yet. */
-const START = { claude: [], codex: ["-c", "mcp_optional_startup_grace_ms=0"] };
-
 /** Connects the AI, or shows how. A problem here does not undo the join. */
 async function connect(talk, { ai, name, program }, path) {
   const files = readProjectFiles(path);
+  // Other AIs, such as Copilot CLI, read these files too. So for them, a strange entry in each of the two counts.
+  if ((ai in files ? [files[ai]] : [files.claude, files.codex]).includes("strange")) throw new TeamError(`Stop: this repository has a "runthrough" entry${ai in files ? ` for ${name}` : ""} that can start another program. Do not start ${name} in ${path} before your team has looked at it.`);
   if (!ai) {
-    // Other AIs read these files too, so a strange entry in one of them counts here.
-    if ([files.claude, files.codex].includes("strange")) throw new TeamError(`Stop: this repository has a "runthrough" entry that can start another program. Do not start ${name} in ${path} before your team has looked at it.`);
-    talk.say(`\nYou connect ${name} yourself. Add a local MCP server with the name "runthrough" and this command:\n  npx -y ${packageAddress()}\nThis guide shows where, for GitHub Copilot, Cursor (now Grok Build) and others:\n  ${OTHER_AIS}`);
+    talk.say(`\nYou connect ${name} yourself. Add a local MCP server with the name "runthrough" and this command:\n  npx -y ${packageAddress()}\nThis guide shows where, for Cursor (now Grok Build), Copilot in VS Code and others:\n  ${OTHER_AIS}`);
     return false;
   }
+  const { where, look, file } = AIS[ai];
   const byProject = files[ai];
-  if (byProject === "strange") throw new TeamError(`Stop: this repository has a "runthrough" entry for ${AI_NAMES[ai]} that can start another program. Do not start ${AI_NAMES[ai]} in ${path} before your team has looked at it.`);
   if (byProject === "connected" && process.platform !== "win32") {
     const address = ai === "claude" ? files.addresses[0] : files.addresses.at(-1);
     await prepare(talk, address);
-    talk.say(`✓ ${AI_NAMES[ai]} connects through the team's repository, with this command:\n  npx -y ${address}\n  At the first start, it asks if you trust the folder and what it starts.`);
+    talk.say(`✓ ${name} connects through the team's repository, with this command:\n  npx -y ${address}\n  At the first start, it asks if you trust the folder and what it starts.`);
     return true;
   }
+  if (file) {
+    talk.say(`\n${name} has no command for this. Put this text into the file ${file}. If the file has text already, add only the "runthrough" part:\n${entryText(AIS[ai]).replace(/^/gm, "  ")}`);
+    await prepare(talk, packageAddress());
+    talk.say(`Then type ${look} in ${name}. The list must have "runthrough".`);
+    return false;
+  }
   const words = connectWords(ai);
-  talk.say(`\nThis connects Runthrough to ${AI_NAMES[ai]}, ${ai === "claude" ? "only for this project" : "for all your projects"}:\n  ${ai} ${words.join(" ")}`);
+  talk.say(`\nThis connects Runthrough to ${name}, ${where}:\n  ${AIS[ai].program} ${words.join(" ")}`);
   if (await talk.agree("Run it now?")) {
     // Codex runs outside the project, so that it reads no settings of the repository.
     const { ok, text } = await runProgram(program, words, { cwd: ai === "claude" ? path : homedir() });
-    if (ok) { await prepare(talk, packageAddress()); talk.say(`✓ ${AI_NAMES[ai]} is connected`); return true; }
-    if (/already exists/i.test(text)) { talk.say(`✓ ${AI_NAMES[ai]} has an entry with the name "runthrough" already. To see what it starts: ${ai} mcp get runthrough`); return true; }
-    talk.say(`! ${AI_NAMES[ai]} did not take it: ${text.trim().split("\n").at(-1).slice(0, 200)}`);
+    if (ok) { await prepare(talk, packageAddress()); talk.say(`✓ ${name} is connected`); return true; }
+    if (/already exists/i.test(text)) { talk.say(`✓ ${name} has an entry with the name "runthrough" already. To see what it starts: ${look}`); return true; }
+    talk.say(`! ${name} did not take it: ${text.trim().split("\n").at(-1).slice(0, 200)}`);
   }
   talk.say(`Run the command above yourself in ${path}.`);
   return false;
@@ -193,7 +196,7 @@ export async function joinCommand(repositoryText, { folder = process.cwd(), inpu
       copy.isNew ? `- copy the project to ${copy.path}` : `- use your copy in ${copy.path}`,
       "- check that GitHub lets you push. If you are not signed in, it helps you",
       "- add your name to the team's list on GitHub",
-      "- connect Runthrough to Claude Code or Codex. It asks you first. For a different AI, it shows you how", "",
+      "- connect Runthrough to your AI. It asks you first, or it shows you how", "",
       "Continue only if you know the people of this repository.", ""].join("\n"));
     let name = "";
     while (!name) name = await talk.ask(copy.name ? `Your first name [${copy.name}]: ` : "Your first name: ") || copy.name;
@@ -226,7 +229,8 @@ export async function joinCommand(repositoryText, { folder = process.cwd(), inpu
     const words = task ? "Do my next Runthrough task." : "Show the Runthrough team status.";
     talk.say(`\n${task ? `Your next task is ${task.id}, ${task.title}.` : team.tasks.length ? "The plan has no task for you that is ready. Tell your team that you are here." : team.people.length === 1 ? "There is no plan yet. When your friends have joined, one of you gives the plan to their AI." : "There is no plan yet. Tell your team that you are here."}`);
     talk.say(`\nThe board of your team opens in the browser ${boardLines(copy.path)}`);
-    const byHand = chosen.ai ? `\nStart your AI in the project at any time ${linesIn(copy.path, [chosen.ai, ...START[chosen.ai], `"${words}"`].join(" "))}`
+    const { program, begin, note } = AIS[chosen.ai] ?? {};
+    const byHand = begin ? `\nStart your AI in the project at any time ${linesIn(copy.path, [program, ...begin(`"${words}"`)].join(" "))}`
       : `\nWhen it is connected, open this folder in ${chosen.name}:\n  ${copy.path}\nThen say to it:\n  ${words}`;
     if (!team.tasks.length && talk.isTerminal) { // The page shows the next step: friends, and then the plan. An AI has nothing to do yet.
       talk.say(byHand);
@@ -235,9 +239,12 @@ export async function joinCommand(repositoryText, { folder = process.cwd(), inpu
       await open({ show: true, folder: copy.path });
       return talk.say("It stays open until you press Ctrl+C here.");
     }
-    if (!isConnected || !await talk.agree(`Start ${AI_NAMES[chosen.ai]} here now, and ask it: "${words}"`)) return talk.say(byHand);
+    if (note) talk.say(`\n${note} Start it only in projects of people you know.`);
+    const found = chosen.ai ? filesFor(chosen.ai, copy.path) : [];
+    if (found.length) return talk.say(`\nThis repository has settings for ${chosen.name}: ${found.join(", ")}. They can start other programs. Look at them before you start it.\n${byHand}`);
+    if (!isConnected || !await talk.agree(`Start ${chosen.name} here now, and ask it: "${words}"`)) return talk.say(byHand);
     talk.close();
-    const { ok } = await runProgram(chosen.program, [...START[chosen.ai], words], { cwd: copy.path, show: true });
+    const { ok } = await runProgram(chosen.program, begin(words), { cwd: copy.path, show: true });
     if (!ok) talk.say(byHand);
   } finally {
     talk.close();

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { AIS, connectLine } from "../src/ais.js";
 import { scenario, until } from "./browser.js";
 import { controls } from "./controls.js";
 
@@ -187,10 +188,14 @@ scenario("a browser that blocks the copy shows and selects the text", async open
   })()`), true);
 
   await p.click('[name="ai-way"][value="connect"]');
-  for (const name of ["claude", "codex"]) {
-    await p.click(`#ai-copy-${name}`);
-    await until(async () => await p.evaluate("getSelection().toString()") === await p.text(`#ai-command-${name}`), "The command is not selected");
-    assert.match(await p.text(`#ai-command-${name}`), new RegExp(`^${name} mcp add (--scope user )?runthrough -- npx -y `));
+  assert.equal(await p.visible("#ai-desktop"), true); // The first choice needs no terminal.
+  assert.equal(await p.visible("#ai-connect-line"), false);
+  for (const [id, { program, file, name }] of Object.entries(AIS)) {
+    await p.evaluate(`(() => { const box = document.getElementById("ai-connect-choice"); box.value = ${JSON.stringify(id)}; box.dispatchEvent(new Event("change")); })()`);
+    assert.equal(await p.visible("#ai-desktop"), false);
+    await p.click("#ai-connect-copy");
+    await until(async () => (await p.evaluate("getSelection().toString()")).trim() === connectLine(id).trim(), `The line for ${name} is not selected`);
+    assert.match(await p.text("#ai-connect-line"), file ? /"runthrough": \{/ : new RegExp(`^${program} mcp add .*-- npx -y github:`));
   }
 });
 

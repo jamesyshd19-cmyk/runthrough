@@ -1,13 +1,14 @@
 // The Build part: who does what, what is next, and the messages between the people and their AIs.
 // On a person's own computer it asks the small server in their repository, and nothing else.
 // On the public website it asks nobody: there it shows an example.
-import { CONNECT_COMMANDS } from "../assist.js";
+import { AIS } from "../ais.js";
 import { accessPage, folderCommand, invitation, joinCommand, joinPage, readRepository, repositoryName } from "../invite.js";
 import { hasNoKeys, sendLink } from "../phone.js";
 import { LIMITS, createStep, isUntouched } from "../plan.js";
 import { exampleTeam } from "../team-example.js";
 import { NAME_TAKEN, isAllMerged, list, nobodyStarted, seenTask, waitsFor } from "../team.js";
-import { $, BLOCKED, ask, isLive, keepFocus, make, project } from "./dom.js";
+import { connectChoice } from "./connect.js";
+import { $, BLOCKED, ask, commandWords, isLive, keepFocus, make, project } from "./dom.js";
 import { app, newPlan, onDraw, readText, readyToLeave, replaceWithUndo, storage, tabStorage, writeText } from "./state.js";
 import { marble } from "./marble.js";
 import { drawBoard, drawMerge, drawMessages, drawPeople, drawPlan, everyone, moodOf, taskFacts, tick } from "./team-board.js";
@@ -22,6 +23,7 @@ const GIVE = "Paste it into your AI, in the folder of your project. It shows you
 const NEXT = "Do my next Runthrough task.";
 const TEST = "Show the Runthrough team status.";
 
+let chooseAi;
 let view = null;      // The last answer of the server, or the example.
 let problem = "";     // Why the last check failed. The board stays as it was.
 let isChecking = false;
@@ -672,7 +674,7 @@ function connectCopy(buttonId, sourceId, statusId, text) {
 
 function writeCommand(id, text) {
   if ($(id).textContent === text) return; // The person can have it selected.
-  $(id).replaceChildren(...text.split(/( )/).map((word) => (word.length > 1 && word.length < 12 ? make("span", { className: "whole", text: word }) : word))); // “-y” never breaks into two lines.
+  $(id).replaceChildren(...commandWords(text));
 }
 
 /** These commands end with the folder of the project. Without a name, it is the one of the example. */
@@ -684,6 +686,7 @@ function drawFolder(repository, folder) {
 function openSetup() {
   $("setup-title").textContent = isLive ? "Connect your AI" : "Use it with your team";
   $("setup-status").textContent = "";
+  if (isLive && view?.me) chooseAi(view.team?.people.find(({ name }) => name === view.me)?.agent ?? "");
   document.querySelectorAll("#setup-dialog .on-website").forEach((step) => { step.hidden = isLive; }); // The page of a team has its own field for the plan.
   document.querySelectorAll("#setup-dialog .on-team").forEach((step) => { step.hidden = !isLive; });
   $("setup-phone").hidden = isLive || !hasNoKeys;
@@ -817,8 +820,8 @@ export function connectTeam() {
   connectCopy("copy-run", "setup-run", "setup-status");
   connectCopy("copy-board", "setup-board", "setup-status");
   connectCopy("copy-app", "app-command", "app-status");
-  connectCopy("copy-claude", "setup-claude", "setup-status", CONNECT_COMMANDS.claude);
-  connectCopy("copy-codex", "setup-codex", "setup-status", CONNECT_COMMANDS.codex);
+  chooseAi = connectChoice("setup-ai");
+  $("agents").append(...Object.values(AIS).map(({ name }) => make("option", { value: name })));
   connectCopy("copy-test", "setup-test", "setup-status", TEST);
   connectCopy("copy-setup-next", "setup-next", "setup-status", NEXT);
   for (const id of ["team-use", "team-connect", "start-connect"]) $(id).addEventListener("click", openSetup);

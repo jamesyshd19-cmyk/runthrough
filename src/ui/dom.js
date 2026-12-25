@@ -28,6 +28,9 @@ export function makeButton(text, action, properties = {}) {
   return button;
 }
 
+/** The words of a command. A short one such as “-y” never breaks into two lines. */
+export const commandWords = (text) => text.split(/( )/).map((word) => (word.length > 1 && word.length < 12 ? make("span", { className: "whole", text: word }) : word));
+
 /** A label above its input. */
 export function field(className, label, input) {
   return make("div", { className }, [make("label", { text: label, htmlFor: input.id }), input]);

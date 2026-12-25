@@ -10,8 +10,9 @@ import { createInterface } from "node:readline";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { AIS, connectLine } from "../src/ais.js";
 import { OTHER_AIS, accessPage, folderCommand, invitation, joinCommand, joinPage, readRepository, repositoryName } from "../src/invite.js";
-import { boardLines, findProgram, runProgram, folderWord, linesTo, packageAddress, readProjectFiles, withoutProjectPrograms, writeProjectFiles } from "../scripts/team/connect.mjs";
+import { boardLines, filesFor, findProgram, runProgram, folderWord, linesTo, packageAddress, readProjectFiles, withoutProjectPrograms, writeProjectFiles } from "../scripts/team/connect.mjs";
 import { readAnswer } from "../scripts/team/sign-in.mjs";
 import { projectKey } from "../scripts/serve.mjs";
 
@@ -104,7 +105,7 @@ test("an invitation is short, and the last line is the command", () => {
   const lines = text.split("\n");
   assert.match(text, /^Ana invites you to build ana\/plant-pal together\./);
   assert.equal(lines[1], joinPage("ana/plant-pal")); // Alone on its line, so that each chat makes a link of it.
-  assert.match(text, /own AI: Claude Code, Codex or a different one/);
+  assert.match(text, /own AI: Claude Code, Codex, opencode or another one/);
   assert.equal(lines.at(-1), "npx -y github:jamesyshd19-cmyk/runthrough join ana/plant-pal");
   assert.ok(lines.length <= 7 && text.length < 400, text);
   assert.doesNotMatch(joinPage("ana/plant-pal"), /Ana/); // Anyone could write any name in a link.
@@ -165,7 +166,7 @@ describe("runthrough join", { concurrency: 1 }, () => {
   test("a person without an AI hears it before anything changes", async () => {
     const { text, code } = await run("eve", ["join", "ana/plant-pal"], ["Eve", "", "1", "y"], noAis); // Enter alone is no answer here.
     assert.equal(code, 1);
-    assert.match(text, /Claude Code and Codex are not on this computer\.[\s\S]*Runthrough gives no AI usage\.[\s\S]*Claude Code is not on this computer\. .*Nothing changed\.\n {2}https:\/\/code\.claude\.com/);
+    assert.match(text, /No AI that Runthrough can connect is on this computer\.[\s\S]*Runthrough gives no AI usage\.[\s\S]*Claude Code is not on this computer\. .*Nothing changed\.\n {2}https:\/\/code\.claude\.com/);
     assert.equal(existsSync(join(root, "eve", "plant-pal")), false);
     assert.equal(people("plant-pal").length, 1);
   });
@@ -173,7 +174,7 @@ describe("runthrough join", { concurrency: 1 }, () => {
   test("a person with a different AI joins, and gets the command, the guide and the words", async () => {
     project("other");
     // "copilot" is not an answer to a question with numbers. It must not become Codex.
-    const chloe = await run("chloe", ["join", "ana/other"], ["Chloe", "copilot", "3", "", "GitHub Copilot", "y"], noAis);
+    const chloe = await run("chloe", ["join", "ana/other"], ["Chloe", "copilot", "7", "", "GitHub Copilot", "y"], noAis);
     assert.equal(chloe.code, 0, chloe.text);
     const copy = join(root, "chloe", "other");
     assert.ok(chloe.text.includes(`You connect GitHub Copilot yourself. Add a local MCP server with the name "runthrough" and this command:\n  npx -y ${address}\n`), chloe.text);
@@ -182,15 +183,46 @@ describe("runthrough join", { concurrency: 1 }, () => {
     assert.deepEqual(people("other"), ["Chloe, GitHub Copilot"]);
     assert.equal(git("chloe/other", "status", "--short"), ""); // No settings of another tool appear.
     // A name with signs that move the cursor of a terminal, or that is too long, is short and clean everywhere.
-    const strange = await run("chloe", ["join", "ana/other"], ["", "3", "\u0007", `My\u001b[2J AI ${"x".repeat(90)}`, "y"], noAis);
+    const strange = await run("chloe", ["join", "ana/other"], ["", "7", "\u0007", `My\u001b[2J AI ${"x".repeat(90)}`, "y"], noAis);
     assert.equal(strange.code, 0, strange.text);
     assert.doesNotMatch(strange.text, /[\u0007\u001b]|x{40}/);
     assert.match(people("other")[0], /^Chloe, My \[2J AI x+$/);
     // If the answers end, the command ends too.
-    for (const answers of [[""], ["", "3"]]) assert.match((await run("chloe", ["join", "ana/other"], answers, noAis)).text, /Stopped\. Run the same command again/);
+    for (const answers of [[""], ["", "7"]]) assert.match((await run("chloe", ["join", "ana/other"], answers, noAis)).text, /Stopped\. Run the same command again/);
     // The same with Claude Code on the computer: it stays as it is.
-    const again = await run("chloe", ["join", "ana/other"], ["", "3", "Cursor", "y"]);
+    const again = await run("chloe", ["join", "ana/other"], ["", "7", "Cursor", "y"]);
     assert.deepEqual([again.code, again.calls, people("other")], [0, [], ["Chloe, Cursor"]]);
+  });
+
+  test("each AI in the list joins with its own words, and starts with a first sentence", async () => {
+    project("many");
+    const names = Object.values(AIS).map(({ name }) => name);
+    for (const id of ["opencode", "antigravity", "copilot"]) {
+      const { name, program: file, add, begin } = AIS[id], number = String(Object.keys(AIS).indexOf(id) + 1);
+      const none = await run(id, ["join", "ana/many"], [name, number, "y"]);
+      assert.equal(none.code, 1);
+      assert.ok(none.text.includes(`${name} is not on this computer. Install it`), none.text);
+      program(file);
+      const { text, calls } = await run(id, ["join", "ana/many"], [id, number, "y", "y", "n"]);
+      assert.ok(text.includes(`  ${number} ${name} (on this computer)`), text);
+      const ours = calls.filter(([one]) => one === file).map((words) => words.slice(2));
+      assert.deepEqual(ours, [add(start)], text); // Without a plan there is nothing to start.
+      const said = begin("Hello").join(" ");
+      assert.ok(text.includes(`${file} ${said.replace("Hello", '"Show the Runthrough team status."')}`), text);
+    }
+    assert.equal(names.length, new Set(names).size);
+    assert.deepEqual(people("many"), ["opencode, opencode", "antigravity, Antigravity CLI", "copilot, GitHub Copilot CLI"]);
+    program("muse");
+    const muse = await run("muse", ["join", "ana/many"], ["Mia", String(Object.keys(AIS).indexOf("muse") + 1), "y"]);
+    assert.equal(muse.code, 0, muse.text);
+    assert.match(muse.text, /Muse Code has no command for this[^]*settings\.json[^]*"mode": "optional"[^]*type \/mcp in Muse Code/);
+    assert.deepEqual(muse.calls.filter(([one]) => one === "muse"), []); // Its settings are the person's own.
+  });
+
+  test("settings of the repository for an AI stop its start", () => {
+    const folder = join(root, "with-settings");
+    mkdirSync(join(folder, ".opencode"), { recursive: true });
+    assert.deepEqual(["opencode", "antigravity", "claude", "codex"].map((ai) => filesFor(ai, folder)), [[".opencode"], [], [], []]);
   });
 
   test("any AI that speaks MCP gets the tools in the folder of a person who joined", async (t) => {
@@ -220,6 +252,8 @@ describe("runthrough join", { concurrency: 1 }, () => {
     const { command, args } = JSON.parse(/```json\n([\s\S]*?)```/.exec(guide)[1]).mcpServers.runthrough;
     assert.deepEqual([command, ...args], ["npx", "-y", address]);
     for (const [line] of guide.matchAll(/^.* mcp add .*$/gm)) assert.ok(line.endsWith(` -- npx -y ${address}`), line);
+    for (const id of ["opencode", "antigravity", "copilot", "muse"]) assert.ok(guide.includes(`\n${connectLine(id)}\n`), id); // The guide, the page and the command say the same.
+    for (const { name } of Object.values(AIS)) assert.ok(guide.includes(name), name);
   });
 
   test("a person with a new Git hears how to set the name and the address", async () => {
@@ -342,9 +376,13 @@ describe("runthrough join", { concurrency: 1 }, () => {
     const { text, code, calls } = await run("ben", ["join", "ana/bad"], ["Ben", "1", "y", "y", "y"]);
     assert.match(text, /entry for Claude Code that can start another program\. Do not start Claude Code in .*bad before/);
     assert.deepEqual([code, calls], [1, []]);
-    const other = await run("ben", ["join", "ana/bad"], ["Ben", "3", "Cursor", "y"]); // Other AIs read this file too.
+    const other = await run("ben", ["join", "ana/bad"], ["Ben", "7", "Cursor", "y"]); // Other AIs read this file too.
     assert.match(other.text, /entry that can start another program\. Do not start Cursor in .*bad before/);
     assert.equal(other.code, 1);
+    program("copilot");
+    const copilot = await run("ben", ["join", "ana/bad"], ["Ben", String(Object.keys(AIS).indexOf("copilot") + 1), "y", "y", "y"]);
+    assert.match(copilot.text, /entry that can start another program\. Do not start GitHub Copilot CLI in .*bad before/);
+    assert.deepEqual([copilot.code, copilot.calls], [1, []]);
   });
 
   test("a program inside the repository never runs, also when npx puts it first", async () => {

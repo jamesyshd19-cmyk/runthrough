@@ -110,7 +110,7 @@
             <p id="join-problem" class="form-problem" role="alert" hidden></p>
             <button type="button" id="join-again" hidden></button>
           </form>
-          <datalist id="agents"><option value="Claude Code"></option><option value="Codex"></option><option value="GitHub Copilot"></option><option value="Grok Build"></option></datalist>
+          <datalist id="agents"></datalist>
         </section>
 
         <!-- Plan: the steps to start, and then all the tasks to read -->
@@ -411,12 +411,8 @@
       </li>
       <li class="on-team">
         <h3>Add Runthrough to your AI</h3>
-        <p class="hint">Run the line for your AI in a terminal, one time. If the join command said that your AI is connected, go to step 2.</p>
-        <dl class="ai-apps">
-          <div><dt>Claude Code</dt><dd class="command"><code id="setup-claude"></code><button type="button" id="copy-claude" aria-label="Copy the command for Claude Code">Copy</button></dd></div>
-          <div><dt>Codex</dt><dd class="command"><code id="setup-codex"></code><button type="button" id="copy-codex" aria-label="Copy the command for Codex">Copy</button></dd></div>
-        </dl>
-        <p class="hint">Do you use a different AI? <a href="https://github.com/jamesyshd19-cmyk/runthrough/blob/main/docs/other-ais.md" target="_blank" rel="noopener">See how to connect it<span class="visually-hidden"> (opens a new tab)</span></a>.</p>
+        <p class="hint">If the join command said that your AI is connected, go to step 2.</p>
+        <div id="setup-ai" class="your-ai"></div>
       </li>
       <li class="on-team">
         <h3>Start your AI in the folder of your project</h3>
@@ -543,10 +539,10 @@
       <h2 id="ai-title">Use your own AI</h2>
       <button type="button" class="close icon icon-close" aria-label="Close"></button>
     </div>
-    <p class="hint">Use the Claude or ChatGPT subscription that you already have. Runthrough never sees your login.</p>
+    <p class="hint">Use the AI that you already pay for, or a free one. Runthrough never sees your login.</p>
     <div class="ai-ways" role="radiogroup" aria-label="How to use it">
       <label><input type="radio" name="ai-way" value="copy" checked> <span>Copy and paste</span></label>
-      <label><input type="radio" name="ai-way" value="connect"> <span>Connect Claude or Codex</span></label>
+      <label><input type="radio" name="ai-way" value="connect"> <span>Connect it once</span></label>
     </div>
 
     <div id="ai-copy-way">
@@ -591,28 +587,15 @@
     </div>
 
     <div id="ai-connect-way" class="ai-connect" hidden>
-      <p class="hint">Works with Claude Desktop, Claude Code and Codex, the coding app that is part of ChatGPT plans. Set it up once on your computer. For Claude or ChatGPT on the web or a phone, use copy and paste.</p>
+      <p class="hint">For an AI on your computer. For Claude or ChatGPT on the web or a phone, use copy and paste.</p>
       <ol class="ai-steps">
         <li>
           <h3>Add Runthrough to your assistant</h3>
-          <dl class="ai-apps">
-            <div>
-              <dt>Claude Desktop</dt>
-              <dd>
-                <a class="button" href="https://runthrough-app.vercel.app/runthrough.mcpb" download>Get the extension</a>
-                <p class="hint">Open the file and select Install. Anthropic has not checked it, so install it only if you trust Runthrough. It is new: <a href="https://github.com/jamesyshd19-cmyk/runthrough/issues" target="_blank" rel="noopener noreferrer">tell us if the install fails<span class="visually-hidden"> (opens a new tab)</span></a>.</p>
-              </dd>
-            </div>
-            <div>
-              <dt>Claude Code</dt>
-              <dd class="command"><code id="ai-command-claude"></code><button type="button" id="ai-copy-claude" aria-label="Copy the Claude Code command">Copy</button></dd>
-            </div>
-            <div>
-              <dt>Codex</dt>
-              <dd class="command"><code id="ai-command-codex"></code><button type="button" id="ai-copy-codex" aria-label="Copy the Codex command">Copy</button></dd>
-            </div>
-          </dl>
-          <p class="hint">Run a command in a terminal. It needs Node.js 22 or newer, and Git.</p>
+          <div id="ai-connect" class="your-ai"></div>
+          <div id="ai-desktop" class="your-ai">
+            <a class="button" href="https://runthrough-app.vercel.app/runthrough.mcpb" download>Get the extension</a>
+            <p class="hint">Open the file and select Install. Anthropic has not checked it, so install it only if you trust Runthrough. It is new: <a href="https://github.com/jamesyshd19-cmyk/runthrough/issues" target="_blank" rel="noopener noreferrer">tell us if the install fails<span class="visually-hidden"> (opens a new tab)</span></a>.</p>
+          </div>
         </li>
         <li>
           <h3>Ask for a plan</h3>
