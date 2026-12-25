@@ -1728,7 +1728,7 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
   for (const first of ["Ana", "Ben"]) test(`work on the open branch of a friend comes to its own branch without the friend's commits, and a merge of both keeps all files, ${first} first`, async () => {
     const { a, b } = await twoTasks();
     await a.git("switch", "-qc", T1);
-    await a.commit("a", "of Ana");
+    const theirs = await a.commit("a", "of Ana");
     await a.git("push", "-q", "-u", "origin", T1);
     await b.startTask(); // Ben looks at the branch of Ana, and forgets the lines of this answer.
     await b.git("fetch", "-q");
@@ -1736,7 +1736,7 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     const commits = [await b.commit("b", "of Ben"), await b.commit("helper", "in no task")];
     const lines = `git switch -c ${T2} --no-track origin/main\ngit cherry-pick ${commits.join(" ")}\ngit push -u origin ${T2}\n`;
     const words = await runLines(b, b.finishTask({}));
-    assert.ok(words.includes(`on ${T1} on this computer: b. This place also has unfinished commits of a teammate, and these lines leave them out. Run:\n${lines}`), words);
+    assert.ok(words.includes(`on ${T1} on this computer: b. This place also has unfinished commits that are not for T2, and these lines leave them out: ${theirs.slice(0, 7)} “Work”. Run:\n${lines}`), words);
     assert.match(words, /If the cherry-pick conflicts, /);
     assert.equal(await onGitHub(b, T2), "b\nbase\nhelper");
     // The branch exists already. Then the new commit goes on top of it.
@@ -1750,6 +1750,30 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     for (const branch of first === "Ana" ? [T1, T2] : [T2, T1]) await a.git("merge", "-q", "--no-ff", "--no-edit", `origin/${branch}`);
     assert.equal(await a.git("ls-files"), "a\nb\nbase\nhelper");
     assert.equal(await a.git("show", "HEAD:b"), "more of Ben");
+  });
+
+  test("unfinished commits of another own task stay out of the lines, and a commit for two tasks is a question without lines", async () => {
+    const { a } = await twoTasks();
+    await a.git("switch", "-qc", T1);
+    const [other, helper] = [await a.commit("a", "not pushed"), await a.commit("helper")];
+    await a.act("release", { task: "T1" });
+    await a.startTask("T3");
+    const commit = await a.commit("c");
+    const words = await runLines(a, a.finishTask({ task: "T3" }));
+    assert.ok(words.includes(`leave them out: ${other.slice(0, 7)} “Work”. Run:\ngit switch -c t3-build-c --no-track origin/main\ngit cherry-pick ${helper} ${commit}\ngit push`), words);
+    assert.equal(await onGitHub(a, "t3-build-c"), "base\nc\nhelper");
+    assert.equal((await a.finishTask({ task: "T3" })).task.state, "done");
+    // One commit for two open tasks.
+    await a.startTask("T1");
+    await a.git("switch", "-q", "main");
+    a.write("a", "for T1");
+    const both = await a.commit("b", "for T2").then(() => a.git("add", "a")).then(() => a.git("commit", "-q", "--amend", "--no-edit")).then(() => a.git("rev-parse", "HEAD"));
+    await a.git("branch", "-D", T1);
+    await assert.rejects(a.finishTask({ task: "T1" }), ({ message }) => {
+      assert.ok(message.includes(`on main on this computer: a. These commits also change files of other open tasks: ${both.slice(0, 7)} (a, b). Do not merge or copy them as they are. Ask the user, and divide each one`), message);
+      assert.doesNotMatch(message, /^git /m);
+      return true;
+    });
   });
 
   test("a branch that has the commits of a friend is made again, and the friend's file stays in the main branch", async () => {
@@ -1796,7 +1820,11 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
         await b.git("push", "-q");
         await assert.rejects(a.git(...line.split(" ").slice(1)), /stale info/);
         assert.equal((await b.git("ls-remote", "origin", T1)).split("\t")[0], theirs);
-        await refused(a.finishTask({}), /also has work that this computer does not have\. Run:\ngit fetch/);
+        const both = `has commits that were removed here (${old.slice(0, 7)}), and newer work on top of them. Ask the user. If the removed commits may come back, run:\ngit fetch origin\ngit merge --no-edit origin/${T1}\ngit push -u origin ${T1}\nIf not, do not run these lines. Ask the person who pushed the newer work, and make the branch right together.`;
+        await assert.rejects(a.finishTask({}), ({ message }) => { assert.ok(message.startsWith(`${start}The branch ${T1} on GitHub ${both}`), message); return true; });
+        // Also without a new commit here, because the team would get the removed one.
+        await a.git("reset", "-q", "--hard", "origin/main");
+        await assert.rejects(a.finishTask({}), ({ message }) => { assert.ok(message.startsWith(`The branch ${T1} on GitHub ${both}`), message); return true; });
         continue;
       }
       await runLines(a, a.finishTask({}));
@@ -2203,6 +2231,9 @@ test("only one clone of the same person wins a simultaneous start", async (t) =>
 test("a Git error gets the right sentence, whatever the names and numbers in it", () => {
   const sshEnd = "\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository exists.";
   const says = (message, ...errors) => { for (const text of errors) assert.match(explain({}, text), message, text); };
+  says(/^GitHub refused this change\. GitHub says: “GH006: Protected branch update failed for refs\/heads\/main\. Changes must be made through a pull request\.”\. Ask the owner/,
+    "remote: error: GH006: Protected branch update failed for refs/heads/main.\nremote: error: Changes must be made through a pull request.\n ! [remote rejected] main -> main (protected branch hook declined)");
+  says(/GitHub says: “Push limit reached\.”/, "remote: Push limit reached for user ana.\n ! [remote rejected] main -> main (pre-receive hook declined)");
   says(/^GitHub refused the access/,
     "fatal: could not read Username for 'https://github.com': terminal prompts disabled",
     "remote: Permission to team/app.git denied to someone.\nfatal: unable to access 'https://github.com/team/app.git/': The requested URL returned error: 403",

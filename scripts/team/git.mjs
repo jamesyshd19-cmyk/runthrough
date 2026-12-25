@@ -76,14 +76,14 @@ export function openRepository(folder) {
 const UNKNOWN = "Git could not do this:";
 
 /** One line of an answer, short, and without a login or a token. An address can have them, for example "https://ana:secret@github.com". */
-const shown = (text) => text.replace(/\/\/[^\s/]*@/g, "//").replace(/\b(gh[pousr]_|github_pat_)\w+/g, "...").replace(/[\p{Cc}\p{Cf}]/gu, "").trim().slice(0, 200).trim();
+const shown = (text) => text.replace(/\/\/[^\s/]*@/g, "//").replace(/\b(gh[pousr]_|github_pat_)\w+/g, "...").replace(/ for user \S*[^\s.,:;]/gi, "").replace(/[\p{Cc}\p{Cf}]/gu, "").trim().slice(0, 200).trim();
 
 /** The reason that GitHub gives itself, in the lines after "remote:". For broken rules, the rule stands in the first line with a "-". */
 function reasonOf(stderr) {
   const lines = [...stderr.matchAll(/^remote:[ \t]*(.*)$/gm)].map(([, text]) => text.replace(/^(error|fatal):\s*/i, "").trim())
     .filter((text) => /[\p{L}\p{N}]/u.test(text) && !/^(Enumerating|Counting|Compressing|Resolving|Total) /.test(text));
   const [first = ""] = lines, rule = /rule violations/i.test(first) && lines.find((text) => /^- /.test(text));
-  return shown(rule ? `${first.replace(/ for refs\/\S*$/, "")}: ${rule.slice(2)}` : first);
+  return shown(rule ? `${first.replace(/ for refs\/\S*$/, "")}: ${rule.slice(2)}` : lines.slice(0, /^GH\d+:/.test(first) ? 2 : 1).join(" ")); // With a number of GitHub, the next line has the real reason.
 }
 
 export function explain(error, stderr) {
@@ -579,21 +579,32 @@ export function openBranches(git) {
     return open;
   }
 
-  /** The branch on GitHub has a version that this computer had before, for example from before an amend. A merge would bring back what the person removed. */
-  const isOld = async (branch, own, ref) => !await isIn(ref, own) && (await git(["log", "--walk-reflogs", "--format=%H", `refs/heads/${branch}`, "--"]).catch(() => "")).split("\n").includes(ref);
+  /** The commits of the branch on GitHub that were the last one of the branch here before, for example before an amend. A merge would bring back what the person removed. */
+  async function removedHere(branch, own, ref) {
+    const missing = (await git(["rev-list", `${own}..${ref}`])).split("\n").filter(Boolean);
+    const before = missing.length ? (await git(["log", "--walk-reflogs", "--format=%H", `refs/heads/${branch}`, "--"]).catch(() => "")).split("\n") : [];
+    return missing.filter((commit) => before.includes(commit));
+  }
 
   /** The lines that bring the own commits of the branch to GitHub. GitHub refuses a push without the newest work of the branch, and a force push would delete that work. */
   async function pushWay(branch, remote, own, ref) {
     const push = `git push -u ${remote} ${branch}`;
     if (!ref || await isIn(ref, own)) return `Run: ${push}`;
+    const removed = await removedHere(branch, own, ref), key = "If a password or key was in it, make a new one: GitHub can still have the old commit.";
     // A pull puts commits of a friend in the reflog too, so only the user can say yes. The line fails if somebody pushed in the meantime.
-    if (await isOld(branch, own, ref)) return [`The branch ${branch} on GitHub has a version that this computer had before. Commits were changed or removed here after the push. Ask the user if the version on GitHub can be replaced. After a yes, run:`,
+    if (removed.includes(ref)) return [`The branch ${branch} on GitHub has a version that this computer had before. Commits were changed or removed here after the push. Ask the user if the version on GitHub can be replaced. After a yes, run:`,
       `git push --force-with-lease=${branch}:${ref} ${remote} ${branch}`,
-      `After a no, merge ${remote}/${branch} into ${branch}, and then push. If a password or key was in it, make a new one: GitHub can still have the old commit.`].join("\n");
+      `After a no, merge ${remote}/${branch} into ${branch}, and then push. ${key}`].join("\n");
     const isOn = await git(["branch", "--show-current"]) === branch;
-    return [`The branch ${branch} on GitHub also has work that this computer does not have. Run:`, ...(isOn ? [] : [`git switch ${branch}`]), `git fetch ${remote}`, `git merge --no-edit ${remote}/${branch}`, push,
+    const lines = [...(isOn ? [] : [`git switch ${branch}`]), `git fetch ${remote}`, `git merge --no-edit ${remote}/${branch}`, push];
+    if (removed.length) return [`The branch ${branch} on GitHub has commits that were removed here (${shorten(removed.map((commit) => commit.slice(0, 7)))}), and newer work on top of them. Ask the user. If the removed commits may come back, run:`, ...lines,
+      `If not, do not run these lines. Ask the person who pushed the newer work, and make the branch right together. ${key}`].join("\n");
+    return [`The branch ${branch} on GitHub also has work that this computer does not have. Run:`, ...lines,
       "If the merge conflicts, keep the work of both, commit, and then push. Do not use a force push: it deletes the other work on GitHub."].join("\n");
   }
+
+  /** The first five of these words. */
+  const shorten = (words) => `${words.slice(0, 5).join(", ")}${words.length > 5 ? ` and ${words.length - 5} more` : ""}`;
 
   const DAY = 86_400;
   /**
@@ -601,7 +612,8 @@ export function openBranches(git) {
    * It looks at the present place of this folder, and with `isEverywhere` also at the other branches here and on GitHub. A commit counts if it changes
    * files of this task and is not in the main branch, in finished work, or on the branch of a teammate's task, also not as the same change or the same file.
    * `ref` and `own` are the commits of the branch on GitHub and here. `others` has the other tasks of the team.
-   * `authors` has the other people who made the commits, and `isMine` is false if this person made none. `picks` has all own commits of a place that also has unfinished commits of a teammate.
+   * `authors` has the other people who made the commits, and `isMine` is false if this person made none. `picks` has the commits of a place that come to the
+   * branch: they change files of this task, or only files that no task names. `left` has the unfinished ones of other tasks, and `unclear` the ones for two tasks.
    */
   async function strays(task, { remote, main: base, there }, { ref = "", own = "", finished = [], others = [], isEverywhere = false }) {
     if (!task.files.length) return []; // Without a place, each commit would count.
@@ -619,11 +631,12 @@ export function openBranches(git) {
       if (commit) head = { commit, isLocal: true, isHead: true, name: "" };
     }
     // An old branch, one of an earlier plan or one that only GitHub has is mostly other work. It counts only with commits from the time of this task.
-    const start = Math.floor((task.startedAt ?? 0) / 1000), taskOf = (name) => others.find(({ branch }) => branch === name);
+    const start = Math.floor((task.startedAt ?? 0) / 1000), taskOf = (name) => others.find(({ branch }) => branch === name), open = others.filter(({ state }) => state !== "done");
     const since = ({ name, isLocal, isHead }) => (isHead || (isLocal && name === mainBranch) ? 0 : !isLocal || taskOf(name) || /^(\d+-)?t\d+(-|$)/.test(name) ? start : start - DAY);
     const rest = isEverywhere ? all.filter((place) => !place.isHead && (place.isLocal || (place.name !== mainBranch && there.has(place.name))) && place.at >= since(place)) : [];
     const safePlaces = [base, ref, own].filter(Boolean), known = finished.map(({ commit }) => commit).filter(Boolean);
-    const places = [...(head ? [head] : []), ...rest.filter(({ isLocal }) => isLocal).slice(0, 100), ...rest.filter(({ isLocal }) => !isLocal).slice(0, 100)]
+    const newest = rest.slice(0, 50);
+    const places = [...(head ? [head] : []), ...newest.filter(({ isLocal }) => isLocal), ...newest.filter(({ isLocal }) => !isLocal)]
       .filter(({ name, commit }, index, list) => name !== task.branch && ![...safePlaces, ...known].includes(commit) && list.findIndex((other) => other.commit === commit) === index);
     if (!places.length) return [];
     const safe = [...safePlaces, ...known, ...others.filter(({ owner }) => owner !== task.owner).map(({ branch }) => there.get(branch)).filter(Boolean)].map((commit) => `^${commit}`);
@@ -643,52 +656,76 @@ export function openBranches(git) {
         commits = commits.filter((commit) => fresh.has(commit));
       }
       if (!commits.length) return null;
-      const changed = await git(["log", "--no-walk", "--format=", "--name-only", "--no-renames", "-z", "--stdin"], { input: [...commits, ...paths].join("\n") + "\n" });
-      let files = [...new Set(changed.split("\0").map((file) => file.replace(/^\n+/, "")).filter(Boolean))];
+      // Everything here that is not finished, the oldest one first, with the files of each commit.
+      const rows = new Map(), names = [tip, ...[...safePlaces, ...known].map((commit) => `^${commit}`)];
+      let row;
+      for (const text of (await git(["log", "--reverse", "--no-merges", "--ignore-missing", "--format=%x01%H%x00%ae%x00%an%x00%s", "--name-only", "--no-renames", "-z", "--stdin"], { input: names.join("\n") + "\n" })).split("\0")) {
+        if (/^\x01[0-9a-f]{40,64}$/.test(text)) rows.set(text.slice(1), row = []);
+        else row?.push(text.replace(/^\n+/, ""));
+      }
+      const filesOf = (commit) => rows.get(commit)?.slice(3).filter(Boolean) ?? [];
       // A branch of another open task of this person can have its own work in the same files.
-      const other = taskOf(name);
-      if (other && other.state !== "done") files = files.filter((file) => !isFileOf(other, file));
+      const home = open.find(({ branch }) => branch === name), isOurs = (file) => isFileOf(task, file) && !(home && isFileOf(home, file));
+      let files = [...new Set(commits.flatMap(filesOf).filter(isOurs))];
       for (const version of files.length ? versions : []) {
         const differs = await between(version, tip);
         files = files.filter((file) => differs.has(file));
       }
       if (!files.length) return null;
       for (const version of safePlaces) if (await isMerged(tip, version)) return null;
-      const people = (await git(["log", "--no-walk", "--format=%ae %an", "--stdin"], { input: commits.join("\n") + "\n" })).split("\n").map((row) => [row.split(" ", 1)[0].toLowerCase(), fileName(row.slice(row.indexOf(" ")))]);
-      const strangers = people.filter(([email]) => me && email !== me), authors = [...new Set(strangers.map(([, name]) => name))];
-      const unfinished = (more) => list(["rev-list", "--reverse"], [tip, ...more], []);
-      const mine = await unfinished(safe), isShared = mine.length < (await unfinished([...safePlaces, ...known].map((commit) => `^${commit}`))).length;
-      // The oldest one first, and no change that the branch has already: Git stops at such a commit.
-      const fresh = isShared ? await list(["rev-list", "--cherry-pick", "--right-only"], [`${own || ref || base}...${tip}`], []) : [];
-      const picks = mine.filter((commit) => fresh.includes(commit));
-      return { ...place, commits, files, authors, isMine: strangers.length < people.length, picks };
+      const people = commits.map((commit) => rows.get(commit) ?? []), strangers = people.filter(([email]) => me && email?.toLowerCase() !== me);
+      const answer = { ...place, commits, files, authors: [...new Set(strangers.map(([, author]) => fileName(author)))], isMine: strangers.length < people.length };
+      // Which commits come to the branch of this task? Not the ones of a teammate, and not a change that the branch has already: Git stops at such a commit.
+      const notTheirs = await list(["rev-list"], [tip, ...safe], []), fresh = await list(["rev-list", "--cherry-pick", "--right-only"], [`${own || ref || base}...${tip}`], []);
+      const pushed = open.filter(({ owner, branch }) => owner === task.owner && there.has(branch)).map(({ branch }) => `^${there.get(branch)}`);
+      const loose = pushed.length ? await list(["rev-list"], [tip, ...safe, ...pushed], []) : notTheirs;
+      const picks = [], left = [], unclear = [];
+      for (const commit of rows.keys()) {
+        const changed = filesOf(commit), isOf = (tasks) => changed.some((file) => !isOurs(file) && tasks.some((other) => isFileOf(other, file)));
+        const note = { commit, title: rows.get(commit)[2], files: changed };
+        if (!changed.length) continue;
+        if (!notTheirs.includes(commit)) left.push(note);
+        else if (!fresh.includes(commit)) continue;
+        else if (changed.some(isOurs)) (isOf(open) ? unclear : picks).push(note);
+        else (isOf(others) || !loose.includes(commit) ? left : picks).push(note);
+      }
+      return { ...answer, picks, left, unclear };
     });
     // A place that has nothing more than another one says nothing new. The present place of the folder comes first.
     const real = found.filter(Boolean), holds = (one, two) => two.commits.every((commit) => one.commits.includes(commit));
-    return real.filter((place, index) => !real.some((other, at) => other !== place && holds(other, place) && (!holds(place, other) || at < index))).sort((one, two) => two.isMine - one.isMine);
+    return real.filter((place, index) => !real.some((other, at) => other !== place && holds(other, place) && (!holds(place, other) || at < index))).sort((one, two) => two.isMine - one.isMine || !!one.unclear.length - !!two.unclear.length);
   }
 
   /** What to do with work that is not on the branch of its task. `isPart` says that the branch has other work already. */
   async function strayWords({ id, branch }, places, { remote, main: base }, { ref, own, isPart = false }) {
     const where = ({ name, isLocal, authors }) => `${!name ? "a commit without a branch on this computer" : `${fileName(name)} ${isLocal ? "on this computer" : "on GitHub"}`}${authors.length ? `, with commits by ${authors.slice(0, 3).join(", ")}` : ""}`;
-    const what = ({ files }) => `${files.slice(0, 5).map(fileName).join(", ")}${files.length > 5 ? ` and ${files.length - 5} more` : ""}`;
+    const what = ({ files }) => shorten(files.map(fileName));
     const target = ({ name, isLocal, commit }) => (!name || !isPlainName(name) ? commit : isLocal ? name : `${remote}/${name}`);
-    // A merge would bring the unfinished commits of a teammate to this branch.
-    const [first, ...more] = places, merge = (place) => (place.picks.length ? `git cherry-pick ${place.picks.join(" ")}` : `git merge --no-edit ${target(place)}`);
+    // A merge would bring the unfinished commits of other tasks to this branch.
+    const [first, ...more] = places, isNew = (place, { commit }) => places.slice(0, places.indexOf(place)).every(({ picks }) => !picks.some((pick) => pick.commit === commit));
+    const merge = (place) => (place.left.length ? `git cherry-pick ${place.picks.filter((pick) => isNew(place, pick)).map(({ commit }) => commit).join(" ")}` : `git merge --no-edit ${target(place)}`);
     const lines = own || ref ? [own ? `git switch ${branch}` : `git switch -c ${branch} --track ${remote}/${branch}`, ...(own && ref && !await isIn(ref, own) ? [`git merge --no-edit ${remote}/${branch}`] : []), merge(first)]
-      : first.picks.length ? [`git switch -c ${branch} --no-track ${base}`, merge(first)]
+      : first.left.length ? [`git switch -c ${branch} --no-track ${base}`, merge(first)]
       : [`git switch -c ${branch}${first.isHead ? "" : ` --no-track ${target(first)}`}`];
     const without = isPart ? "unsaved_ok" : "withoutCode and unsaved_ok";
-    const leaves = first.picks.length ? " This place also has unfinished commits of a teammate, and these lines leave them out." : "";
-    const conflict = first.picks.length ? "If the cherry-pick conflicts, repair the files, add them, run git cherry-pick --continue, and then push. " : own || ref ? "If the merge conflicts, repair the files, commit, and then push. " : "";
-    return [
+    const start = first.isMine ? `${isPart ? `The branch ${branch} does not have all the work on ${id}` : `The work on ${id} is not on its branch ${branch}`}. There are commits with files of ${id} on ${where(first)}: ${what(first)}.`
       // The same person can have a different email on each computer. So this is a question, and not silence.
-      !first.isMine ? `${first.name ? "The branch " : ""}${where(first)}, also changes files of ${id}: ${what(first)}. Ask the user first if this is work on ${id}. If not, finish ${id} again with ${without}${isPart ? "" : ", or push its real work first"}.${leaves} Only after a yes, run:`
-        : `${isPart ? `The branch ${branch} does not have all the work on ${id}` : `The work on ${id} is not on its branch ${branch}`}. There are commits with files of ${id} on ${where(first)}: ${what(first)}.${leaves} Run:`,
+      : `${first.name ? "The branch " : ""}${where(first)}, also changes files of ${id}: ${what(first)}. Ask the user first if this is work on ${id}. If not, finish ${id} again with ${without}${isPart ? "" : ", or push its real work first"}.`;
+    const others = more.length && `There are also commits with files of ${id} on ${more.slice(0, 3).map((place) => `${where(place)}: ${what(place)}`).join("; ")}. Ask the user if they are for ${id} too.`;
+    const end = `After a yes, finish ${id} again with ${without}${isPart ? "" : " if it has no code, or push its real work first"}.`;
+    // No line can divide a commit, and a later commit can need it.
+    const doubt = ({ unclear }) => `These commits also change files of other open tasks: ${unclear.slice(0, 3).map(({ commit, files }) => `${commit.slice(0, 7)} (${shorten(files.map(fileName))})`).join("; ")}${unclear.length > 3 ? ` and ${unclear.length - 3} more` : ""}. Do not merge or copy them as they are. Ask the user, and divide each one: the files of each task go into a commit on the branch of that task.`;
+    if (first.unclear.length) return [`${start} ${doubt(first)}`, `Then push ${branch}, and finish ${id} again, without withoutCode.`, others,
+      first.isMine && `If the commits are not for ${id}, or if nobody needs them, tell the user what is there, and ask. ${end}`].filter(Boolean).join("\n");
+    const leaves = first.left.length ? ` This place also has unfinished commits that are not for ${id}, and these lines leave them out: ${shorten(first.left.map(({ commit, title }) => `${commit.slice(0, 7)} “${fileName(title).slice(0, 60)}”`))}.` : "";
+    const clear = more.slice(0, 3).filter(({ unclear }) => !unclear.length), dark = more.slice(0, 3).filter(({ unclear }) => unclear.length);
+    const conflict = first.left.length ? "If the cherry-pick conflicts, repair the files, add them, run git cherry-pick --continue, and then push. " : own || ref ? "If the merge conflicts, repair the files, commit, and then push. " : "";
+    return [
+      `${start}${leaves} ${first.isMine ? "Run:" : "Only after a yes, run:"}`,
       ...lines, `git push -u ${remote} ${branch}`,
       `${conflict}Then finish ${id} again, without withoutCode.`,
-      more.length && `There are also commits with files of ${id} on ${more.slice(0, 3).map((place) => `${where(place)}: ${what(place)}`).join("; ")}. Ask the user if they are for ${id} too. If yes, run this before the push:\n${more.slice(0, 3).map(merge).join("\n")}`,
-      first.isMine && `If the commits${more.length ? "" : ` on ${where(first)}`} are not for ${id}, or if nobody needs them, do not run these lines. Tell the user what is there, and ask. After a yes, finish ${id} again with ${without}${isPart ? "" : " if it has no code, or push its real work first"}.`,
+      others && [others, ...dark.map(doubt), clear.length && `If yes, run this before the push:\n${clear.map(merge).join("\n")}`].filter(Boolean).join(" "),
+      first.isMine && `If the commits${more.length ? "" : ` on ${where(first)}`} are not for ${id}, or if nobody needs them, do not run these lines. Tell the user what is there, and ask. ${end}`,
     ].filter(Boolean).join("\n");
   }
 
@@ -742,7 +779,7 @@ export function openBranches(git) {
     if (own) {
       const waiting = Number(await git(["rev-list", "--count", `${ref}..${own}`]));
       // Without a new commit, a removed one counts too: the team would get it.
-      if (waiting || (own !== ref && await isOld(task.branch, own, ref))) throw new TeamError(`${waiting ? `${waiting} ${waiting === 1 ? "commit is" : "commits are"} not on GitHub yet. ` : ""}${await pushWay(task.branch, remote, own, ref)}`);
+      if (waiting || (own !== ref && (await removedHere(task.branch, own, ref)).length)) throw new TeamError(`${waiting ? `${waiting} ${waiting === 1 ? "commit is" : "commits are"} not on GitHub yet. ` : ""}${await pushWay(task.branch, remote, own, ref)}`);
     }
     const [lost] = await missing(await missing(earlier, await commitAt(base), finished), ref, finished);
     if (lost) throw new TeamError(`Your branch does not have the finished work of ${lost.id} (${lost.owner}). Run: git merge --no-edit ${lost.commit}`);
