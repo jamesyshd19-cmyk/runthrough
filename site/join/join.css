@@ -82,6 +82,8 @@ details ul { display: grid; gap: .5rem; padding-left: 1.1rem; list-style: disc; 
 .programs td { padding: 0 .75rem 0 0; }
 .programs td:last-child { width: 10rem; padding-right: 0; }
 .programs code { white-space: nowrap; }
+.own label { font-weight: 800; }
+.own select { min-height: 2.75rem; margin-inline: .5rem; padding-inline: 1rem; border: 2px solid var(--ink); border-radius: 99px; color: inherit; background: #fff; font: inherit; font-weight: 700; }
 
 /* One of three. */
 .systems { display: flex; flex-wrap: wrap; min-width: 0; padding: 0; border: 0; }

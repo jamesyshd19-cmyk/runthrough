@@ -5,7 +5,7 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, resolve } from "node:path";
 import { createInterface } from "node:readline";
-import { AIS, entryText } from "../src/ais.js";
+import { AIS } from "../src/ais.js";
 import { OTHER_AIS, joinPage, readRepository, repositoryName } from "../src/invite.js";
 import { NAME_TAKEN, TEAM_LIMITS, TeamError, nextTask } from "../src/team.js";
 import { boardLines, connectWords, filesFor, findProgram, linesIn, packageAddress, readProjectFiles, runProgram, writeProjectFiles } from "./team/connect.mjs";

@@ -120,12 +120,12 @@
                 <tbody>
                   <tr><td><a href="https://nodejs.org/en/download" target="_blank" rel="noopener">Get Node.js<span class="unseen"> (opens a new tab)</span></a> <span>22+</span></td><td><code>node <span>--version</span></code></td></tr>
                   <tr><td><a href="https://git-scm.com" target="_blank" rel="noopener">Get Git<span class="unseen"> (opens a new tab)</span></a></td><td><code>git <span>--version</span></code></td></tr>
-                  <tr><td><a href="https://code.claude.com/docs/en/overview" target="_blank" rel="noopener">Get Claude Code<span class="unseen"> (opens a new tab)</span></a></td><td><code>claude <span>--version</span></code></td></tr>
-                  <tr><td><span>or </span><a href="https://developers.openai.com/codex/cli/" target="_blank" rel="noopener">Get Codex<span class="unseen"> (opens a new tab)</span></a></td><td><code>codex <span>--version</span></code></td></tr>
-                  <tr><td><span>or </span><a href="https://github.com/jamesyshd19-cmyk/runthrough/blob/main/docs/other-ais.md" target="_blank" rel="noopener">another AI<span class="unseen"> (opens a new tab)</span></a></td><td>opencode, Antigravity, Copilot, Muse Code, Grok Build and more</td></tr>
+                  <!-- The script writes this line again for each choice. -->
+                  <tr><td><a id="ai-get" href="https://code.claude.com/docs/en/overview" target="_blank" rel="noopener"><span id="ai-name">Get Claude Code</span><span class="unseen"> (opens a new tab)</span></a></td><td id="ai-check"><code>claude <span>--version</span></code></td></tr>
                 </tbody>
               </table>
-              <p>You use your own AI: Claude Code, Codex, opencode or a different one. It must work in the files on your computer, so Claude or ChatGPT in a browser is not enough.</p>
+              <p class="own"><label for="ai">Your AI</label> <select id="ai" autocomplete="off" aria-describedby="ai-note"></select> <span id="ai-note"></span></p>
+              <p>It must work in the files on your computer, so Claude or ChatGPT in a browser is not enough.</p>
               <p class="act"><button type="button" class="button onward">I have all three</button></p>
               <details>
                 <summary>Something is missing?</summary>

@@ -1,5 +1,6 @@
 // The page behind the link of an invitation, as "npm run build" makes it and as the website gives it.
 import assert from "node:assert/strict";
+import { AIS } from "../src/ais.js";
 import { OTHER_AIS, folderCommand, invitation, joinCommand, joinPage } from "../src/invite.js";
 import { scenario, until } from "./browser.js";
 import { controls } from "./controls.js";
@@ -50,7 +51,7 @@ page("the link of an invitation shows the project, the question of trust and the
   const p = await visit(open, link.hash);
   await title(p, "Join plant-pal.v2");
   assert.match(await p.text("#lead"), /your own AI/);
-  assert.match(await text(p, ".step:nth-child(2)"), /your own AI: Claude Code, Codex or a different one.*no AI of its own/s);
+  assert.match(await text(p, ".step:nth-child(2)"), /Get Claude Code.*Your AI.*It must work in the files on your computer.*no AI of its own/s);
   assert.equal(await p.text("#invited"), "Owner: ana");
   assert.match(await p.text("#care"), /Do you know who sent this link\?.*Continue only if you do.*Its files can tell your AI what to do, or start programs on your computer.*github\.com\/ana\/plant-pal\.v2/s);
   const links = await p.evaluate('["project", "accept"].map((id) => document.getElementById(id)).map(({ href, target, rel }) => [href, target, rel])');
@@ -62,7 +63,11 @@ page("the link of an invitation shows the project, the question of trust and the
   assert.match(await p.text(".step:nth-child(3) .card"), /copies the project to your computer, and lets your AI work in it/); // This part of the warning is open, next to the command.
   assert.equal(await p.visible("#care"), true);
   assert.equal(await text(p, "#folder"), "plant-pal.v2");
-  assert.equal(await p.evaluate(`document.querySelector(".programs tr:last-child a").href`), OTHER_AIS);
+  // One line for the person's own AI. A visitor chooses it, and a different AI gets the guide.
+  const choose = (value) => p.evaluate(`(() => { const choice = document.querySelector("#ai"); choice.value = ${JSON.stringify(value)}; choice.dispatchEvent(new Event("change")); return [document.querySelector("#ai-get").href, (code => code.hidden ? "" : code.textContent)(document.querySelector("#ai-check code")), document.querySelector("#ai-note").textContent]; })()`);
+  for (const [id, { install, program, note = "" }] of Object.entries(AIS)) assert.deepEqual(await choose(id), [install, `${program} --version`, note]);
+  assert.deepEqual(await choose(""), [OTHER_AIS, "", ""]);
+  await choose("claude");
   assert.equal(await p.visible("#incomplete"), false);
   assert.equal(await p.visible("#phone"), false);
   // The title and the preview are the same for all teams, and the server never got the name.

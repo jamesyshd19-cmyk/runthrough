@@ -391,9 +391,9 @@ describe("runthrough join", { concurrency: 1 }, () => {
     const { text, code, calls } = await run("ben", ["join", "ana/bad"], ["Ben", "1", "y", "y", "y"]);
     assert.match(text, /entry for Claude Code that can start another program\. Do not start Claude Code in .*bad before/);
     assert.deepEqual([code, calls], [1, []]);
-    const other = await run("ben", ["join", "ana/bad"], ["Ben", other, "Cursor", "y"]); // Other AIs read this file too.
-    assert.match(other.text, /entry that can start another program\. Do not start Cursor in .*bad before/);
-    assert.equal(other.code, 1);
+    const cursor = await run("ben", ["join", "ana/bad"], ["Ben", other, "Cursor", "y"]); // Other AIs read this file too.
+    assert.match(cursor.text, /entry that can start another program\. Do not start Cursor in .*bad before/);
+    assert.equal(cursor.code, 1);
     program("copilot");
     const copilot = await run("ben", ["join", "ana/bad"], ["Ben", String(Object.keys(AIS).indexOf("copilot") + 1), "y", "y", "y"]);
     assert.match(copilot.text, /entry that can start another program\. Do not start GitHub Copilot CLI in .*bad before/);

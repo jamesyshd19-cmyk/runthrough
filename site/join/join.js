@@ -1,7 +1,8 @@
 // The page behind the link of an invitation. The name of the project is after the "#" in the address, for example
 // "/join/#ana/plant-pal". A browser does not send that part. Anyone can write anything there, so the name must pass
 // the rule of the app before the page shows it, and it goes into the page only as text.
-import { folderCommand, joinCommand, joinPage, readRepository, repositoryName } from "../app/src/invite.js";
+import { AIS } from "../app/src/ais.js";
+import { OTHER_AIS, folderCommand, joinCommand, joinPage, readRepository, repositoryName } from "../app/src/invite.js";
 import { hasNoKeys, sendLink } from "../app/src/phone.js";
 
 const $ = (id) => document.getElementById(id);
@@ -97,6 +98,16 @@ function chooseSystem() {
   $(system).checked = true;
 }
 
+/** The line of the person's own AI in the list of programs. The join command asks for it again, so the page keeps nothing. */
+function chooseAi() {
+  const ai = AIS[$("ai").value];
+  $("ai-name").textContent = ai ? `Get ${ai.name}` : "See how to connect it";
+  $("ai-get").href = ai?.install ?? OTHER_AIS;
+  $("ai-check").firstElementChild.hidden = !ai;
+  if (ai) $("ai-check").firstElementChild.firstChild.data = `${ai.program} `;
+  $("ai-note").textContent = ai?.note ?? "";
+}
+
 /** Copies the text of an element. If the browser does not let it, the text is selected instead. */
 async function copy(source, status, done) {
   status.textContent = "";
@@ -159,5 +170,9 @@ window.addEventListener("hashchange", () => {
   $("title").focus({ preventScroll: true }); // A screen reader says which project it is now.
 });
 
+$("ai").append(...Object.entries(AIS).map(([id, { name }]) => new Option(name, id)), new Option("A different one", ""));
+$("ai").addEventListener("change", chooseAi);
+
 chooseSystem();
+chooseAi();
 draw();
