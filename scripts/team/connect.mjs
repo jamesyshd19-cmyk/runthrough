@@ -1,6 +1,6 @@
 // Connects a person's own AI to Runthrough: with two small files in the team's repository,
 // or with the command of the AI itself. Runthrough never sees a login.
-import { accessSync, constants, lstatSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { accessSync, constants, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { basename, delimiter, dirname, isAbsolute, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -81,10 +81,25 @@ function hasOnlyOurs(folder) {
   return Object.keys(all).join() === "mcpServers" && Object.keys(all.mcpServers).join() === "runthrough";
 }
 
+/** Writes these texts, all or none. With only one of the two files, the AIs of a team would start different versions. */
+function writeAll(folder, texts) {
+  const back = [];
+  for (const [file, text] of texts) {
+    const path = join(folder, file), old = isThere(path) && readFileSync(path);
+    back.push(() => (old ? writeFileSync(path, old) : rmSync(path, { force: true })));
+    try {
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, text);
+    } catch (problem) {
+      for (const undo of back) try { undo(); } catch { /* A file that nobody can write has its old text. */ }
+      throw new TeamError(`Runthrough cannot write ${file} (${problem.code}), so it changed nothing. Check who may write this file and its folder, and run the command again.`);
+    }
+  }
+}
+
 /** Writes the two files. An old entry of ours gets the new command and keeps its version, but with `isUpdate` each entry gets the version `wanted`. Everything else in the files stays. Gives the files that changed. */
 export function writeProjectFiles(folder, wanted = packageAddress(), { isUpdate = false } = {}) {
-  const changed = [];
-  const save = (file, text) => { mkdirSync(dirname(join(folder, file)), { recursive: true }); writeFileSync(join(folder, file), text); changed.push(file); };
+  const texts = [], save = (file, text) => texts.push([file, text]);
   const now = readProjectFiles(folder);
   const address = isUpdate ? wanted : now.addresses[0] ?? wanted; // If one entry is there, the other AI gets the same version.
   for (const [ai, file] of Object.entries(PROJECT_FILES)) {
@@ -108,7 +123,8 @@ export function writeProjectFiles(folder, wanted = packageAddress(), { isUpdate 
     const old = isThere(path) ? readFileSync(path, "utf8").trimEnd() : "";
     save(PROJECT_FILES.codex, `${old}${old ? "\n\n" : ""}${tomlEntry(address)}`);
   }
-  return changed;
+  writeAll(folder, texts);
+  return texts.map(([file]) => file);
 }
 
 /**

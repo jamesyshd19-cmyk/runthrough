@@ -2,13 +2,13 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough, Writable } from "node:stream";
 import { RUNTHROUGH } from "../src/invite.js";
 import { setupCommand } from "../scripts/join.mjs";
-import { readProjectFiles } from "../scripts/team/connect.mjs";
+import { readProjectFiles, writeProjectFiles } from "../scripts/team/connect.mjs";
 
 const root = realpathSync.native(mkdtempSync(join(tmpdir(), "runthrough-setup-")));
 Object.assign(process.env, { GIT_CONFIG_GLOBAL: join(root, "gitconfig"), GIT_CONFIG_NOSYSTEM: "1" });
@@ -53,4 +53,18 @@ test("setup offers nothing if the files name no version, and brings two differen
   const { folder, setup } = project("different", old, own);
   await setup("y\n");
   assert.deepEqual(readProjectFiles(folder).addresses, [own, own]);
+});
+
+test("setup changes both files or none", async () => {
+  const { folder, read, setup } = project("locked", old, old), before = read();
+  chmodSync(join(folder, files[1]), 0o444);
+  await assert.rejects(setup("y\n"), /^Error: Runthrough cannot write \.codex\/config\.toml \((EACCES|EPERM)\), so it changed nothing\. /);
+  assert.deepEqual(read(), before);
+  chmodSync(join(folder, files[1]), 0o644);
+  // A project without the files: the first one goes away again if there is no place for the second one.
+  const empty = join(root, "empty");
+  mkdirSync(empty);
+  writeFileSync(join(empty, ".codex"), "a file, not a folder");
+  assert.throws(() => writeProjectFiles(empty, own), /changed nothing/);
+  assert.equal(existsSync(join(empty, files[0])), false);
 });
