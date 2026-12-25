@@ -1,6 +1,5 @@
 import { randomBytes } from "node:crypto";
 import { once } from "node:events";
-import { createServer } from "node:http";
 import { PlanError } from "../../src/plan.js";
 import { PUBLIC_APP, fromLink, toLink } from "../../src/share.js";
 
@@ -8,6 +7,7 @@ const destinations = new Map();
 const maxLinks = 32;
 let server;
 let host;
+let opening = null; // The server that starts now.
 
 function appUrl() {
   const base = process.env.RUNTHROUGH_URL ?? PUBLIC_APP;
@@ -30,20 +30,24 @@ function redirect(req, res) {
   res.writeHead(302, { Location: location }).end();
 }
 
+/** One server for all links, also if two calls come at the same time. Its module loads slowly, and an AI starts these tools at each new chat, so it loads only here. */
+async function openServer() {
+  const { createServer } = await import("node:http");
+  server = createServer(redirect);
+  try {
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    host = "127.0.0.1:" + server.address().port;
+  } catch {
+    closeLinks();
+    throw new PlanError('Could not open a local port. Try again with link set to "full".');
+  }
+}
+
 export async function planLink(plan, full) {
   const destination = toLink(plan, appUrl());
   if (full) return destination;
-  if (!server) {
-    server = createServer(redirect);
-    try {
-      server.listen(0, "127.0.0.1");
-      await once(server, "listening");
-      host = "127.0.0.1:" + server.address().port;
-    } catch {
-      closeLinks();
-      throw new PlanError('Could not open a local port. Try again with link set to "full".');
-    }
-  }
+  if (!server?.listening) await (opening ??= openServer().finally(() => { opening = null; }));
   const path = "/" + randomBytes(18).toString("base64url");
   if (destinations.size >= maxLinks) destinations.delete(destinations.keys().next().value);
   destinations.set(path, destination);
