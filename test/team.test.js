@@ -1,10 +1,11 @@
 // These tests check the rules for a team in src/team.js.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import {
   absentOf,
-  checkBranch, NAME_TAKEN, TEAM_LIMITS, TeamError, addTask, before, branchOf, checkName, checkSeen, crossings, divide, emptyTeam, findPerson, findTask, finish, hand, helpTasks, inbox,
+  checkBranch, NAME_TAKEN, TEAM_LIMITS, TeamError, addTask, before, branchOf, checkName, checkSeen, crossings, divide, emptyTeam, findPerson, findTask, finish, hand, helpTasks, inbox, isLate,
   join, leave, markSeen, minutesOf, nextTask, openToMerge, packagesOfOthers, placesMeet, readPlace, readTeam, release, removeTask, reopen, say, seenTask, setPlan,
   isAllMerged, nobodyStarted, spareTasks, start, strayFiles, under, waitsFor, weakPoints,
 } from "../src/team.js";
@@ -961,7 +962,7 @@ test("the number of a started task that somebody removed does not come back", ()
 });
 
 test("a division says what is weak: uneven time, many tasks, and people who cannot start", () => {
-  const row = (owner, files, minutes, needs = []) => task({ owner, files: [files], minutes, needs });
+  const row = (owner, files, minutes, needs = []) => task({ owner, files: [files], minutes, needs, details: "GET /api/meals" });
   assert.deepEqual(weakPoints(plan([row("Ana", "a/", 180), row("Ben", "b/", 10), row("Cleo", "c/", 60)])), ["The time is not even: Ana has 180 minutes, and Ben has 10."]);
   assert.deepEqual(weakPoints(plan([row("Ana", "a/", 40), row("Ben", "b/", 40, ["T1"]), row("Cleo", "c/", 40, ["T2"])])), ["Ben and Cleo cannot start at once, because each of their tasks waits for another one."]);
   assert.deepEqual(weakPoints(plan([row("Ana", "a/", 20), row("Ana", "b/", 20), row("Ana", "c/", 20), row("Ben", "d/", 45), row("Cleo", "e/", 60)])), ["Ana has 3 tasks. One or two for each person are easier to follow."]);
@@ -970,6 +971,77 @@ test("a division says what is weak: uneven time, many tasks, and people who cann
   assert.deepEqual(weakPoints(plan([row("Ana", "a/", 60), row("Ben", "b/", 45), row("Cleo", "c/", 50), row("Cleo", "d/", 20, ["T1"])])), []);
   const alone = join(emptyTeam("Garden"), { name: "Ana", agent: "Codex" });
   assert.deepEqual(weakPoints(setPlan(alone, { goal: "g", tasks: [row("Ana", "a/", 60), row("Ana", "b/", 60), row("Ana", "c/", 60)] })), []);
+});
+
+test("a division says when people start at the same time without a word about what they share", () => {
+  const row = (owner, file, more) => task({ owner, files: [file], ...more }), says = (...rows) => weakPoints(plan(rows, teamOf("Ana", "Ben")));
+  assert.deepEqual(says(row("Ana", "a/"), row("Ben", "b/")), ["T1 (Ana) and T2 (Ben) start at the same time, but their details do not say which names they share. If these parts talk to each other, write the same address, field names, units and one example answer into the details of each."]);
+  assert.deepEqual(says(row("Ana", "a/", { details: "GET /api/meals" }), row("Ben", "b/", { details: "GET /api/meals" })), []);
+  assert.doesNotMatch(says(row("Ana", "a/"), row("Ben", "b/", { needs: ["T1"] })).join(), /same time/); // One after the other.
+  assert.deepEqual(says(row("Ana", "a/"), row("Ana", "b/")), []); // One person knows both.
+});
+
+test("finished work shows as ready to merge before the last task is done", () => {
+  const start4 = plan(["Ana", "Ben", "Cleo", "Dan"].map((owner) => task({ owner, files: [`${owner}/`] })), teamOf("Ana", "Ben", "Cleo", "Dan"));
+  let team = start4;
+  for (const [name, id, commit] of [["Ana", "T1", "c1"], ["Ben", "T2", "c2"], ["Cleo", "T3", ""]]) team = finish(start(team, name, id, NOW), name, id, { commit }, NOW);
+  const see = (me, more, now = team) => nextThing({ team: now, me, repository: "ana/meals", next: nextTask(now, me)?.id ?? "", merged: [], ...more }, NOW);
+  const early = see("Cleo");
+  assert.deepEqual([early.title, early.act, early.button], ["Merge what is ready", "merge", "Open T1 on GitHub"]);
+  assert.match(early.hint, /^T1 and T2 have finished work that is not in the main branch\. Merge it in the order on Build, then try the project\./);
+  assert.match(see("Ana", { merged: ["T1"] }).hint, /^T2 has finished work/);
+  assert.match(see("Ana", { inside: ["T1"] }).hint, /^T2 has finished work/);
+  assert.equal(see("Ana", { merged: ["T1", "T2"] }).title, "Your tasks are done");
+  assert.equal(see("Ana", { repository: "" }).act, undefined);
+  assert.equal(see("Dan").title, "Next: Work"); // A person with a task goes on with it.
+  // A person who waits has time for it too.
+  const waiting = finish(start(working(), "Ana", "T1", NOW), "Ana", "T1", { commit: "c1" }, NOW);
+  const later = plan([task({ owner: "Ana" }), task({ owner: "Ben", files: ["b/"] }), task({ owner: "Ana", files: ["c/"], needs: ["T2"] })]);
+  const held = finish(start(later, "Ana", "T1", NOW), "Ana", "T1", { commit: "c1" }, NOW);
+  assert.match(see("Ana", { waits: { T3: ["T2"] } }, held).hint, /Until then, you can merge T1 in the order on Build\./);
+  assert.equal(see("Ben", {}, waiting).title, "Next: Page");
+});
+
+test("a finished task says how it was checked, in the note that each version of Runthrough keeps", async (t) => {
+  const done = (values) => finish(start(working(), "Ana", "T1", NOW), "Ana", "T1", { commit: "a".repeat(40), ...values }, NOW);
+  const noteOf = (values) => findTask(done(values), "T1").note;
+  assert.equal(noteOf({ note: "Port 3000", checked: " npm test,\u0000 12 passed " }), "Port 3000\nChecked: npm test, 12 passed");
+  assert.equal(noteOf({ checked: "not checked, no phone here" }), "Checked: not checked, no phone here");
+  assert.equal(noteOf({ note: "Port 3000" }), "Port 3000"); // From a teammate with an older version.
+  const long = noteOf({ note: "n".repeat(3000), checked: "c".repeat(900) });
+  assert.equal(long.length, TEAM_LIMITS.text);
+  assert.ok(long.endsWith(`\nChecked: ${"c".repeat(TEAM_LIMITS.checked)}`));
+  assert.equal(findTask(reopen(done({ note: "Port 3000", checked: "It runs" }), "T1", "The check failed"), "T1").note, "The check failed");
+
+  // An older version reads the new state, changes it and saves it. Nothing may be lost, also when a newer one reads it again.
+  const team = done({ note: "Port 3000", checked: "npm test, 12 passed" });
+  assert.deepEqual(readTeam(JSON.parse(JSON.stringify(team))), team);
+  let code;
+  try {
+    code = execFileSync("git", ["show", "v0.4.0-alpha.1:src/team.js"], { cwd: new URL("..", import.meta.url), encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  } catch {
+    return t.diagnostic("This copy of the repository has no tag v0.4.0-alpha.1, so the old code did not run.");
+  }
+  const old = await import(`data:text/javascript;base64,${Buffer.from(code).toString("base64")}`);
+  const theirs = old.start(old.readTeam(JSON.parse(JSON.stringify(team))), "Ben", "T2", NOW);
+  assert.deepEqual(readTeam(JSON.parse(JSON.stringify(theirs))), start(team, "Ben", "T2", NOW));
+  // And the other way: a task that an older version finished.
+  const before = old.finish(old.start(old.readTeam(JSON.parse(JSON.stringify(working()))), "Ana", "T1", NOW), "Ana", "T1", { note: "Port 3000" }, NOW);
+  assert.equal(findTask(readTeam(JSON.parse(JSON.stringify(before))), "T1").note, "Port 3000");
+});
+
+test("a task that takes much longer than planned gets other words, and never an alarm", () => {
+  const MINUTE = 60_000, at = (minutes) => NOW + minutes * MINUTE;
+  const late = (planned, minutes, startedAt = NOW) => isLate({ state: "doing", minutes: planned, startedAt }, at(minutes));
+  assert.deepEqual([late(30, 60), late(30, 61), late(5, 25), late(5, 26), late(30, -60), late(30, 90, 0)], [false, true, false, true, false, false]);
+  assert.equal(isLate({ state: "done", minutes: 30, startedAt: NOW }, at(900)), false);
+  const team = start(working(), "Ana", "T1", NOW), one = findTask(team, "T1");
+  assert.deepEqual(taskState({ team }, one, at(150)), { kind: "doing", text: "Working for 2 h 30 min, planned 30 min" });
+  assert.deepEqual(taskState({ team }, one, at(40)), { kind: "doing", text: "Working for 40 min" });
+  const next = (minutes) => nextThing({ team, me: "Ana", next: "T1" }, at(minutes));
+  assert.equal(next(150).hint, "This takes longer than planned. Push what works. Then go on, or ask a teammate for help. Done when: It runs.");
+  assert.equal(next(40).hint, "Your AI has this task. Done when: It runs.");
+  assert.equal(next(150).button, next(40).button);
 });
 
 test("open branches have the order in which they ended, without the merged ones and tasks without code", () => {

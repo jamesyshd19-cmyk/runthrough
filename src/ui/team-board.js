@@ -1,7 +1,7 @@
 // Draws the team: one lane for each person with their tasks, the plan to read, the order to merge, and the messages.
 // Every word here comes from other people and their AIs, so `make` always sets it as text.
 import { repositoryName } from "../invite.js";
-import { isAllMerged, openToMerge } from "../team.js";
+import { openToMerge } from "../team.js";
 import { $, keepFocus, make } from "./dom.js";
 import { marble } from "./marble.js";
 import { paint, teamColours } from "./people.js";
@@ -108,14 +108,14 @@ export function drawBoard(view, onOpen) {
   inMain = new Set(team.tasks.filter(isIn).map(({ id }) => id));
 }
 
-/** When everything is done: which branch comes first. The page of GitHub does the merge. */
+/** As soon as finished work is not in the main branch: which branch comes first. The page of GitHub does the merge. */
 export function drawMerge(view) {
   const { team, merged = [], inside = [], repository } = view, { colours } = everyone(view);
-  const isTime = team.tasks.length > 0 && team.tasks.every((task) => task.state === "done") && !isAllMerged(team, merged);
-  $("team-merge").hidden = !isTime;
-  if (!isTime) return;
+  const open = openToMerge(team, merged, inside);
+  $("team-merge").hidden = !open.length;
+  if (!open.length) return;
   const place = repositoryName(repository);
-  keepFocus(() => $("merge-list").replaceChildren(...openToMerge(team, merged, inside).map((task) => make("li", {}, [
+  keepFocus(() => $("merge-list").replaceChildren(...open.map((task) => make("li", {}, [
     marble(colours.get(task.owner)),
     make("div", {}, [make("b", { text: task.title }), make("code", { text: task.branch })]),
     ...(place && task.branch ? [make("a", { id: `merge-${task.id}`, className: "button", target: "_blank", rel: "noopener", href: `https://github.com/${place}/compare/${task.branch.split("/").map(encodeURIComponent).join("/")}?expand=1` }, [

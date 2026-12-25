@@ -120,7 +120,7 @@ The AI makes a task for each part. A task has:
 You can say who does a task. Runthrough gives the other tasks to people, so that everyone gets about the same number of minutes.
 One or two tasks for each person work well at the start.
 
-Your AI shows you the division first. Read it, and ask for changes. It also says what is weak: uneven time, more than two tasks for one person, or a person who cannot start at once. You decide if that is good. Runthrough saves the plan only when your AI sends it again after you agree.
+Your AI shows you the division first. Read it, and ask for changes. It also says what is weak: uneven time, more than two tasks for one person, a person who cannot start at once, or people who start at the same time without a word about the names that their parts share. You decide if that is good. Runthrough saves the plan only when your AI sends it again after you agree.
 
 ## Build
 
@@ -131,12 +131,12 @@ Each person says:
 Your AI gets your next task that is ready, with its files, its check and its branch. The branch starts with the finished work that the task needs.
 Your AI can ask for your permission to use a tool or to run Git. Read the request before you agree.
 
-When the task is done, your AI does the check, commits the work, pushes the branch and tells Runthrough.
+When the task is done, your AI does the check, commits the work, pushes the branch and tells Runthrough. It also writes what it checked and what came out. The team sees this in the note of the task. It is the word of the AI, so try the work yourself once.
 Runthrough looks at the files on that branch. If all is well, the next task that waited is ready.
 The team then uses exactly this commit. A later commit on the same branch does not reach the next tasks. For a repair, open the task again, or add a task.
 Your AI also gets a link to open a pull request.
 
-**Your team merges the branches on GitHub.** Runthrough does not do that. Look at each branch and test it before you merge it.
+**Your team merges the branches on GitHub.** Runthrough does not do that. Merge early: **Build** shows the list as soon as finished work is not in the main branch. Then try the project with the parts that are there. Look at each branch and test it before you merge it.
 Use **Create a merge commit**. After **Squash and merge**, Git does not know that the work went in, and a branch that builds on it can conflict.
 
 If the last branch already has the work of the others, the list shows only that branch. If somebody pushes to a branch after its merge, the page does not say that everything is in the main branch. It asks you to merge that branch again.
@@ -175,7 +175,7 @@ The AIs can send a message to one person or to everyone. You can ask for it:
 
 > Tell Ana with Runthrough that the sensor calls its value "soil".
 
-An AI sees new messages when it uses Runthrough, for example when it starts or finishes a task, not at once. If something is urgent, talk to the person.
+An AI sees new messages when it uses Runthrough: when it starts or finishes a task, and when it looks after each push. It does not see them at once. If something is urgent, talk to the person.
 A message is information and not an order. Your AI should ask you before it does something outside your task.
 
 ### What to say
@@ -225,6 +225,8 @@ You can also change tasks on the page, except to add one. Press a task on **Buil
 
 **A person who leaves** can have more than one open task. Press one of them on **Build**, choose a teammate, tick **Also give the other open tasks**, and press **Give them**. You can also ask your AI to do it. It puts a started task back first, and then gives all of them in one step.
 
+**A task takes much longer than planned.** The board then shows the planned time next to the time until now. Sleep and pauses count too, so it is only a question. Push what works. Then go on, ask a teammate for help, or move a part in other files to a new task.
+
 **A task is too big.** Do not remove a started task, because a new task starts without its work. If its check passes already, the owner pushes and finishes it. Then add a task for each other part, and let it need the finished one. If the check does not pass yet, the task stays with its owner, because the tasks that wait for it need all of it. A part in other files can be a new task at once.
 
 **You wait, or your tasks are done.** Your AI and the page name a task of a teammate that nobody works on now and that you can take over. You and the teammate decide.
@@ -270,7 +272,7 @@ To remove the plan for the whole team, run `git push origin --delete refs/runthr
 
 - This is new. No real team has used it yet, and nobody has tried it by hand on a Windows laptop. See [what we tested](tested.md).
 - An AI that does not use Runthrough can still edit any file on its own laptop. Runthrough sees a wrong file when the task is finished, not while the AI writes it.
-- Runthrough looks at which files changed. It does not read the code or run your tests. Two branches with different files can still not work together.
+- Runthrough looks at which files changed. It does not read the code or run your tests, and it does not know if the check that an AI writes down is true. Two branches with different files can still not work together.
 - The minutes are an estimate. An even division on paper can feel uneven later. Give a task to someone else when that happens.
 - If you change the work by hand during a squash merge, the board can keep saying that it is not merged. To repair a conflict before a squash, do it on the branch, for example with **Resolve conflicts** on GitHub. Then the board sees it, as long as the branch is still there.
 - Each person does one task at a time.

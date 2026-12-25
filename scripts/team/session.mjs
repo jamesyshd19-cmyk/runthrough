@@ -245,7 +245,7 @@ export function openSession(folder = process.cwd()) {
   }
 
   /** Marks a task as done, after a look at what its branch on GitHub really changed. */
-  async function finishTask({ task: id, note, withoutCode = false, unsaved_ok: unsavedOk = false }) {
+  async function finishTask({ task: id, note, checked, withoutCode = false, unsaved_ok: unsavedOk = false }) {
     const name = await me();
     const { team: read, look } = await both(), old = theTeam(read);
     const wanted = id ? findTask(old, id).id : old.tasks.find((task) => task.state === "doing" && task.owner === findPerson(old, name).name)?.id;
@@ -257,7 +257,7 @@ export function openSession(folder = process.cwd()) {
     const now = Date.now();
     const merged = await mergedCommits(old, { found: look });
     const team = await project.update((current) => {
-      const next = finish(theTeam(current), name, wanted, { note, changed: work.files, commit: work.commit, merged, seen: old }, now);
+      const next = finish(theTeam(current), name, wanted, { note, checked, changed: work.files, commit: work.commit, merged, seen: old }, now);
       // The people whose work waited for this hear it from their own AI.
       const waiting = new Set(next.tasks.filter((item) => item.needs.includes(wanted) && item.owner !== task.owner).map((item) => item.owner));
       return [...waiting].reduce((all, to) => say(all, { from: name, to, task: wanted, text: `${wanted} is done. ${note ?? ""}` }, now), next);

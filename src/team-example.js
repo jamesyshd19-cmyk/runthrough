@@ -20,7 +20,7 @@ export function exampleTeam(now) {
     ],
   });
   team = start(team, "Ben", "T1", at(95));
-  team = finish(team, "Ben", "T1", { note: "Values come as JSON lines: {\"soil\": 42}.", changed: ["sensor/read.py"] }, at(40));
+  team = finish(team, "Ben", "T1", { note: "Values come as JSON lines: {\"soil\": 42}.", checked: "The script ran for one minute and printed 60 values.", changed: ["sensor/read.py"] }, at(40));
   team = start(team, "Ana", "T2", at(70));
   team = start(team, "Chloe", "T3", at(65));
   team = say(team, { from: "Ben", to: "Ana", task: "T2", text: "The sensor calls its value “soil”. Use that name in your code." }, at(38));

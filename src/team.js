@@ -2,7 +2,7 @@
 // Pure functions: each takes the team's project and gives back a new one, or throws a TeamError
 // with a sentence that an agent or a person can act on. Nothing here reads a clock, a file or Git.
 
-export const TEAM_LIMITS = { people: 8, tasks: 60, files: 20, needs: 10, messages: 300, name: 40, title: 120, text: 2000, minutes: 600 };
+export const TEAM_LIMITS = { people: 8, tasks: 60, files: 20, needs: 10, messages: 300, name: 40, title: 120, text: 2000, checked: 500, minutes: 600 };
 const TASK_NUMBER = /^[A-Z][A-Z0-9]{0,5}$/;
 const SMALLEST_TASK = 5;
 const DEFAULT_MINUTES = 30;
@@ -343,6 +343,9 @@ export const nobodyStarted = (team) => team.tasks.every((task) => task.state ===
 /** Who started a task until now. An older Runthrough in the team drops the names. A branch without a start time still says that somebody put the task back. */
 export const startersOf = (task) => (task.branch && !task.starters.length && !task.startedAt ? ["another person"] : task.starters);
 
+/** A started task that takes much longer than planned. Sleep and pauses count too, so this is a question and never a fault. */
+export const isLate = ({ state, startedAt, minutes }, now) => state === "doing" && startedAt > 0 && now - startedAt > Math.max(2 * minutes, minutes + 20) * 60_000;
+
 /** One task at a time, only your own, and only when the work before it is done. */
 export function start(team, name, id, now) {
   const person = findPerson(team, name);
@@ -399,7 +402,16 @@ export function packagesOfOthers(team, id, files = [], merged = []) {
   return strayFiles(team, id, [...new Set([...places, ...files])], merged).taken;
 }
 
-export function finish(team, name, id, { note = "", changed = [], merged = [], commit = "", seen = team }, now) {
+/**
+ * What the next person must know, and under it how the work was checked. It is one text in the field `note`, because
+ * an older Runthrough in the team drops a field that it does not know when it saves. A long note gives way, and not the check.
+ */
+function noteWith(note, checked) {
+  const how = block(checked, TEAM_LIMITS.checked);
+  return how ? block(`${block(note, TEAM_LIMITS.text - how.length - 10)}\nChecked: ${how}`) : block(note);
+}
+
+export function finish(team, name, id, { note = "", checked = "", changed = [], merged = [], commit = "", seen = team }, now) {
   const person = findPerson(team, name);
   const task = findTask(team, id);
   if (!same(task.owner, person.name)) refuse(`${task.id} is ${task.owner}'s task.${task.starters.some((name) => same(name, person.name)) ? ` ${person.name} worked on it before. Do not go on with it. If this folder has work on ${task.id} that is not on GitHub, tell the user to open the Build page and then ${task.id} on it: it shows how to save the work for ${task.owner}. Call team_status for the messages.` : ""}`);
@@ -414,7 +426,7 @@ export function finish(team, name, id, { note = "", changed = [], merged = [], c
   // The look at GitHub takes time. Meanwhile somebody can put the task back or replace the plan. Then the work belongs to another task.
   const old = findTask(seen, task.id);
   if (seen.planned !== team.planned || old.branch !== task.branch || old.startedAt !== task.startedAt) refuse(`Somebody changed ${task.id} or the plan at this moment. Look at team_status, then try again.`);
-  return change(team, task.id, { state: "done", starters: commit ? [person.name] : [], finishedAt: now, commit, note: block(note) });
+  return change(team, task.id, { state: "done", starters: commit ? [person.name] : [], finishedAt: now, commit, note: noteWith(note, checked) });
 }
 
 /** Opens a finished task again, for example when its check failed. */
@@ -498,16 +510,20 @@ export function spareTasks(team, name, merged = []) {
   return team.tasks.filter((task) => task.state === "todo" && !same(task.owner, name) && fits(task)).sort((a, b) => waits(a) - waits(b));
 }
 
-/** What is weak in a division, although no work crosses: uneven time, many tasks for one person, and people who cannot start. People decide if it is good. */
+/** The tasks that people start with at once, if they have no details. The people of these tasks cannot know which names their parts share. */
+const silentTasks = (team) => team.people.flatMap(({ name }) => team.tasks.find((task) => same(task.owner, name) && !task.needs.length) ?? []).filter((task) => !task.details);
+
+/** What is weak in a division, although no work crosses: uneven time, many tasks for one person, people who cannot start, and parts that do not say what they share. People decide if it is good. */
 export function weakPoints(team) {
   const rows = team.people.map(({ name }) => ({ name, minutes: minutesOf(team, name), tasks: team.tasks.filter((task) => same(task.owner, name)) })).filter(({ tasks }) => tasks.length);
   if (team.people.length < 2 || !rows.length) return []; // A person alone has every task. The assistant says that in other words.
   const byTime = [...rows].sort((a, b) => a.minutes - b.minutes), least = byTime[0], most = byTime.at(-1);
-  const many = rows.filter(({ tasks }) => tasks.length > 2), late = rows.filter(({ tasks }) => tasks.every((task) => task.needs.length));
+  const many = rows.filter(({ tasks }) => tasks.length > 2), late = rows.filter(({ tasks }) => tasks.every((task) => task.needs.length)), silent = silentTasks(team);
   return [
     ...(most.minutes - least.minutes >= 30 && most.minutes > least.minutes * 1.5 ? [`The time is not even: ${most.name} has ${most.minutes} minutes, and ${least.name} has ${least.minutes}.`] : []),
     ...(many.length ? [`${list(many.map(({ name, tasks }) => `${name} has ${tasks.length} tasks`))}. One or two for each person are easier to follow.`] : []),
     ...(late.length ? [`${list(late.map(({ name }) => name))} cannot start at once, because each of their tasks waits for another one.`] : []),
+    ...(silent.length > 1 ? [`${list(silent.map(({ id, owner }) => `${id} (${owner})`))} start at the same time, but their details do not say which names they share. If these parts talk to each other, write the same address, field names, units and one example answer into the details of each.`] : []),
   ];
 }
 

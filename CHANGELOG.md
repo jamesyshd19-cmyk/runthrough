@@ -23,6 +23,13 @@ Less waiting:
 - Enter sends a message to your team. Shift and Enter make a new line. On a phone, Enter still makes a new line.
 - When your AI writes the demo, it gets the list of finished tasks. So the demo shows what the team built.
 - “Draft it with your AI” is there until a step has a title, also when the plan has a goal already.
+Fewer surprises between the parts:
+
+- The list of branches to merge shows as soon as finished work is not in the main branch, and not only at the end.
+- Your AI says when people start at the same time and the plan does not say which names their parts share.
+- Your AI looks for messages after each push.
+- A finished task says what was checked and what came out.
+- A task that takes much longer than planned shows its planned time and ways to go on.
 
 ## 0.4.0-alpha.1
 
