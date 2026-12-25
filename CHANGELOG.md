@@ -45,8 +45,9 @@ Fewer collisions:
 - The team can have one deadline, which the AI of everyone knows. Set it on the page **Plan**, or tell your AI. The demo gets it too.
 - Update together. Version 0.4.0-alpha.1 removes the deadline when it saves, and a decision becomes an ordinary message.
 - When your AI cancels a wait, it stops at once.
-- Work on the wrong branch does not get lost. At the end of a task, your AI hears where the work is, and which lines bring it to the right branch.
+- Work on the wrong branch does not get lost. At the end of a task, your AI hears where the work is, and which lines bring it to the right branch. If it is not clear what belongs to the task, it asks you first.
 - If a friend pushed to the same branch, your AI gets the lines that keep the work of both.
+- The lines of `setup` go to the main branch first, so the files do not land on the branch of a task.
 - If the connection stops during a save, Runthrough says that the change can be saved already. So nobody makes the same task two times.
 - If GitHub refuses a save, you see the reason of GitHub.
 

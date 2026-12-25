@@ -96,7 +96,7 @@ On Windows and Linux, only automatic tests check the app. [Tell us](https://gith
 
 ### Connect the AI of everyone at once
 
-This is optional. One person runs `npx --allow-git=root -y github:jamesyshd19-cmyk/runthrough setup plant-pal`. It writes an entry into two files, `.mcp.json` for Claude Code and `.codex/config.toml` for Codex. Look at the files, then push them to your main branch.
+This is optional. One person runs `npx --allow-git=root -y github:jamesyshd19-cmyk/runthrough setup plant-pal`. It writes an entry into two files, `.mcp.json` for Claude Code and `.codex/config.toml` for Codex. Look at the files, then push them to your main branch. Runthrough shows the lines.
 
 After that, each teammate starts their AI in the project. The AI asks if you trust the folder and the server. Look at what it shows, and say yes. Then ask it for the Runthrough team status to see that it is connected. In Claude Code and Codex, `/mcp` shows it too.
 
@@ -222,7 +222,7 @@ Then plan and practise the demo on the same page, under **Demo**. The [guide for
 | A finished task whose branch is not on GitHub | Push the branch |
 | A finished task with files that are not committed | Commit and push them. If they should stay only on your computer, tell your AI |
 | A branch that changed files of another person's task | Undo those changes. Ask the owner to make them, or add a task for them that needs the owner's task. If the changes came with commits of a teammate, do not delete them. Make your branch again from the main branch with only your own commits |
-| Your commits are on a different branch | Runthrough says where they are, and gives the lines that bring them to the right branch |
+| Your commits are on a different branch | Runthrough says where they are, and gives the lines that bring them to the right branch. If it is not clear what belongs to the task, your AI asks you first |
 | A new package (`npm install`), when `package.json` belongs to another person's task | Undo the change, but do not finish without the package. Ask the owner to add it and to finish their task. If the task is done already, add a new task for the file that needs the finished one. Then merge their finished branch into yours |
 
 If a branch changed files that are in no task, or files of a task that it needs, Runthrough accepts it and tells your AI.
@@ -322,7 +322,7 @@ To remove the plan for the whole team, run `git push origin --delete refs/runthr
 | A task "has already been started" | Another chat of yours can be on it. If not, ask your AI to put the task back |
 | "The team's shared project … cannot be read", or each tool gives the same error about one task | First start your AI again, so that it can get a newer Runthrough. If that does not help, somebody changed the shared plan by hand. Ask your team. Then run `git fetch origin refs/runthrough/state`, and after it `git push origin +FETCH_HEAD~1:refs/runthrough/state`. This takes back the last change of the plan. If the error stays, run both lines again |
 | "The branch … has work that is not in the main branch" | Your AI wanted to finish a task without its code. Tell it to finish the task with the branch. If nobody needs that work, delete the branch on GitHub first |
-| A task was merged, "but its branch has newer commits" | Merge the branch again. If nobody needs the commits, delete the branch on GitHub. |
+| "Merged, but newer work is not", or your AI says that a merged branch "has newer commits" | Merge the branch again. If nobody needs the commits, delete the branch on GitHub. |
 | A merge conflict | Runthrough cannot repair it. Fix it with Git or on GitHub, and talk to the owner of the other task |
 
 ## Stop using Runthrough

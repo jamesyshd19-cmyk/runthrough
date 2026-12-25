@@ -778,6 +778,29 @@ describe("runthrough setup", () => {
     if (!isWindows) { assert.match(friend.text, /connects through the team's repository/); assert.deepEqual(friend.calls.map(([name]) => name), ["npx"]); }
   });
 
+  test("on the branch of a task, the lines go to the main branch first", async () => {
+    project("away");
+    git("hub/ana/away.git", "symbolic-ref", "HEAD", "refs/heads/main");
+    git(".", "clone", "-q", "hub/ana/away.git", "made/away-2");
+    const hub = git("made/away-2", "remote", "get-url", "origin");
+    git("made/away-2", "remote", "set-url", "origin", "https://github.com/ana/away.git");
+    git("made/away-2", "switch", "-qc", "t4-server");
+    const { text } = await run("made/away-2", ["setup"], ["y"]);
+    const lines = text.split("\n").map((line) => line.trim()).filter((line) => line.startsWith("git "));
+    assert.deepEqual(lines, ["git switch main", "git pull", "git add .mcp.json .codex/config.toml", 'git commit -m "Connect Runthrough"', "git push"]);
+    git("made/away-2", "remote", "set-url", "origin", hub);
+    for (const line of lines) git("made/away-2", ...line.split(" ").slice(1).map((word) => word.replaceAll('"', "")).filter((word) => word !== "Runthrough"));
+    assert.match(git("hub/ana/away.git", "ls-tree", "-r", "--name-only", "main"), /^\.codex\/config\.toml\n\.mcp\.json\n/);
+    assert.equal(git("hub/ana/away.git", "branch", "--list", "t4-server"), "");
+    // On the main branch, or if Git does not know which one that is.
+    git("made/away-2", "reset", "-q", "--hard", "HEAD~1");
+    git("made/away-2", "remote", "set-url", "origin", "https://github.com/ana/away.git");
+    assert.match((await run("made/away-2", ["setup"], ["y"])).text, /\n\nLook at the files\. Then send them [^]*"\n {2}git add /);
+    git("made/away-2", "clean", "-qfd");
+    git("made/away-2", "symbolic-ref", "--delete", "refs/remotes/origin/HEAD");
+    assert.match((await run("made/away-2", ["setup"], ["y"])).text, /Look at the files\. If you are on a different branch, go to the main branch first\. Then send them [^]*"\n {2}git add /);
+  });
+
   test("nothing of an unknown version runs before the person agrees in the AI", { skip: isWindows && "There, the join command makes an entry of its own" }, async () => {
     // GitHub gives a commit from anyone's copy of Runthrough also under the name of Runthrough itself.
     const strange = `${address}#${"d".repeat(40)}`, servers = { runthrough: { command: "npx", args: [allow, "-y", strange] } };
