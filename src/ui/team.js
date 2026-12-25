@@ -371,13 +371,13 @@ function fillSelect(select, options) {
 
 /** One sentence, one button, and the marble of this person. */
 function drawNow() {
-  const { title, hint = "", act = "", button = "" } = whatNext();
+  const { title, hint = "", act = "", button = "", to = "" } = whatNext();
   if ($("team-act").dataset.act !== act) $("team-copied").textContent = "";
   $("team-verdict").closest(".band-in").classList.toggle("is-loading", isLive && !view && !problem);
   $("team-verdict").textContent = title;
   $("team-hint").textContent = hint;
   $("team-act").textContent = button;
-  $("team-act").dataset.act = act;
+  Object.assign($("team-act").dataset, { act, to });
   $("team-act").hidden = !act;
   $("team-act").classList.toggle("primary", act !== "stopped"); // Work that goes well needs no button.
   $("team-use").hidden = isLive;
@@ -824,7 +824,7 @@ function act() {
     case "demo": openView("demo"); break;
     case "write":
       openView("build");
-      $("say-to").value = nextThing(view, Date.now()).to;
+      $("say-to").value = $("team-act").dataset.to; // The name on the button, also when the next look at the board gives another one.
       saveDraft("say-to");
       $("say-text").focus();
       break;
@@ -878,15 +878,15 @@ function connectForms() {
     event.preventDefault();
     const text = $("say-text").value;
     $("say-status").textContent = "";
-    const about = taskIn(text, view.team.tasks), isDecision = $("say-to").value === DECISION;
-    if (!(await send($("say-form"), "say-problem", { do: "say", text, task: about, ...(isDecision ? { decision: true } : { to: $("say-to").value }) })).ok) return;
+    const to = $("say-to").value, about = taskIn(text, view.team.tasks), isDecision = to === DECISION;
+    if (!(await send($("say-form"), "say-problem", { do: "say", text, task: about, ...(isDecision ? { decision: true } : { to }) })).ok) return;
     // The user may have written more in the meantime. Then these words and their receiver stay as they are on the screen.
     if ($("say-text").value === text) {
       $("say-text").value = "";
       if (isDecision && $("say-to").value === DECISION) $("say-to").value = ""; // The next message is mostly not one.
     }
     ["say-text", "say-to"].forEach(saveDraft);
-    if (!$("say-text").value) writeText(tabStorage, draftKey("say-to"), "");
+    if (!$("say-text").value && $("say-to").value === to) writeText(tabStorage, draftKey("say-to"), "");
     $("say-status").textContent = isDecision ? "Sent. Each AI sees this decision when it starts a task." : about ? `Sent, about ${about}.` : "Sent.";
   });
   $("due-form").addEventListener("submit", (event) => {

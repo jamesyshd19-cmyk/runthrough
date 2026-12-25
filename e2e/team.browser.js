@@ -12,8 +12,8 @@ import { controls } from "./controls.js";
 const root = new URL("../", import.meta.url);
 
 /** The page as the server on a person's computer gives it, and /api/team with the real rules but without Git. `website` gives the public page. */
-function teamServer({ team = null, me = "", merged = [], empty = false, website = false, repository = "team/garden", folder = "garden" } = {}) {
-  const state = { team, me, merged, empty, repository, folder, problem: "", gets: 0, posts: [], work: { isMine: false, isThere: true, isSafe: true, here: "", commands: [] } };
+function teamServer({ team = null, me = "", merged = [], pushed, empty = false, website = false, repository = "team/garden", folder = "garden" } = {}) {
+  const state = { team, me, merged, pushed, empty, repository, folder, problem: "", gets: 0, posts: [], work: { isMine: false, isThere: true, isSafe: true, here: "", commands: [] } };
   const actions = {
     join: ({ name, agent, again }) => { checkName(state.team ?? emptyTeam(), name, { before: state.me, again }); state.team = join(state.team ?? emptyTeam("Garden"), { name, agent }); state.me = name; },
     say: (values) => { state.team = say(state.team, { from: state.me, ...values }, Date.now()); },
@@ -24,7 +24,7 @@ function teamServer({ team = null, me = "", merged = [], empty = false, website 
     due: ({ at }) => { state.team = setDue(state.team, at, Date.now()); },
   };
   const answer = () => state.problem ? { ok: false, problem: state.problem } : {
-    ok: true, me: state.me, repository: state.repository, folder: state.folder, team: state.team, merged: state.merged, empty: state.empty, isPublic: state.isPublic, checkedAt: Date.now(),
+    ok: true, me: state.me, repository: state.repository, folder: state.folder, team: state.team, merged: state.merged, pushed: state.pushed, empty: state.empty, isPublic: state.isPublic, checkedAt: Date.now(),
     waits: Object.fromEntries((state.team?.tasks ?? []).map(task => [task.id, waitsFor(state.team, task)]).filter(([, needs]) => needs.length)),
     next: state.me ? nextTask(state.team, state.me)?.id ?? "" : "",
   };
@@ -1411,6 +1411,20 @@ scenario("a late answer about the work moves no button", async open => {
     }
   }
 }, steady.serve);
+
+const waiting = (() => {
+  let team = ["Ana", "Ben", "Chloe"].reduce((all, name) => join(all, { name, agent: "Codex" }), emptyTeam("Garden"));
+  const row = (title, owner, files, needs = []) => ({ title, owner, files, needs, minutes: 30, done: "It works" });
+  team = setPlan(team, { goal: "Water the plant", tasks: [row("Server", "Ana", ["server/"]), row("Page", "Ben", ["web/"]), row("Slides", "Chloe", ["slides/"], ["T1", "T2"])] });
+  return teamServer({ team: start(team, "Ben", "T2", Date.now()), me: "Chloe", pushed: { T2: 0 } });
+})();
+scenario("the button writes to the person that it names, also when another one becomes more important", async open => {
+  const p = controls(await open());
+  await p.go(p.url);
+  await p.wait("#team-act");
+  const [name, to] = await p.evaluate(`{ const now = Date.now, button = document.querySelector("#team-act"), { textContent } = button; Date.now = () => now() + 46 * 60_000; button.click(); [textContent, document.querySelector("#say-to").value]; }`);
+  assert.deepEqual([name, to], ["Write to Ana", "Ana"]);
+}, waiting.serve);
 
 const leaving = (() => {
   let team = ["Ana", "Ben", "Chloe"].reduce((all, name) => join(all, { name, agent: "Codex" }), emptyTeam("Garden"));
