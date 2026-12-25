@@ -24,7 +24,7 @@ function project(name, claude, codex) {
   mkdirSync(join(folder, ".codex"), { recursive: true });
   execFileSync("git", ["init", "-q"], { cwd: folder });
   execFileSync("git", ["remote", "add", "origin", "https://github.com/ana/plants.git"], { cwd: folder });
-  writeFileSync(join(folder, files[0]), JSON.stringify({ more: 1, mcpServers: { other: { command: "x" }, runthrough: { command: "npx", args: ["--allow-git=root", "-y", claude] } } }));
+  writeFileSync(join(folder, files[0]), JSON.stringify({ more: 1, mcpServers: { other: { command: "x", account: JSON.rawJSON("1234567890123456789"), share: JSON.rawJSON("1.0") }, runthrough: { command: "npx", args: ["--allow-git=root", "-y", claude] } } }));
   writeFileSync(join(folder, files[1]), `model = "m"\r\n\r\n[mcp_servers.runthrough]\r\ncommand = "npx"\r\nargs = ["--allow-git=root", "-y", "${codex}"]\r\nstartup_timeout_sec = 60\r\n\r\n[other]\r\nx = 1\r\n`);
   const read = () => files.map((file) => readFileSync(join(folder, file), "utf8"));
   const setup = async (answer = "") => {
@@ -43,7 +43,7 @@ test("setup brings the version that runs now into the files of the team, after a
   assert.match(await setup("y\n"), /Written: \.mcp\.json and \.codex\/config\.toml[^]*git commit -m "Update Runthrough"[^]*everyone gets the files from the main branch, starts their AI again/);
   assert.deepEqual(readProjectFiles(folder), { claude: "connected", codex: "connected", addresses: [own, own], old: [] });
   const [json, toml] = read();
-  assert.deepEqual(JSON.parse(json), JSON.parse(before[0].replace(old, own)));
+  assert.equal(json.replace(/\s/g, ""), before[0].replace(old, own)); // Also a number with more digits than JavaScript can count.
   assert.equal(toml, before[1].replace(old, own)); // Nothing else moves, also not the ends of the lines.
   assert.match(await setup(), /Nothing changed/);
 });
@@ -80,7 +80,7 @@ test("a full disk cuts no settings of the person", { skip: process.platform === 
   writeFileSync(join(folder, files[1]), `${read()[1]}[notes]\ntext = "${"x".repeat(3000)}"\n`);
   const before = read(), program = `import { writeProjectFiles } from ${JSON.stringify(new URL("../scripts/team/connect.mjs", import.meta.url))}; writeProjectFiles(${JSON.stringify(folder)}, "${own}", { isUpdate: true });`;
   // A file of this program can have only 1 or 2 KB here, as each shell counts it. The first of the two files still fits.
-  const { status, stderr } = spawnSync("sh", ["-c", 'ulimit -f 2; exec "$0" "$@"', process.execPath, "--input-type=module", "-e", program], { encoding: "utf8" });
+  const { status, stderr } = spawnSync("sh", ["-c", 'ulimit -f 2; exec "$NODE" --input-type=module -e "$PROGRAM"'], { encoding: "utf8", env: { ...process.env, NODE: process.execPath, PROGRAM: program } });
   assert.equal(status, 1);
   assert.match(stderr, /cannot write \.codex\/config\.toml \(\w+\)\. Nothing changed\./);
   assert.deepEqual(read(), before);

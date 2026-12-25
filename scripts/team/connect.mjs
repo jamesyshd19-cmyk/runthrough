@@ -129,7 +129,8 @@ export function writeProjectFiles(folder, wanted = packageAddress(), { isUpdate 
   }
   if (!now.claude || now.old.includes("claude") || isUpdate) {
     const path = join(folder, PROJECT_FILES.claude);
-    const old = isThere(path) ? JSON.parse(readFileSync(path, "utf8")) : {};
+    // The other entries stay exactly: a number can have more digits than JavaScript can count.
+    const old = isThere(path) ? JSON.parse(readFileSync(path, "utf8"), (_, value, { source }) => (typeof value === "number" ? JSON.rawJSON(source) : value)) : {};
     const [command, ...args] = startWords(now.claude && !isUpdate ? old.mcpServers.runthrough.args.at(-1) : address);
     save(PROJECT_FILES.claude, `${JSON.stringify({ ...old, mcpServers: { ...old.mcpServers, runthrough: { command, args } } }, null, 2)}\n`);
   }
