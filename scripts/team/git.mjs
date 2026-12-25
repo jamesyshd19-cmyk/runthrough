@@ -104,6 +104,9 @@ export function explain(error, stderr) {
   }
   if (/could not resolve (host|proxy)|unable to access 'https?:|failed to connect|(connection|operation) timed out|connection (refused|reset|closed)|closed by remote host|broken pipe|no route to host|network is (unreachable|down)/i.test(stderr)) return "GitHub cannot be reached. Check the connection, then try again.";
   if (/could not read from remote|access rights/i.test(stderr)) return refused;
+  // A Git command that somebody stopped hard leaves its lock, and then each new one stops at once. The last line of Git does not name the file.
+  const lock = /Unable to create '[^'\n]*?((?:\.git|worktrees)\/[^'\n]+\.lock)': File exists/i.exec(stderr)?.[1];
+  if (lock) return `${UNKNOWN} another Git command works in this folder, or an old one stopped in the middle. Wait one minute, then try again. If it stays and no Git command runs, delete this file: ${shown(lock)}`;
   return `${UNKNOWN} ${reason || shown(stderr.trim().split("\n").at(-1)) || "no reason given"}`;
 }
 
@@ -143,7 +146,8 @@ export function openProject(git) {
     const [remote, known] = await Promise.all([findRemote(git), last.commit || fromBefore()]);
     // No branch has the commits of the project. So Git does not tell GitHub by itself that they are here, and each change would bring the whole history again.
     const tips = known ? [`--negotiation-tip=${known}`, `--negotiation-tip=refs/remotes/${remote}/*`] : [];
-    const get = (here = tips) => git(["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", ...here, remote, REF], { signal }).catch((problem) => {
+    // --no-filter: in a partial clone, the file of the project comes with its commit, and not with one more question.
+    const get = (here = tips) => git(["fetch", "--quiet", "--no-tags", "--no-filter", "--no-write-fetch-head", ...here, remote, REF], { signal }).catch((problem) => {
       if (!here.length || !problem.message.startsWith(UNKNOWN)) throw problem;
       return get([]); // Somebody can have cleaned the folder, and Git stops if it does not find that commit.
     });
@@ -152,14 +156,15 @@ export function openProject(git) {
     if (!found) return keepLast("", null);
     if (found === last.commit) return keepLast(found, last.team); // A commit never changes.
     // The page and the assistant use the same folder. While one of them gets a new project, its commit can be there before its file.
-    const read = () => git(["cat-file", "blob", `${found}:${FILE}`]).catch(() => "");
+    // GIT_NO_LAZY_FETCH: in a partial clone, Git would get a missing commit by itself, and with it the whole history.
+    const read = (env = { GIT_NO_LAZY_FETCH: "1" }) => git(["cat-file", "blob", `${found}:${FILE}`], { env }).catch(() => "");
     let text = await read(), value = null; // The other one can have it already. Then nobody waits for the early question.
     const problem = !text && await early;
     if (!text && early) text = await read();
     if (!text) {
       if (problem instanceof TeamError && !problem.message.startsWith(UNKNOWN)) throw problem; // No connection: a second try would only wait again.
       await get();
-      text = await read();
+      text = await read({});
     }
     try { value = JSON.parse(text); } catch { /* The next line says that nobody can read it. */ }
     return keepLast(found, readTeam(value));

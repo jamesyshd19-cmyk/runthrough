@@ -6,8 +6,9 @@ import { mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
-import { openProject, openRepository } from "../scripts/team/git.mjs";
+import { explain, openProject, openRepository } from "../scripts/team/git.mjs";
 import { openSession } from "../scripts/team/session.mjs";
 
 const root = realpathSync.native(mkdtempSync(join(tmpdir(), "runthrough-small-")));
@@ -24,11 +25,13 @@ async function until(check, message) {
   assert.fail(message);
 }
 
-/** Ana and Ben share a project with some history. `count` gives the objects that came to Ana, also the ones that were there already. */
-async function team(name) {
+/** Ana and Ben share a project with some history. `count` gives the objects that came to Ana, also the ones that were there already. `options` are for the copy of Ana. */
+async function team(name, ...options) {
   const at = (folder) => join(root, name, folder), git = (folder, ...args) => execFileSync("git", args, { cwd: folder, stdio: "pipe", encoding: "utf8" });
   git(root, "init", "-q", "--bare", at("hub.git"));
-  for (const folder of ["ana", "ben"]) git(root, "clone", "-q", at("hub.git"), at(folder));
+  git(at("hub.git"), "config", "uploadpack.allowFilter", "true"); // As on GitHub.
+  git(root, "clone", "-q", ...options, pathToFileURL(at("hub.git")).href, at("ana"));
+  git(root, "clone", "-q", at("hub.git"), at("ben"));
   git(at("ana"), "commit", "-qm", "First", "--allow-empty");
   git(at("ana"), "push", "-q", "origin", "HEAD:main");
   git(at("ana"), "config", "fetch.unpackLimit", "1"); // Each question keeps its own pack, also with objects that are here already.
@@ -65,6 +68,24 @@ test("a change of a teammate brings only this change, also to a program that sta
   // The commit is no branch and no tag, so nobody sees it.
   assert.doesNotMatch(git("log", "--all", "--format=%an"), /Runthrough/);
   assert.doesNotMatch(git("for-each-ref"), /RUNTHROUGH/);
+});
+
+test("a copy that gets its files later brings only the change too", async () => {
+  const { say, count, open } = await team("partial", "--filter=blob:none");
+  const ana = open();
+  await ana.read();
+  for (const text of ["News", "More news"]) {
+    const had = count();
+    await say(text);
+    assert.equal(await ana.read(), text);
+    assert.ok(count() - had <= 4, `${count() - had} objects`);
+  }
+});
+
+test("a lock that an old Git command left has its name in the answer", () => {
+  const text = (path) => explain({}, `fatal: Unable to create '${path}': File exists.\n\nAnother git process seems to be running in this repository, or the lock file may be stale\n`);
+  assert.match(text("/Users/ana/plants/.git/shallow.lock"), /^Git could not do this: another Git command works in this folder, or an old one stopped in the middle\. [^]*delete this file: \.git\/shallow\.lock$/);
+  assert.match(text("C:/Users/ana/plants/.git/refs/remotes/origin/main.lock"), /delete this file: \.git\/refs\/remotes\/origin\/main\.lock$/);
 });
 
 test("after somebody cleaned the folder, the project still comes", async () => {
