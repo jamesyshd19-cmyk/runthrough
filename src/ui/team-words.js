@@ -1,6 +1,6 @@
 // How the board says things: times, states, the next thing for one person, and the words for an AI. No page and no clock here.
 import { repositoryName } from "../invite.js";
-import { fileName, helpTasks, inbox, isAllMerged, isLate, list, nobodyStarted, openToMerge, spareTasks } from "../team.js";
+import { fileName, helpTasks, inbox, isAllMerged, isLate, list, nobodyStarted, openToMerge, quietFor, spareTasks } from "../team.js";
 
 export const count = (number, one, many = `${one}s`) => `${number} ${number === 1 ? one : many}`;
 
@@ -24,6 +24,17 @@ export function checked(at, now) {
   return seconds < 60 ? `Checked ${seconds} s ago` : `Checked ${ago(at, now)}`;
 }
 
+/** The time until the project must be ready, for example "15 h 35 min left". Empty without a deadline. */
+export function dueWords({ dueAt = 0 } = {}, now) {
+  if (!dueAt) return "";
+  const minutes = Math.floor((dueAt - now) / 60_000);
+  if (minutes < 0) return "The time is over";
+  return minutes < 1 ? "Less than 1 min left" : minutes < 48 * 60 ? `${duration(minutes)} left` : `${Math.floor(minutes / 1440)} days left`;
+}
+
+/** The end of "Working for 20 min". Without an answer of GitHub, it says nothing. */
+export const pushWords = (at, now) => (at === undefined ? "" : at ? `, last push ${ago(at, now)}` : ", nothing pushed yet");
+
 /** What a person gives to their AI. The tool in the AI divides the plan, and the page does not. */
 export const planWords = (plan) => [
   "Here is our plan. Divide it for the team with Runthrough.",
@@ -38,12 +49,12 @@ const withOwners = (team, ids) => list(ids.map((id) => {
 }));
 
 /** The state of a task in words. `kind` is for the look. */
-export function stateOf({ team, merged = [], newer = [], waits = {} }, task, now) {
+export function stateOf({ team, merged = [], newer = [], waits = {}, pushed = {} }, task, now) {
   if (newer.includes(task.id)) return { kind: "done", text: "Merged, but newer work is not" };
   if (task.state === "done") return merged.includes(task.id) ? { kind: "done", text: "Done and merged" } : { kind: "done", text: task.commit ? "Done" : "Done, no code" };
   if (task.state === "doing") {
     const minutes = Math.floor((now - task.startedAt) / 60_000);
-    return { kind: "doing", text: !task.startedAt || minutes < 1 ? "Working, just started" : `Working for ${duration(minutes)}${isLate(task, now) ? `, planned ${duration(task.minutes)}` : ""}` };
+    return { kind: "doing", text: !task.startedAt || minutes < 1 ? "Working, just started" : `Working for ${duration(minutes)}${isLate(task, now) ? `, planned ${duration(task.minutes)}` : ""}${pushWords(pushed[task.id], now)}` };
   }
   if (waits[task.id]?.length) return { kind: "waits", text: `Waits for ${withOwners(team, waits[task.id])}` };
   return { kind: "ready", text: "Ready to start" };
@@ -73,14 +84,15 @@ export function nextThing(view, now) {
   }
   const open = openToMerge(team, view.merged, view.inside), names = list(open.map((item) => item.id));
   const take = (item) => `Nobody works on “${item.title}” now. ${item.owner} can open it here and give it to you.`;
-  const [help] = helpTasks(team, me, view.merged);
+  const [help] = helpTasks(team, me, view.merged, now);
   const more = help ? ` ${take(help)}` : "";
   // A task can also wait for another task of the same person. This is the one that only friends keep closed.
   const blockers = (item) => team.tasks.filter(({ id, owner }) => owner !== me && waits[item.id]?.includes(id));
   const waiting = mine.find((item) => blockers(item).length && blockers(item).length === waits[item.id].length);
   if (waiting) {
-    const first = blockers(waiting);
-    return { title: `You wait for ${list([...new Set(first.map((item) => item.owner))])}`, hint: `${list(first.map((item) => `“${item.title}”`))} must be done first. Then you can start “${waiting.title}”.${open.length ? ` Until then, you can merge ${names} in the order on Build.` : ""}${more}`, act: "write", to: first[0].owner, button: `Write to ${first[0].owner}` };
+    const first = blockers(waiting), still = first.find((item) => quietFor(item, view.pushed, now));
+    const then = still ? `No new work on GitHub for ${duration(quietFor(still, view.pushed, now))}. Ask ${still.owner} if the AI stopped.` : `Then you can start “${waiting.title}”.`;
+    return { title: `You wait for ${list([...new Set(first.map((item) => item.owner))])}`, hint: `${list(first.map((item) => `“${item.title}”`))} must be done first. ${then}${open.length ? ` Until then, you can merge ${names} in the order on Build.` : ""}${more}`, act: "write", to: (still ?? first[0]).owner, button: `Write to ${(still ?? first[0]).owner}` };
   }
   if (mine.length && open.length) return { title: "Merge what is ready", hint: `${names} ${open.length === 1 ? "has" : "have"} finished work that is not in the main branch. Merge it in the order on Build, then try the project.${more}`, ...(repositoryName(view.repository) && open[0].branch && { act: "merge", button: `Open ${open[0].id} on GitHub` }) };
   if (mine.length) return { title: "Your tasks are done", hint: `${count(team.tasks.filter((item) => item.state !== "done").length, "task")} of the team ${team.tasks.filter((item) => item.state !== "done").length === 1 ? "is" : "are"} still open.${more}` };

@@ -26,8 +26,8 @@ function plain(name, what) {
 }
 
 /** The commit of exactly this ref. Git also lists longer names that end the same way. */
-async function findRef(git, remote, ref) {
-  const row = (await git(["ls-remote", remote, ref])).split("\n").map((text) => text.split(/\s+/)).find(([, name]) => name === ref);
+async function findRef(git, remote, ref, options) {
+  const row = (await git(["ls-remote", remote, ref], options)).split("\n").map((text) => text.split(/\s+/)).find(([, name]) => name === ref);
   return row?.[0] ?? "";
 }
 
@@ -44,20 +44,20 @@ export function openRepository(folder) {
       resolve(!error && stdout.startsWith("/") && existsSync(real) ? real : "git");
     });
   });
-  async function git(args, { input = "", env = {}, ok = false } = {}) {
+  async function git(args, { input = "", env = {}, ok = false, signal } = {}) {
     const name = await (program ??= findProgram());
     return new Promise((resolve, reject) => {
       // windowsHide: without it, each Git command can show a black window for a moment on Windows.
       // GCM_INTERACTIVE: the login helper of Git must not open its own window each time that the board looks at GitHub.
       const child = execFile(name, [...steady, ...args], {
-        cwd: folder, timeout: 30_000, maxBuffer: 16 * 1024 * 1024, windowsHide: true,
+        cwd: folder, timeout: 30_000, signal, maxBuffer: 16 * 1024 * 1024, windowsHide: true,
         env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never", LC_ALL: "C", ...env },
       }, (error, stdout, stderr) => {
         if (!error) return resolve(ok ? true : stdout.replace(/\n$/, ""));
         // An update of Git can take the real program away while this one runs.
         if (error.code === "ENOENT" && name !== "git" && !existsSync(name)) {
           program = "git";
-          return resolve(git(args, { input, env, ok }));
+          return resolve(git(args, { input, env, ok, signal }));
         }
         if (error.code !== 1 && error.code !== 129) git.troubles += 1; // 1 is a clear "no", and 129 is an option that an old Git does not know.
         if (ok) return resolve(false);
@@ -104,16 +104,17 @@ export function openProject(git) {
   let last = { at: 0 }; // The project that this program got from GitHub or saved there last.
   const keepLast = (commit, team) => { last = { commit, team, at: Date.now() }; return last; };
 
-  async function newest() {
+  /** `signal` stops the question to GitHub, for a person who does not wait any more. */
+  async function newest({ signal } = {}) {
     const remote = await findRemote(git);
-    const found = await findRef(git, remote, REF);
+    const found = await findRef(git, remote, REF, { signal });
     if (!found) return keepLast("", null);
     if (found === last.commit) return keepLast(found, last.team); // A commit never changes.
     // The page and the assistant use the same folder. While one of them gets a new project, its commit can be there before its file.
     const read = () => git(["cat-file", "blob", `${found}:${FILE}`]).catch(() => "");
     let text = await read(), value = null;
     if (!text) {
-      await git(["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", remote, REF]);
+      await git(["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", remote, REF], { signal });
       text = await read();
     }
     try { value = JSON.parse(text); } catch { /* The next line says that nobody can read it. */ }
@@ -171,7 +172,7 @@ export function openProject(git) {
     throw new TeamError("The team changes the project very often at this moment. Try again.");
   }
 
-  return { read: async () => (await newest()).team, update };
+  return { read: async (options) => (await newest(options)).team, update };
 }
 
 // ---------- The code on the branches ----------
@@ -637,6 +638,21 @@ export function openBranches(git) {
     return open.filter((task, index) => !needed.includes(tips[index]) || tips.indexOf(tips[index]) !== index);
   }
 
+  /**
+   * The time of the newest own commit on the branch of each task at this look, and 0 if there is none. `finished` are the commits that a
+   * branch can have from its start. A task without an answer is not in it. It asks only this computer, and one time for each new commit.
+   */
+  async function lastPush(tasks, { there, tip }, finished) {
+    const from = [tip, ...finished].filter(Boolean);
+    const rows = await Promise.all(tasks.map(async ({ id, branch }) => {
+      const now = there.get(branch);
+      if (!now) return [id, 0];
+      // A merge brings work of others, and Git makes it at the start too.
+      return [id, await remember(`push ${now} ${from}`, async () => Number(await git(["log", "--ignore-missing", "--no-merges", "--max-count=1", "--format=%ct", now, "--not", ...from])) * 1000).catch(() => undefined)];
+    }));
+    return Object.fromEntries(rows.filter(([, at]) => at !== undefined));
+  }
+
   /** Which of these branches are on GitHub. */
   const pushed = async (names) => {
     if (!names.length) return [];
@@ -651,7 +667,7 @@ export function openBranches(git) {
   /** The name of the main branch on GitHub. */
   const mainName = async () => main ?? (await refresh(), main ?? "main");
 
-  return { look, check, startCommands, unsaved, pushedWork, noWork, onlyHere, merged, within, newer, inside, pushed, filesNamed, mainName };
+  return { look, check, startCommands, unsaved, pushedWork, noWork, onlyHere, merged, within, newer, inside, lastPush, pushed, filesNamed, mainName };
 }
 
 /** The "owner/name" of a repository on GitHub, or "". Never contains a login from the address. */

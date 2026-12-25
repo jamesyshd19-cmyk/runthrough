@@ -2,13 +2,20 @@
 // The assistant's tools and the page on this computer both use it, so they always agree.
 import { createHash } from "node:crypto";
 import { basename } from "node:path";
+import { setTimeout as pause } from "node:timers/promises";
 import {
-  TeamError, addTask, checkBranch, checkName, checkSeen, findPerson, findTask, finish, hand, isAllMerged, isFileOf, join, leave, list, nextTask, isPackageFile, numbersOf, packagesOfOthers, release, removeTask, reopen, say, setPlan, start, startersOf, strayFiles, under, waitsFor,
+  TeamError, addTask, checkBranch, checkName, checkSeen, findPerson, findTask, finish, hand, isAllMerged, isFileOf, join, leave, list, nextTask, isPackageFile, numbersOf, packagesOfOthers, release, removeTask, reopen, say, setDue, setPlan, start, startersOf, strayFiles, under, waitsFor,
 } from "../../src/team.js";
 import { folderWord, linesTo } from "./connect.mjs";
 import { findRemote, openBranches, openProject, openRepository, repositoryOf } from "./git.mjs";
 
 const ME = "runthrough.me";
+
+/** A time as people in the team read it, with the difference to UTC, for example "2026-12-25 14:00 (UTC-05:00)". */
+function clock(at) {
+  const ahead = -new Date(at).getTimezoneOffset(), two = (number) => String(number).padStart(2, "0"), far = Math.abs(ahead);
+  return `${new Date(at + ahead * 60_000).toISOString().slice(0, 16).replace("T", " ")} (UTC${ahead < 0 ? "-" : "+"}${two(Math.floor(far / 60))}:${two(far % 60)})`;
+}
 
 export function openSession(folder = process.cwd()) {
   const git = openRepository(folder);
@@ -54,16 +61,16 @@ export function openSession(folder = process.cwd()) {
   let hasFinished = false;
   const readAll = async () => (hasFinished ? both() : { team: await project.read() });
 
-  /** All that the board needs. `maxAge` allows an older answer about merges. `merged` has the finished tasks whose work is in the main branch, and `newer` the ones that would be there too, but with newer work on the branch. `inside` has the open ones that come with the branch of another open task. `empty` is true when nobody can start yet. `folder` is the name of this copy for a command, and it can be different from the name on GitHub. */
+  /** All that the board needs. `maxAge` allows an older answer about merges. `merged` has the finished tasks whose work is in the main branch, and `newer` the ones that would be there too, but with newer work on the branch. `inside` has the open ones that come with the branch of another open task. `pushed` has the time of the last own commit on GitHub for tasks in work, if this copy knows the branches. `empty` is true when nobody can start yet. `folder` is the name of this copy for a command, and it can be different from the name on GitHub. */
   async function view(known, { maxAge = 0 } = {}) {
     const { team, look } = known || maxAge ? { team: known ?? await project.read() } : await readAll();
     const name = await who();
     const remote = await findRemote(git), address = await git(["remote", "get-url", remote]);
     const isMember = Boolean(team?.people.some((person) => person.name === name));
-    const [{ merged, newer, inside }, empty, inThisFolder] = await Promise.all([mergedTasks(team, { maxAge, found: look }), isEmpty(), nameOfFolder()]);
+    const [{ merged, newer, inside, pushed }, empty, inThisFolder] = await Promise.all([mergedTasks(team, { maxAge, found: look }), isEmpty(), nameOfFolder()]);
     return {
       me: isMember ? name : "", repository: repositoryOf(address), folder: inThisFolder, team,
-      merged, newer, inside, empty, main: team && isAllMerged(team, merged) ? await branches.mainName() : "",
+      merged, newer, inside, pushed, empty, main: team && isAllMerged(team, merged) ? await branches.mainName() : "",
       waits: Object.fromEntries((team?.tasks ?? []).map((task) => [task.id, waitsFor(team, task)]).filter(([, needs]) => needs.length)),
       next: team && isMember ? nextTask(team, name)?.id ?? "" : "",
       checkedAt: Date.now(),
@@ -83,11 +90,15 @@ export function openSession(folder = process.cwd()) {
 
   async function mergedTasks(team, options) {
     const all = finished(team);
-    if (!all.length) return { merged: [], newer: [], inside: [] };
+    // Without finished work or work that goes on, no branch says anything, and this is no reason to ask GitHub.
+    if (!all.length && !team?.tasks.some((task) => task.state === "doing" && task.branch)) return { merged: [], newer: [], inside: [], pushed: {} };
     const { commits, seen } = await lookFor(all, options), isIn = (task) => commits.includes(task.commit);
     const newer = await branches.newer(all.filter(isIn), seen), merged = all.filter((task) => isIn(task) && !newer.includes(task));
     const inside = await branches.inside(all.filter((task) => !merged.includes(task)), seen);
-    return Object.fromEntries(Object.entries({ merged, newer, inside }).map(([name, tasks]) => [name, tasks.map(({ id }) => id)]));
+    const doing = team.tasks.filter((task) => task.state === "doing"), times = await branches.lastPush(doing, seen, all.map((task) => task.commit));
+    // Work from before the start, for example of the person who had the task first, is no sign that this one goes on. Git knows only whole seconds.
+    const pushed = Object.fromEntries(doing.filter(({ id }) => id in times).map(({ id, startedAt }) => [id, times[id] + 1000 > startedAt ? times[id] : 0]));
+    return { pushed, ...Object.fromEntries(Object.entries({ merged, newer, inside }).map(([name, tasks]) => [name, tasks.map(({ id }) => id)])) };
   }
 
   async function mergedNow() {
@@ -98,8 +109,8 @@ export function openSession(folder = process.cwd()) {
 
   /** The division that a plan would give now, with a code for exactly this division in exactly this team and its present plan. */
   function dividePlan(team, plan) {
-    const next = setPlan(theTeam(team), plan);
-    const code = createHash("sha256").update(JSON.stringify([team.tasks, next.planned, next.people.map((person) => person.name), next.name, next.goal, next.tasks])).digest("hex").slice(0, 8);
+    const next = setDue(setPlan(theTeam(team), plan), plan.dueAt ?? team.dueAt, Date.now());
+    const code = createHash("sha256").update(JSON.stringify([team.tasks, next.planned, next.people.map((person) => person.name), next.name, next.goal, next.tasks, next.dueAt])).digest("hex").slice(0, 8);
     const renamed = numbersOf(plan.tasks).map((was, index) => [was, next.tasks[index].id]).filter(([was, id]) => was !== id);
     return { team: next, code, replaces: theTeam(team).tasks.length, old: team.tasks.filter((task) => task.branch), renamed };
   }
@@ -112,7 +123,8 @@ export function openSession(folder = process.cwd()) {
     return project.update((team) => {
       const now = dividePlan(team, plan);
       if (now.code !== code) throw new TeamError("This is not the division that the user agreed to. The team or the plan changed. Call plan_work without division, and show the new division to the user.");
-      if (!now.old.length) return now.team;
+      const told = tellDue(team, now.team, from, at);
+      if (!now.old.length) return told;
       // A message has a limit, so a long list goes into more than one. No branch may get lost.
       const isThere = (task) => onGitHub.includes(task.branch), isIn = (task) => merged.includes(task.commit), gone = now.old.filter((task) => !isThere(task));
       const parts = (start, tasks) => Array.from({ length: Math.ceil(tasks.length / 10) }, (_, index) => `${start} ${tasks.slice(index * 10, index * 10 + 10).map((task) => `${task.branch} (${task.id}, ${task.owner})`).join(", ")}.`);
@@ -122,13 +134,17 @@ export function openSession(folder = process.cwd()) {
         ...parts("These old branches are gone, but their finished work is in the main branch:", gone.filter(isIn)),
         ...parts("These old branches are gone from GitHub, and Runthrough does not see their finished work in the main branch. Look there first. If it is missing, ask that person to push the branch again:", gone.filter((task) => task.commit && !isIn(task))),
         ...parts("These old branches are not on GitHub. If there is work on them, it is only on the computer of that person:", gone.filter((task) => !task.commit)),
-      ].reduce((all, text) => say(all, { from, text }, at), now.team);
+      ].reduce((all, text) => say(all, { from, text }, at), told);
     }, "Plan the work");
   }
 
   /** Tells the people of a task what somebody else did with it. Otherwise their AI only sees that it changed, and not why. */
   const tell = (team, from, people, task, text, at) => [...new Set(people)].filter((to) => to && to !== from && team.people.some((person) => person.name === to))
     .reduce((all, to) => say(all, { from, to, task, text }, at), team);
+
+  /** A new deadline goes to everyone as a message too. An older Runthrough removes the deadline when it saves, but it keeps the messages. */
+  const tellDue = (old, team, from, at) => (team.dueAt === old.dueAt ? team
+    : say(team, { from, text: team.dueAt ? `The project is due on ${clock(team.dueAt)}.` : "The project has no deadline any more." }, at));
 
   /** For a person who worked on this task and lost it. Their last work can still be only on their computer. */
   const SAVE_IT = (id) => `If you have work on ${id} that is not on GitHub, save it now: open the Build page, and then ${id} on it. It shows how, also without an AI.`;
@@ -203,6 +219,14 @@ export function openSession(folder = process.cwd()) {
         return tell(reopen(old, id, note, merged), from, [owner], id, `${id} is open again. ${note}`, at);
       }, "Open a task again");
     },
+    /** `at` is a time in milliseconds, and 0 takes the deadline away. */
+    async due({ at }) {
+      const from = await me(), now = Date.now();
+      return project.update((old) => {
+        const next = setDue(theTeam(old), at, now);
+        return next === old ? old : tellDue(old, next, from, now);
+      }, "Set the deadline");
+    },
     say: async ({ to, text, task }) => { const from = await me(); const at = Date.now(); return project.update((team) => say(theTeam(team), { from, to, text, task }, at), "Send a message"); },
   };
 
@@ -242,6 +266,34 @@ export function openSession(folder = process.cwd()) {
     const commands = await branches.startCommands(task, under(team, wanted), finished(team), look);
     const packages = packagesOfOthers(team, wanted, await branches.filesNamed(isPackageFile), await mergedCommits(team, { found: look }));
     return { team, task, again, before: earlier(team, task), packages, ...commands };
+  }
+
+  /**
+   * Looks at the shared project until `isIt` is true for it, for at most `limit` milliseconds. It ends at once when `signal` says so.
+   * Bad Wi-Fi does not end it. `team` is the last project that it got, and `problem` says why the last look gave none.
+   */
+  async function waitUntil(isIt, { every, limit, signal }) {
+    const stop = new AbortController(), end = () => stop.abort(), timer = setTimeout(end, limit);
+    signal?.addEventListener("abort", end);
+    if (signal?.aborted) end();
+    let team = null, problem = "";
+    try {
+      while (!stop.signal.aborted) {
+        const answer = await project.read({ signal: stop.signal }).then((found) => ({ found }), (error) => ({ error }));
+        if (stop.signal.aborted) break;
+        if (answer.error && !(answer.error instanceof TeamError)) throw answer.error;
+        problem = answer.error?.message ?? "";
+        if (!problem) {
+          team = theTeam(answer.found);
+          if (isIt(team)) return { team, isIt: true, problem };
+        }
+        await pause(every, undefined, { signal: stop.signal }).catch(() => {});
+      }
+      return { team, isIt: false, problem };
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", end);
+    }
   }
 
   /** Marks a task as done, after a look at what its branch on GitHub really changed. */
@@ -294,7 +346,7 @@ export function openSession(folder = process.cwd()) {
   }
 
   return {
-    me, view, work, onlyHere: branches.onlyHere, startTask, finishTask, savePlan,
+    me, view, work, onlyHere: branches.onlyHere, startTask, finishTask, savePlan, waitUntil,
     async previewPlan(plan) {
       await me();
       const { team: read, look } = await both(), team = theTeam(read);

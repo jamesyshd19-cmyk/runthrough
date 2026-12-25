@@ -6,10 +6,10 @@ import { readFileSync } from "node:fs";
 import {
   absentOf,
   checkBranch, NAME_TAKEN, TEAM_LIMITS, TeamError, addTask, before, branchOf, checkName, checkSeen, crossings, divide, emptyTeam, findPerson, findTask, finish, hand, helpTasks, inbox, isLate,
-  join, leave, markSeen, minutesOf, nextTask, openToMerge, packagesOfOthers, placesMeet, readPlace, readTeam, release, removeTask, reopen, say, seenTask, setPlan,
-  isAllMerged, nobodyStarted, spareTasks, start, strayFiles, under, waitsFor, weakPoints,
+  join, leave, markSeen, minutesOf, nextTask, openToMerge, packagesOfOthers, placesMeet, quietFor, readPlace, readTeam, release, removeTask, reopen, say, seenTask, setDue, setPlan,
+  isAllMerged, nobodyStarted, spareTasks, start, strayFiles, under, waitsFor, weakPoints, worthWaiting,
 } from "../src/team.js";
-import { aloneNote, nextThing, stateOf as taskState, taskIn } from "../src/ui/team-words.js";
+import { aloneNote, dueWords, nextThing, stateOf as taskState, taskIn } from "../src/ui/team-words.js";
 
 const NOW = 1_000_000;
 
@@ -932,6 +932,66 @@ test("a person who waits or is finished can help with a ready task that is free 
   team = start(team, "Ana", "T1", NOW);
   assert.deepEqual(helpTasks(team, "Ben").map(({ id }) => id), ["T3", "T4"]);
   assert.deepEqual(helpTasks(team, "Cleo").map(({ id }) => id), ["T4"]); // T2 still waits.
+});
+
+test("a task that became ready a moment ago belongs to its owner first, if they have time", () => {
+  const MINUTE = 60_000, base = plan([task({ owner: "Ana" }), task({ owner: "Ben", files: ["b/"], needs: ["T1"] }), task({ owner: "Ben", files: ["c/"] })]);
+  const done = finish(start(base, "Ana", "T1", NOW), "Ana", "T1", {}, NOW), help = (team, minutes) => helpTasks(team, "Ana", [], NOW + minutes * MINUTE).map(({ id }) => id);
+  assert.deepEqual([help(done, 0), help(done, 14), help(done, 15), help(done, -1)], [["T3"], ["T3"], ["T2", "T3"], ["T3"]]);
+  assert.deepEqual(help(start(done, "Ben", "T3", NOW), 0), ["T2"]); // Ben is busy, so help is welcome at once.
+  assert.doesNotMatch(nextThing({ team: done, me: "Ana" }, NOW).hint, /Part|T2/);
+});
+
+test("a wait makes sense only when somebody works on everything that is missing", () => {
+  const base = plan([task({ owner: "Ana" }), task({ owner: "Cleo", files: ["c/"] }), task({ owner: "Ben", files: ["b/"], needs: ["T1", "T2"] })]);
+  const one = start(base, "Ana", "T1", NOW), both = start(one, "Cleo", "T2", NOW);
+  assert.deepEqual([base, one, both].map((team) => worthWaiting(team, "Ben")?.id), [undefined, undefined, "T3"]);
+  assert.equal(worthWaiting(finish(both, "Ana", "T1", {}, NOW), "Ben").id, "T3");
+  assert.equal(worthWaiting(both, "Ana"), null); // She works.
+  assert.equal(worthWaiting(teamOf("Ana"), "Ana"), null);
+});
+
+test("the last push shows on the board, and a quiet task gives other words to the person who waits", () => {
+  const MINUTE = 60_000, team = start(working(), "Ana", "T1", NOW), one = findTask(team, "T1"), at = (minutes) => NOW + minutes * MINUTE;
+  const words = (pushed, minutes) => taskState({ team, pushed }, one, at(minutes)).text;
+  assert.equal(words({ T1: at(14) }, 20), "Working for 20 min, last push 6 min ago");
+  assert.equal(words({ T1: 0 }, 20), "Working for 20 min, nothing pushed yet");
+  assert.equal(words({}, 20), "Working for 20 min"); // Nobody knows it.
+  assert.equal(words({ T1: at(74) }, 80), "Working for 1 h 20 min, planned 30 min, last push 6 min ago");
+  assert.deepEqual([quietFor(one, { T1: 0 }, at(44)), quietFor(one, { T1: 0 }, at(45)), quietFor(one, { T1: at(30) }, at(74)), quietFor(one, {}, at(90)), quietFor(findTask(team, "T2"), { T2: 0 }, at(90))], [0, 45, 0, 0, 0]);
+  const next = (pushed, minutes) => nextThing({ team, me: "Ben", waits: { T2: ["T1"] }, pushed }, at(minutes));
+  assert.match(next({ T1: at(10) }, 60).hint, /^“Server” must be done first\. No new work on GitHub for 50 min\. Ask Ana if the AI stopped\./);
+  assert.equal(next({ T1: at(10) }, 60).to, "Ana");
+  assert.match(next({ T1: at(10) }, 30).hint, /Then you can start “Page”\./);
+});
+
+test("a deadline belongs to the whole team, and an older version only loses it", async (t) => {
+  const HOUR = 3_600_000, team = working(), due = NOW + 3 * HOUR;
+  const set = setDue(team, due, NOW);
+  assert.equal(set.dueAt, due);
+  assert.equal(setDue(set, due, NOW + 9 * HOUR), set); // The same one again changes nothing, also when it is over.
+  assert.equal(setDue(set, 0, NOW).dueAt, 0);
+  for (const bad of [NOW - 1, NOW]) refused(() => setDue(team, bad, NOW), /in the past/);
+  for (const bad of ["soon", 1.5, -5, Infinity, {}]) refused(() => setDue(team, bad, NOW), /with the day and the time/);
+  refused(() => setDue(team, NOW + 400 * 24 * HOUR, NOW), /more than a year/);
+  assert.equal(setPlan(set, { tasks: [task()] }).dueAt, due);
+  assert.deepEqual(readTeam(JSON.parse(JSON.stringify(set))), set);
+  const { dueAt, ...before } = JSON.parse(JSON.stringify(set));
+  assert.equal(readTeam(before).dueAt, 0);
+  for (const bad of ["x", -1, null, {}]) assert.equal(readTeam({ ...before, dueAt: bad }).dueAt, 0);
+  const words = (minutes) => dueWords({ dueAt: NOW + minutes * 60_000 }, NOW);
+  assert.deepEqual([words(935), words(0.5), words(-1), words(48 * 60), dueWords(team, NOW), dueWords(null ?? undefined, NOW)], ["15 h 35 min left", "Less than 1 min left", "The time is over", "2 days left", "", ""]);
+
+  let code;
+  try {
+    code = execFileSync("git", ["show", "v0.4.0-alpha.1:src/team.js"], { cwd: new URL("..", import.meta.url), encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  } catch {
+    return t.diagnostic("This copy of the repository has no tag v0.4.0-alpha.1, so the old code did not run.");
+  }
+  const old = await import(`data:text/javascript;base64,${Buffer.from(code).toString("base64")}`);
+  const told = say(set, { from: "Ana", text: "The project is due on 2026-12-25 14:00 (UTC-05:00)." }, NOW);
+  const theirs = readTeam(JSON.parse(JSON.stringify(old.start(old.readTeam(JSON.parse(JSON.stringify(told))), "Ana", "T1", NOW))));
+  assert.deepEqual(theirs, { ...start(told, "Ana", "T1", NOW), dueAt: 0 }); // Only the deadline goes. The message with it stays.
 });
 
 test("an urgent task names the way to stop the present one", () => {

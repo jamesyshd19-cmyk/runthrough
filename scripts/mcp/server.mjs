@@ -9,6 +9,12 @@ const { name, version } = JSON.parse(readFileSync(new URL("../../package.json", 
 const serverInfo = { name, version };
 const capabilities = { tools: {} };
 
+const MOST_WAITING = 16; // Requests that can wait while one runs. More of them stay in the pipe.
+
+let now; // Requests run one after the other, so there is only one.
+/** Tells a slow tool that nobody waits for its answer any more: the client cancelled the request, or it is gone. */
+export const callSignal = () => now?.signal;
+
 function failure(id, code, message, data) {
   return { jsonrpc: "2.0", id, error: { code, message, data } };
 }
@@ -18,6 +24,8 @@ const object = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
 /** Answers requests until the client closes the connection. `instructions` tell the assistant when to use the tools. */
 export async function serveTools({ tools, callTool, instructions }) {
   let sessionVersion;
+  const open = new Map(); // The requests that wait or run, by their id.
+  let isOver = false;
 
   async function handle(message) {
     const { id, method, params = {} } = message ?? {};
@@ -66,18 +74,41 @@ export async function serveTools({ tools, callTool, instructions }) {
           return failure(id, -32602, `Choose one of these tools: ${tools.map((tool) => tool.name).join(", ")}.`);
         }
         if (params.arguments !== undefined && !object(params.arguments)) return failure(id, -32602, "Send the arguments as an object.");
-        return success(await callTool(params.name, params.arguments));
+        now = open.get(id)?.stop;
+        try { return success(await callTool(params.name, params.arguments)); } finally { now = undefined; }
     }
     return failure(id, -32601, "Method not found");
   }
 
-  async function dispatch(line) {
+  /** Runs at once, also while a request runs. It gives back what to do when the ones before it are done. */
+  function receive(line) {
     let input;
     try {
       input = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(line));
     } catch {
-      return failure(null, -32700, "Invalid JSON");
+      return () => failure(null, -32700, "Invalid JSON");
     }
+    const all = [input].flat().filter(object);
+    for (const { method, params } of all) {
+      const request = method === "notifications/cancelled" && open.get(params?.requestId);
+      if (request) request.isCancelled = true, request.stop.abort();
+    }
+    const own = all.filter(({ id, method }) => method !== undefined && (typeof id === "string" || Number.isInteger(id)))
+      .map(({ id }) => ({ id, isCancelled: false, stop: new AbortController() }));
+    for (const request of own) open.set(request.id, request);
+    if (isOver) own.forEach(({ stop }) => stop.abort());
+    return async () => {
+      try {
+        if (own.length === 1 && own[0].isCancelled) return undefined; // Nobody wants it any more, so it does not start.
+        const reply = await dispatch(input);
+        return own.length === 1 && own[0].isCancelled ? undefined : reply;
+      } finally {
+        for (const request of own) if (open.get(request.id) === request) open.delete(request.id);
+      }
+    };
+  }
+
+  async function dispatch(input) {
     if (Array.isArray(input) && input.length && sessionVersion === "2025-03-26") {
       const replies = [];
       for (const message of input) {
@@ -92,13 +123,17 @@ export async function serveTools({ tools, callTool, instructions }) {
   // Bound memory even when the sender never supplies a newline. Drop one whole
   // oversized line and resume at the next request. Count bytes, not characters.
   const line = Buffer.alloc(256 * 1024);
-  let length = 0;
+  let length = 0, last = Promise.resolve(), waiting = 0;
   async function finishLine() {
-    const reply = length > line.length
-      ? failure(null, -32600, "Request exceeds 256 KiB.")
-      : await dispatch(line.subarray(0, length));
+    const run = length > line.length ? () => failure(null, -32600, "Request exceeds 256 KiB.") : receive(line.subarray(0, length));
     length = 0;
-    if (reply && !process.stdout.write(JSON.stringify(reply) + "\n")) await once(process.stdout, "drain");
+    waiting += 1;
+    last = last.then(async () => {
+      const reply = await run();
+      if (reply && !process.stdout.write(JSON.stringify(reply) + "\n")) await once(process.stdout, "drain");
+      waiting -= 1;
+    });
+    if (waiting >= MOST_WAITING) await last;
   }
 
   for await (const chunk of process.stdin) {
@@ -116,4 +151,7 @@ export async function serveTools({ tools, callTool, instructions }) {
     }
   }
   if (length) await finishLine();
+  isOver = true;
+  for (const { stop } of open.values()) stop.abort();
+  await last;
 }

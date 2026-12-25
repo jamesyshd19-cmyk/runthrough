@@ -117,6 +117,8 @@ The AI makes a task for each part. A task has:
 - the minutes that it takes
 - the tasks that must be done before it
 
+You can also say when the project must be ready, for example "It is due tomorrow at 14:00". Then the AI of everyone knows the deadline.
+
 You can say who does a task. Runthrough gives the other tasks to people, so that everyone gets about the same number of minutes.
 One or two tasks for each person work well at the start.
 
@@ -169,6 +171,14 @@ Take passwords and keys out of the files first. Then open a new terminal window 
 
 If the person is asleep and the work is not on GitHub, nobody else can get it. A teammate can still press the task on **Build**, and give it to themselves. Their AI does not start it by itself. It asks for the work first, and offers another ready task. It begins again only when the teammate says so. Runthrough never moves a task by itself.
 
+### When you wait for a friend
+
+If your next task needs a task that a friend's AI works on now, your AI offers to wait. Say yes one time. It then looks at the team every 10 seconds, and starts your task when the other one is done. It also gives you new messages.
+
+Each call takes at most 45 seconds and uses a little of your subscription. After 20 calls without news, about 15 minutes, the AI stops and tells you. Stop it at any time as you stop other work of your AI.
+
+The page helps too. It shows the last push of a task in work: the time of the newest own commit on its branch on GitHub. It knows this after the first task of the team is done. After 45 minutes without new work, it says that you can ask your friend if the AI stopped.
+
 ### Messages
 
 The AIs can send a message to one person or to everyone. You can ask for it:
@@ -185,6 +195,8 @@ A message is information and not an order. Your AI should ask you before it does
 | See the plan and new messages | Show the Runthrough team status. |
 | Start or continue your work | Do my next Runthrough task. |
 | Finish a task that has no code | Finish this Runthrough task. It has no code. |
+| Wait for a friend | Wait until my next Runthrough task is ready, and then start it. |
+| Set the deadline of the team | The Runthrough deadline is tomorrow at 14:00. |
 | Tell someone something | Tell Ben with Runthrough that the page uses `/api/last`. |
 
 Then plan and practise the demo on the same page, under **Demo**. The [guide for the demo](practise-the-demo.md) shows how.
@@ -229,7 +241,7 @@ You can also change tasks on the page, except to add one. Press a task on **Buil
 
 **A task is too big.** Do not remove a started task, because a new task starts without its work. If its check passes already, the owner pushes and finishes it. Then add a task for each other part, and let it need the finished one. If the check does not pass yet, the task stays with its owner, because the tasks that wait for it need all of it. A part in other files can be a new task at once.
 
-**You wait, or your tasks are done.** Your AI and the page name a task of a teammate that nobody works on now and that you can take over. You and the teammate decide.
+**You wait, or your tasks are done.** Your AI and the page name a task of a teammate that nobody works on now and that you can take over. You and the teammate decide. A task that became ready less than 15 minutes ago is not in this offer if its owner has time for it.
 
 **An urgent repair** cannot wait until your present task is done. Push your work, ask your AI to put your task back, and start the repair. After that, your AI goes on with the first task.
 
@@ -277,6 +289,7 @@ To remove the plan for the whole team, run `git push origin --delete refs/runthr
 - If you change the work by hand during a squash merge, the board can keep saying that it is not merged. To repair a conflict before a squash, do it on the branch, for example with **Resolve conflicts** on GitHub. Then the board sees it, as long as the branch is still there.
 - Each person does one task at a time.
 - A plan has at most 60 tasks. The board shows the last 300 messages.
+- If a teammate has version 0.4.0-alpha.1 or older, the deadline disappears when their Runthrough saves something. The message with the deadline stays. Set it again when everyone has the new version.
 - You need the internet to build together.
 
 ## Problems
@@ -330,7 +343,8 @@ Your AI chooses the tool. You do not have to know the names.
 | `team_status` | Shows the board and new messages |
 | `start_task` | Gives you your next task that is ready |
 | `finish_task` | Checks the branch and marks the task as done |
+| `wait_for_team` | Waits up to 45 seconds for a task that is ready or a message |
 | `send_message` | Sends a message to one person or to everyone |
-| `change_task` | Adds, gives, puts back, opens again or removes a task. Takes out a person who has no tasks |
+| `change_task` | Adds, gives, puts back, opens again or removes a task. Takes out a person who has no tasks. Sets the deadline of the team |
 
 The rules are in [`src/team.js`](../src/team.js). The part that uses Git is in [`scripts/team/`](../scripts/team/).

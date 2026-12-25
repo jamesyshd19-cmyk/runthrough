@@ -6,6 +6,7 @@ export const TEAM_LIMITS = { people: 8, tasks: 60, files: 20, needs: 10, message
 const TASK_NUMBER = /^[A-Z][A-Z0-9]{0,5}$/;
 const SMALLEST_TASK = 5;
 const DEFAULT_MINUTES = 30;
+const MINUTE = 60_000;
 const TOO_HIGH = 1e9; // No team ever writes this many messages.
 
 /** `code` is for a caller that offers a way out of one certain problem. The sentence can change, and the code does not. */
@@ -72,7 +73,7 @@ export const isFileOf = (task, file) => task.files.some((place) => placesMeet(fi
 
 // ---------- The plan ----------
 
-export const emptyTeam = (name = "") => ({ runthroughTeam: 1, name: line(name, TEAM_LIMITS.title), goal: "", people: [], tasks: [], messages: [], planned: 0, highest: 0 });
+export const emptyTeam = (name = "") => ({ runthroughTeam: 1, name: line(name, TEAM_LIMITS.title), goal: "", people: [], tasks: [], messages: [], planned: 0, highest: 0, dueAt: 0 });
 
 export function findPerson(team, name) {
   const wanted = line(name, TEAM_LIMITS.name);
@@ -306,7 +307,7 @@ export function readTeam(value) {
     number: message.number, from: line(message.from, TEAM_LIMITS.name), to: line(message.to, TEAM_LIMITS.name), text: block(message.text),
     task: line(message.task, 10), at: time(message.at), seen: (Array.isArray(message.seen) ? message.seen : []).slice(0, TEAM_LIMITS.people).map((name) => line(name, TEAM_LIMITS.name)),
   }));
-  return { ...emptyTeam(value.name), goal: block(value.goal), people, tasks, messages, planned: Math.max(time(value.planned), tasks.length ? 1 : 0), highest: Number.isSafeInteger(value.highest) && value.highest > 0 && value.highest < 1e6 ? value.highest : 0 };
+  return { ...emptyTeam(value.name), goal: block(value.goal), people, tasks, messages, planned: Math.max(time(value.planned), tasks.length ? 1 : 0), highest: Number.isSafeInteger(value.highest) && value.highest > 0 && value.highest < 1e6 ? value.highest : 0, dueAt: time(value.dueAt) };
 }
 
 // ---------- Doing the work ----------
@@ -334,6 +335,10 @@ export function nextTask(team, name) {
   return mine.find((task) => task.state === "doing") ?? mine.find((task) => task.state === "todo" && !waitsFor(team, task).length) ?? null;
 }
 
+/** The task that a person can really wait for: they can start nothing now, and somebody works on each task that this one still needs. */
+export const worthWaiting = (team, name) => (nextTask(team, name) ? null : team.tasks.find((task) => same(task.owner, name) && task.state === "todo"
+  && waitsFor(team, task).every((id) => findTask(team, id).state === "doing")) ?? null);
+
 /** Every task is done, and the main branch has all the code. `merged` has the numbers of the merged tasks. */
 export const isAllMerged = (team, merged = []) => team.tasks.length > 0 && team.tasks.every((task) => task.state === "done" && (!task.commit || merged.includes(task.id)));
 
@@ -344,7 +349,15 @@ export const nobodyStarted = (team) => team.tasks.every((task) => task.state ===
 export const startersOf = (task) => (task.branch && !task.starters.length && !task.startedAt ? ["another person"] : task.starters);
 
 /** A started task that takes much longer than planned. Sleep and pauses count too, so this is a question and never a fault. */
-export const isLate = ({ state, startedAt, minutes }, now) => state === "doing" && startedAt > 0 && now - startedAt > Math.max(2 * minutes, minutes + 20) * 60_000;
+export const isLate = ({ state, startedAt, minutes }, now) => state === "doing" && startedAt > 0 && now - startedAt > Math.max(2 * minutes, minutes + 20) * MINUTE;
+
+const QUIET = 45;
+/** The minutes without new work on GitHub, from the start or the last push on, or 0 if they are few. `pushed` has the time for each task, 0 for no push, and nothing if nobody knows it. */
+export function quietFor(task, pushed = {}, now) {
+  if (task.state !== "doing" || !task.startedAt || !Object.hasOwn(pushed, task.id)) return 0;
+  const minutes = Math.floor((now - Math.max(pushed[task.id], task.startedAt)) / MINUTE);
+  return minutes >= QUIET ? minutes : 0;
+}
 
 /** One task at a time, only your own, and only when the work before it is done. */
 export function start(team, name, id, now) {
@@ -535,8 +548,24 @@ export function openToMerge(team, merged = [], inside = []) {
   return order;
 }
 
+const FRESH = 15 * MINUTE;
+/** The task became ready a moment ago, and its owner has time for it. They only waited for this. The clocks of two computers can differ a little. */
+const isForOwner = (team, task, now) => task.needs.some((id) => Math.abs(now - findTask(team, id).finishedAt) < FRESH)
+  && !team.tasks.some((other) => other.state === "doing" && same(other.owner, task.owner));
+
 /** What a person who waits or is finished can offer to do: spare tasks that are ready. Before the first start, the plan is still new, and nobody needs help. */
-export const helpTasks = (team, name, merged) => (team.tasks.every((task) => task.state === "todo") ? [] : spareTasks(team, name, merged).filter((task) => !waitsFor(team, task).length));
+export const helpTasks = (team, name, merged, now) => (team.tasks.every((task) => task.state === "todo") ? []
+  : spareTasks(team, name, merged).filter((task) => !waitsFor(team, task).length && !isForOwner(team, task, now)));
+
+/** When the project must be ready, for everyone. 0 takes the deadline away. */
+export function setDue(team, at, now) {
+  const dueAt = at || 0;
+  if (dueAt === team.dueAt) return team;
+  if (!Number.isSafeInteger(dueAt) || dueAt < 0) refuse("Say when the project is due, with the day and the time.");
+  if (dueAt && dueAt <= now) refuse("This deadline is in the past. Look at the day and the time.");
+  if (dueAt > now + 366 * 24 * 60 * MINUTE) refuse("This deadline is more than a year away. Look at the year.");
+  return { ...team, dueAt };
+}
 
 // ---------- Talking ----------
 

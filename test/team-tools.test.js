@@ -516,6 +516,15 @@ test("the assistant offers work to a person who waits or is finished, and moves 
   const late = (await ana.call("team_status")).text;
   assert.match(late, /You work on T1 “Server”\. It takes longer than planned \(30 min\)\. Push what works\. If you did not ask the user yet, ask: go on, ask a teammate for help, or move a part in other files to a new task\./);
   assert.match(late, /started 2 h 30 min ago, planned 30 min\. Files/);
+  assert.doesNotMatch(late, /due in/);
+  // The assistant can set the deadline of the team, change it and take it away.
+  const deadline = async (due) => (await ana.call("change_task", { change: "deadline", due })).text;
+  assert.match(await deadline(new Date(Date.now() + 190 * 60_000).toISOString()), /^The project is due in 3 h (9|10) min\.$/);
+  assert.match((await cem.call("team_status")).text, /\n\nThe project is due in 3 h (9|10) min\.\n\n[^]*Ana to everyone, just now:\n> The project is due on /);
+  assert.equal(await deadline("tomorrow"), "Write the deadline as day and time, for example 2026-12-25T14:00.");
+  assert.match(await deadline("2020-01-01T10:00"), /in the past/);
+  assert.match((await ana.call("change_task", { change: "deadline" })).text, /^Say the deadline in due/);
+  assert.equal(await deadline(""), "The project has no deadline now.");
   assert.match((await ben.call("team_status")).text, /You wait\. T2 waits for T1 \(Ana\)\. T1 \(Ana\) takes longer than planned\. The user can ask how far it is\./);
   await cem.call("start_task");
   assert.match((await cem.call("finish_task", { task: "T5", note: "ok", checked: "It runs", withoutCode: true })).text, /All your tasks are done\.$/m); // T3 and T4 move only together, so they are no offer.

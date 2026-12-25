@@ -87,7 +87,7 @@ function serveTeam(folder, project) {
   let session;
   const look = openLook(process.env.NODE_TEST_CONTEXT ? async () => null : isPublic); // A test asks nobody on the internet.
   const withLook = (view) => ({ ok: true, ...view, isPublic: look(view.repository) });
-  const pageActions = ["join", "say", "hand", "release", "reopen", "remove"];
+  const pageActions = ["join", "say", "hand", "release", "reopen", "remove", "due"];
   return async function answer(request, response) {
     const send = (status, value) => response.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }).end(JSON.stringify(value));
     const [path, words] = request.url.split("?");
