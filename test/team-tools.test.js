@@ -21,7 +21,7 @@ const env = { ...process.env, HOME: root, GIT_CONFIG_GLOBAL: join(root, "gitconf
 const git = (folder, ...args) => execFileSync("git", args, { cwd: join(root, folder), env, encoding: "utf8" });
 
 before(() => {
-  writeFileSync(env.GIT_CONFIG_GLOBAL, "[user]\n name = Test\n email = test@example.com\n[init]\n defaultBranch = main\n");
+  writeFileSync(env.GIT_CONFIG_GLOBAL, "[user]\n name = Test\n email = test@example.com\n[init]\n defaultBranch = main\n[core]\n fsync = none\n[gc]\n auto = 0\n[maintenance]\n auto = false\n");
   git("", "init", "-q", "--bare", "hub.git");
   git("", "clone", "-q", "hub.git", "ana");
   writeFileSync(join(root, "ana", "README.md"), "Meals\n");

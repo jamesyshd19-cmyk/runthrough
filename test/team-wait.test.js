@@ -24,7 +24,7 @@ const git = (folder, args, env = {}) => execFileSync("git", args, { cwd: join(ro
 const MINUTE = 60_000;
 
 before(() => {
-  writeFileSync(process.env.GIT_CONFIG_GLOBAL, "[user]\n name = Test\n email = test@example.com\n[init]\n defaultBranch = main\n");
+  writeFileSync(process.env.GIT_CONFIG_GLOBAL, "[user]\n name = Test\n email = test@example.com\n[init]\n defaultBranch = main\n[core]\n fsync = none\n[gc]\n auto = 0\n[maintenance]\n auto = false\n");
   writeFileSync(join(root, "slow"), "exec sleep 8\n"); // GitHub that does not answer.
 });
 after(() => rm(root, { recursive: true, force: true, maxRetries: 10 }));
