@@ -1,6 +1,6 @@
 # Changes
 
-## Not released yet
+## 0.5.0-alpha.1
 
 The commands work with npm 12:
 
@@ -99,6 +99,7 @@ For developers:
 
 - The README has a short moving picture of the Build page, a clear drawing of how Runthrough works, and a table of the AIs that you can use.
 - `npm run example` shows the page with an example team.
+- GitHub does the tests in parts at the same time, so a pull request waits less.
 
 ## 0.4.0-alpha.1
 
