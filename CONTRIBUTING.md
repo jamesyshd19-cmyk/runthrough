@@ -30,6 +30,14 @@ git -C ana push origin HEAD:main
 git clone shared.git ben
 ```
 
+The page then needs an AI for the plan. The line on the page connects the published Runthrough, and not your copy. To test your own code, run this in `ana` and in `ben`, and start the AI again after each change:
+
+```sh
+claude mcp add --scope local runthrough -- node <path to this project>/scripts/cli.mjs mcp
+```
+
+To remove it, run `claude mcp remove --scope local runthrough` in the same folder. For Codex, use `codex mcp add runthrough -- node …`, but this entry is for all your projects.
+
 ## Add a rule test first
 
 1. Find the matching file in `test/`. Read a nearby test and reuse its sample data.

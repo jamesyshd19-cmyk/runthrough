@@ -21,6 +21,11 @@ export function packageAddress(folder = fileURLToPath(new URL("../..", import.me
 }
 
 const isAddress = (address) => address === RUNTHROUGH || typeof address === "string" && new RegExp(`^${RUNTHROUGH}#(?:[0-9a-f]{40}|v\\d+\\.\\d+\\.\\d+(?:-[0-9a-z.-]+)?)$`).test(address);
+/**
+ * False for a commit that is not the one of this program. GitHub gives a commit from anyone's copy of a project also under the name of the
+ * project itself, so the name alone does not say who wrote it. A version such as v0.4.0 is safe: only the project can have one.
+ */
+export const isKnown = (address, own = packageAddress()) => address === own || !/#[0-9a-f]{40}$/.test(address);
 /** "new", "old" or nothing. `words` is the command and its arguments. The old command, until 0.4.0-alpha.1, had no ALLOW. It is ours too, but npm 12 does not start it. */
 function formOf(words) {
   const address = words.at(-1), ours = startWords(address), isSame = (others) => JSON.stringify(words) === JSON.stringify(others);
@@ -68,9 +73,10 @@ const isThere = (path) => { try { return lstatSync(path); } catch { return null;
 /** The files of a project that can start programs in this AI. A teammate can write them, so a person looks at them before the AI starts here. */
 export const filesFor = (ai, folder) => (AIS[ai].reads ?? []).filter((file) => isThere(join(folder, file)) && !(file === PROJECT_FILES.claude && hasOnlyOurs(folder)));
 
-/** The file of "runthrough setup", with nothing else in it. */
+/** The file of "runthrough setup", with nothing else in it and a version that this program knows. */
 function hasOnlyOurs(folder) {
-  if (readProjectFiles(folder).claude !== "connected") return false;
+  const { claude, addresses } = readProjectFiles(folder);
+  if (claude !== "connected" || !isKnown(addresses[0])) return false;
   const all = JSON.parse(readFileSync(join(folder, PROJECT_FILES.claude), "utf8"));
   return Object.keys(all).join() === "mcpServers" && Object.keys(all.mcpServers).join() === "runthrough";
 }

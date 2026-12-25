@@ -8,7 +8,7 @@ import { createInterface } from "node:readline";
 import { AIS } from "../src/ais.js";
 import { ALLOW, OTHER_AIS, joinPage, readRepository, repositoryName, startLine, startWords } from "../src/invite.js";
 import { NAME_TAKEN, TEAM_LIMITS, TeamError, nextTask } from "../src/team.js";
-import { boardLines, connectWords, filesFor, findProgram, linesIn, packageAddress, readProjectFiles, runProgram, writeProjectFiles } from "./team/connect.mjs";
+import { boardLines, connectWords, filesFor, findProgram, isKnown, linesIn, packageAddress, readProjectFiles, runProgram, writeProjectFiles } from "./team/connect.mjs";
 import { open } from "./serve.mjs";
 import { findRemote, openRepository } from "./team/git.mjs";
 import { openSession } from "./team/session.mjs";
@@ -167,10 +167,11 @@ async function connect(talk, { ai, name, program }, path) {
   if (byProject === "connected" && process.platform !== "win32") {
     const address = ai === "claude" ? files.addresses[0] : files.addresses.at(-1);
     const isOld = files.old.includes(ai), [npx, ...rest] = startWords(address).filter((word) => !isOld || word !== ALLOW);
-    const isReady = await prepare(talk, rest);
-    talk.say(`✓ ${name} connects through the team's repository, with this command:\n  ${[npx, ...rest].join(" ")}\n  At the first start, it asks if you trust the folder and what it starts.`);
+    const isSafe = isKnown(address), isReady = isSafe && await prepare(talk, rest); // Nothing of a teammate runs before the person agrees in the AI.
+    talk.say(`${isSafe ? "✓" : "!"} ${name} connects through the team's repository, with this command:\n  ${[npx, ...rest].join(" ")}\n  At the first start, it asks if you trust the folder and what it starts.`);
+    if (!isSafe) talk.say(`  This is a different version of Runthrough, and Runthrough does not know who wrote it. Ask your team before you say yes in ${name}.`);
     if (isOld) talk.say(`! This command is old. npm 12 does not start it, and shows the error EALLOWGIT. One person of the team gets the new command ${boardLines(path, "setup")}`);
-    return isReady || !isOld; // The old command still works with npm 10 and 11.
+    return isReady || !isOld || !isSafe; // The old command still works with npm 10 and 11.
   }
   const words = connectWords(ai);
   talk.say(`\nThis connects Runthrough to ${name}, ${where}:\n  ${AIS[ai].program} ${words.join(" ")}${replaces ? '\nIt replaces an older entry with the name "runthrough".' : ""}`);

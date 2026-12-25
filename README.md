@@ -28,7 +28,7 @@ Runthrough is free, and its code is public. You use the AI that you already have
 - one GitHub repository with a first commit. The owner adds each person under **Settings → Collaborators**
 - for each person: [Node.js](https://nodejs.org/) 22 or newer, [Git](https://git-scm.com/), and [an AI from the table](#which-ai-can-i-use)
 
-**1. Join, and send the link.** One person runs this, with the name of your own repository in place of `ana/plant-pal`:
+**1. Join, and send the link.** One person runs this in a terminal (on Windows, in Command Prompt), with the name of your own repository in place of `ana/plant-pal`:
 
 ```sh
 npx --allow-git=root -y github:jamesyshd19-cmyk/runthrough join ana/plant-pal

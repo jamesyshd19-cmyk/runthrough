@@ -43,9 +43,9 @@ export const planWords = (plan) => [
 ].join("\n");
 
 /** "T1 (Ben) and T2 (Ana)" */
-const withOwners = (team, ids) => list(ids.map((id) => {
+const withOwners = (team, ids, self) => list(ids.map((id) => {
   const owner = team.tasks.find((task) => task.id === id)?.owner;
-  return owner ? `${id} (${owner})` : id;
+  return owner && owner !== self ? `${id} (${owner})` : id; // In the own lane, the name is there already.
 }));
 
 /** The state of a task in words. `kind` is for the look. */
@@ -56,7 +56,7 @@ export function stateOf({ team, merged = [], newer = [], waits = {}, pushed = {}
     const minutes = Math.floor((now - task.startedAt) / 60_000);
     return { kind: "doing", text: !task.startedAt || minutes < 1 ? "Working, just started" : `Working for ${duration(minutes)}${isLate(task, now) ? `, planned ${duration(task.minutes)}` : ""}${pushWords(pushed[task.id], now)}` };
   }
-  if (waits[task.id]?.length) return { kind: "waits", text: `Waits for ${withOwners(team, waits[task.id])}` };
+  if (waits[task.id]?.length) return { kind: "waits", text: `Waits for ${withOwners(team, waits[task.id], task.owner)}` };
   return { kind: "ready", text: "Ready to start" };
 }
 
@@ -106,7 +106,7 @@ export function nextThing(view, now) {
 export function aloneNote({ team, me }) {
   if (!me || team?.people.length !== 1 || (team.tasks.length && team.tasks.every((task) => task.state === "done"))) return "";
   if (!team.tasks.length) return "The others are not here yet. You can plan now, but when they join, the work needs a new division.";
-  return `The others are not here yet, so every task is yours. When they join, ${nobodyStarted(team)
+  return `You are the only person here, so every task is yours. If friends join, ${nobodyStarted(team)
     ? "the work needs a new division: use “Give another plan” before anyone starts." : "give them tasks that nobody started, or add new ones."}`;
 }
 

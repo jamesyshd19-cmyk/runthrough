@@ -228,6 +228,8 @@ footer { display: flex; flex-wrap: wrap; gap: .5rem 2rem; align-items: baseline;
 .task button::before { grid-area: mark; align-self: center; width: 1.9rem; height: 1.9rem; content: ""; border: 3px solid var(--ink); border-radius: 50%; }
 .task :is(.task-title, .task-number) { align-self: baseline; }
 .task-title { grid-area: title; font-weight: 800; overflow-wrap: anywhere; }
+/* A long lane shows complete titles only for the work of now. The window of a task has the rest. */
+.tasks:has(> :nth-child(5)) > :is(.is-waits, .is-done) .task-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .task-number { grid-area: number; color: var(--muted); font-size: .875rem; font-weight: 700; }
 .task-state { grid-area: state; color: var(--muted); font-size: .9375rem; font-weight: 600; }
 .task:is(.is-waits, .is-done) button { background: var(--tint); }
@@ -265,6 +267,7 @@ footer { display: flex; flex-wrap: wrap; gap: .5rem 2rem; align-items: baseline;
 .plan-people ul li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .2rem 1rem; align-items: baseline; padding: 1rem 1.25rem; background: #fff; border-radius: 22px; overflow-wrap: anywhere; }
 .plan-people li .link { min-height: 1.75rem; padding-block: .2rem; justify-content: start; text-align: left; text-decoration-color: var(--owner); }
 .plan-people li p { grid-column: 1 / -1; color: var(--muted); }
+.plan-people li.is-over { background: rgb(255 255 255 / .5); }
 .plan-people li > span { font-weight: 700; font-variant-numeric: tabular-nums; }
 .facts { display: grid; gap: .45rem; margin-top: .6rem; overflow-wrap: anywhere; }
 .facts div { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); gap: .5rem; }
@@ -371,6 +374,9 @@ section:has(> .starters #draft-ai[hidden]) > :is(#moment-hint, .starters) { disp
 .row :is(input, textarea):is(:hover, :focus) { border-color: var(--edge); }
 /* A finger cannot hover. A thin line says that a tap changes these words. */
 @media (hover: none) { .row :is(input:not([type="checkbox"]), textarea):not(:focus, :placeholder-shown) { border-radius: 0; border-bottom-color: var(--soft); } }
+/* The arrow of the list takes the place of a long name, also when nobody sees it. */
+.row input[list] { text-overflow: ellipsis; }
+.row input[list]:not(:hover, :focus)::-webkit-calendar-picker-indicator { display: none; }
 .step-title textarea { font-weight: 700; }
 :is(.step-notes, .question-answer) textarea { color: var(--muted); }
 .tile { width: var(--control); height: var(--control); color: var(--on-owner); background: var(--owner); border-radius: 50%; font-size: 1.1875rem; font-weight: 900; line-height: var(--control); text-align: center; }
@@ -628,7 +634,7 @@ dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after {
   .tasks, .tasks:has(> :nth-child(2)), .tasks.no-tasks { min-height: 0; margin: 0; padding: .6rem; border-radius: 2.3rem; }
   .tasks.no-tasks { padding: .9rem 1.25rem; }
   .task button { min-height: 4.5rem; border-radius: 1.75rem; }
-  .tube { flex-direction: row; align-items: center; margin-block: 1.25rem 0; padding: .5rem 1.1rem .5rem .5rem; }
+  .tube { flex-direction: row; align-items: center; margin-block: 1.25rem 0; padding: .5rem 1.1rem .5rem .75rem; border-radius: 1.6rem; }
   .tube div { flex-wrap: wrap; justify-content: start; }
   .tube :is(.marble, i) { width: 2.5rem; height: 2.5rem; }
   .tube div:has(> :nth-child(6)) :is(.marble, i) { width: 1.65rem; height: 1.65rem; }

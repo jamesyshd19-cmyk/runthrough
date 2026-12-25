@@ -1,6 +1,6 @@
-# Plan a demo with your own assistant
+# Connect your AI
 
-This page is about the demo plan. To divide and build the whole project with your team, read [Build together](build-together.md).
+This page shows how to connect an AI by hand, and how it plans the demo with you. To divide and build the whole project with your team, read [Build together](build-together.md).
 
 Your assistant writes the draft. Runthrough checks the timing, owners and backup.
 Open the draft to practise and complete the six checks. Your usual assistant limits apply.
@@ -39,7 +39,11 @@ Choose one setup below. For GitHub Copilot, Cursor (now Grok Build) and others, 
 [`npx -y`](https://docs.npmjs.com/cli/v11/commands/npx/) downloads and runs code from the repository without asking. Use only code you trust.
 From version 12, npm needs `--allow-git=root` to get a package from GitHub. Without it, you see the error `EALLOWGIT`. The word allows only the package in the command.
 To [pin a version](https://docs.npmjs.com/cli/v11/configuring-npm/package-json/#git-urls-as-dependencies), append
-`#COMMIT` to `github:jamesyshd19-cmyk/runthrough` in the setup. Replace `COMMIT` with the full commit hash you reviewed.
+`#COMMIT` to `github:jamesyshd19-cmyk/runthrough` in the setup. Replace `COMMIT` with the full commit hash you reviewed. The join command takes it too:
+
+```sh
+npx --allow-git=root -y github:jamesyshd19-cmyk/runthrough#COMMIT join ana/plant-pal
+```
 
 ### [Claude Code](https://code.claude.com/docs/en/mcp)
 

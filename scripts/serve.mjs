@@ -108,7 +108,7 @@ function serveTeam(folder, project) {
       // Another website can make a browser send a simple request to this address, but not with this header.
       if (request.headers["x-runthrough"] !== "1" || !/^application\/json\b/.test(request.headers["content-type"] ?? "")) return send(403, { ok: false, problem: "Only the Runthrough page can do this." });
       const { do: action, ...values } = await readBody(request) ?? {};
-      if (!pageActions.includes(action)) throw new TeamError("The page cannot do this. Ask your assistant.");
+      if (!pageActions.includes(action)) throw new TeamError("The page cannot do this. Ask your AI.");
       // A message changes no branch, so a look of a moment ago is still good for the board after it.
       return send(200, withLook(await session.view(await session.act(action, values), { maxAge: action === "say" ? 20_000 : 0 })));
     } catch (error) {

@@ -56,9 +56,11 @@ After you download it, the demo part also works without internet. You need [Node
 ```sh
 git clone https://github.com/jamesyshd19-cmyk/runthrough.git
 cd runthrough
-npm start
+npm run example
 ```
 
-No Git? Select **Code → Download ZIP** on GitHub, extract it, open a terminal in that folder and run `npm start`.
+No Git? Select **Code → Download ZIP** on GitHub, extract it, open a terminal in that folder and run `npm run example`.
 
-The app opens in your browser. If it does not, open the address that the terminal shows. The server runs only on your computer. It tries port 4173 first, then the next free port. Set `NO_OPEN=1` to keep the browser closed. Press Ctrl+C to stop.
+Open the address that the terminal shows, and press **Demo**. The server runs only on your computer. It tries port 4180 first, then the next free port. Press Ctrl+C to stop.
+
+Your browser saves the plans for each address, so a plan from the website is not there. Bring it with **Share or save**.

@@ -144,14 +144,15 @@ export function drawPlan(view, onOpen) {
   const { people, colours } = everyone(view), { team } = view;
   $("plan-goal").textContent = team.goal || "What we build";
   keepFocus(() => $("plan-people").replaceChildren(...people.filter(({ name }) => tasksOf(team, name).length).map((person) => {
-    const tasks = tasksOf(team, person.name);
+    const tasks = tasksOf(team, person.name), done = tasks.filter(({ state }) => state === "done").length;
     return paint(make("li", {}, [
       drawName(view, person, colours.get(person.name), "awake"),
-      make("p", { className: "plan-time", text: `${count(tasks.length, "task")}, ${duration(tasks.reduce((sum, task) => sum + task.minutes, 0))}` }),
+      make("p", { className: "plan-time", text: `${count(tasks.length, "task")}, ${done ? `${done} done, ` : ""}${duration(tasks.reduce((sum, task) => sum + task.minutes, 0))}` }),
       make("ul", {}, tasks.map((task) => {
         const more = make("button", { type: "button", id: `plan-${task.id}`, className: "link", text: task.title });
         more.addEventListener("click", () => onOpen(task.id));
-        return make("li", {}, [make("h4", {}, [more]), make("span", { text: duration(task.minutes) }), make("p", { text: task.done })]);
+        const isDone = task.state === "done";
+        return make("li", isDone ? { className: "is-over" } : {}, [make("h4", {}, [more]), make("span", { text: isDone ? "Done" : duration(task.minutes) }), make("p", {}, [make("b", { className: "task-number", text: task.id }), " ", task.done])]);
       })),
     ]), person.name, colours.get(person.name));
   })));

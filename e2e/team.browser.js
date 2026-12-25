@@ -101,14 +101,14 @@ scenario("the public website opens on an example team, asks no server and shows 
   assert.match(await p.text("#team-progress"), /1 of 5 tasks done/);
   assert.match(await task(p, "T1"), /Done and merged/);
   assert.match(await task(p, "T2"), /Working for 1 h 10 min/);
-  assert.match(await task(p, "T4"), /Waits for T2 \(Ana\)/);
+  assert.match(await task(p, "T4"), /Waits for T2/);
   assert.equal(await p.visible("#say-form"), false);
   await p.click("#open-T2"); // A visitor can read a task, and change nothing.
   assert.match(await p.text("#task-facts"), /^Done when\s*A value under 20 sends one message to a phone\./);
   assert.equal(await p.visible("#task-form"), false);
   await p.key("Escape");
   await p.click('.views a[href="#plan"]');
-  assert.match(await p.text("#plan-people"), /Ana You.*2 tasks, 1 h 45 min.*Ben.*Chloe.*1 task, 1 h 30 min/s);
+  assert.match(await p.text("#plan-people"), /Ana You.*2 tasks, (1 done, )?1 h 45 min.*Ben.*Chloe.*1 task, 1 h 30 min/s);
   await p.click("#team-use");
   assert.equal(await p.visible("#setup-ai"), false); // The join command connects the AI.
   assert.equal(await p.visible("#plan-text"), false); // What comes later is there, but closed.

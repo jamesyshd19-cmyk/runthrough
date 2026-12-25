@@ -12,7 +12,7 @@ import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { AIS, connectLine } from "../src/ais.js";
 import { OTHER_AIS, accessPage, folderCommand, invitation, joinCommand, joinPage, readRepository, repositoryName } from "../src/invite.js";
-import { boardLines, filesFor, findProgram, runProgram, folderWord, linesTo, packageAddress, readProjectFiles, withoutProjectPrograms, writeProjectFiles } from "../scripts/team/connect.mjs";
+import { boardLines, filesFor, findProgram, isKnown, runProgram, folderWord, linesTo, packageAddress, readProjectFiles, withoutProjectPrograms, writeProjectFiles } from "../scripts/team/connect.mjs";
 import { readAnswer } from "../scripts/team/sign-in.mjs";
 import { projectKey } from "../scripts/serve.mjs";
 
@@ -774,6 +774,19 @@ describe("runthrough setup", () => {
     // On Windows, Claude Code needs its own command.
     const friend = await run("dan", ["join", "ana/setup"], ["Dan", "1", "y", "n"]);
     if (!isWindows) { assert.match(friend.text, /connects through the team's repository/); assert.deepEqual(friend.calls.map(([name]) => name), ["npx"]); }
+  });
+
+  test("nothing of an unknown version runs before the person agrees in the AI", { skip: isWindows && "There, the join command makes an entry of its own" }, async () => {
+    // GitHub gives a commit from anyone's copy of Runthrough also under the name of Runthrough itself.
+    const strange = `${address}#${"d".repeat(40)}`, servers = { runthrough: { command: "npx", args: [allow, "-y", strange] } };
+    project("fork", { ".mcp.json": JSON.stringify({ mcpServers: servers }) });
+    const friend = await run("dan", ["join", "ana/fork"], ["Dan", "1", "y", "n"]);
+    assert.deepEqual(friend.calls, [], friend.text);
+    assert.match(friend.text, /! Claude Code connects through the team's repository[^]*does not know who wrote it\. Ask your team before you say yes in Claude Code\./);
+    assert.doesNotMatch(friend.text, /✓ Claude Code/);
+    assert.deepEqual(["copilot", "muse", "grok"].map((ai) => filesFor(ai, join(root, "dan", "fork"))), [[".mcp.json"], [".mcp.json"], [".mcp.json"]]);
+    for (const [other, safe] of [[address, true], [`${address}#v0.4.0-alpha.1`, true], [strange, false]]) assert.equal(isKnown(other), safe);
+    assert.equal(isKnown(strange, strange), true); // The version that runs now.
   });
 
   test("if one AI is connected already, the other one gets the same version", async () => {
