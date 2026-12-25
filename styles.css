@@ -385,7 +385,7 @@ section:has(> .starters #draft-ai[hidden]) > :is(#moment-hint, .starters) { disp
 .row-buttons button { color: var(--muted); }
 /* A move that is not possible has no button, but keeps its place. */
 .row-buttons button:disabled { visibility: hidden; }
-.step, .step-head { grid-template-columns: var(--control) minmax(0, 1fr) 9.5rem 6rem calc(3 * var(--control)); }
+.step, .step-head { grid-template-columns: var(--control) minmax(0, 1fr) clamp(9.5rem, 16vw, 12rem) 6rem calc(3 * var(--control)); }
 .step-notes { grid-column: 2 / 5; }
 .step-notes .link { min-height: 1.75rem; margin-left: 1rem; color: var(--muted); font-size: .9375rem; }
 .step-head { display: grid; gap: .75rem; padding: 0 .75rem .35rem; color: var(--muted); font-size: .9375rem; font-weight: 700; }
