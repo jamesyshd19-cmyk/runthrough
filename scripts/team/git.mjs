@@ -604,18 +604,17 @@ export function openBranches(git) {
   const myEmail = async () => /<([^>]*)>/.exec(await git(["var", "GIT_AUTHOR_IDENT"]).catch(() => ""))?.[1].toLowerCase();
 
   /**
-   * Says whose work a replacement of `ref` with `own` deletes on GitHub, or "". A file that is there and the same in `own`, or a commit that another branch on GitHub has, is no loss.
-   * The files are compared, not the changes: for Git, two changes with different spaces are the same. One question too many is better than lost work.
+   * Says whose work a replacement of `ref` with `own` can delete on GitHub, or "". It is no loss if another branch on GitHub has the commit, or if `own` has the same change and the same files.
+   * The change alone is not enough: for Git, two changes with different spaces are the same. One question too many is better than lost work.
    */
   async function friendWords(branch, there, own, ref) {
-    const range = [ref, `^${own}`, ...[...there].filter(([name]) => name !== branch).map(([, commit]) => `^${commit}`)];
+    const range = [`${own}...${ref}`, ...[...there].filter(([name]) => name !== branch).map(([, commit]) => `^${commit}`)];
     const start = `\x01${randomUUID()}`; // A friend chooses the names of files, so only a word that nobody can know starts a commit.
-    const [me, inOwn, different, log] = await Promise.all([
+    const [me, different, log] = await Promise.all([
       myEmail(),
-      git(["ls-tree", "-r", "--full-tree", "--name-only", "-z", own]).then((text) => new Set(text.split("\0"))),
       git(["diff", "--name-only", "--no-renames", "--no-ext-diff", "-z", own, ref]).then((text) => new Set(text.split("\0"))),
       // For a merge, "--cc" names only the files that are different from both sides, for example after a conflict.
-      git(["log", "--ignore-missing", `--format=${start}%x00%ae%x00%an%x00%ce%x00%cn`, "--cc", "--name-only", "--no-renames", "-z", "--stdin"], { input: range.join("\n") + "\n" }),
+      git(["log", "--cherry-mark", "--right-only", "--ignore-missing", `--format=${start}%x00%m%x00%ae%x00%an%x00%ce%x00%cn`, "--cc", "--name-only", "--no-renames", "-z", "--stdin"], { input: range.join("\n") + "\n" }),
     ]);
     const rows = [], authors = new Set(), files = new Set();
     for (const text of log.split("\0")) {
@@ -624,9 +623,9 @@ export function openBranches(git) {
     }
     // Git can have no email here now. Then each person counts. GitHub itself commits a change that somebody makes on its page.
     const isOther = (email) => !me || ![me, "noreply@github.com"].includes(email.toLowerCase());
-    for (const [email, author, byEmail, by, ...changed] of rows) {
-      // Git writes one line break before the first name. A file that is on no side now can have a new name on GitHub.
-      const lost = changed.map((file, index) => index ? file : file.replace(/^\n/, "")).filter((file) => file && (different.has(file) || !inOwn.has(file)));
+    for (const [mark, email, author, byEmail, by, ...changed] of rows) {
+      // Git writes one line break before the first name.
+      const lost = changed.map((file, index) => index ? file : file.replace(/^\n/, "")).filter((file) => file && (mark !== "=" || different.has(file)));
       // A friend can also change a commit of this person: then the friend is only the one who committed it.
       const name = isOther(email) ? author : isOther(byEmail) ? by : "";
       if (!name || !lost.length) continue;
@@ -634,7 +633,7 @@ export function openBranches(git) {
       for (const file of lost) files.add(fileName(file));
     }
     const people = shorten([...authors]);
-    return people && `It also has work of ${people}: ${shorten([...files])}. A replacement deletes it there, so ask ${people} too. `;
+    return people && `It also has work of ${people}: ${shorten([...files])}. A replacement can delete it there, so ask ${people} too. `;
   }
 
   /** The lines that bring the own commits of the branch to GitHub. GitHub refuses a push without the newest work of the branch, and a force push would delete that work. */

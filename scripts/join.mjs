@@ -301,7 +301,7 @@ export async function setupCommand({ folder = process.cwd(), input, output } = {
     if (!await talk.agree("Write the files?")) return talk.say("Stopped. Nothing changed.");
     const changed = writeProjectFiles(here.top, first);
     const { hint, lines, push } = await wayToMain(here.top);
-    talk.say(`✓ Written: ${changed.join(" and ")}\n\nLook at the files.${hint} Then send them to your team's main branch ${linesIn(here.top, ...lines, `git add ${changed.join(" ")}`, 'git commit -m "Connect Runthrough"', push)}${invite}`);
+    talk.say(`✓ Written: ${changed.join(" and ")}\n\nLook at the files.${hint} Then send them to your team's main branch ${linesIn(here.top, ...lines, `git add ${changed.join(" ")}`, `git commit -m "Connect Runthrough" -- ${changed.join(" ")}`, push)}${invite}`);
   } finally {
     talk.close();
   }

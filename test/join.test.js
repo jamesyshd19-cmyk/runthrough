@@ -785,12 +785,16 @@ describe("runthrough setup", () => {
     const hub = git("made/away-2", "remote", "get-url", "origin");
     git("made/away-2", "remote", "set-url", "origin", "https://github.com/ana/away.git");
     git("made/away-2", "switch", "-qc", "t4-server");
+    // Work that is not finished stays out, also if somebody prepared it.
+    writeFileSync(join(root, "made/away-2/half.js"), "half");
+    git("made/away-2", "add", "half.js");
     const { text } = await run("made/away-2", ["setup"], ["y"]);
     const lines = text.split("\n").map((line) => line.trim()).filter((line) => line.startsWith("git "));
-    assert.deepEqual(lines, ["git switch --no-overwrite-ignore main", "git fetch origin", "git merge --ff-only --no-overwrite-ignore origin/main", "git add .mcp.json .codex/config.toml", 'git commit -m "Connect Runthrough"', "git push origin main"]);
+    assert.deepEqual(lines, ["git switch --no-overwrite-ignore main", "git fetch origin", "git merge --ff-only --no-overwrite-ignore origin/main", "git add .mcp.json .codex/config.toml", 'git commit -m "Connect Runthrough" -- .mcp.json .codex/config.toml', "git push origin main"]);
     git("made/away-2", "remote", "set-url", "origin", hub);
     for (const line of lines) git("made/away-2", ...line.split(" ").slice(1).map((word) => word.replaceAll('"', "")).filter((word) => word !== "Runthrough"));
     assert.match(git("hub/ana/away.git", "ls-tree", "-r", "--name-only", "main"), /^\.codex\/config\.toml\n\.mcp\.json\n/);
+    assert.doesNotMatch(git("hub/ana/away.git", "ls-tree", "-r", "--name-only", "main"), /half/);
     assert.equal(git("hub/ana/away.git", "branch", "--list", "t4-server"), "");
     // On the main branch, or if Git does not know which one that is.
     git("made/away-2", "reset", "-q", "--hard", "HEAD~1");

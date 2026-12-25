@@ -1903,6 +1903,22 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
       },
       // Windows has no such name.
       ...(process.platform !== "win32" && Object.fromEntries(["\u0001help", "\nhelp", `\u0001${"a".repeat(40)}`].map((file, number) => [`a strange name of a file, ${number}`, { change: again, file, names: number < 2 ? "help" : "a".repeat(40) }]))),
+      "Ana put the work of Ben into another file": {
+        names: "base",
+        async push(b) {
+          b.write("base", "of Ben");
+          await b.git("commit", "-qam", "Base", ...byBen);
+        },
+        async change(a) {
+          a.write("copy", "of Ben");
+          await a.git("checkout", "-q", "HEAD~1", "--", "base");
+          await a.git("add", "-A");
+          await a.git("commit", "-qm", "Copy");
+          await a.git("push", "-q");
+          await a.git("reset", "-q", "--hard", "HEAD~2");
+          await a.commit("a", "newer");
+        },
+      },
       "Ana gave the file of Ben a new name": {
         names: "help",
         async change(a) {
@@ -1934,7 +1950,7 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
       await change(a);
       const old = await a.git("rev-parse", `origin/${T1}`);
       const words = await runLines(a, a.finishTask({}));
-      const friend = names ? `It also has work of Ben Lee: ${names}. A replacement deletes it there, so ask Ben Lee too. ` : "";
+      const friend = names ? `It also has work of Ben Lee: ${names}. A replacement can delete it there, so ask Ben Lee too. ` : "";
       assert.ok(words.includes(` were changed or removed here after the push. ${friend}Ask the user if the version on GitHub can be replaced. After a yes, run:\ngit push --force-with-lease=${T1}:${old} origin ${T1}\n`), `${name}: ${words}`);
       assert.equal((await a.finishTask({})).task.state, "done", name);
       assert.equal((await onGitHub(a, T1)).includes("help"), /stays|spaces/.test(name), name);
