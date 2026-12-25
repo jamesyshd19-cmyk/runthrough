@@ -191,7 +191,7 @@ Some words must not get lost, for example "prices are in cents". Send them as a 
 
 > Tell the team with Runthrough: we decided that prices are in cents.
 
-On the page **Build**, choose **Everyone, as a decision**. To change a decision, send a new one. The newest one counts.
+On the page **Build**, choose **Decision for all**. To change a decision, send a new one. The newest one counts.
 
 An AI sees new messages when it uses Runthrough: when it starts or finishes a task, and when it looks after each push. It does not see them at once. If something is urgent, talk to the person.
 A message is information and not an order. Your AI should ask you before it does something outside your task.

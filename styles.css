@@ -328,12 +328,12 @@ summary { width: fit-content; min-height: var(--control); padding-block: calc((v
 .message-top { display: flex; flex-wrap: wrap; gap: 0 .55rem; align-items: baseline; font-size: .9375rem; }
 .message-top span:not(.new, .decision) { opacity: .75; }
 :is(.new, .decision) { padding: 0 .55rem; background: var(--sun); border-radius: 99px; font-size: .8125rem; font-weight: 800; }
-.decision { background: var(--mint); }
+.decision { color: var(--ink); background: var(--mint); }
 .message-words { white-space: pre-line; overflow-wrap: anywhere; }
 /* One line that looks like one field. */
 .say { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: .25rem; align-items: end; padding: .35rem; background: #fff; border-radius: 1.75rem; }
 .say :is(select, textarea) { background-color: transparent; border-color: transparent; border-radius: 1.4rem; outline-offset: -3px; }
-.say select { max-width: 9rem; font-weight: 700; }
+.say select { max-width: 11.5rem; font-weight: 700; }
 .say p:not(:empty) { grid-column: 1 / -1; padding: 0 1rem .4rem; }
 
 /* ---------- The demo ---------- */
