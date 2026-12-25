@@ -10,6 +10,7 @@ import { NAME_TAKEN, isAllMerged, list, nobodyStarted, seenTask, waitsFor } from
 import { connectChoice } from "./connect.js";
 import { $, BLOCKED, ask, commandWords, isLive, keepFocus, make, project } from "./dom.js";
 import { app, newPlan, onDraw, readText, readyToLeave, replacePlan, storage, tabStorage, writeText } from "./state.js";
+import { fitFields } from "./grow.js";
 import { marble } from "./marble.js";
 import { toLocalInput } from "./submission.js";
 import { drawBoard, drawMerge, drawMessages, drawPeople, drawPlan, everyone, moodOf, taskFacts, tick } from "./team-board.js";
@@ -894,6 +895,7 @@ function connectForms() {
       $("say-text").value = "";
       if (isDecision && $("say-to").value === DECISION) $("say-to").value = ""; // The next message is mostly not one.
     }
+    fitFields(); // An empty field is small again, also in an older browser.
     ["say-text", "say-to"].forEach(saveDraft);
     if (!$("say-text").value && $("say-to").value === to) writeText(tabStorage, draftKey("say-to"), "");
     $("say-status").textContent = isDecision ? "Sent. Each AI sees this decision when it starts a task." : about ? `Sent, about ${about}.` : "Sent.";

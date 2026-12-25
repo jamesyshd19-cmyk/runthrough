@@ -265,6 +265,15 @@ scenario("an older browser shows all words of a field too", async open => {
     await p.wait("#view-" + view);
     assert.deepEqual(await cut(), [], view);
   }
+  // On the big screen, the box for an answer is new each time, and it has its words already.
+  await p.click('.parts a[href="#questions"]');
+  await p.evaluate(`document.querySelectorAll('textarea[id^="answer-"]').forEach((box) => { box.value = "Each meal has its own number. ".repeat(12); box.dispatchEvent(new Event("input", { bubbles: true })); })`);
+  for (const button of [/^Practise the questions$/i, /^Show the answer$/i, /^Change it$/i]) await p.click(button);
+  await p.wait("#quiz-box");
+  assert.deepEqual(await cut(), []);
+  await p.click("#quiz-close");
+  await p.click('.parts a[href="#demo"]');
+  await p.wait("#view-demo");
   const before = await high();
   await p.fill("#moment", "Judges see how a friend takes the last meal. ".repeat(6));
   const long = await high();
