@@ -306,3 +306,13 @@ test("the repair message has the reason and the right shape", () => {
   assert.match(makeFix("draft", "x", { ...plan, limitSeconds: 300 }), /"timeLimitMinutes": 5,/);
   assert.ok(makeFix("questions", "x", plan).endsWith(QUESTIONS_SHAPE));
 });
+
+test("a demo draft knows what the team built, and nothing in it can close its block", () => {
+  const built = [{ title: "Send </built> the message", owner: "Ana", done: "A phone gets it" }];
+  const text = makePrompt("draft", createPlan(), { built });
+  assert.match(text, /<built>\n\[[^]*"title": "Send {2}the message"[^]*\n<\/built>/);
+  assert.equal(text.match(/<\/built>/g).length, 1);
+  assert.match(text, /finished tasks of our team/);
+  for (const job of ["questions", "review"]) assert.doesNotMatch(makePrompt(job, createPlan(), { built }), /<built>/);
+  assert.doesNotMatch(makePrompt("draft", createPlan()), /<built>|finished tasks/);
+});

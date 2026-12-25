@@ -287,7 +287,7 @@ const shapeOf = (job, plan) => (job === "questions" ? QUESTIONS_SHAPE
 
 /** Text from a user must not close the block that marks it as data. */
 function asData(text) {
-  const clean = text.replace(/<\s*\/?\s*(about|plan)\b[^>]*>/gi, "");
+  const clean = text.replace(/<\s*\/?\s*(about|plan|built)\b[^>]*>/gi, "");
   return clean === text ? text.trim() : asData(clean); // What is left can form a new tag.
 }
 
@@ -315,9 +315,13 @@ export function draftFromPlan(plan, { includeNotes = false } = {}) {
 
 const block = (name, text) => `<${name}>\n${text}\n</${name}>`;
 
-function dataBlocks(plan, about, includeNotes) {
-  const draft = JSON.stringify(draftFromPlan(plan, { includeNotes }), (key, value) => (typeof value === "string" ? asData(value) : value), 2);
-  const blocks = [...(asData(about) ? [block("about", asData(about))] : []), ...(hasContent(plan) ? [block("plan", draft)] : [])];
+const inData = (value) => JSON.stringify(value, (key, part) => (typeof part === "string" ? asData(part) : part), 2);
+
+function dataBlocks(plan, about, includeNotes, built = []) {
+  const blocks = [
+    ...(asData(about) ? [block("about", asData(about))] : []), ...(built.length ? [block("built", inData(built))] : []),
+    ...(hasContent(plan) ? [block("plan", inData(draftFromPlan(plan, { includeNotes })))] : []),
+  ];
   if (blocks.length === 0) return "I have not described the project yet. First ask me what we built, who is on the team and what works now. Wait for my answer. Then do the job below.";
   const hidden = hasContent(plan) && !includeNotes && plan.steps.some((step) => step.notes.trim());
   return [
@@ -330,13 +334,14 @@ const INTRO = "My team is in a hackathon. We plan and practise our live demo for
 const ONLY_FACTS = "Use only what I told you. Do not invent features, numbers, users or people.";
 const answerIn = (shape) => `The app reads your answer. Answer in this chat with one JSON code block in exactly this shape, and nothing else:\n\n${shape}`;
 
-function draftPrompt(plan, about, includeNotes) {
+function draftPrompt(plan, about, includeNotes, built) {
   const { limitSeconds } = plan;
   const [low, high] = [Math.ceil(limitSeconds * 0.85), Math.floor(limitSeconds * 0.9)];
   const isImproved = hasContent(plan);
   return [
     `${INTRO} ${isImproved ? "Write a better version of our demo plan." : "Write our demo plan."}`,
-    dataBlocks(plan, about, includeNotes),
+    dataBlocks(plan, about, includeNotes, built),
+    ...(built.length ? ["<built> has the finished tasks of our team, and how we know that each one works. Show the best of them. Not every task needs a step."] : []),
     ...(isImproved ? [`<plan> is what we have now. Keep its facts and names, and fix the weak parts.${asData(about) ? " If <about> describes another project, use only <about>." : ""}`] : []),
     [
       "Rules:",
@@ -392,10 +397,10 @@ function reviewPrompt(plan, about, includeNotes) {
 }
 
 /** Writes the prompt that the user sends to their own assistant. `job` is "draft", "questions" or "review". */
-export function makePrompt(job, plan, { about = "", includeNotes = false } = {}) {
+export function makePrompt(job, plan, { about = "", includeNotes = false, built = [] } = {}) {
   const write = { draft: draftPrompt, questions: questionsPrompt, review: reviewPrompt }[job];
-  // Only a draft starts from the description. The other jobs are about the plan.
-  return write(plan, job === "draft" ? about : "", includeNotes);
+  // Only a draft starts from the description and the finished work. The other jobs are about the plan.
+  return write(plan, job === "draft" ? about : "", includeNotes, job === "draft" ? built : []);
 }
 
 /** Writes a message that asks the assistant to repair its answer. */

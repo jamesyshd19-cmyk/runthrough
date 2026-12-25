@@ -19,9 +19,17 @@ export const currentView = () => shown;
 /** Runs `listener` each time another part shows. */
 export const onView = (listener) => listeners.push(listener);
 
+let sign = ""; // News for a person who looks at something else.
+
 /** "Practice · Plant Pal · Runthrough". The part comes first, because a browser tab cuts off the end. */
 function drawTitle() {
-  document.title = [LABELS[shown], projects[partOf(shown)], "Runthrough"].filter(Boolean).join(" · ");
+  document.title = [sign, LABELS[shown], projects[partOf(shown)], "Runthrough"].filter(Boolean).join(" · ");
+}
+
+/** Puts news in front of the title of the browser tab, or takes it away. */
+export function signTitle(text) {
+  sign = text;
+  drawTitle();
 }
 
 /** The name for the title of the browser tab. `about` is "team" or "demo". */

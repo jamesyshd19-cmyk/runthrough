@@ -28,7 +28,7 @@ function drawResults() {
   $("people").replaceChildren(...people().map((name) => make("option", { value: name })));
   nameProject("demo", app.plan.name);
   const empty = isUntouched(app.plan);
-  $("draft-ai").hidden = !empty;
+  $("draft-ai").hidden = app.plan.steps.some((step) => step.title.trim()); // Also with the goal and the people of the team.
   $("example").classList.toggle("link", !empty); // A real button for a new visitor, and a quiet link later.
   drawExampleBar();
 }

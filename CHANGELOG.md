@@ -17,6 +17,13 @@ A clearer website:
 - On a phone, the title has two lines, the marbles are larger, and the buttons lead to things that a phone can do. “Send me the link” sends the app to your computer.
 - The example plan is fair for six friends too.
 
+Less waiting:
+
+- The page tells you when you can start, also when it is behind other windows. The title of the tab shows it, and with “Tell me when I can start” your computer does too.
+- Enter sends a message to your team. Shift and Enter make a new line. On a phone, Enter still makes a new line.
+- When your AI writes the demo, it gets the list of finished tasks. So the demo shows what the team built.
+- “Draft it with your AI” is there until a step has a title, also when the plan has a goal already.
+
 ## 0.4.0-alpha.1
 
 A new look:

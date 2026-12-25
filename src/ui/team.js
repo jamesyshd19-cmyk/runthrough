@@ -13,9 +13,10 @@ import { app, newPlan, onDraw, readText, readyToLeave, replaceWithUndo, storage,
 import { marble } from "./marble.js";
 import { drawBoard, drawMerge, drawMessages, drawPeople, drawPlan, everyone, moodOf, taskFacts, tick } from "./team-board.js";
 import { aloneNote, checked, count, nextThing, planWords, progress, savedWords, stateOf, taskIn, theirWork, unread, whoReads } from "./team-words.js";
-import { currentView, nameProject, onView, openView, setTasks, stayOnPlan } from "./views.js";
+import { currentView, nameProject, onView, openView, setTasks, signTitle, stayOnPlan } from "./views.js";
 
 const CHECK_MS = 15_000;
+const AWAY_MS = 60_000; // A page that nobody looks at asks less often. A browser slows its clock to about this too.
 const WAIT_MS = 60_000; // The server asks GitHub, and the internet at a hackathon can be slow.
 const NO_ANSWER = "Runthrough does not answer. Look at the terminal where you started it, and start it again if it stopped.";
 const PLAN_LETTERS = 20_000;
@@ -41,6 +42,7 @@ let looked = {};      // { task, at }: the open task at the last look, and when 
 let demoWasOpen = false;
 let draftTo = "";      // The person that a message was for, before a reload.
 let emptyDemo = "";    // The empty demo that this page showed last. What a person writes into it is for this team.
+let away = null;       // What a person knew when they left this page: { next, news }.
 let heard = null;      // What a screen reader knows of the top: { title, news }. Nothing before the first board.
 let isAsked = false;   // The person pressed “Check now” and waits for an answer.
 const onScreen = new Set(); // The messages that were on the screen during this visit: number and time, because a new team begins at 1 again.
@@ -76,21 +78,57 @@ async function check(now = false) {
   plan();
 }
 
-/** The next check: at once if a person waits for it. Otherwise later, and a hidden page does not ask. */
+/** The next check: at once if a person waits for it. Otherwise later, and much later if nobody looks. */
 function plan() {
   clearTimeout(timer);
   if (asksAgain && !isChecking && !sending) return check(true);
-  if (document.visibilityState === "visible") timer = setTimeout(check, CHECK_MS);
+  timer = setTimeout(check, document.visibilityState === "visible" ? CHECK_MS : AWAY_MS);
 }
 
 function use(answer) {
   if (answer.ok) view = { ...answer, checkedAt: Date.now() }; // This clock, because "12 s ago" uses it too.
   problem = answer.ok ? "" : answer.problem;
+  if (answer.ok && away) tellAway();
   if (isAsked && !asksAgain) {
     isAsked = false;
     $("team-news").textContent = answer.ok ? "Checked. The board is up to date." : "The check did not work."; // Real news writes over it.
   }
   draw();
+}
+
+// ---------- For a person who looks at something else ----------
+
+const canNotify = () => isLive && "Notification" in window;
+const myTurn = () => view?.team?.tasks.find((task) => task.id === view.next && task.state === "todo");
+const known = () => ({ next: myTurn()?.id ?? "", news: view?.me ? unseen().length : 0 });
+
+/** Only two things are worth a notification: this person can start a task, or somebody wrote. */
+function tellAway() {
+  const before = away, task = myTurn();
+  away = known();
+  const words = task && task.id !== before.next ? `Your turn: ${task.title}` : away.news > before.news ? count(away.news, "new message", "new messages") : "";
+  if (!words) return;
+  signTitle(`(!) ${words}`);
+  if (!canNotify() || Notification.permission !== "granted") return;
+  try {
+    const note = new Notification(words, { body: view.team.name, tag: `runthrough ${project}`, icon: "assets/icon-512.png" });
+    note.addEventListener("click", () => { window.focus(); note.close(); });
+  } catch { /* A phone has no such notifications. The title of the tab has the news. */ }
+}
+
+/** The browser asks the person. After a no, the title of the tab still changes. */
+async function askToNotify() {
+  const answer = await Notification.requestPermission();
+  drawNow();
+  $("team-copied").textContent = answer === "granted" ? "Your computer tells you when it is your turn or somebody writes. Keep this page open." : "The browser does not allow it. The title of this tab changes when it is your turn.";
+}
+
+function comeAndGo() {
+  const isHere = document.visibilityState === "visible";
+  if (isHere) signTitle("");
+  away = isHere ? null : known();
+  if (isHere) check(true);
+  else plan();
 }
 
 /** The person asked, so a screen reader gets an answer, also when nothing changed. */
@@ -334,6 +372,7 @@ function drawNow() {
   $("team-act").hidden = !act;
   $("team-act").classList.toggle("primary", act !== "stopped"); // Work that goes well needs no button.
   $("team-use").hidden = isLive;
+  $("team-bell").hidden = act !== "write" || !canNotify() || Notification.permission !== "default"; // Only for a person who waits.
   const news = isLive && view ? unseen().length : 0;
   $("team-unread").hidden = !news;
   $("team-unread").textContent = count(news, "new message", "new messages");
@@ -384,6 +423,9 @@ function drawDemoLink() {
   demoWasOpen = true;
   if (isEmpty && $("message").hidden) fillDemo(); // The message can be a problem, or an “Undo” that somebody needs.
 }
+
+/** What the team has built, for the prompt of a demo plan. Only for the demo of this team. */
+export const builtTasks = () => (isLive && view?.team && ourDemos().includes(app.plan.id) ? view.team.tasks.filter((task) => task.state === "done").map(({ title, owner, done, note }) => ({ title, owner, done, ...(note && { note }) })) : []);
 
 const demoKey = `runthrough:demos:${project}`;
 const ourDemos = () => (readText(storage, demoKey) ?? "").split(" ");
@@ -779,6 +821,12 @@ function connectForms() {
     if (!$("join-again").hidden) $("join-problem").hidden = true;
     clearTaken();
   });
+  $("say-text").addEventListener("keydown", (event) => {
+    // As in each chat. On a touch screen, Enter makes a new line, because “Send” is under the thumb.
+    if (event.key !== "Enter" || event.shiftKey || event.isComposing || matchMedia("(pointer: coarse)").matches) return;
+    event.preventDefault();
+    if (!sending) $("say-form").requestSubmit();
+  });
   $("say-form").addEventListener("submit", async (event) => {
     event.preventDefault();
     const text = $("say-text").value;
@@ -868,6 +916,7 @@ export function connectTeam() {
     if (!isChecking) drawChecked();
   }, 1000);
   if (!isLive) return;
-  document.addEventListener("visibilitychange", () => (document.visibilityState === "visible" ? check(true) : clearTimeout(timer)));
+  document.addEventListener("visibilitychange", comeAndGo);
+  $("team-bell").addEventListener("click", askToNotify);
   check();
 }

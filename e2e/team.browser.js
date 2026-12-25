@@ -1383,3 +1383,56 @@ scenario("without an address on GitHub, the plan is the next step", async open =
   await see(p, "#invite-note", /no address on GitHub/);
   assert.deepEqual(await p.evaluate('["copy-invite", "copy-plan"].map(id => document.getElementById(id).classList.contains("primary"))'), [false, true]);
 }, local.serve);
+
+let waiter = join(join(emptyTeam("Garden"), { name: "Ana", agent: "Codex" }), { name: "Ben", agent: "Claude Code" });
+waiter = setPlan(waiter, { name: "Garden", goal: "A plant sends a message", tasks: [
+  { id: "T1", title: "Read the sensor", owner: "Ana", done: "It prints a value", files: ["sensor/"], minutes: 30 },
+  { id: "T2", title: "Send the message", owner: "Ben", done: "A phone gets it", files: ["web/"], minutes: 30, needs: ["T1"] },
+] }, 1000);
+const behind = teamServer({ team: start(waiter, "Ana", "T1", 2000), me: "Ben" });
+const lookAway = (p, state) => p.evaluate(`Object.defineProperty(document, "visibilityState", { configurable: true, value: "${state}" }); document.dispatchEvent(new Event("visibilitychange"))`);
+scenario("a person who waits hears it when they can start, also when the page is behind other windows", async open => {
+  const p = controls(await open(() => {
+    window.told = [];
+    window.Notification = class extends EventTarget {
+      static permission = "default";
+      static async requestPermission() { return Notification.permission = "granted"; }
+      constructor(title, more) { super(); window.told.push([title, more.body]); }
+      close() {}
+    };
+  }));
+  await p.go(p.url);
+  await see(p, "#team-verdict", /^You wait for Ana$/);
+  const title = await p.evaluate("document.title");
+  await p.click("#team-bell");
+  await see(p, "#team-copied", /when it is your turn/);
+  assert.equal(await p.visible("#team-bell"), false);
+
+  await lookAway(p, "hidden");
+  await p.evaluate('document.querySelector("#team-check").click()'); // In place of the clock of the page.
+  await see(p, "#team-news", /up to date/);
+  assert.deepEqual(await p.evaluate("[document.title, window.told]"), [title, []]); // Nothing changed.
+  behind.state.team = finish(behind.state.team, "Ana", "T1", { note: "" }, 3000);
+  await p.evaluate('document.querySelector("#team-check").click()');
+  await until(() => p.evaluate("window.told.length === 1"), "There was no notification");
+  assert.deepEqual(await p.evaluate("window.told"), [["Your turn: Send the message", "Garden"]]);
+  assert.match(await p.evaluate("document.title"), /^\(!\) Your turn: Send the message · /);
+  behind.state.team = say(behind.state.team, { from: "Ana", to: "Ben", text: "It is yours" }, 4000);
+  await p.evaluate('document.querySelector("#team-check").click()');
+  await until(() => p.evaluate("window.told.length === 2"), "The message was not told");
+  assert.equal((await p.evaluate("window.told"))[1][0], "1 new message");
+  await lookAway(p, "visible");
+  assert.equal(await p.evaluate("document.title"), title);
+
+  // Enter sends, as in each chat, and Shift+Enter makes a line.
+  await p.click(/^Build$/);
+  await p.fill("#say-text", "Thank you");
+  await p.evaluate(`{
+    const box = document.querySelector("#say-text"), press = (more) => box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, ...more }));
+    window.lines = press({ shiftKey: true });
+    window.sends = press({});
+  }`);
+  assert.deepEqual(await p.evaluate("[window.lines, window.sends]"), [true, false]);
+  await see(p, "#say-status", /Sent/);
+  assert.equal(behind.state.posts.at(-1).body.text, "Thank you");
+}, behind.serve);

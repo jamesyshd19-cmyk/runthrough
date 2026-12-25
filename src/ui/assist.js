@@ -7,6 +7,7 @@ import { connectChoice } from "./connect.js";
 import { $, BLOCKED, make } from "./dom.js";
 import { showPlan } from "./sharing.js";
 import { app, onDraw, replaceWithUndo, storage } from "./state.js";
+import { builtTasks } from "./team.js";
 import { count } from "./team-words.js";
 import { openView } from "./views.js";
 
@@ -73,15 +74,23 @@ function drawPrompt() {
   $("ai-notes-box").hidden = !hasNotes();
   $("ai-step-answer").hidden = chosen === "review";
   $("ai-review-hint").hidden = chosen !== "review";
-  $("ai-sends").hidden = !hasContent(app.plan);
+  setSends(chosen);
   const old = prompt;
   prompt = makePrompt(chosen, app.plan, {
     about: $("ai-about").value,
     includeNotes: hasNotes() && $("ai-notes").checked,
+    built: builtTasks(),
   });
   if (old === prompt && prompt === $("ai-prompt").value) return;
   $("ai-prompt").value = prompt;
   promptStatus.textContent = ""; // The text on the clipboard is old now.
+}
+
+/** What the prompt has, before somebody sends it. */
+function setSends(chosen) {
+  const hasBuilt = chosen === "draft" && builtTasks().length > 0;
+  $("ai-sends").hidden = !hasContent(app.plan) && !hasBuilt;
+  $("ai-sends").textContent = `The prompt includes ${[hasBuilt ? "the finished tasks of your team" : "", hasContent(app.plan) ? "your plan: the goal, steps, names, times, backup and questions" : ""].filter(Boolean).join(", and ")}.`;
 }
 
 /** `canFix` is false if the AI cannot repair the problem. */
