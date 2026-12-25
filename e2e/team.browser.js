@@ -115,7 +115,7 @@ scenario("the public website opens on an example team, asks no server and shows 
   await p.click(/^Write the plan now$/);
   await p.fill("#plan-text", "Build a garden app");
   await p.click("#copy-plan");
-  await see(p, "#plan-status", /^Copied\. Paste it into your AI, in the folder of your project\. It shows you the division before it saves it\.$/);
+  await see(p, "#plan-status", /^Copied\. Paste it into your AI, in the folder of your project\. If it is not open yet, start it in a new terminal window\. It shows you the division before it saves it\.$/);
   assert.match(await p.evaluate("window.copied"), /Divide it for the team with Runthrough\.\nLook at the team first\. Give each person[^]*\nBuild a garden app\n/);
   assert.doesNotMatch(await p.evaluate("window.copied"), /Ana|Chloe/); // The people of the example are not the visitor's team.
   assert.equal(await p.evaluate('JSON.stringify([{ ...localStorage }, { ...sessionStorage }]).includes("garden app")'), false);

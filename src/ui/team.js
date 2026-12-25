@@ -21,7 +21,7 @@ const AWAY_MS = 60_000; // A page that nobody looks at asks less often. A browse
 const WAIT_MS = 60_000; // The server asks GitHub, and the internet at a hackathon can be slow.
 const NO_ANSWER = "Runthrough does not answer. Look at the terminal where you started it, and start it again if it stopped.";
 const PLAN_LETTERS = 20_000;
-const GIVE = "Paste it into your AI, in the folder of your project. It shows you the division before it saves it.";
+const GIVE = "Paste it into your AI, in the folder of your project. If it is not open yet, start it in a new terminal window. It shows you the division before it saves it.";
 const NEXT = "Do my next Runthrough task.";
 const TEST = "Show the Runthrough team status.";
 

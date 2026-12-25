@@ -168,7 +168,7 @@ So first trust the project and ask for the team status. If that works, you do no
 | --- | --- |
 | "This folder is not a Git repository", or a different team | Your AI starts Runthrough in a different folder. Add an environment variable to the server: `RUNTHROUGH_REPOSITORY`, with the full path of your project folder |
 | The server does not start on Windows | On Windows, the join command uses `cmd /c npx`. Try that if `npx` does not start: the command is `cmd`, and the arguments are `/c`, `npx`, `--allow-git=root`, `-y` and `github:jamesyshd19-cmyk/runthrough`. The commands on this page and in the app start `npx` directly |
-| The server does not start, and `EALLOWGIT` is in its log | Your entry has the old command, and npm 12 does not start it. Put `--allow-git=root` before `-y` in the arguments, or connect Runthrough again with the command on this page |
+| The server does not start, and `EALLOWGIT` is in its log | Your entry has the old command, and npm 12 does not start it. Put `--allow-git=root` before `-y` in the arguments, or connect Runthrough again with the command on this page. If your AI says that the name exists already, remove the server first |
 | Your AI answers without a tool | Say the name: "Use the tool team_status of Runthrough" |
 | "Join the team first" | Run the join command first, or say "Join the Runthrough team as" and your name |
 

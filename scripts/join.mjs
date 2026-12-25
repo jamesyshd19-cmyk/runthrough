@@ -168,8 +168,8 @@ async function connect(talk, { ai, name, program }, path) {
     const address = ai === "claude" ? files.addresses[0] : files.addresses.at(-1);
     const isOld = files.old.includes(ai), [npx, ...rest] = startWords(address).filter((word) => !isOld || word !== ALLOW);
     const isSafe = isKnown(address), isReady = isSafe && await prepare(talk, rest); // Nothing of a teammate runs before the person agrees in the AI.
-    talk.say(`${isSafe ? "✓" : "!"} ${name} connects through the team's repository, with this command:\n  ${[npx, ...rest].join(" ")}\n  At the first start, it asks if you trust the folder and what it starts.`);
-    if (!isSafe) talk.say(`  This is a different version of Runthrough, and Runthrough does not know who wrote it. Ask your team before you say yes in ${name}.`);
+    talk.say(`${isSafe ? "✓ " : ""}${name} connects through the team's repository, with this command:\n  ${[npx, ...rest].join(" ")}\n  At the first start, it asks if you trust the folder and what it starts.`);
+    if (!isSafe) talk.say(`  The project names this version, and nothing of it has run yet. If you do not know who chose it, ask your team before you say yes in ${name}.`);
     if (isOld) talk.say(`! This command is old. npm 12 does not start it, and shows the error EALLOWGIT. One person of the team gets the new command ${boardLines(path, "setup")}`);
     return isReady || !isOld || !isSafe; // The old command still works with npm 10 and 11.
   }
@@ -254,7 +254,8 @@ export async function joinCommand(repositoryText, { folder = process.cwd(), inpu
       if (!await talk.agree("\nOpen the board of your team in the browser now?").catch(() => false)) return; // The person has joined already, so no answer is no problem.
       talk.close();
       await open({ show: true, folder: copy.path });
-      return talk.say("It stays open until you press Ctrl+C here.");
+      // This terminal is busy now. The person pastes the plan, so the AI starts without a first sentence.
+      return talk.say(`It stays open until you press Ctrl+C here.${begin ? ` Start your AI in a new terminal window ${linesIn(copy.path, program)}` : ""}`);
     }
     if (found.length || !isConnected || !await talk.agree(`Start ${chosen.name} here now, and ask it: "${words}"`)) return talk.say(byHand);
     talk.close();
@@ -279,7 +280,7 @@ export async function setupCommand({ folder = process.cwd(), input, output } = {
       return talk.say(`The repository connects Claude Code and Codex already. Nothing changed.${first === second ? "" : `\nBut they start different versions. Write the same one in both files:\n- Claude Code: ${first}\n- Codex: ${second}`}${invite}`);
     }
     talk.say(["Connect the AI of each teammate through the repository", "",
-      "This adds an entry to two files. At the first start, the AI of each teammate asks if they trust it.",
+      "Each of these two files gets an entry. At the first start, the AI of each teammate asks if they trust it.",
       "- .mcp.json for Claude Code", "- .codex/config.toml for Codex", "",
       ...now.old.length ? [`The old entry for ${now.old.map((ai) => AIS[ai].name).join(" and ")} gets a new command, because npm 12 does not start the old one.`, ""] : [],
       ...first === second ? [`Both start: ${startLine(first)}`] : ["They start different versions:", `- Claude Code: ${startLine(first)}`, `- Codex: ${startLine(second)}`],

@@ -48,7 +48,12 @@ Fewer collisions:
 
 Safer start:
 
-- If the files of a project name a version of Runthrough that nobody knows, the join command does not start it. It says so, and you decide in your AI. GitHub gives a commit from anyone’s copy of Runthrough also under the name of Runthrough.
+- If the files of a project name a version of Runthrough that nobody knows, the join command does not start it. You decide in your AI. GitHub gives a commit from anyone’s copy of Runthrough also under the name of Runthrough.
+
+The next step is clear:
+
+- When the join command opens the board, it says to start your AI in a new terminal window, with the lines. The page says it too when you copy a plan.
+- If GitHub shows a conflict, the list of branches to merge says what to ask the AI.
 
 Calmer pages:
 
