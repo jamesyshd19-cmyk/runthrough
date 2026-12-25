@@ -141,8 +141,9 @@ export function openProject(git) {
     if (found === last.commit) return keepLast(found, last.team); // A commit never changes.
     // The page and the assistant use the same folder. While one of them gets a new project, its commit can be there before its file.
     const read = () => git(["cat-file", "blob", `${found}:${FILE}`]).catch(() => "");
-    const problem = await early;
-    let text = await read(), value = null;
+    let text = await read(), value = null; // The other one can have it already. Then nobody waits for the early question.
+    const problem = !text && await early;
+    if (!text && early) text = await read();
     if (!text) {
       if (problem instanceof TeamError && !problem.message.startsWith(UNKNOWN)) throw problem; // No connection: a second try would only wait again.
       await get();

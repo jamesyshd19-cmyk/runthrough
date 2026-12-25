@@ -61,6 +61,15 @@ test("an early question that brings nothing does not stop the usual way", async 
   assert.equal(events.filter((event) => event === "fetch").length, 2);
 });
 
+test("a project that is on this computer already does not wait for the early question", { timeout: 20_000 }, async (t) => {
+  let isSlow = false, end = () => {};
+  const { project, isNew } = await later(t, "there", (run, verb) => (isSlow && verb === "fetch" ? new Promise((done) => { end = done; }) : run()));
+  execFileSync("git", ["fetch", "-q", "--no-write-fetch-head", "origin", "refs/runthrough/state"], { cwd: join(root, "there", "ana") }); // The page and the assistant use the same folder.
+  isSlow = true;
+  assert.ok(isNew(await project.read())); // The early question has no answer yet.
+  end("");
+});
+
 test("without a connection, nobody waits for a second try", async (t) => {
   let isGone = false;
   const { project, events } = await later(t, "gone", (run, verb) => {
