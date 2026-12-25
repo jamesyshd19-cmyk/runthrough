@@ -1259,6 +1259,7 @@ const finished = teamServer({ team: exampleTeam(Date.now()), me: "Ana", merged: 
 scenario("a demo from another project never looks like the demo of this team", async open => {
   const p = controls(await open());
   await p.go(p.url);
+  await p.wait("#team-build"); // The team is here, so its demo starts before somebody writes.
   await p.click('.views a[href="#demo"]');
   await p.fill("#name", "Old project");
   await p.key("Tab");

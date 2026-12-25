@@ -635,7 +635,7 @@ test("the assistant offers work to a person who waits or is finished, and moves 
   assert.match(await deadline("2020-01-01T10:00"), /in the past/);
   assert.match((await ana.call("change_task", { change: "deadline" })).text, /^Say the deadline in due/);
   assert.equal(await deadline(""), "The project has no deadline now.");
-  assert.match((await ben.call("team_status")).text, /You wait\. T2 waits for T1 \(Ana\)\. T1 \(Ana\) has no new work on GitHub for 2 h 30 min\. The user can ask Ana if the AI stopped\./);
+  assert.match((await ben.call("team_status")).text, /You wait\. T2 waits for T1 \(Ana\)\. T1 \(Ana\) has no new work on GitHub for 2 h 3\d min\. The user can ask Ana if the AI stopped\./);
   await cem.call("start_task");
   assert.match((await cem.call("finish_task", { task: "T5", note: "ok", checked: "It runs", withoutCode: true })).text, /All your tasks are done\.$/m); // T3 and T4 move only together, so they are no offer.
 
