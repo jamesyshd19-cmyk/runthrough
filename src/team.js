@@ -307,7 +307,7 @@ export function readTeam(value) {
     number: message.number, from: line(message.from, TEAM_LIMITS.name), to: line(message.to, TEAM_LIMITS.name), text: block(message.text),
     task: line(message.task, 10), at: time(message.at), seen: (Array.isArray(message.seen) ? message.seen : []).slice(0, TEAM_LIMITS.people).map((name) => line(name, TEAM_LIMITS.name)),
   }));
-  return { ...emptyTeam(value.name), goal: block(value.goal), people, tasks, messages, planned: Math.max(time(value.planned), tasks.length ? 1 : 0), highest: Number.isSafeInteger(value.highest) && value.highest > 0 && value.highest < 1e6 ? value.highest : 0, dueAt: time(value.dueAt) };
+  return { ...emptyTeam(value.name), goal: block(value.goal), people, tasks, messages, planned: Math.max(time(value.planned), tasks.length ? 1 : 0), highest: Number.isSafeInteger(value.highest) && value.highest > 0 && value.highest < 1e6 ? value.highest : 0, dueAt: value.dueAt < Date.UTC(2100, 0) ? time(value.dueAt) : 0 };
 }
 
 // ---------- Doing the work ----------

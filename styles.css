@@ -248,7 +248,7 @@ footer { display: flex; flex-wrap: wrap; gap: .5rem 2rem; align-items: baseline;
 #team-alone { margin-top: 1.5rem; }
 #team-alone:empty { display: none; }
 
-.team-line { display: flex; gap: .5rem; align-items: baseline; margin-top: -1.25rem; color: var(--muted); font-size: .9375rem; font-variant-numeric: tabular-nums; }
+.team-line { display: flex; flex-wrap: wrap; gap: 0 .5rem; align-items: baseline; margin-top: -1.25rem; color: var(--muted); font-size: .9375rem; font-variant-numeric: tabular-nums; }
 .merge-list { display: grid; gap: .6rem; margin-top: 1rem; counter-reset: merge; }
 .merge-list li { display: flex; flex-wrap: wrap; gap: .5rem .9rem; align-items: center; padding: .75rem .9rem; background: #fff; border-radius: 1.9rem; counter-increment: merge; }
 .merge-list li::before { min-width: 1.2em; font-size: 1.375rem; font-weight: 900; text-align: center; content: counter(merge); }

@@ -9,7 +9,7 @@ import { exampleTeam } from "../team-example.js";
 import { NAME_TAKEN, isAllMerged, list, nobodyStarted, seenTask, waitsFor } from "../team.js";
 import { connectChoice } from "./connect.js";
 import { $, BLOCKED, ask, commandWords, isLive, keepFocus, make, project } from "./dom.js";
-import { app, newPlan, onDraw, readText, readyToLeave, replaceWithUndo, storage, tabStorage, writeText } from "./state.js";
+import { app, newPlan, onDraw, readText, readyToLeave, replacePlan, replaceWithUndo, storage, tabStorage, writeText } from "./state.js";
 import { marble } from "./marble.js";
 import { toLocalInput } from "./submission.js";
 import { drawBoard, drawMerge, drawMessages, drawPeople, drawPlan, everyone, moodOf, taskFacts, tick } from "./team-board.js";
@@ -43,6 +43,7 @@ let looked = {};      // { task, at }: the open task at the last look, and when 
 let demoWasOpen = false;
 let draftTo = "";      // The person that a message was for, before a reload.
 let emptyDemo = "";    // The empty demo that this page showed last. What a person writes into it is for this team.
+let isSigned = false;  // The title of the tab has news.
 let away = null;       // What a person knew when they left this page: { next, news }.
 let heard = null;      // What a screen reader knows of the top: { title, news }. Nothing before the first board.
 let isAsked = false;   // The person pressed “Check now” and waits for an answer.
@@ -109,7 +110,8 @@ function tellAway() {
   away = known();
   const words = task && task.id !== before.next ? `Your turn: ${task.title}` : away.news > before.news ? count(away.news, "new message", "new messages") : "";
   if (!words) return;
-  signTitle(`(!) ${words}`);
+  if (!task || task.id !== before.next || !isSigned) signTitle(`(!) ${words}`); // A message does not take away “Your turn”.
+  isSigned = true;
   if (!canNotify() || Notification.permission !== "granted") return;
   try {
     // Other people can see the screen, and the browser can ask only one time for more than one project. So it names no task.
@@ -122,12 +124,13 @@ function tellAway() {
 async function askToNotify() {
   const answer = await Notification.requestPermission();
   drawNow();
+  if ($("team-bell").hidden) $("team-act").focus({ preventScroll: true }); // The button is gone, and the keyboard goes on from the next one.
   $("team-copied").textContent = answer === "granted" ? "Your computer tells you when it is your turn or somebody writes. Keep this page open." : "The browser does not allow it. The title of this tab changes when it is your turn.";
 }
 
 function comeAndGo() {
   const isHere = document.visibilityState === "visible";
-  if (isHere) signTitle("");
+  if (isHere) signTitle(""), isSigned = false;
   away = isHere ? null : known();
   if (isHere) check(true);
   else plan();
@@ -414,6 +417,8 @@ function drawDue() {
   for (const id of ["due-left", "team-left"]) if ($(id).textContent !== left) $(id).textContent = left;
   $("due-title").textContent = dueAt ? "Change the deadline" : "Set a deadline";
   $("due-remove").hidden = !dueAt;
+  const mine = Date.parse(app.plan.submission.dueAt) || 0;
+  $("due-team").hidden = !isLive || !dueAt || !ourDemos().includes(app.plan.id) || Math.abs(mine - dueAt) < 60_000;
   if (!$("due-fold").open) $("team-due").value = dueAt ? toLocalInput(new Date(dueAt).toISOString()) : "";
 }
 
@@ -856,7 +861,8 @@ function connectForms() {
   });
   $("say-text").addEventListener("keydown", (event) => {
     // As in each chat. On a touch screen, Enter makes a new line, because “Send” is under the thumb.
-    if (event.key !== "Enter" || event.shiftKey || event.isComposing || matchMedia("(pointer: coarse)").matches) return;
+    // Safari ends a Japanese or Chinese word before this event. Then only the number 229 says that Enter was for the word.
+    if (event.key !== "Enter" || event.shiftKey || event.isComposing || event.keyCode === 229 || matchMedia("(pointer: coarse)").matches) return;
     event.preventDefault();
     if (!sending) $("say-form").requestSubmit();
   });
@@ -878,6 +884,11 @@ function connectForms() {
     saveDue(at.getTime());
   });
   $("due-remove").addEventListener("click", () => saveDue(0));
+  $("due-team").addEventListener("click", () => {
+    replacePlan({ ...app.plan, submission: { ...app.plan.submission, dueAt: new Date(view.team.dueAt).toISOString() } });
+    drawDue();
+    $("due").focus({ preventScroll: true });
+  });
   $("plan-form").addEventListener("submit", copyPlan);
   $("plan-text").addEventListener("input", () => {
     clearPlanStatus(); // The text on the clipboard is old now.

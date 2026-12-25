@@ -949,6 +949,16 @@ scenario("the team has one deadline, and each page shows the time that is left",
   await see(p, "#team-line", /^4 h 59 min left Checked/);
   await p.click('.views a[href="#demo"]'); // The empty demo starts with the goal of the team, and with its deadline.
   await until(() => p.evaluate('document.querySelector("#due").value !== ""'), "The demo has no deadline");
+  // Somebody moves the deadline. The demo keeps its own one, and offers the new one.
+  timed.state.team = setDue(timed.state.team, Date.now() + 9 * 3_600_000, Date.now());
+  await p.click('.views a[href="#plan"]');
+  await p.evaluate('document.querySelector("#team-check").click()');
+  await see(p, "#due-left", /^8 h 59 min left$/);
+  await p.go(p.url + "?due#submission");
+  await p.wait("#due-team");
+  await p.click("#due-team");
+  assert.ok(Math.abs(new Date(await p.evaluate('new Date(document.querySelector("#due").value).toISOString()')) - timed.state.team.dueAt) < 60_000);
+  assert.equal(await p.visible("#due-team"), false);
   await p.click('.views a[href="#plan"]');
   await p.click("#due-title");
   await p.click("#due-remove");
@@ -1455,6 +1465,7 @@ scenario("a person who waits hears it when they can start, also when the page is
   await p.click("#team-bell");
   await see(p, "#team-copied", /when it is your turn/);
   assert.equal(await p.visible("#team-bell"), false);
+  assert.equal(await p.evaluate("document.activeElement.id"), "team-act");
 
   await lookAway(p, "hidden");
   await p.evaluate('document.querySelector("#team-check").click()'); // In place of the clock of the page.
@@ -1469,6 +1480,7 @@ scenario("a person who waits hears it when they can start, also when the page is
   await p.evaluate('document.querySelector("#team-check").click()');
   await until(() => p.evaluate("window.told.length === 2"), "The message was not told");
   assert.equal((await p.evaluate("window.told"))[1][0], "1 new message");
+  assert.match(await p.evaluate("document.title"), /^\(!\) Your turn: /); // The most important news stays.
   await lookAway(p, "visible");
   assert.equal(await p.evaluate("document.title"), title);
 
@@ -1477,10 +1489,11 @@ scenario("a person who waits hears it when they can start, also when the page is
   await p.fill("#say-text", "Thank you");
   await p.evaluate(`{
     const box = document.querySelector("#say-text"), press = (more) => box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, ...more }));
+    window.word = press({ keyCode: 229 }); // Safari, at the end of a Japanese word.
     window.lines = press({ shiftKey: true });
     window.sends = press({});
   }`);
-  assert.deepEqual(await p.evaluate("[window.lines, window.sends]"), [true, false]);
+  assert.deepEqual(await p.evaluate("[window.word, window.lines, window.sends]"), [true, true, false]);
   await see(p, "#say-status", /Sent/);
   assert.equal(behind.state.posts.at(-1).body.text, "Thank you");
 }, behind.serve);
