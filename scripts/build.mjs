@@ -1,7 +1,7 @@
 // Puts the website and the app in one folder. The links are relative, so it works at any address. Only 404.html counts from the root, because it answers at every address.
 import { createHash } from "node:crypto";
 import { realpathSync } from "node:fs";
-import { access, cp, readFile, rm, writeFile } from "node:fs/promises";
+import { access, cp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { buildBundle } from "./bundle.mjs";
 
@@ -21,9 +21,39 @@ export async function build(dist = new URL("dist/", root)) {
   for (const file of licenses) await cp(new URL(file, root), new URL(file, dist), { recursive: true });
   const list = new URL("THIRD-PARTY.md", dist); // The files of the app are one folder deeper here.
   await writeFile(list, (await readFile(list, "utf8")).replaceAll("assets/", "app/assets/").replaceAll("site/vendor/", "vendor/"));
+  await removeComments(dist);
   await fillPages(dist);
   await prepareApp(new URL("app/", dist));
+  await addVersions(dist);
   await buildBundle(new URL("runthrough.mcpb", dist));
+}
+
+/** Lines of a script that have only a comment. A line inside a text that looks the same would go too, so test/build-size.test.js checks that no script has one. */
+export const COMMENTS = /^[ \t]*(?:\/\/.*|\/\*\*(?:[^*]|\*(?!\/))*\*\/[ \t]*)\r?\n/gm;
+
+/** A visitor does not download the comments of our scripts. The files in vendor/ keep their license notices. */
+async function removeComments(dist) {
+  for (const name of await readdir(dist, { recursive: true })) {
+    if (!name.endsWith(".js") || name.startsWith("vendor")) continue;
+    const file = new URL(name.replaceAll("\\", "/"), dist);
+    await writeFile(file, (await readFile(file, "utf8")).replace(COMMENTS, ""));
+  }
+}
+
+/** The address of each script and drawing gets a part of the hash of its content. So the browser can keep the file (see vercel.json) and never uses an old one with a new page. */
+async function addVersions(dist) {
+  const versions = new Map();
+  const fill = async (file) => {
+    let text = await readFile(file, "utf8");
+    for (const [, address] of text.matchAll(/(?:href="|src="|from "|import\(")([^":?#]+\.(?:js|svg))"/g)) {
+      const part = new URL(address.startsWith("/") ? `.${address}` : address, address.startsWith("/") ? dist : file);
+      if (!versions.has(part.href)) versions.set(part.href, await fill(part)); // First the files that it needs, because their versions change its content.
+      text = text.replaceAll(`"${address}"`, `"${address}?v=${versions.get(part.href)}"`);
+    }
+    await writeFile(file, text);
+    return createHash("sha256").update(text).digest("hex").slice(0, 12);
+  };
+  for (const page of [...pages, "app/index.html"]) await fill(new URL(page, dist));
 }
 
 /** Each page of the website has the drawings of the marbles and its styles in it, so that it shows with its first file. The drawings come from one file. */
@@ -41,7 +71,7 @@ async function withStyles(html, page, root = page) {
   const hashes = [];
   for (const [link, folder, name] of html.matchAll(/<link rel="stylesheet" href="((?:.*\/)?)([^"/]+)">/g)) {
     const file = folder.startsWith("/") ? new URL(`.${folder}${name}`, root) : new URL(folder + name, page);
-    const styles = (await readFile(file, "utf8")).replaceAll('url("', `url("${folder}`); // The addresses in the styles now count from the page.
+    const styles = (await readFile(file, "utf8")).replace(/^[ \t]*\/\*(?:[^*]|\*(?!\/))*\*\/[ \t]*\r?\n/gm, "").replaceAll('url("', `url("${folder}`); // The addresses in the styles now count from the page.
     hashes.push(`'sha256-${createHash("sha256").update(styles).digest("base64")}'`);
     html = html.replace(link, () => `<style>${styles}</style>`);
   }
