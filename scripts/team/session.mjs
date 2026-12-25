@@ -263,7 +263,7 @@ export function openSession(folder = process.cwd()) {
       return [...waiting].reduce((all, to) => say(all, { from: name, to, task: wanted, text: `${wanted} is done. ${note ?? ""}` }, now), next);
     }, `Finish ${wanted}`, work.commit);
     const { others, unplanned } = strayFiles(team, wanted, work.files, merged);
-    return { team, task: findTask(team, wanted), link: work.link, others, unplanned, open: work.open };
+    return { team, task: findTask(team, wanted), link: work.link, others, unplanned, open: work.open, absent: work.absent ?? [] };
   }
 
   /**

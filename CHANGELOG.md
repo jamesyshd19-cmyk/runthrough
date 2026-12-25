@@ -36,6 +36,9 @@ A new look:
 - Your AI says which commit the team uses, which files belong to other tasks, and which work is only on this computer.
 - A person whose task went to somebody else hears how to save their work.
 - `plan_work` gives a hint if no task has the package file.
+- A link to your demo plan opens for each teammate, also when you copy it on the page of your own computer. It has your speaker notes, questions and submission only if you tick that.
+- On slow Wi-Fi, Codex could start without the team tools. Now the join command gets them first, and Codex waits for them.
+- When a task ends, the AI hears which planned files its branch does not have.
 - The guides say what the team tools read and send, that old messages and removed tasks stay in Git, and how to bring back a shared plan that nobody can read.
 - The page says if GitHub shows your repository to everyone, and so who can read the plan. The guide has a new part, [At a hackathon, on the same Wi-Fi](docs/build-together.md#at-a-hackathon-on-the-same-wi-fi).
 - When you come back to the page after a merge, it shows the merge at once.
@@ -52,6 +55,7 @@ A new look:
 - The website is new too. Its words stay free of the marble run on wide, low and turned screens.
 - “Start a team” has links to the programs that you need, and to a page with each step. On a phone, it says that you need a computer, and sends you the link.
 - The page behind an invitation shows one step at a time, and says "Done" only for a step that you confirmed.
+- If you only correct words of the demo, you can keep your practice runs. The page shows the old and the new words and asks first. Before, one corrected letter cancelled all runs.
 
 A new license:
 

@@ -2,16 +2,15 @@ import { randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { PlanError } from "../../src/plan.js";
-import { fromLink, toLink } from "../../src/share.js";
+import { PUBLIC_APP, fromLink, toLink } from "../../src/share.js";
 
-const defaultBase = "https://runthrough-app.vercel.app/app/";
 const destinations = new Map();
 const maxLinks = 32;
 let server;
 let host;
 
 function appUrl() {
-  const base = process.env.RUNTHROUGH_URL ?? defaultBase;
+  const base = process.env.RUNTHROUGH_URL ?? PUBLIC_APP;
   const url = URL.canParse(base) && new URL(base);
   const local = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
   if (!url || url.username || url.password || url.search || url.hash
@@ -58,7 +57,7 @@ export function readLink(link) {
       const destination = destinations.get(url.pathname);
       if (destination) return fromLink(new URL(destination).hash);
     }
-    if (url.origin + url.pathname === appUrl() || url.origin + url.pathname === defaultBase) {
+    if (url.origin + url.pathname === appUrl() || url.origin + url.pathname === PUBLIC_APP) {
       const plan = fromLink(url.hash);
       if (plan) return plan;
     }

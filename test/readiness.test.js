@@ -1,8 +1,8 @@
 // These tests check the rules for src/readiness.js in docs/how-it-works.md.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addRun, createPlan } from "../src/plan.js";
-import { MIN_BACKUP_SECONDS, checkReadiness, goodRunStreak, isFullRun } from "../src/readiness.js";
+import { addRun, createPlan, fingerprint, keepRuns, mergeRuns, normalizePlan, stepTimes } from "../src/plan.js";
+import { MIN_BACKUP_SECONDS, checkReadiness, goodRunStreak, isFullRun, runsToKeep } from "../src/readiness.js";
 
 // A complete plan with no practice runs yet. The planned total is 90 seconds.
 function samplePlan() {
@@ -17,6 +17,7 @@ function samplePlan() {
       { id: "s2", title: "Show the plant", owner: "Ben", seconds: 60 },
     ],
     runs: [],
+    keptRuns: [],
   };
 }
 
@@ -39,6 +40,12 @@ function practise(plan, outcomes, seconds = 100) {
 function changeDemo(plan) {
   return { ...plan, moment: "A different moment" };
 }
+
+/** The title of step 1 with a text that differs only in its words. */
+const fixWord = (plan, title = "Show the problems") => ({ ...plan, steps: plan.steps.with(0, { ...plan.steps[0], title }) });
+
+/** Keeps the runs of `before` for the plan now. */
+const keep = (plan, before) => keepRuns(plan, { from: fingerprint(before), to: fingerprint(plan) });
 
 function getCheck(plan, id) {
   return checkReadiness(plan).checks.find((check) => check.id === id);
@@ -148,9 +155,18 @@ test("a run that ends exactly at the time limit is good, and one second more is 
 test("the runs check is stale when good runs came before a change", () => {
   const stale = { id: "runs", ok: false, stale: true };
   const twoBefore = changeDemo(practise(samplePlan(), ["worked", "worked"]));
-  const oneBefore = changeDemo(practise(samplePlan(), ["worked"]));
   assert.deepEqual(getCheck(twoBefore, "runs"), stale);
-  assert.deepEqual(getCheck(practise(oneBefore, ["worked"]), "runs"), stale);
+  assert.deepEqual(getCheck(practise(twoBefore, ["worked"]), "runs"), stale);
+});
+
+test("one good run of each of two versions is not two good runs of one", () => {
+  const plan = practise(changeDemo(practise(samplePlan(), ["worked"])), ["worked"]);
+  assert.deepEqual(getCheck(plan, "runs"), { id: "runs", ok: false, stale: false });
+  assert.equal(getCheck({ ...plan, moment: "A third moment" }, "runs").stale, false);
+  // The runs that the team kept belong to the same version.
+  const kept = keep(practise(fixWord(practise(samplePlan(), ["worked"])), ["worked"]), samplePlan());
+  assert.equal(getCheck(kept, "runs").ok, true);
+  assert.equal(getCheck({ ...kept, limitSeconds: 170 }, "runs").stale, true);
 });
 
 test("the runs check is not stale when the new version has a broken run", () => {
@@ -246,4 +262,151 @@ test("a run that broke after a few seconds still breaks the streak", () => {
 test("short runs of an old version do not make the runs check stale", () => {
   const plan = changeDemo(practise(samplePlan(), ["worked", "worked"], 10));
   assert.equal(getCheck(plan, "runs").stale, false);
+});
+
+// Runs that stay after a change of the words
+
+const ALL = ["drill", "worked", "worked"];
+const isReady = (plan) => checkReadiness(plan).ready;
+
+test("after a change of the words, the page can offer to keep the runs, and shows the old and the new words", () => {
+  const ready = practise(samplePlan(), ALL);
+  assert.equal(runsToKeep(ready), null);
+  const plan = { ...fixWord(ready), moment: "The plant asks for some water" };
+  const offer = runsToKeep(plan);
+  assert.deepEqual(offer, {
+    from: fingerprint(ready),
+    to: fingerprint(plan),
+    words: [
+      { step: 0, before: "The plant asks for water", now: "The plant asks for some water" },
+      { step: 1, before: "Show the problem", now: "Show the problems" },
+    ],
+  });
+  assert.equal(isReady(plan), false);
+  const kept = keepRuns(plan, offer);
+  assert.equal(isReady(kept), true);
+  assert.equal(runsToKeep(kept), null);
+  assert.deepEqual(kept.runs, plan.runs); // the saved runs do not change
+  assert.deepEqual(stepTimes(kept).map((time) => time.runs), [2, 2]);
+  // It also works after a save, and with a space at the end of a text.
+  assert.deepEqual(runsToKeep(normalizePlan(JSON.parse(JSON.stringify({ ...plan, moment: `${plan.moment} ` })))), offer);
+});
+
+test("there is no offer if more than the words changed", () => {
+  const ready = practise({ ...samplePlan(), steps: samplePlan().steps.map((step) => ({ ...step, owner: "Ana", seconds: 45 })) }, ALL);
+  const [one, two] = ready.steps;
+  const fixed = fixWord(ready);
+  const step = (change) => ({ ...fixed, steps: fixed.steps.with(1, { ...two, ...change }) });
+  const changes = {
+    "one more step": { ...fixed, steps: [...fixed.steps, { id: "s3", title: "Thank them", owner: "Ana", seconds: 5 }] },
+    "one step less": { ...fixed, steps: [fixed.steps[0]] },
+    "another order": { ...ready, steps: [two, one] }, // Both have the same owner and time, so only the titles seem to differ.
+    "a new step in the place of an old one": step({ id: "s3", title: "Something else" }),
+    "another person": step({ owner: "Ben" }),
+    "another planned time": step({ seconds: 50 }),
+    "another time limit": { ...fixed, limitSeconds: 200 },
+    "another moment to switch": { ...fixed, backup: { ...ready.backup, trigger: "No light" } },
+    "another backup": { ...fixed, backup: { ...ready.backup, action: "Show pictures" } },
+  };
+  assert.ok(runsToKeep(fixed));
+  for (const [name, plan] of Object.entries(changes)) assert.equal(runsToKeep(plan), null, name);
+});
+
+test("titles that changed places are a new order, and not a typo", () => {
+  const ready = practise({ ...samplePlan(), steps: samplePlan().steps.map((step) => ({ ...step, owner: "Ana", seconds: 45 })) }, ALL);
+  const [one, two] = ready.steps;
+  assert.equal(runsToKeep({ ...ready, steps: [{ ...one, title: two.title }, { ...two, title: one.title }] }), null);
+  assert.equal(runsToKeep({ ...ready, steps: [{ ...one, title: "A new start" }, { ...two, title: one.title }] }), null);
+  assert.ok(runsToKeep({ ...ready, steps: [{ ...one, title: `${one.title}!` }, two] }));
+  // Two steps can have the same title. The one that stays did not move.
+  const same = practise({ ...ready, runs: [], steps: [one, { ...two, title: one.title }] }, ALL);
+  assert.ok(runsToKeep(fixWord(same)));
+});
+
+test("a copy from an older version of the app does not take away the offer", () => {
+  const plan = normalizePlan(fixWord(practise(samplePlan(), ALL))), old = { ...plan, runs: plan.runs.map(({ practised, ...run }) => run) };
+  for (const [one, other] of [[plan, old], [old, plan]]) assert.deepEqual(runsToKeep(mergeRuns(one, other)), runsToKeep(plan));
+  assert.equal(mergeRuns(plan, old), plan); // Nothing to save.
+});
+
+test("a run that failed with this version is the reason, and not the change", () => {
+  const a = practise(samplePlan(), ["worked", "worked"]), b = practise({ ...a, moment: "B" }, ["broke"]);
+  const later = practise({ ...practise({ ...b, moment: "C" }, ["worked"]), moment: "D" }, ["worked"]);
+  assert.equal(getCheck({ ...later, moment: "B" }, "runs").stale, false);
+  assert.equal(getCheck({ ...later, moment: "E" }, "runs").stale, true);
+});
+
+test("there is no offer for a run of an older version of the app, or for one that does not fit its code", () => {
+  const plan = fixWord(practise(samplePlan(), ALL));
+  const withRuns = (change) => ({ ...plan, runs: plan.runs.map(change) });
+  assert.equal(runsToKeep(withRuns(({ practised, ...run }) => run)), null);
+  assert.equal(runsToKeep(withRuns((run) => ({ ...run, fingerprint: "" }))), null);
+  assert.equal(runsToKeep(withRuns((run) => ({ ...run, practised: { ...run.practised, moment: "Other" } }))), null);
+});
+
+test("the offer is about the newest run that counts, and only when it helps", () => {
+  const ready = practise(samplePlan(), ALL);
+  const fixed = fixWord(ready);
+  // The newest run is of another demo, so the good runs before it do not come back.
+  const other = practise({ ...fixed, limitSeconds: 170 }, ["worked"]);
+  assert.equal(runsToKeep({ ...other, limitSeconds: 180 }), null);
+  // A run that is too short does not count, so it does not hide the offer. One that counts does.
+  assert.ok(runsToKeep(practise(fixed, ["worked", "drill"], 5)));
+  assert.equal(runsToKeep(practise(fixed, ["worked"])), null);
+  // Runs that pass no check are not worth a question.
+  assert.equal(runsToKeep(fixWord(practise(samplePlan(), ["worked"], 181))), null);
+  assert.equal(runsToKeep(fixWord(practise(samplePlan(), ["broke"], 5))), null);
+  assert.equal(runsToKeep(fixWord(samplePlan())), null);
+  assert.ok(runsToKeep(fixWord(practise(samplePlan(), ["worked"]))));
+  // Something else comes first.
+  assert.equal(runsToKeep(fixWord(ready, "")), null);
+});
+
+test("a run that failed also stays, so nobody loses only the bad runs", () => {
+  const plan = fixWord(practise(samplePlan(), ["worked", "worked", "broke"]));
+  const kept = keepRuns(plan, runsToKeep(plan));
+  assert.equal(getCheck(kept, "drill").ok, true);
+  assert.equal(goodRunStreak(kept), 0);
+});
+
+test("a second change of the words keeps the runs of both versions with one press", () => {
+  const first = practise(samplePlan(), ["drill", "worked"]);
+  const second = practise(keep(fixWord(first), first), ["worked"]);
+  assert.equal(isReady(second), true);
+  const third = fixWord(second, "Show our problem");
+  assert.equal(isReady(third), false);
+  const offer = runsToKeep(third);
+  assert.deepEqual(offer.words, [{ step: 1, before: "Show the problems", now: "Show our problem" }]);
+  const kept = keepRuns(third, offer);
+  assert.equal(isReady(kept), true);
+  // Without a run of the second version, the words of the first one are the old ones.
+  const noRun = fixWord(keep(fixWord(first), first), "Show our problem");
+  assert.deepEqual(runsToKeep(noRun).words, [{ step: 1, before: "Show the problem", now: "Show our problem" }]);
+});
+
+test("after a real change, the runs do not count, and going back brings them back", () => {
+  const ready = practise(samplePlan(), ALL);
+  const kept = keep(fixWord(ready), ready);
+  const changed = { ...kept, limitSeconds: 170 };
+  assert.equal(isReady(changed), false);
+  assert.equal(runsToKeep(changed), null);
+  assert.equal(getCheck(changed, "runs").stale, true);
+  assert.equal(isReady({ ...changed, limitSeconds: 180 }), true);
+  assert.equal(isReady(fixWord(kept, "Show the problem")), true); // The first version has its own runs.
+});
+
+test("Undo is a newer decision, in each order of two copies", () => {
+  const ready = practise(samplePlan(), ALL);
+  const fixed = { ...fixWord(ready), deletedRuns: [] };
+  const offer = runsToKeep(fixed);
+  const kept = keepRuns(fixed, offer, true, 100);
+  const undone = keepRuns(kept, offer, false, 50); // The clock went back.
+  const again = keepRuns(undone, offer, true, 60);
+  assert.deepEqual([kept, undone, again].map(isReady), [true, false, true]);
+  assert.ok(runsToKeep(undone));
+  const joined = (one, other) => [mergeRuns(one, other), mergeRuns(other, one)].map(isReady);
+  assert.deepEqual(joined(fixed, kept), [true, true]);
+  assert.deepEqual(joined(kept, undone), [false, false]);
+  assert.deepEqual(joined(undone, again), [true, true]);
+  assert.deepEqual(joined(kept, again), [true, true]);
 });

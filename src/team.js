@@ -59,6 +59,15 @@ export function placesMeet(a, b) {
   return x === y || x.startsWith(`${y}/`) || y.startsWith(`${x}/`);
 }
 
+/** The files or folders of the task that are not among these files. */
+export function absentOf(task, files) {
+  const there = files.map((file) => file.toLowerCase());
+  return task.files.filter((place) => {
+    const wanted = place.toLowerCase(), folder = wanted.replace(/\/?$/, "/");
+    return !there.some((file) => file === wanted || file.startsWith(folder));
+  });
+}
+
 export const isFileOf = (task, file) => task.files.some((place) => placesMeet(file, place));
 
 // ---------- The plan ----------

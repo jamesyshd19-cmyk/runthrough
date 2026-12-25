@@ -2,7 +2,7 @@
 // This runs the real src/ui/state.js. Only the page, the storage and the clock are fake.
 import { mock, test } from "node:test";
 import assert from "node:assert/strict";
-import { addRun, changedParts, createItem, createPlan, createQuestion, createStep, deleteRun } from "../src/plan.js";
+import { addRun, changedParts, createItem, createPlan, createQuestion, createStep, deleteRun, fingerprint, keepRuns, versionsFor } from "../src/plan.js";
 import { fromFile, toFile } from "../src/share.js";
 import { loadRunInProgress, openPlan, planKey, saveRunInProgress } from "../src/storage.js";
 
@@ -264,6 +264,36 @@ test("the plan of the page never has the marks, and the saved copy has them", as
   const later = await all.browser.open();
   assert.equal(later.state.app.plan.steps[0].title, "New");
   assert.equal("marks" in later.state.app.plan, false);
+});
+
+test("the newest decision about the runs wins in all tabs, and Undo goes away when another tab changes the demo", async () => {
+  const all = await openTabs(2);
+  const [a, b] = all.tabs;
+  replace(a, (plan) => addRun(plan, practice("one")));
+  const from = fingerprint(settle(all));
+  edit(a, (plan) => { plan.steps[0].title = "Fixed"; });
+  const to = fingerprint(settle(all));
+  const decide = (plan, isYes) => keepRuns(plan, { from, to }, isYes);
+  const isKept = () => versionsFor(settle(all)).has(from) && all.tabs.every(({ state }) => versionsFor(state.app.plan).has(from));
+  const undo = () => run(a, ({ undoLast }) => undoLast());
+  run(a, ({ decideWithUndo }) => decideWithUndo(decide, "Kept."));
+  assert.equal(isKept(), true);
+  undo();
+  assert.equal(isKept(), false);
+  undo();
+  assert.equal(isKept(), true);
+  // The other tab changes something that is not the demo. Undo stays.
+  edit(b, (plan) => { plan.name = "New name"; });
+  assert.equal(isKept(), true);
+  undo();
+  assert.equal(isKept(), false);
+  // Now it changes the demo.
+  undo();
+  edit(b, (plan) => { plan.limitSeconds = 120; });
+  settle(all);
+  assert.equal(a.page.undo.hidden, true);
+  undo();
+  assert.equal(versionsFor(settle(all), to).has(from), true);
 });
 
 /** The rule of version 0.3.0, which has no marks: the newest edit wins for a whole part, and at the same time the larger text. */

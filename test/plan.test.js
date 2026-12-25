@@ -17,6 +17,7 @@ import {
   fingerprint,
   formatTime,
   isUntouched,
+  keepRuns,
   mergePlans,
   mergeRuns,
   normalizePlan,
@@ -25,6 +26,7 @@ import {
   stepTimes,
   totalSeconds,
   useActualTimes,
+  versionsFor,
 } from "../src/plan.js";
 
 // A complete plan with clean values. Each call returns a new object.
@@ -42,6 +44,7 @@ function samplePlan() {
     ],
     runs: [],
     deletedRuns: ["gone"],
+    keptRuns: [],
     edited: { name: 5 },
     submission: {
       dueAt: "2026-01-11T12:00:00.000Z",
@@ -107,6 +110,7 @@ test("createPlan returns the default plan with one empty step", () => {
     steps: [{ id: plan.steps[0].id, title: "", owner: "", seconds: 30, notes: "" }],
     runs: [],
     deletedRuns: [],
+    keptRuns: [],
     submission: { dueAt: "", items: [] },
     questions: [],
     edited: {},
@@ -1011,4 +1015,62 @@ test("parseTime reads times the way people write them", () => {
   for (const text of ["", "2:", "2:3", "1:75", "soon", "-5", "1e3", null, undefined, {}]) {
     assert.ok(Number.isNaN(parseTime(text)), String(text));
   }
+});
+
+// Decisions about the runs of an older version
+
+const code = (number) => String(number).padStart(16, "0");
+const decision = (from, to, at, kept = true) => ({ from: code(from), to: code(to), at, kept });
+
+test("addRun saves what the team practised, and reading it cleans it", () => {
+  const plan = samplePlan();
+  const [run] = addRun({ ...plan, moment: "Later" }, sampleRun(), plan).runs;
+  const practised = { moment: plan.moment, limitSeconds: 180, backup: plan.backup, stepIds: ["s1", "s2"] };
+  assert.deepEqual(run.practised, practised);
+  const read = (value) => normalizePlan({ ...plan, runs: [{ ...run, practised: value }] }).runs[0];
+  assert.deepEqual(read(practised), run);
+  for (const bad of [undefined, null, "text", []]) assert.equal("practised" in read(bad), false);
+  const bad = { moment: 5, limitSeconds: "9", backup: null, stepIds: ["", 5, "s1", "x".repeat(81), ...Array(30).fill("s")], extra: 1 };
+  const clean = { moment: "", limitSeconds: 0, backup: { trigger: "", action: "" }, stepIds: ["s1", ...Array(23).fill("s")] };
+  assert.deepEqual(read(bad).practised, clean);
+  assert.equal(read({ ...practised, moment: "x".repeat(500) }).practised.moment.length, 400);
+});
+
+test("normalizePlan drops decisions that are not real, and keeps the newest 50", () => {
+  const read = (keptRuns) => normalizePlan({ ...samplePlan(), keptRuns }).keptRuns;
+  const good = decision(1, 2, 5);
+  const bad = [null, "text", decision(1, 1, 5), decision(1, 2, 0), decision(1, 2, "5"), decision(1, 2, Number.MAX_SAFE_INTEGER),
+    { ...good, from: "abc" }, { ...good, to: ["0000000000000002"] }, { ...good, from: `${good.from}\n` }];
+  assert.deepEqual(read([...bad, { ...good, extra: 1 }]), [good]);
+  assert.deepEqual(read([{ ...good, kept: "yes" }]), [{ ...good, kept: false }]);
+  assert.deepEqual(read([decision(1, 2, 5, false), decision(1, 2, 7), decision(1, 2, 6, false)]), [decision(1, 2, 7)]);
+  for (const value of [undefined, null, "text", {}]) assert.deepEqual(read(value), []);
+  const many = read(Array.from({ length: 60 }, (_, index) => decision(1, index + 2, index + 1)));
+  assert.deepEqual([many.length, many[0].at, many.at(-1).at], [50, 11, 60]);
+});
+
+test("a version brings the versions that the team kept for it, also in a circle", () => {
+  const plan = { ...samplePlan(), keptRuns: [decision(1, 2, 1), decision(2, 3, 2), decision(3, 1, 3), decision(4, 3, 4, false)] };
+  for (const version of [1, 2, 3]) assert.deepEqual([...versionsFor(plan, code(version))].sort(), [1, 2, 3].map(code));
+  assert.deepEqual([...versionsFor(plan, code(4))], [code(4)]);
+});
+
+test("two copies join their decisions in the same way in both orders, and then nothing is new", () => {
+  const full = Array.from({ length: 50 }, (_, index) => decision(9, index + 10, index + 100));
+  const one = { ...samplePlan(), keptRuns: [decision(3, 2, 6), decision(1, 2, 7, false)] };
+  const cases = [
+    [one, { ...one, keptRuns: [decision(1, 2, 5), decision(4, 2, 6)] }],
+    [one, { ...one, keptRuns: [decision(1, 2, 7)] }], // The same time: "no" wins.
+    [one, { ...one, keptRuns: full }],
+  ];
+  for (const [ours, theirs] of cases) {
+    const joined = mergePlans(ours, theirs);
+    assert.deepEqual(mergePlans(theirs, ours).keptRuns, joined.keptRuns);
+    assert.equal(mergePlans(joined, theirs), joined);
+    assert.equal(mergePlans(joined, ours), joined);
+    assert.equal(versionsFor(joined, code(2)).has(code(1)), false);
+  }
+  const later = keepRuns(one, { from: code(1), to: code(2) }, true, 1);
+  assert.equal(later.keptRuns.at(-1).at, 8); // later than the decision before, also if the clock went back
+  assert.deepEqual(duplicatePlan(later).keptRuns, []);
 });

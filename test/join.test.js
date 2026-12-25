@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { OTHER_AIS, accessPage, folderCommand, invitation, joinCommand, joinPage, readRepository, repositoryName } from "../src/invite.js";
-import { boardLines, findProgram, folderWord, linesTo, packageAddress, readProjectFiles, withoutProjectPrograms, writeProjectFiles } from "../scripts/team/connect.mjs";
+import { boardLines, findProgram, runProgram, folderWord, linesTo, packageAddress, readProjectFiles, withoutProjectPrograms, writeProjectFiles } from "../scripts/team/connect.mjs";
 import { readAnswer } from "../scripts/team/sign-in.mjs";
 import { projectKey } from "../scripts/serve.mjs";
 
@@ -76,6 +76,7 @@ before(() => {
   writeFileSync(env.GIT_CONFIG_GLOBAL, `[user]\n name = Test\n email = test@example.com\n[init]\n defaultBranch = main\n[url "${pathToFileURL(join(root, "hub")).href}/"]\n insteadOf = https://github.com/\n`);
   program("claude");
   program("codex");
+  program("npx"); // The real one would download Runthrough.
 });
 after(() => rm(root, { recursive: true, force: true, maxRetries: 10 }));
 
@@ -129,7 +130,7 @@ describe("runthrough join", { concurrency: 1 }, () => {
     assert.deepEqual(people("plant-pal"), ["Ben, Claude Code"]);
     const copy = join(root, "ben", "plant-pal");
     assert.equal(readFileSync(join(copy, "README.md"), "utf8").trim(), "Plants");
-    assert.deepEqual(ben.calls, [["claude", copy, "mcp", "add", "--scope", "local", "runthrough", "--", ...start], ["claude", copy, "Show the Runthrough team status."]]);
+    assert.deepEqual(ben.calls, [["claude", copy, "mcp", "add", "--scope", "local", "runthrough", "--", ...start], ["npx", root, "-y", address, "help"], ["claude", copy, "Show the Runthrough team status."]]);
   });
 
   test("the same command again uses the same copy and remembers the name", async () => {
@@ -144,6 +145,11 @@ describe("runthrough join", { concurrency: 1 }, () => {
   test("Codex gets its command outside the project, so that it reads no settings of the repository", async () => {
     const { calls: [call] } = await run("ben", ["join", "ana/plant-pal"], ["", "2", "y", "y", "n"]);
     assert.deepEqual(call, ["codex", root, "mcp", "add", "runthrough", "--", ...start]);
+    const { calls: started, text } = await run("ben", ["join", "ana/plant-pal"], ["", "2", "y", "y", "y"]);
+    assert.deepEqual(started.at(-1), ["codex", join(root, "ben", "plant-pal"), "-c", "mcp_optional_startup_grace_ms=0", "Show the Runthrough team status."]); // It waits for the tools of the team.
+    assert.match(text, /You are in the team/);
+    const { text: byHand } = await run("ben", ["join", "ana/plant-pal"], ["", "2", "y", "n"]);
+    assert.match(byHand, /  codex -c mcp_optional_startup_grace_ms=0 "Show the Runthrough team status\."/);
   });
 
   test("nothing changes before the person agrees", async () => {
@@ -346,7 +352,7 @@ describe("runthrough join", { concurrency: 1 }, () => {
     for (const name of ["git", "claude", "codex"]) program(name, { folder: own, label: `the ${name} of the repository` });
     const { text, calls } = await run("ben/plant-pal", ["join", "ana/plant-pal"], ["Ben", "1", "y", "y", "y"], { PATH: [own, "node_modules/.bin", env.PATH].join(delimiter) });
     assert.match(text, /You are in the team/);
-    assert.deepEqual(calls.map(([name]) => name), ["claude", "claude"]);
+    assert.deepEqual(calls.map(([name]) => name), ["claude", "npx", "claude"]);
     const place = (...names) => join(root, ...names, "node_modules", ".bin");
     const kept = [place("cache", "_npx", "1"), join(root, "bin")];
     assert.equal(withoutProjectPrograms([place("ben", "plant-pal"), place("ben"), ".", "", ...kept].join(delimiter), join(root, "ben", "plant-pal")), kept.join(delimiter));
@@ -676,7 +682,7 @@ describe("runthrough setup", () => {
     git("made/setup", "push", "-q", "origin", "HEAD:main");
     // On Windows, Claude Code needs its own command.
     const friend = await run("dan", ["join", "ana/setup"], ["Dan", "1", "y", "n"]);
-    if (!isWindows) { assert.match(friend.text, /connects through the team's repository/); assert.deepEqual(friend.calls, []); }
+    if (!isWindows) { assert.match(friend.text, /connects through the team's repository/); assert.deepEqual(friend.calls.map(([name]) => name), ["npx"]); }
   });
 
   test("if one AI is connected already, the other one gets the same version", async () => {
@@ -711,6 +717,14 @@ describe("runthrough setup", () => {
     assert.throws(() => writeProjectFiles(join(root, "linked")), /is a link to a different place/);
     assert.equal(existsSync(join(root, "linked", ".mcp.json")), false);
   });
+});
+
+test("a program that starts another one cannot hold the join command after its time", async () => {
+  const child = "require('child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 4000)'], { stdio: 'inherit' }); setTimeout(() => {}, 4000)";
+  const start = Date.now();
+  assert.equal((await runProgram(process.execPath, ["-e", child], { timeout: 700 })).ok, false);
+  assert.ok(Date.now() - start < 3000);
+  assert.deepEqual(await runProgram(process.execPath, ["-e", "console.log('ok')"], { timeout: 20_000 }), { ok: true, text: "ok\n" });
 });
 
 test("the version that npx took from GitHub is the version that the team gets", () => {

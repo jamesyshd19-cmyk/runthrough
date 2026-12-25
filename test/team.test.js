@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
+  absentOf,
   checkBranch, NAME_TAKEN, TEAM_LIMITS, TeamError, addTask, before, branchOf, checkName, checkSeen, crossings, divide, emptyTeam, findPerson, findTask, finish, hand, helpTasks, inbox,
   join, leave, markSeen, minutesOf, nextTask, openToMerge, packagesOfOthers, placesMeet, readPlace, readTeam, release, removeTask, reopen, say, seenTask, setPlan,
   isAllMerged, nobodyStarted, spareTasks, start, strayFiles, under, waitsFor, weakPoints,
@@ -1011,4 +1012,11 @@ test("a package file of another person: a warning before the start, and the way 
   assert.deepEqual([packagesOfOthers(done, "T2").length, packagesOfOthers(done, "T2", [], ["c1"])], [1, []]);
   // A folder can have such a file too.
   assert.deepEqual(packagesOfOthers(team, "T1", ["web/package.json", "docs/package.json"]), [{ file: "web/package.json", id: "T2", owner: "Ben" }]);
+});
+
+test("a planned file is there only as itself, and a folder only with a file in it", () => {
+  const task = { files: ["src/index.js", "Pages/", ".gitignore", "docs"] };
+  assert.deepEqual(absentOf(task, ["src", "pages/a.html", "docs2/x", ""]), ["src/index.js", ".gitignore", "docs"]);
+  assert.deepEqual(absentOf(task, ["pages", "docs"]), ["src/index.js", "Pages/", ".gitignore"]);
+  assert.deepEqual(absentOf(task, ["SRC/index.js", "Pages/a.html", ".gitignore", "docs/x/y.md"]), []);
 });

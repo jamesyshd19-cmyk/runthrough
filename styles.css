@@ -3,6 +3,10 @@
  * Order: colours, basics, the top, the lanes, the plan, messages, the demo, windows, the practice run, small screens, paper.
  */
 @font-face { font-family: Figtree; src: url("assets/figtree.woff2") format("woff2"); font-weight: 300 900; font-display: swap; }
+/* Until Figtree arrives, Arial shows with nearly the same measures, so that the text does not move. */
+@font-face { font-family: Before; src: local("Arial"); font-weight: 300 600; size-adjust: 100.4%; ascent-override: 94.6%; descent-override: 24.9%; line-gap-override: 0%; }
+@font-face { font-family: Before; src: local("Arial Bold"), local("Arial-BoldMT"); font-weight: 700 800; size-adjust: 97%; ascent-override: 98%; descent-override: 25.8%; line-gap-override: 0%; }
+@font-face { font-family: Before; src: local("Arial Bold"), local("Arial-BoldMT"); font-weight: 900; size-adjust: 101.5%; ascent-override: 93.6%; descent-override: 24.6%; line-gap-override: 0%; }
 
 :root {
   color-scheme: light;
@@ -43,7 +47,7 @@
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 [hidden] { display: none !important; }
-body { color: var(--ink); background: var(--cream); font: 500 1.0625rem/1.5 Figtree, "Avenir Next", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+body { color: var(--ink); background: var(--cream); font: 500 1.0625rem/1.5 Figtree, Before, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
 ol, ul { list-style: none; }
 h1, h2, h3, h4 { font-weight: 800; line-height: 1.2; letter-spacing: -.02em; text-wrap: balance; overflow-wrap: anywhere; }
 h2 { font-size: 1.75rem; letter-spacing: -.035em; line-height: 1.08; }
@@ -139,6 +143,7 @@ input.project:is(:hover, :focus, :placeholder-shown) { border-color: var(--ink);
 .now .actions:not(:has(button:not([hidden]))) { display: none; }
 .now .primary { min-height: 3.4rem; padding-inline: 1.7rem; font-size: 1.125rem; }
 .now .actions > :not(.primary) { min-height: 3.4rem; }
+#keep-runs { text-wrap: balance; } /* On a phone, each of its two sentences gets a line. */
 #team-copied:not(:empty) { margin-top: .8rem; font-weight: 700; }
 .lead { max-width: 40em; font-size: 1.125rem; overflow-wrap: anywhere; }
 
@@ -426,6 +431,12 @@ dialog .actions { position: sticky; bottom: calc(-1 * var(--pad)); z-index: 1; m
 .close { margin: -.25rem -.5rem 0 0; background: var(--soft); }
 fieldset { display: grid; min-width: 0; border: 0; }
 legend { font-weight: 800; }
+/* The old and the new words: side by side, or one below the other in a small window. */
+.keep-words { display: grid; gap: .6rem; }
+.keep-words li { padding: .9rem 1.2rem; background: #fff; border-radius: 22px; }
+.keep-words dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr)); gap: .4rem 1.25rem; margin-top: .3rem; }
+.keep-words dt { color: var(--muted); font-size: .9375rem; font-weight: 700; }
+.keep-words dd { white-space: pre-wrap; overflow-wrap: anywhere; } /* An extra space can be the only change. */
 .last-fix { padding: .9rem 1.2rem; background: #fff; border-radius: 22px; overflow-wrap: anywhere; }
 
 /* One task opens at the side, so that the lanes stay in view. */
@@ -460,6 +471,7 @@ dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after {
 .plan-goal { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .plan-buttons { display: flex; flex-wrap: wrap; gap: .4rem; }
 .choices li { display: grid; grid-template-columns: 11rem 1fr; gap: .5rem 1.25rem; align-items: center; padding: 1rem; background: #fff; border-radius: 24px; }
+.choices .tick { margin-top: .4rem; font-size: .95rem; line-height: 1.35; }
 #copy-fallback { margin-top: 1rem; }
 .shared-plan { display: grid; gap: .6rem; padding: 1.25rem; background: #fff; border-radius: 24px; overflow-wrap: anywhere; }
 .shared-plan ol { padding-left: 1.4rem; list-style: decimal; }

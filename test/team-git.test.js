@@ -619,7 +619,7 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
       await a.git("commit", "-qam", "Merge");
       await a.commit("c");
       await a.git("push", "-q", "origin", branch);
-      const look = (git, ...tasks) => openBranches(git).pushedWork({ branch }, ...tasks);
+      const look = (git, ...tasks) => openBranches(git).pushedWork({ branch, files: [] }, ...tasks);
       assert.deepEqual((await look(openRepository(a.folder), all)).files, files, branch);
       assert.deepEqual((await look(openRepository(a.folder), [], all)).files, files, branch);
       if (files.length > 1) await refused(look(old, all), /too old to check a/); // It never says that nothing changed.
@@ -1132,7 +1132,7 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     const { a } = await repo();
     const lines = (one, five, three = "3") => `${one}\n2\n${three}\n4\n${five}\n`;
     await a.commit("base", lines("1", "5"));
-    const work = (branch, ...earlier) => openBranches(openRepository(a.folder)).pushedWork({ branch }, earlier.map((commit) => ({ commit })));
+    const work = (branch, ...earlier) => openBranches(openRepository(a.folder)).pushedWork({ branch, files: [] }, earlier.map((commit) => ({ commit })));
     const from = async (branch, start, ...changes) => {
       await a.git("switch", "-qc", branch, start);
       let commit = "";
@@ -1180,7 +1180,7 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     // Git before 2.38 cannot make a version for a look. It decides for each file, and says so when it cannot.
     const git = openRepository(a.folder);
     const old = (args, options) => args[0] === "merge-tree" ? Promise.reject(new TeamError("usage: git merge-tree")) : git(args, options);
-    const oldWork = (branch, ...earlier) => openBranches(old).pushedWork({ branch }, earlier.map((commit) => ({ commit })));
+    const oldWork = (branch, ...earlier) => openBranches(old).pushedWork({ branch, files: [] }, earlier.map((commit) => ({ commit })));
     assert.deepEqual((await oldWork("hers", one)).files, ["d"]);
     await refused(oldWork("both", one), /too old to check base.*Git 2\.38/);
     assert.deepEqual((await oldWork("p3", one, put, back)).files, ["base"]);
@@ -1401,6 +1401,14 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     await a.commit(file);
     await a.git("push", "origin", branch);
     assert.deepEqual((await a.finishTask({})).unplanned, [file]);
+  });
+
+  test("names the planned files that the branch does not have", async () => {
+    const { a } = await repo();
+    const branch = await begin(a, [{ ...task("Ana", "data"), files: ["ideas", ".gitignore", "pages/"] }]);
+    await a.commit("ideas");
+    await a.git("push", "origin", branch);
+    assert.deepEqual((await a.finishTask({})).absent, [".gitignore", "pages/"]);
   });
 
   test("a linked worktree keeps its branch, index, files, tags and local hooks", async () => {

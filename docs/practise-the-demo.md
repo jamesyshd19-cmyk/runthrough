@@ -22,6 +22,8 @@ Open **Demo** at the top of the page. It has four parts: **Steps**, **Practice**
 
 If you change the demo, the two practice checks start again. A run of the old version proves nothing about the new one.
 
+Did you only correct a word in the goal or in the title of a step? Then the top has the button **Only fixed the wording? Keep your runs**. It shows the old and the new words and asks if the demo still works the same way. If you say yes, your runs count for the new words too. **Undo** takes that back. The button does not show if a person, a time, the backup, or the number or order of the steps changed too, or if an older version of Runthrough saved the run.
+
 **Questions** has questions that judges can ask, with a practice mode. **Submission** has a list with a deadline. **Share or save** has a run sheet to print.
 
 ## Let your AI write the demo plan
@@ -40,9 +42,9 @@ Use **Share or save → Save file** to keep a JSON copy with runs and answers.
 Use **Your plans → Open file** to restore it. If you have that plan already, you can join the two: the newest edit of each part stays, and so do the newest 50 runs. So two laptops can work on one plan.
 You can also print a run sheet.
 
-A share link contains a copy of the plan, including notes. It leaves out runs and answers.
-Anyone with the link can read it. Check the contents before you share it.
-A link to 127.0.0.1 only works if the recipient also runs the app at that address.
+A share link contains a copy of the demo: the goal, steps, names, times and backup. It leaves out runs and answers.
+It has your speaker notes, questions and submission only if you tick that.
+It opens on the website as a separate copy, so later changes do not reach it. Anyone with the link can read it.
 
 There is no account, and demo plans do not sync between devices. Each plan keeps up to 50 runs.
 Runthrough relies on your report of what worked. It cannot test your demo or record your screen.

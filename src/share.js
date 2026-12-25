@@ -64,14 +64,20 @@ export function fromFile(text) {
 
 // ---------- Links ----------
 
+/** A page on this computer opens only here, so its links go to the app on the website. */
+export const PUBLIC_APP = "https://runthrough-app.vercel.app/app/";
+
 const LINK_START = "#plan=";
 const MAX_LINK_DATA = 100_000;
 
 /** A link can reach people outside the team, so it holds no practice runs and no answers. */
 function forLink(plan) {
   const questions = plan.questions.map((question) => ({ ...question, answer: "" }));
-  return { ...withoutMarks(plan), runs: [], deletedRuns: [], questions, edited: {} };
+  return { ...withoutMarks(plan), runs: [], deletedRuns: [], keptRuns: [], questions, edited: {} };
 }
+
+/** What a team needs to practise the same demo. The words of the speaker, the questions and the submission stay here. */
+export const forTeam = (plan) => ({ ...plan, steps: plan.steps.map((step) => ({ ...step, notes: "" })), questions: [], submission: { dueAt: "", items: [] } });
 
 // Base64url is base64 with characters that are safe in a link. `btoa` and `atob` accept only one
 // byte per character, so we change the text to UTF-8 bytes first. Then every language works.
