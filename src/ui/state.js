@@ -287,7 +287,7 @@ export function deletePlan(id, name) {
 export function undoLast() {
   if (!undo) return;
   if (undo.deleted) restorePlan(undo.deleted);
-  else if (undo.decide) decideWithUndo(undo.decide, "Undone.", !undo.isYes);
+  else if (undo.decide) decideWithUndo(undo.decide, undo.isYes ? "Undone." : "Done again.", !undo.isYes);
   else swapPlans(undo);
 }
 

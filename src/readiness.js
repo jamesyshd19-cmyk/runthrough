@@ -65,8 +65,9 @@ export function checkReadiness(plan) {
 export function runsToKeep(plan) {
   const open = checkReadiness(plan).checks.filter((check) => !check.ok).map((check) => check.id);
   if (open.length === 0 || !["drill", "runs"].includes(open[0])) return null; // Ready, or something else comes first.
-  const last = plan.runs.findLast((run) => isLive(plan, run) || isBackupPractice(run));
-  if (!last || versionsFor(plan).has(last.fingerprint)) return null;
+  const now = versionsFor(plan); // A team can already have practised the new words. These runs count too, so it looks behind them.
+  const last = plan.runs.findLast((run) => !now.has(run.fingerprint) && (isLive(plan, run) || isBackupPractice(run)));
+  if (!last) return null;
   const words = changedWords(plan, last);
   if (!words) return null;
   const pair = { from: last.fingerprint, to: fingerprint(plan) };
