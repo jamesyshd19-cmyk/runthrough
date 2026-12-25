@@ -35,6 +35,7 @@ Less waiting:
 - They also ask GitHub two things at the same time, and a friend joins with one question less.
 - The website, the app and the page for friends load faster. On a second visit, your browser has most files already.
 - The marble run starts in small steps, so the page can answer a click at the same time. A key press in Demo draws only what changed.
+- The marbles are there again after your graphics card had a problem, for example after the computer was asleep.
 
 Fewer collisions:
 

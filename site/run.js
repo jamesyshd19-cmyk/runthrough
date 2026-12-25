@@ -384,7 +384,9 @@ addEventListener("team", (event) => { people = event.detail; build(); drawStill(
 
 await document.fonts.ready; // The words decide how long the page is.
 await roomIsReady;
-scene.environment = new PMREMGenerator(renderer).fromScene(room, 0.04).texture;
+const light = () => { scene.environment = new PMREMGenerator(renderer).fromScene(room, 0.04).texture; };
+light();
+canvas.addEventListener("webglcontextrestored", () => { light(); drawStill(); }); // The graphics card made this picture itself, so a card that comes back does not have it.
 await pause();
 build();
 const size = () => [innerWidth, canvas.clientHeight, document.body.offsetHeight].join();
