@@ -81,23 +81,26 @@ function hasOnlyOurs(folder) {
   return Object.keys(all).join() === "mcpServers" && Object.keys(all.mcpServers).join() === "runthrough";
 }
 
-/** Writes the two files. An old entry of ours gets the new command and keeps its version. Everything else in the files stays. Gives the files that changed. */
-export function writeProjectFiles(folder, wanted = packageAddress()) {
+/** Writes the two files. An old entry of ours gets the new command and keeps its version, but with `isUpdate` each entry gets the version `wanted`. Everything else in the files stays. Gives the files that changed. */
+export function writeProjectFiles(folder, wanted = packageAddress(), { isUpdate = false } = {}) {
   const changed = [];
   const save = (file, text) => { mkdirSync(dirname(join(folder, file)), { recursive: true }); writeFileSync(join(folder, file), text); changed.push(file); };
   const now = readProjectFiles(folder);
-  const address = now.addresses[0] ?? wanted; // If one entry is there, the other AI gets the same version.
+  const address = isUpdate ? wanted : now.addresses[0] ?? wanted; // If one entry is there, the other AI gets the same version.
   for (const [ai, file] of Object.entries(PROJECT_FILES)) {
     if ([dirname(join(folder, file)), join(folder, file)].some((path) => path !== folder && isThere(path)?.isSymbolicLink())) throw new TeamError(`${file} is a link to a different place. Runthrough changes only files in the project.`);
     if (now[ai] === "strange") throw new TeamError(`The file ${file} has a Runthrough entry that this version does not know. Look at it, remove the entry, and try again.`);
   }
-  if (!now.claude || now.old.includes("claude")) {
+  if (!now.claude || now.old.includes("claude") || isUpdate) {
     const path = join(folder, PROJECT_FILES.claude);
     const old = isThere(path) ? JSON.parse(readFileSync(path, "utf8")) : {};
-    const [command, ...args] = startWords(now.claude ? old.mcpServers.runthrough.args.at(-1) : address);
+    const [command, ...args] = startWords(now.claude && !isUpdate ? old.mcpServers.runthrough.args.at(-1) : address);
     save(PROJECT_FILES.claude, `${JSON.stringify({ ...old, mcpServers: { ...old.mcpServers, runthrough: { command, args } } }, null, 2)}\n`);
   }
-  if (now.old.includes("codex")) {
+  if (now.codex && isUpdate) {
+    const old = readFileSync(join(folder, PROJECT_FILES.codex), "utf8"), words = startWords(address).slice(1).map((word) => `"${word}"`).join(", ");
+    save(PROJECT_FILES.codex, old.replace(/^(\[mcp_servers\.runthrough\]\r?\ncommand = "npx"\r?\nargs = \[)[^\]\r\n]*/m, (_, start) => `${start}${words}`));
+  } else if (now.old.includes("codex")) {
     const old = readFileSync(join(folder, PROJECT_FILES.codex), "utf8");
     save(PROJECT_FILES.codex, old.replace(/^\[mcp_servers\.runthrough\]\r?\ncommand = "npx"\r?\nargs = \[(?="-y", )/m, (start) => `${start}"${ALLOW}", `));
   } else if (!now.codex) {

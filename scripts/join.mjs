@@ -280,7 +280,7 @@ async function wayToMain(folder) {
 }
 
 /** For the person who starts the team: two files in the repository that connect everyone's AI. */
-export async function setupCommand({ folder = process.cwd(), input, output } = {}) {
+export async function setupCommand({ folder = process.cwd(), input, output, own = packageAddress() } = {}) {
   const talk = openTalk(input, output);
   try {
     const here = await addressOf(folder);
@@ -288,20 +288,23 @@ export async function setupCommand({ folder = process.cwd(), input, output } = {
     const now = readProjectFiles(here.top);
     const repository = repositoryName(here.address);
     const invite = repository ? `\n\nSend your friends this page. It shows them each step:\n  ${joinPage(repository)}` : "";
-    const [first = packageAddress(), second = first] = now.addresses; // If one entry is there, the other AI gets the same version.
-    if (now.claude === "connected" && now.codex === "connected" && !now.old.length) {
+    const [first = own, second = first] = now.addresses; // If one entry is there, the other AI gets the same version.
+    const isThere = now.claude === "connected" && now.codex === "connected" && !now.old.length, isUpdate = isThere && own.includes("#") && [first, second].some((address) => address.includes("#") && address !== own);
+    if (isThere && !isUpdate) {
       return talk.say(`The repository connects Claude Code and Codex already. Nothing changed.${first === second ? "" : `\nBut they start different versions. Write the same one in both files:\n- Claude Code: ${first}\n- Codex: ${second}`}${invite}`);
     }
-    talk.say(["Connect the AI of each teammate through the repository", "",
+    talk.say((isUpdate ? ["The repository connects Claude Code and Codex already, with a different version of Runthrough than this one.", "",
+      "Now in the files:", `- Claude Code: ${first}`, `- Codex: ${second}`, "", `This version, for both: ${own}`, "",
+      "Everyone in the team gets this version. If you started the command without a number behind the name of Runthrough, it is the newest one.", ""] : ["Connect the AI of each teammate through the repository", "",
       "Each of these two files gets an entry. At the first start, the AI of each teammate asks if they trust it.",
       "- .mcp.json for Claude Code", "- .codex/config.toml for Codex", "",
       ...now.old.length ? [`The old entry for ${now.old.map((ai) => AIS[ai].name).join(" and ")} gets a new command, because npm 12 does not start the old one.`, ""] : [],
       ...first === second ? [`Both start: ${startLine(first)}`] : ["They start different versions:", `- Claude Code: ${startLine(first)}`, `- Codex: ${startLine(second)}`],
-      [first, second].every((address) => address.includes("#")) ? "That is exactly this version. It stays the same until you change the files." : "This is not a fixed version. Each teammate gets the newest one.", ""].join("\n"));
-    if (!await talk.agree("Write the files?")) return talk.say("Stopped. Nothing changed.");
-    const changed = writeProjectFiles(here.top, first);
+      [first, second].every((address) => address.includes("#")) ? "That is exactly this version. It stays the same until you change the files." : "This is not a fixed version. Each teammate gets the newest one.", ""]).join("\n"));
+    if (!await (isUpdate ? talk.agree("Write this version into the files?", false) : talk.agree("Write the files?"))) return talk.say("Stopped. Nothing changed.");
+    const changed = writeProjectFiles(here.top, isUpdate ? own : first, { isUpdate });
     const { hint, lines, push } = await wayToMain(here.top);
-    talk.say(`✓ Written: ${changed.join(" and ")}\n\nLook at the files.${hint} Then send them to your team's main branch ${linesIn(here.top, ...lines, `git add ${changed.join(" ")}`, `git commit -m "Connect Runthrough" -- ${changed.join(" ")}`, push)}${invite}`);
+    talk.say(`✓ Written: ${changed.join(" and ")}\n\nLook at the files.${hint} Then send them to your team's main branch ${linesIn(here.top, ...lines, `git add ${changed.join(" ")}`, `git commit -m "${isUpdate ? "Update" : "Connect"} Runthrough" -- ${changed.join(" ")}`, push)}${isUpdate ? "\n\nAfter that, everyone gets the files from the main branch, starts their AI again, and says yes to the new command." : invite}`);
   } finally {
     talk.close();
   }
