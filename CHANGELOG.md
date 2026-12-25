@@ -68,6 +68,7 @@ Calmer pages:
 - **Plan** shows the number of each task and which ones are done. A long lane on **Build** shows complete titles only for the work of now.
 - Long names have more place in the fields of Demo.
 - A filled row of the demo shows only its words. The name of the plan, the parts and the tools share one row.
+- The speaker notes say how many characters are left when there are fewer than 50. Sandaani made this.
 - Your own task opens short. “My AI stopped” opens the rest. “Share or save” and “Use your own AI” are shorter too.
 - **Practice** explains a run in one short list, until you did the first one.
 - On the website, an empty demo first offers the demo of Ana’s team.

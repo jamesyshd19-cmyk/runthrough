@@ -87,10 +87,8 @@ Describe the change and your checks in the pull request. Use fictional demo data
 - Do one task with an AI from [Use a different AI](docs/other-ais.md), and correct the guide. You can also add one more AI. Test it first.
 - Add a short guide to moving a saved demo between two laptops.
 - [Print the run sheet without speaker notes](https://github.com/jamesyshd19-cmyk/runthrough/issues/41).
-- [Show how many characters are left in the speaker notes](https://github.com/jamesyshd19-cmyk/runthrough/issues/42).
 - Add a second example plan for a software demo.
 - Add a button to copy only the unfinished submission tasks.
-- [Test a plan with right-to-left text](https://github.com/jamesyshd19-cmyk/runthrough/issues/43).
 
 These need a person with the right computer or team: [a first real team](https://github.com/jamesyshd19-cmyk/runthrough/issues/7), [a Windows laptop](https://github.com/jamesyshd19-cmyk/runthrough/issues/8), [a screen reader](https://github.com/jamesyshd19-cmyk/runthrough/issues/9), [Firefox and Safari](https://github.com/jamesyshd19-cmyk/runthrough/issues/10) and [more AIs](https://github.com/jamesyshd19-cmyk/runthrough/issues/11).
 

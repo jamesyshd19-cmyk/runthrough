@@ -388,6 +388,7 @@ section:has(> .starters #draft-ai[hidden]) > :is(#moment-hint, .starters) { disp
 .step, .step-head { grid-template-columns: var(--control) minmax(0, 1fr) clamp(9.5rem, 16vw, 12rem) 6rem calc(3 * var(--control)); }
 .step-notes { grid-column: 2 / 5; }
 .step-notes .link { min-height: 1.75rem; margin-left: 1rem; color: var(--muted); font-size: .9375rem; }
+.step-notes .hint { display: block; margin: .6rem 1rem 0; } /* Clear of the blue ring around the field. */
 .step-head { display: grid; gap: .75rem; padding: 0 .75rem .35rem; color: var(--muted); font-size: .9375rem; font-weight: 700; }
 .step-head span { padding-left: .9rem; }
 .step-head span:first-child { grid-column: 2; }
@@ -665,6 +666,7 @@ dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after {
   .step-notes .link { min-height: var(--control); }
   /* There is no line of headings here, so the small fields keep their name next to the words. In an empty field, the hint is the name. */
   .row > :is(.step-owner, .question-owner, .item-owner, .step-notes, .question-answer):not(:has(:placeholder-shown)) > label { position: static; width: auto; height: auto; margin: 0 0 -.5rem; padding-left: 1rem; clip-path: none; font-size: .875rem; font-weight: 500; }
+  .row > :is(.step-notes, .question-answer):focus-within > label { transform: translateY(-.375rem); } /* Clear of the blue ring too. */
   .row > :is(.step-owner, .question-owner, .item-owner):not(:has(:placeholder-shown)) { display: flex; align-items: center; }
   .row > :is(.step-owner, .question-owner, .item-owner):not(:has(:placeholder-shown)) > label { flex: none; margin: 0; }
   .row > :is(.step-owner, .question-owner, .item-owner):not(:has(:placeholder-shown)) > input { padding-left: .5rem; }
