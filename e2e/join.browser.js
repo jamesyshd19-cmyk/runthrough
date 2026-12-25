@@ -64,10 +64,10 @@ page("the link of an invitation shows the project, the question of trust and the
   assert.equal(await p.visible("#care"), true);
   assert.equal(await text(p, "#folder"), "plant-pal.v2");
   // One line for the person's own AI. A visitor chooses it, and a different AI gets the guide.
-  const choose = (value) => p.evaluate(`(() => { const choice = document.querySelector("#ai"); choice.value = ${JSON.stringify(value)}; choice.dispatchEvent(new Event("change")); return [document.querySelector("#ai-get").href, (code => code.hidden ? "" : code.textContent)(document.querySelector("#ai-check code")), document.querySelector("#ai-note").textContent]; })()`);
-  for (const [id, { install, program, note = "" }] of Object.entries(AIS)) assert.deepEqual(await choose(id), [install, `${program} --version`, note]);
-  assert.deepEqual(await choose(""), [OTHER_AIS, "", ""]);
-  await choose("claude");
+  const choose = (at) => p.evaluate(`(() => { const choice = document.querySelector("#ai"); choice.selectedIndex = ${at}; choice.dispatchEvent(new Event("change")); return [document.querySelector("#ai-get").href, (code => code.hidden ? "" : code.textContent)(document.querySelector("#ai-check code")), document.querySelector("#ai-note").textContent]; })()`);
+  for (const [at, { install, program, note = "" }] of Object.values(AIS).entries()) assert.deepEqual(await choose(at), [install, `${program} --version`, note]);
+  assert.deepEqual(await choose(Object.keys(AIS).length), [OTHER_AIS, "", ""]);
+  await choose(0);
   assert.equal(await p.visible("#incomplete"), false);
   assert.equal(await p.visible("#phone"), false);
   // The title and the preview are the same for all teams, and the server never got the name.
