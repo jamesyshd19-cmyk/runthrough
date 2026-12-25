@@ -1,7 +1,7 @@
 // The marble run behind the page. One ribbon with a lane for each person goes through the ".way" marks, from the top of the page to the bowl.
 // The marks are normal elements, so site.css decides where the run goes on each screen.
 import {
-  BufferGeometry, CanvasTexture, Color, DirectionalLight, DoubleSide, Float32BufferAttribute, Group, HemisphereLight, LatheGeometry, MathUtils, Mesh,
+  BufferGeometry, CanvasTexture, Color, DirectionalLight, DoubleSide, Float32BufferAttribute, Group, HemisphereLight, InstancedMesh, LatheGeometry, MathUtils, Mesh,
   MeshStandardMaterial, PCFShadowMap, PerspectiveCamera, PlaneGeometry, PMREMGenerator, RoomEnvironment, Scene,
   ShadowMaterial, SphereGeometry, SRGBColorSpace, Vector2, Vector3, WebGLRenderer,
 } from "./vendor/three.js";
@@ -19,8 +19,12 @@ const up = new Vector3(0, Math.cos(TILT), Math.sin(TILT));
 
 // ---------- Light ----------
 
-if (!canvas.getContext("webgl2")) throw new Error("No 3D"); // Then the page shows one marble that stands still.
+// Without 3D, or if the processor must do the work of a graphics card, the page shows one marble that stands still.
+const gl = canvas.getContext("webgl2", { antialias: true, alpha: true, failIfMajorPerformanceCaveat: true });
+const card = gl?.getParameter(gl.getExtension("WEBGL_debug_renderer_info")?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER);
+if (!gl || /swiftshader|llvmpipe|softpipe|software|basic render/i.test(card)) throw new Error("No 3D"); // Not each browser says it by itself.
 const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
+renderer.sortObjects = false; // The scene is a few large parts, so there is nothing to sort.
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = PCFShadowMap;
 const scene = new Scene();
@@ -130,35 +134,60 @@ const skins = COLOURS.map((colour, i) => {
   map.colorSpace = SRGBColorSpace;
   return new MeshStandardMaterial({ map, roughness: 0.25 });
 });
-const ball = new SphereGeometry(1, 36, 24);
+const ball = new SphereGeometry(1, 36, 24), small = new SphereGeometry(1, 20, 14);
 const white = new MeshStandardMaterial({ color: "#ffffff", roughness: 0.25 });
 const black = new MeshStandardMaterial({ color: "#1b1430", roughness: 0.1 });
 
+/** All parts that look the same are one drawing job for the graphics card: the bodies of one lane, all eyes and all pupils. */
+let bodies = [], eyes, pupils;
+function makeParts(marbles) {
+  for (const part of [...bodies, eyes, pupils].filter(Boolean)) {
+    scene.remove(part);
+    part.dispose();
+  }
+  const many = (geometry, material, count) => {
+    const part = new InstancedMesh(geometry, material, count);
+    part.frustumCulled = false; // It moves, and "draw" leaves out what nobody sees.
+    scene.add(part);
+    return part;
+  };
+  bodies = skins.slice(0, people).map((skin, lane) => many(ball, skin, marbles.filter((marble) => marble.lane === lane).length));
+  for (const body of bodies) body.castShadow = true;
+  eyes = many(small, white, marbles.length * 2);
+  pupils = many(small, black, marbles.length * 2);
+}
+/** One more ball at this place, in the next picture. */
+const put = (part, { matrixWorld }) => matrixWorld.toArray(part.instanceMatrix.array, part.count++ * 16);
+
 /** The body rolls. The face does not, so that a marble always looks at somebody. */
 function makeMarble(lane) {
-  const marble = new Group(), body = new Mesh(ball, skins[lane]), face = new Group();
-  body.castShadow = true;
-  const eyes = [-0.36, 0.36].map((x) => {
-    const eye = new Mesh(ball, white), pupil = new Mesh(ball, black);
+  const marble = new Group(), body = new Group(), face = new Group();
+  const sides = [-0.36, 0.36].map((x) => {
+    const eye = new Group(), pupil = new Group();
     eye.position.set(x, 0.2, 0.87);
+    eye.scale.set(0.31, 0.37, 0.16);
     face.add(eye, pupil);
     return { x, eye, pupil };
   });
   marble.add(body, face);
-  scene.add(marble);
-  return Object.assign(marble, { lane, body, face, eyes, hop: 0, lift: 0, blink: Math.random() * 5 });
+  return Object.assign(marble, { lane, body, face, sides, gaze: new Vector2(), hop: 0, lift: 0, blink: Math.random() * 5 });
 }
 
-function look(marble, x, y, dt) {
+/** The eyes go softly to a new goal, also if the mouse or a picture comes late. */
+function look(marble, goal, dt) {
   marble.blink -= dt;
   if (marble.blink < 0) marble.blink = 2 + Math.random() * 5;
-  const isOpen = isStill() || marble.blink > 0.13;
+  const isOpen = isStill() || marble.blink > 0.13, { x, y } = marble.gaze.lerp(goal, isStill() ? 1 : 1 - Math.exp(-dt * 12));
   marble.face.rotation.set(-y * 0.13, x * 0.13, 0);
-  for (const { x: place, eye, pupil } of marble.eyes) {
-    eye.visible = isOpen;
-    eye.scale.set(0.31, 0.37, 0.16);
-    pupil.scale.set(...(isOpen ? [0.17, 0.2, 0.08] : [0.26, 0.05, 0.08])); // A closed eye is one line.
+  for (const { x: place, pupil } of marble.sides) {
+    if (isOpen) pupil.scale.set(0.17, 0.2, 0.08); else pupil.scale.set(0.26, 0.05, 0.08); // A closed eye is one line.
     pupil.position.set(place + x * 0.028, 0.2 + y * 0.03, 1);
+  }
+  marble.updateMatrixWorld();
+  put(bodies[marble.lane], marble.body);
+  for (const { eye, pupil } of marble.sides) {
+    if (isOpen) put(eyes, eye);
+    put(pupils, pupil);
   }
 }
 
@@ -184,13 +213,49 @@ let isStopped = false;
 const isStill = () => isStopped || calm.matches;
 
 let people = Number(document.getElementById("people").textContent), width = 0.6, way = { length: 1, frames: [] }, fall = { far: 1, deep: 1, wait: 1 }, rolling = [], resting = [], high = 1;
-let sharp = 2, slow = 0; // Two pixels for each pixel of the page, also on a simple screen, so that the edges are smooth.
+
+// ---------- Fast on each computer ----------
+
+/** From the best picture to the lightest one. "sharp": this many pixels for each pixel of the page, two also on a simple screen, so that the edges are smooth. "shade": the size of the shadow. */
+const LEVELS = [{ sharp: 2, shade: 2048 }, { sharp: 1.5, shade: 1024 }, { sharp: 1, shade: 1024 }, { sharp: 1, shade: 0 }, { sharp: 0.7, shade: 0 }];
+const MOST = 6e6; // Pixels. A very large screen gets fewer for each pixel of the page.
+let level = 0, late = 24, isChosen = false, spent = -700, lost = 0, pictures = 0; // The first moment does not count, because everything starts then.
+
+function setQuality() {
+  const { sharp, shade } = LEVELS[level], size = innerWidth < 700 ? Math.min(shade, 1024) : shade;
+  const most = Math.max(1, Math.sqrt(MOST / innerWidth / high));
+  renderer.setDrawingBufferSize(innerWidth, high, Math.min(sharp, most, level && sharp > 1 ? Math.max(1, devicePixelRatio) : 2));
+  sun.castShadow = floor.visible = size > 0;
+  if (!size || sun.shadow.mapSize.x === size) return;
+  sun.shadow.mapSize.setScalar(size);
+  sun.shadow.map?.dispose();
+  sun.shadow.map = null;
+}
+
+/** Looks after each moment how much time went into late pictures. If it is a lot, the next picture is lighter. */
+function measure(gap) {
+  spent += gap;
+  if (spent < gap) return; // A new level needs a moment.
+  pictures += 1;
+  if (gap > late) lost += gap;
+  if (spent < 700) return;
+  const isLate = lost > spent * 0.35, mean = spent / pictures;
+  spent = lost = pictures = 0;
+  if (!isLate) return;
+  if (level < LEVELS.length - 1) level = Math.min(LEVELS.length - 1, level + (mean > 50 ? 3 : 1)); // Far too slow: not one step after the other.
+  else if (late === 24 && mean < 40) [level, late] = [1, 40]; // Some computers show only 30 pictures in a second to save power. Then a lighter picture does not help.
+  else if (!isChosen) return stand(true); // Not even this is easy. The marbles stand still, and the button starts them again.
+  else return;
+  spent = -300;
+  setQuality();
+}
+
 const laneAt = (lane) => (lane - (people - 1) / 2) * width;
 
 function build() {
   const wide = innerWidth;
   high = canvas.clientHeight; // Not of the window, because that one changes when a phone hides its address bar.
-  renderer.setDrawingBufferSize(wide, high, sharp);
+  setQuality();
   camera.aspect = wide / high;
   camera.updateProjectionMatrix();
   camera.position.x = wide / UNIT / 2;
@@ -198,7 +263,6 @@ function build() {
   const reach = Math.max(wide, high) / UNIT * 0.75;
   Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: 60 });
   sun.shadow.camera.updateProjectionMatrix();
-  sun.shadow.mapSize.setScalar(wide < 700 ? 1024 : 2048);
 
   // A larger team gets narrower lanes, so that the ribbon keeps its place on the page.
   width = Math.min(0.62, Math.max(0.34, wide / 2320)) * (people > 4 ? 4.4 / people : 1);
@@ -220,8 +284,8 @@ function build() {
   outline.push([half + width * 0.06, width * 0.24, cream], [half + width * 0.16, width * 0.16, cream], [half + width * 0.14, -width * 0.3, cream]);
   ribbon.geometry.dispose();
   ribbon.geometry = sweep(way.frames, outline);
+  ribbon.each = outline.length * 6; // Corners of the faces between two points of the way.
 
-  for (const marble of [...rolling, ...resting]) scene.remove(marble);
   const end = way.frames.at(-1), r = half * 0.95 + width * 0.8;
   bowl.scale.setScalar(r);
   bowl.position.copy(end.p).addScaledVector(end.along, r * 0.4).addScaledVector(up, -r * 0.42);
@@ -245,20 +309,18 @@ function build() {
     resting.push(marble);
   }
   for (const marble of [...rolling, ...resting]) marble.scale.setScalar(size);
+  makeParts([...rolling, ...resting]);
 }
 
 // ---------- Move it ----------
 
+const goal = new Vector2(), NAMES = ["p", "along", "side", "top"];
 const frame = { p: new Vector3(), along: new Vector3(), side: new Vector3(), top: new Vector3() }; // Where one marble is, between two points of the way.
 let last = performance.now(), clock = 0, seen = scrollY, push = 0;
 
 function draw(now) {
   const dt = MathUtils.clamp((now - last) / 1000, 0, 0.05), size = width * 0.42;
-  if (!isStill()) slow = Math.max(0, slow + (now - last > (sharp === 2 ? 24 : 40) ? Math.min(20, (now - last) / 24) : -1)); // A run that stands still waits between two pictures.
-  if (slow > 90 && sharp > 1) { // This computer is not fast enough. Fewer pixels, and then one for each pixel of the page.
-    renderer.setPixelRatio(sharp = sharp === 2 ? Math.min(devicePixelRatio, 1.5) : 1);
-    slow = 0;
-  }
+  if (!isStill()) measure(now - last);
   last = now;
   push += (Math.min(6, Math.abs(scrollY - seen) / 60) - push) * 0.1; // The run goes faster while the visitor scrolls.
   seen = scrollY;
@@ -268,11 +330,11 @@ function draw(now) {
   sun.position.set(camera.position.x - 3, camera.position.y + 5, 17); // Nearly from the front, so that the shadow stays near the track.
   const mouse = { x: pointer.x / UNIT, y: -(pointer.y + scrollY) / UNIT }, reach = high / UNIT * 0.6;
 
-  const goal = new Vector3();
+  for (const part of [...bodies, eyes, pupils]) part.count = 0;
   const see = (marble, x, y, isFree) => {
     const near = Math.hypot(mouse.x - marble.position.x, mouse.y - marble.position.y);
-    goal.set(pointer.x < 0 ? x : mouse.x - marble.position.x, pointer.x < 0 ? y : mouse.y - marble.position.y, 0).clampLength(0, 3);
-    look(marble, goal.x, goal.y, dt);
+    goal.set(pointer.x < 0 ? x : mouse.x - marble.position.x, pointer.x < 0 ? y : mouse.y - marble.position.y).clampLength(0, 3);
+    look(marble, goal, dt);
     if (isFree && near < size * 1.4 && marble.hop < 0.01 && !isStill()) marble.lift = 3.2; // It jumps when you touch it, if no other marble is above it.
     marble.lift -= dt * 9;
     marble.hop = Math.max(0, marble.hop + marble.lift * dt);
@@ -283,20 +345,26 @@ function draw(now) {
     const lap = way.length + fall.far + fall.wait, far = (marble.at * lap + clock) % lap, over = Math.max(0, far - way.length), air = Math.min(1, over / fall.far);
     const next = Math.max(0, over - fall.wait) / fall.far, push = Math.max(0, size * 2 - fall.deep * (1 - next ** 3)); // The next marble comes down on this one.
     const place = Math.min(0.99999, far / way.length) * (way.frames.length - 1), before = way.frames[place | 0], after = way.frames[(place | 0) + 1];
-    for (const name in frame) frame[name].lerpVectors(before[name], after[name], place % 1);
-    marble.visible = Math.abs(frame.p.y - camera.position.y) < reach + 1;
-    if (!marble.visible) continue;
+    for (const name of NAMES) frame[name].lerpVectors(before[name], after[name], place % 1);
+    if (Math.abs(frame.p.y - camera.position.y) > reach + 1) continue;
     marble.position.copy(frame.p).addScaledVector(frame.side, laneAt(marble.lane) * (1 - air) ** 2).addScaledVector(frame.top, width * 0.26 + marble.hop).addScaledVector(frame.along, fall.far * air * (1 - air / 2)).addScaledVector(up, -fall.deep * air ** 3 - (air === 1 ? push : 0));
     marble.position.y += fall.high * air; // As the bowl.
     marble.body.quaternion.setFromAxisAngle(frame.side, -far / size);
     see(marble, frame.along.x, frame.along.y, !over);
   }
   for (const marble of resting) {
-    marble.visible = Math.abs(marble.rest.y - camera.position.y) < reach + 2;
-    if (!marble.visible) continue;
+    if (Math.abs(marble.rest.y - camera.position.y) > reach + 2) continue;
     marble.position.copy(marble.rest).addScaledVector(up, marble.hop);
     see(marble, 0, 0, marble.isFree);
   }
+  for (const { instanceMatrix, count } of [...bodies, eyes, pupils]) {
+    instanceMatrix.clearUpdateRanges();
+    instanceMatrix.addUpdateRange(0, count * 16);
+    instanceMatrix.needsUpdate = true;
+  }
+  // Only the part of the ribbon that this picture shows, and a little more for its shadow.
+  const isNear = ({ p }) => Math.abs(p.y - camera.position.y) < reach + people * width, from = Math.max(0, way.frames.findIndex(isNear) - 1), to = way.frames.findLastIndex(isNear) + 1;
+  ribbon.geometry.setDrawRange(from * ribbon.each, Math.max(0, to - from) * ribbon.each);
   renderer.render(scene, camera);
 }
 
@@ -335,5 +403,14 @@ function go() {
 }
 addEventListener("scroll", drawStill, { passive: true });
 calm.addEventListener("change", go);
-stop.addEventListener("click", () => { isStopped = !isStopped; go(); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) last = performance.now(); }); // Nor the time in another tab.
+/** The marbles stand still, or they roll again. */
+function stand(isNow) {
+  isStopped = isNow;
+  go();
+}
+stop.addEventListener("click", () => {
+  isChosen = true; // From now on, only the visitor decides.
+  stand(!isStopped);
+});
 go();

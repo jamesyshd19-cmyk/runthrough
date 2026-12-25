@@ -21,6 +21,7 @@ A clearer website:
 - “What you need” is a short list.
 - On a phone, the title has two lines, the marbles are larger, and the buttons lead to things that a phone can do. “Send me the link” shares a link that you open on your computer.
 - The example plan is fair for six friends too.
+- The eyes of the marbles follow your mouse softly, and the marble run asks much less of your graphics card. On a slower computer, the picture gets lighter after a moment. Without a graphics card, the page shows one still marble.
 
 Less waiting:
 

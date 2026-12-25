@@ -94,6 +94,13 @@ async function connect(address, event) {
   };
 }
 
+/** The website has no marble run on a computer without a graphics card. Here it must have one, because such computers test it. */
+const drawAnyway = () => {
+  const { getContext } = HTMLCanvasElement.prototype, { getParameter } = WebGL2RenderingContext.prototype, NAME = 0x9246;
+  HTMLCanvasElement.prototype.getContext = function (kind, options) { return getContext.call(this, kind, options && { ...options, failIfMajorPerformanceCaveat: false }); };
+  WebGL2RenderingContext.prototype.getParameter = function (what) { return what === NAME ? "A graphics card" : getParameter.call(this, what); };
+};
+
 async function open(t, url, errors, init, address) {
   const directory = await mkdtemp(join(profile, "downloads-"));
   const target = await (await fetch(endpoint + "/json/new?about:blank", { method: "PUT" })).json();
@@ -114,6 +121,7 @@ async function open(t, url, errors, init, address) {
     }
   });
   for (const domain of ["Runtime", "Log", "Network", "Page"]) await send(domain + ".enable");
+  await send("Page.addScriptToEvaluateOnNewDocument", { source: `(${drawAnyway})()` });
   if (init) await send("Page.addScriptToEvaluateOnNewDocument", { source: `(${init})()` });
 
   async function evaluate(expression) {

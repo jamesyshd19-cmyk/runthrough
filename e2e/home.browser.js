@@ -43,8 +43,11 @@ page("a visitor changes the size of the team and stops the marbles", async (open
   assert.equal((await names()).length, 6);
   assert.deepEqual(await times(), Array(6).fill("30 min")); // The parts are fair for a large team too.
   assert.equal(await isOff("more"), true);
+  // A slow computer stops the run by itself. After the first press, only the visitor decides.
+  const isStopped = () => p.evaluate('document.getElementById("stop").getAttribute("aria-pressed") === "true"');
   await p.click("#stop");
-  assert.equal(await p.evaluate('document.getElementById("stop").getAttribute("aria-pressed")'), "true");
+  if (!await isStopped()) await p.click("#stop");
+  assert.equal(await isStopped(), true);
   assert.ok(await drawn(p) <= 2, "The run still draws");
   const before = await p.evaluate("window.pictures");
   await p.click("#stop");
@@ -112,10 +115,15 @@ page("on a phone, the buttons lead only to things that a phone can do", async (o
   assert.equal(await p.evaluate("location.pathname"), "/");
 });
 
-page("without 3D the page has one still marble, and with less motion it has no button to stop", async (open) => {
-  const p = await visit(open, () => { HTMLCanvasElement.prototype.getContext = () => null; });
-  await until(() => p.visible("#still"), "The still marble does not show");
-  assert.equal(await p.visible("#stop"), false);
+page("without 3D or a graphics card the page has one still marble, and with less motion it has no button to stop", async (open) => {
+  for (const init of [() => { HTMLCanvasElement.prototype.getContext = () => null; }, () => {
+    const real = HTMLCanvasElement.prototype.getContext; // The browser says that the processor must do all the work.
+    HTMLCanvasElement.prototype.getContext = function (kind, options) { return options?.failIfMajorPerformanceCaveat ? null : real.call(this, kind, options); };
+  }, () => { WebGL2RenderingContext.prototype.getParameter = () => "ANGLE (Google, Vulkan (SwiftShader Device), SwiftShader driver)"; }]) {
+    const p = await visit(open, init);
+    await until(() => p.visible("#still"), "The still marble does not show");
+    assert.equal(await p.visible("#stop"), false);
+  }
   const calm = controls(await open(countPictures, "about:blank"));
   await calm.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
   await calm.go(calm.url);
