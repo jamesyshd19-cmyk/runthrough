@@ -312,6 +312,27 @@ test("there is no offer if more than the words changed", () => {
   for (const [name, plan] of Object.entries(changes)) assert.equal(runsToKeep(plan), null, name);
 });
 
+test("titles that changed places are a new order, and not a typo", () => {
+  const ready = practise({ ...samplePlan(), steps: samplePlan().steps.map((step) => ({ ...step, owner: "Ana", seconds: 45 })) }, ALL);
+  const [one, two] = ready.steps;
+  assert.equal(runsToKeep({ ...ready, steps: [{ ...one, title: two.title }, { ...two, title: one.title }] }), null);
+  assert.equal(runsToKeep({ ...ready, steps: [{ ...one, title: "A new start" }, { ...two, title: one.title }] }), null);
+  assert.ok(runsToKeep({ ...ready, steps: [{ ...one, title: `${one.title}!` }, two] }));
+});
+
+test("a copy from an older version of the app does not take away the offer", () => {
+  const plan = normalizePlan(fixWord(practise(samplePlan(), ALL))), old = { ...plan, runs: plan.runs.map(({ practised, ...run }) => run) };
+  for (const [one, other] of [[plan, old], [old, plan]]) assert.deepEqual(runsToKeep(mergeRuns(one, other)), runsToKeep(plan));
+  assert.equal(mergeRuns(plan, old), plan); // Nothing to save.
+});
+
+test("a run that failed with this version is the reason, and not the change", () => {
+  const a = practise(samplePlan(), ["worked", "worked"]), b = practise({ ...a, moment: "B" }, ["broke"]);
+  const later = practise({ ...practise({ ...b, moment: "C" }, ["worked"]), moment: "D" }, ["worked"]);
+  assert.equal(getCheck({ ...later, moment: "B" }, "runs").stale, false);
+  assert.equal(getCheck({ ...later, moment: "E" }, "runs").stale, true);
+});
+
 test("there is no offer for a run of an older version of the app, or for one that does not fit its code", () => {
   const plan = fixWord(practise(samplePlan(), ALL));
   const withRuns = (change) => ({ ...plan, runs: plan.runs.map(change) });

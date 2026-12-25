@@ -66,5 +66,7 @@ broke.addEventListener("click", () => {
 document.getElementById("broke").replaceWith(broke); // Without JavaScript, the link to the example stays.
 broke.id = "broke";
 
-// The page asks for the files of the run early, but it shows its words first. Without 3D in the browser, one marble looks at the visitor.
-import("./run.js").catch(() => { document.getElementById("still").removeAttribute("hidden"); });
+// The browser gets the files of the run early, but 3D is slow to start. So it starts after the page showed its words. Without 3D in the browser, one marble looks at the visitor.
+requestAnimationFrame(() => setTimeout(() => {
+  import("./run.js").catch(() => { document.getElementById("still").removeAttribute("hidden"); });
+}));

@@ -226,7 +226,7 @@ export async function joinCommand(repositoryText, { folder = process.cwd(), inpu
     const words = task ? "Do my next Runthrough task." : "Show the Runthrough team status.";
     talk.say(`\n${task ? `Your next task is ${task.id}, ${task.title}.` : team.tasks.length ? "The plan has no task for you that is ready. Tell your team that you are here." : team.people.length === 1 ? "There is no plan yet. When your friends have joined, one of you gives the plan to their AI." : "There is no plan yet. Tell your team that you are here."}`);
     talk.say(`\nThe board of your team opens in the browser ${boardLines(copy.path)}`);
-    const byHand = chosen.ai ? `\nStart your AI in the project at any time ${linesIn(copy.path, `${chosen.ai} "${words}"`)}`
+    const byHand = chosen.ai ? `\nStart your AI in the project at any time ${linesIn(copy.path, [chosen.ai, ...START[chosen.ai], `"${words}"`].join(" "))}`
       : `\nWhen it is connected, open this folder in ${chosen.name}:\n  ${copy.path}\nThen say to it:\n  ${words}`;
     if (!team.tasks.length && talk.isTerminal) { // The page shows the next step: friends, and then the plan. An AI has nothing to do yet.
       talk.say(byHand);

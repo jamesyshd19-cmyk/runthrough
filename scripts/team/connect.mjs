@@ -129,18 +129,28 @@ export function boardLines(folder) {
   return `${linesIn(dirname(folder), `npx -y ${RUNTHROUGH} open${canType ? ` "${name}"` : ""}`)}${canType ? "" : `\nAt the end of the last line, write the name of this folder: ${name}`}`;
 }
 
-/** Runs a program of the person. All words come from Runthrough, never from the repository or a teammate. */
+/**
+ * Runs a program of the person. All words come from Runthrough, never from the repository or a teammate.
+ * After `timeout` it does not wait any more, also if the program started others that still work.
+ */
 export function runProgram(path, args, { cwd, show = false, env = process.env, timeout = 0 } = {}) {
   return new Promise((resolve) => {
     const isScript = /\.(cmd|bat)$/i.test(path); // Windows can start these only through its command line.
     const child = isScript
-      ? spawn(`"${path}" ${args.map((word) => `"${word}"`).join(" ")}`, { cwd, env, timeout, shell: true, stdio: show ? "inherit" : "pipe" })
-      : spawn(path, args, { cwd, env, timeout, stdio: show ? "inherit" : ["ignore", "pipe", "pipe"] });
-    let text = "";
+      ? spawn(`"${path}" ${args.map((word) => `"${word}"`).join(" ")}`, { cwd, env, shell: true, stdio: show ? "inherit" : "pipe" })
+      : spawn(path, args, { cwd, env, stdio: show ? "inherit" : ["ignore", "pipe", "pipe"] });
+    let text = "", timer;
+    const end = (answer) => { clearTimeout(timer); resolve(answer); };
+    if (timeout) timer = setTimeout(() => {
+      child.kill();
+      for (const pipe of child.stdio) pipe?.destroy();
+      child.unref();
+      end({ ok: false, text });
+    }, timeout);
     child.stdout?.on("data", (part) => { text += part; });
     child.stderr?.on("data", (part) => { text += part; });
-    child.on("error", (error) => resolve({ ok: false, text: error.message }));
-    child.on("close", (code) => resolve({ ok: code === 0, text }));
+    child.on("error", (error) => end({ ok: false, text: error.message }));
+    child.on("close", (code) => end({ ok: code === 0, text }));
   });
 }
 

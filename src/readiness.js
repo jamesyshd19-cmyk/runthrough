@@ -36,9 +36,10 @@ export function checkReadiness(plan) {
   const ranWell = (runs) => countGoodRuns(plan, runs) >= GOOD_RUNS_NEEDED;
 
   const planCheck = (id, ok) => ({ id, ok, stale: false });
-  // "Stale" means the team did pass this check with one version, and then changed the demo. If the last run failed, that is the reason, and not the change.
+  // "Stale" means the team did pass this check with one version, and then changed the demo. If the last run of this version failed, that is the reason, and not the change.
+  const lastRun = runsFor(plan).findLast((run) => isLive(plan, run)), isFailed = lastRun && (lastRun.outcome !== "worked" || lastRun.seconds > plan.limitSeconds);
   const versions = new Set([...plan.runs.map((run) => run.fingerprint), ...plan.keptRuns.map(({ to }) => to)]);
-  const passedBefore = (passes) => passes(plan.runs) && [...versions].some((version) => passes(runsFor(plan, version)));
+  const passedBefore = (passes) => !isFailed && [...versions].some((version) => passes(runsFor(plan, version)));
   const runCheck = (id, passes) => {
     const ok = passes(runsFor(plan));
     return { id, ok, stale: !ok && passedBefore(passes) };

@@ -351,7 +351,10 @@ const isSameList = (one, other) => one.length === other.length && one.every((val
 export function mergeRuns(plan, other) {
   const known = new Set(plan.runs.map((run) => run.id));
   const deleted = new Set([...plan.deletedRuns, ...other.deletedRuns]);
-  const runs = [...plan.runs, ...other.runs.filter((run) => !known.has(run.id))]
+  // A copy that an older version of the app saved lost what the team practised in a run. Then the other copy gives it back.
+  const practised = new Map(other.runs.map((run) => [run.id, run.practised]));
+  const ours = plan.runs.map((run) => (run.practised || !practised.get(run.id) ? run : { ...run, practised: practised.get(run.id) }));
+  const runs = [...ours, ...other.runs.filter((run) => !known.has(run.id))]
     .filter((run) => !deleted.has(run.id))
     .sort(byTime)
     .slice(-LIMITS.runs);
@@ -397,6 +400,8 @@ export function changedWords(plan, run) {
   const before = { ...run.practised, steps };
   if (fingerprint(before) !== run.fingerprint || withoutWords(before) !== withoutWords(plan)) return null;
   if (!isEqual(run.practised.stepIds, idsOf(plan.steps))) return null; // Two steps with the same owner and time changed places.
+  const titles = plan.steps.map((step) => step.title.trim()), isMoved = ({ title }, index) => title.trim() !== titles[index] && titles.includes(title.trim());
+  if (steps.some(isMoved)) return null; // The words of one step are in another step now. That is a new order.
   const words = [[before.moment, plan.moment], ...steps.map((step, index) => [step.title, plan.steps[index].title])];
   return words.map(([one, two], step) => ({ step, before: one.trim(), now: two.trim() })).filter((text) => text.before !== text.now);
 }

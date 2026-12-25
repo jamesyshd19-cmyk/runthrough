@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { OTHER_AIS, accessPage, folderCommand, invitation, joinCommand, joinPage, readRepository, repositoryName } from "../src/invite.js";
-import { boardLines, findProgram, folderWord, linesTo, packageAddress, readProjectFiles, withoutProjectPrograms, writeProjectFiles } from "../scripts/team/connect.mjs";
+import { boardLines, findProgram, runProgram, folderWord, linesTo, packageAddress, readProjectFiles, withoutProjectPrograms, writeProjectFiles } from "../scripts/team/connect.mjs";
 import { readAnswer } from "../scripts/team/sign-in.mjs";
 import { projectKey } from "../scripts/serve.mjs";
 
@@ -145,8 +145,11 @@ describe("runthrough join", { concurrency: 1 }, () => {
   test("Codex gets its command outside the project, so that it reads no settings of the repository", async () => {
     const { calls: [call] } = await run("ben", ["join", "ana/plant-pal"], ["", "2", "y", "y", "n"]);
     assert.deepEqual(call, ["codex", root, "mcp", "add", "runthrough", "--", ...start]);
-    const { calls: started } = await run("ben", ["join", "ana/plant-pal"], ["", "2", "y", "y", "y"]);
+    const { calls: started, text } = await run("ben", ["join", "ana/plant-pal"], ["", "2", "y", "y", "y"]);
     assert.deepEqual(started.at(-1), ["codex", join(root, "ben", "plant-pal"), "-c", "mcp_optional_startup_grace_ms=0", "Show the Runthrough team status."]); // It waits for the tools of the team.
+    assert.match(text, /You are in the team/);
+    const { text: byHand } = await run("ben", ["join", "ana/plant-pal"], ["", "2", "y", "n"]);
+    assert.match(byHand, /  codex -c mcp_optional_startup_grace_ms=0 "Show the Runthrough team status\."/);
   });
 
   test("nothing changes before the person agrees", async () => {
@@ -714,6 +717,14 @@ describe("runthrough setup", () => {
     assert.throws(() => writeProjectFiles(join(root, "linked")), /is a link to a different place/);
     assert.equal(existsSync(join(root, "linked", ".mcp.json")), false);
   });
+});
+
+test("a program that starts another one cannot hold the join command after its time", async () => {
+  const child = "require('child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 4000)'], { stdio: 'inherit' }); setTimeout(() => {}, 4000)";
+  const start = Date.now();
+  assert.equal((await runProgram(process.execPath, ["-e", child], { timeout: 700 })).ok, false);
+  assert.ok(Date.now() - start < 3000);
+  assert.deepEqual(await runProgram(process.execPath, ["-e", "console.log('ok')"], { timeout: 20_000 }), { ok: true, text: "ok\n" });
 });
 
 test("the version that npx took from GitHub is the version that the team gets", () => {
