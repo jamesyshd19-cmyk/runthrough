@@ -44,7 +44,7 @@ Less waiting:
 Fewer collisions:
 
 - When finished work is not merged, **Build** shows the order. Your AI says it too when you have nothing to start.
-- Before the plan is saved, your AI asks for the names and the form of the data that two tasks share. It also names each wish of your plan that is in no task.
+- Before the plan is saved, your AI asks for the names and the form of the data that two tasks share. Runthrough also asks it to name each wish of your plan that is in no task.
 - A task that takes much longer than planned shows its planned time, and your AI offers ways to go on.
 - A decision of the team, for example “prices are in cents”, does not get lost, also after many newer messages. The AI of everyone sees it at the start of each task.
 - A new file in your folder is no reason for your AI to stop and ask before it starts a task.

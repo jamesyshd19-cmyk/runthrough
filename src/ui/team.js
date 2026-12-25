@@ -20,7 +20,7 @@ import { currentView, nameProject, onView, openView, setTasks, signTitle, stayOn
 const CHECK_MS = 15_000;
 const AWAY_MS = 60_000; // A page that nobody looks at asks less often. A browser slows its clock to about this too.
 const WAIT_MS = 60_000; // The server asks GitHub, and the internet at a hackathon can be slow.
-const NO_ANSWER = "Runthrough does not answer. If you closed the terminal window that runs it, start it again with the same command, and leave that window open.";
+const NO_ANSWER = "Runthrough does not answer. If you closed the terminal window that runs it, start it again in the same way as before, and leave that window open.";
 const PLAN_LETTERS = 20_000;
 const GIVE = "Paste it into your AI, in the folder of your project. If it is not open yet, start it in a new terminal window. It shows you the division before it saves it.";
 const NEXT = "Do my next Runthrough task.";
