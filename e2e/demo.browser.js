@@ -104,7 +104,7 @@ scenario("after a corrected word, the team can keep its runs by keyboard, and un
   assert.match(await p.text("#proof"), /0:3\d\s+0:3\d/);
   assert.equal(await p.text("#message-text"), "Runs kept. You said that only the words changed.");
   assert.equal(await p.visible(KEEP), false);
-  assert.equal(await focus(), "start");
+  assert.equal(await focus(), "start-run");
   await p.click(/^Undo$/);
   assert.match(await p.text("#verdict"), /Practise the backup/);
   await p.wait(KEEP);

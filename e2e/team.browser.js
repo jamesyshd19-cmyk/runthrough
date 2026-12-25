@@ -150,6 +150,7 @@ scenario("the address #start opens the setup on the website, and reload and Back
   await p.go(`${p.url}?a#demo`);
   await p.go(`${p.url}?b#start`);
   await p.wait("#setup-dialog");
+  assert.equal(await p.evaluate('Boolean(document.activeElement.closest("#setup-dialog"))'), true, "The keyboard is not in the setup"); // The browser takes the focus away when an element has the address as its id.
   assert.equal(await p.visible("#view-build"), true);
   assert.equal(await p.evaluate(`document.querySelector('.views a[aria-current]').hash`), "#build");
   assert.match(await p.text("#setup-dialog"), /^Use it with your team\s+Each person needs a computer and their own AI that can work in its files, for example Claude Code or Codex\..*The team behind this window is only an example\./s);

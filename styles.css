@@ -156,7 +156,7 @@ input.project:is(:hover, :focus, :placeholder-shown) { border-color: var(--ink);
 :is([data-view="questions"], [data-view="submission"]) .band-in > :is(.now, .face, .check-list) { display: none; }
 /* When the page offers a whole demo, that is the one thing to start with. A person can still write in the fields. */
 .planner:has(#team-demo:not([hidden]) #team-demo-keep[hidden]) :is(.for-demo .actions, .check-list, .starters), .band-in:has(#show-example:not([hidden])) .check-list { display: none; }
-.planner:has(#team-demo:not([hidden])) :is(#fix, #start) { color: var(--ink); background: var(--soft); }
+.planner:has(#team-demo:not([hidden])) :is(#fix, #start-run) { color: var(--ink); background: var(--soft); }
 .face .marble { width: clamp(8.5rem, 16vw, 14rem); animation: roll-in .9s cubic-bezier(.2, .9, .3, 1.1); }
 .face .pupils { transition: transform .15s ease-out; } /* It starts fast, because each move of the mouse starts it again. */
 @keyframes roll-in { from { transform: translateX(var(--from, 60vw)) rotate(calc(var(--turn, 1) * 1.4turn)); } }
