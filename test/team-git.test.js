@@ -1753,7 +1753,7 @@ test("the own work of a task is the same, in whatever order Git names the finish
 });
 
 test("two looks at the same moment ask GitHub one time, and a slow old look never hides a newer one", async () => {
-  const { a } = await repo();
+  const { a, bare } = await repo();
   await a.git("switch", "-qc", "t1-a");
   const commit = await a.commit("a"), tasks = [{ id: "T1", owner: "Ana", branch: "t1-a", commit }];
   await a.git("push", "-q", "origin", "t1-a");
@@ -1781,6 +1781,19 @@ test("two looks at the same moment ask GitHub one time, and a slow old look neve
   assert.equal((await old).commits.size, 0);
   assert.equal((await branches.merged(tasks, recent)).commits.size, 1);
   assert.equal(looks, 3);
+
+  // The same for the name of the main branch: somebody gives the project another one while an old look still waits.
+  hold = new Promise((resolve) => { go = resolve; });
+  const slow = branches.merged(tasks);
+  while (looks < 4) await new Promise((resolve) => setTimeout(resolve, 5));
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  await bare("branch", "stable", "main");
+  await bare("symbolic-ref", "HEAD", "refs/heads/stable");
+  await branches.merged(tasks);
+  assert.equal(await branches.mainName(), "stable");
+  go();
+  await slow;
+  assert.equal(await branches.mainName(), "stable");
 });
 
 test("the page looks at the branches one time for a message, and again after each other action", async (t) => {

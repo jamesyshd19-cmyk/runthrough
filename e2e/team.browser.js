@@ -512,6 +512,23 @@ scenario("text of the team stays text, a message arrives, and a typed one is not
   assert.equal(await text(p, "#messages .decision"), "Decision");
   assert.equal(await p.value("#say-to"), "");
 
+  // While a slow decision goes out, the person chooses somebody and writes on. That message must not go to everyone.
+  let release;
+  hostile.state.hold = new Promise((done) => { release = done; });
+  await p.evaluate('document.querySelector("#say-to").selectedIndex = 1');
+  await p.fill("#say-text", "We use metric units.");
+  const sent = hostile.state.posts.length;
+  await p.click(/^Send$/);
+  await until(() => hostile.state.posts.length > sent, "The page did not send the decision");
+  await p.evaluate('document.querySelector("#say-to").selectedIndex = 2');
+  await p.fill("#say-text", "Only for you");
+  hostile.state.hold = null;
+  release();
+  await see(p, "#say-status", /Each AI sees this decision/);
+  assert.deepEqual([await p.value("#say-to"), await p.value("#say-text")], [markup, "Only for you"]);
+  await p.fill("#say-text", "");
+  await p.evaluate('document.querySelector("#say-to").selectedIndex = 0');
+
   hostile.state.team = say(hostile.state.team, { from: markup, to: "Ana", text: "Newest", task: "T1" }, Date.now());
   await p.click("#team-check");
   await see(p, ".message-words", /^Newest$/); // The newest comes first.

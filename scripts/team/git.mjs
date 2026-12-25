@@ -182,7 +182,7 @@ export function openProject(git) {
 // ---------- The code on the branches ----------
 
 export function openBranches(git) {
-  let main;
+  let main, mainTurn = 0;
   const here = new Set(); // Full commit numbers that this computer has. A commit that came stays, but a name can move, and a missing commit can still come.
   async function has(ref) {
     if (here.has(ref)) return true;
@@ -244,9 +244,10 @@ export function openBranches(git) {
     const turn = turns += 1, remote = await findRemote(git);
     const [answer] = await Promise.all([git(["ls-remote", "--symref", remote, "HEAD", "refs/heads/*"]), getBranches(remote)]);
     const name = /^ref: refs\/heads\/(\S+)\s+HEAD/m.exec(answer)?.[1];
-    main = name && plain(name, "main branch"); // An empty repository has no name yet. The first push decides it, so nobody keeps a guess.
+    const own = name && plain(name, "main branch"); // An empty repository has no name yet. The first push decides it, so nobody keeps a guess.
+    if (turn > mainTurn) [main, mainTurn] = [own, turn]; // A slow old look must not bring an old name back.
     const there = new Map(answer.split("\n").map((row) => row.split("\trefs/heads/")).filter((row) => row.length === 2).map(([commit, branch]) => [branch, commit]));
-    return { remote, main: `${remote}/${main ?? "main"}`, there, turn };
+    return { remote, main: `${remote}/${own ?? "main"}`, there, turn };
   }
 
   /** One look for all steps of an action. It can start before somebody waits for it, so its error stays quiet until then. */

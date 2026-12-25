@@ -14,7 +14,9 @@ const MOST_UNREAD = 4 * 1024 * 1024; // Bytes of these errors for a client that 
 
 let now; // Requests run one after the other, so there is only one.
 /** Tells a slow tool that nobody waits for its answer any more: the client cancelled the request, or it is gone. */
-export const callSignal = () => now?.signal;
+export const callSignal = () => now?.stop.signal;
+/** True only after a cancel. At the end of the input, the last requests still run, but nothing waits any more. */
+export const isCancelled = () => Boolean(now?.isCancelled);
 
 function failure(id, code, message, data) {
   return { jsonrpc: "2.0", id, error: { code, message, data } };
@@ -77,7 +79,7 @@ export async function serveTools({ tools, callTool, instructions }) {
           return failure(id, -32602, `Choose one of these tools: ${tools.map((tool) => tool.name).join(", ")}.`);
         }
         if (params.arguments !== undefined && !object(params.arguments)) return failure(id, -32602, "Send the arguments as an object.");
-        now = open.get(id)?.stop;
+        now = open.get(id);
         try { return success(await callTool(params.name, params.arguments)); } finally { now = undefined; }
     }
     return failure(id, -32601, "Method not found");
