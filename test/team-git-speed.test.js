@@ -43,11 +43,12 @@ test("after some time, the number of the project and the project come together",
   const { project, events, isNew } = await later(t, "together");
   assert.ok(isNew(await project.read()));
   assert.deepEqual(events.slice(0, 2).sort(), ["fetch", "ls-remote"]); // Both start before one ends.
-  assert.equal(events.length, 4);
+  const questions = () => events.filter((event) => !event.endsWith("ends")); // The project can be here a moment before its question ends.
+  assert.equal(questions().length, 2);
   // A moment later, one small question is enough.
   events.length = 0;
   await project.read();
-  assert.deepEqual(events, ["ls-remote", "ls-remote ends"]);
+  assert.deepEqual(questions(), ["ls-remote"]);
 });
 
 test("an early question that brings nothing does not stop the usual way", async (t) => {
