@@ -51,7 +51,7 @@ page("the link of an invitation shows the project, the question of trust and the
   const p = await visit(open, link.hash);
   await title(p, "Join plant-pal.v2");
   assert.match(await p.text("#lead"), /your own AI/);
-  assert.match(await text(p, ".step:nth-child(2)"), /Get Claude Code.*Your AI.*It must work in the files on your computer.*no AI of its own/s);
+  assert.match(await text(p, ".step:nth-child(2)"), /Your AI.*Get Claude Code.*Your AI must work in the files on your computer.*no AI of its own/s);
   assert.equal(await p.text("#invited"), "Owner: ana");
   assert.match(await p.text("#care"), /Do you know who sent this link\?.*Continue only if you do.*Its files can tell your AI what to do, or start programs on your computer.*github\.com\/ana\/plant-pal\.v2/s);
   const links = await p.evaluate('["project", "accept"].map((id) => document.getElementById(id)).map(({ href, target, rel }) => [href, target, rel])');

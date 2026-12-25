@@ -83,7 +83,10 @@ details ul { display: grid; gap: .5rem; padding-left: 1.1rem; list-style: disc; 
 .programs td:last-child { width: 10rem; padding-right: 0; }
 .programs code { white-space: nowrap; }
 .own label { font-weight: 800; }
-.own select { min-height: 2.75rem; margin-inline: .5rem; padding-inline: 1rem; border: 2px solid var(--ink); border-radius: 99px; color: inherit; background: #fff; font: inherit; font-weight: 700; }
+.own select { min-height: 2.75rem; margin-left: .5rem; padding: 0 2.4rem 0 1rem; border: 2px solid var(--ink); border-radius: 99px; appearance: none; color: inherit; background: linear-gradient(45deg, transparent 50%, var(--ink) 50%) right 1.35rem center / .4rem .4rem no-repeat, linear-gradient(-45deg, transparent 50%, var(--ink) 50%) right 1rem center / .4rem .4rem no-repeat, #fff; font: inherit; font-weight: 700; }
+@media (forced-colors: active) { .own select { appearance: auto; } }
+.own span { display: block; }
+.own span:not(:empty) { margin-top: .5rem; }
 
 /* One of three. */
 .systems { display: flex; flex-wrap: wrap; min-width: 0; padding: 0; border: 0; }
