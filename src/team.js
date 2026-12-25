@@ -586,7 +586,10 @@ export function say(team, value, now) {
   // A reader drops a number that is too high. So the messages get new numbers before that, or nobody would see this one.
   const old = next(team.messages) < TOO_HIGH ? team.messages : team.messages.map((message, index) => ({ ...message, number: index + 1 }));
   const message = { number: next(old), from: sender, to: receiver, text: words, task: task ? findTask(team, task).id : "", at: now, seen: [sender], ...(decision === true && { decision: true }) };
-  return { ...team, messages: [...old, message].slice(-TEAM_LIMITS.messages) };
+  // Only the newest ones stay. The last decisions stay too, because each AI must see them at the start of each task.
+  const all = [...old, message], decided = new Set(all.filter((one) => one.decision).slice(-TEAM_LIMITS.decisions));
+  const others = new Set(all.filter((one) => !decided.has(one)).slice(decided.size - TEAM_LIMITS.messages));
+  return { ...team, messages: all.filter((one) => decided.has(one) || others.has(one)) };
 }
 
 /** What the team decided, the newest last. A wrong one goes away when a newer one says so, because people change their minds in words. */
