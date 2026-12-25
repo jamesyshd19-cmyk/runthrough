@@ -1420,10 +1420,12 @@ const waiting = (() => {
 })();
 scenario("the button writes to the person that it names, also when another one becomes more important", async open => {
   const p = controls(await open());
-  await p.go(p.url);
-  await p.wait("#team-act");
-  const [name, to] = await p.evaluate(`{ const now = Date.now, button = document.querySelector("#team-act"), { textContent } = button; Date.now = () => now() + 46 * 60_000; button.click(); [textContent, document.querySelector("#say-to").value]; }`);
-  assert.deepEqual([name, to], ["Write to Ana", "Ana"]);
+  for (const from of ["build", "plan"]) {
+    await p.go(`${p.url}?${from}#${from}`);
+    await p.wait("#team-act");
+    const said = await p.evaluate(`{ const now = Date.now, button = document.querySelector("#team-act"), { textContent } = button; Date.now = () => now() + 46 * 60_000; button.click(); [textContent, document.querySelector("#say-to").value]; }`);
+    assert.deepEqual(said, ["Write to Ana", "Ana"], from);
+  }
 }, waiting.serve);
 
 const leaving = (() => {

@@ -816,7 +816,8 @@ function leaveAddress(hash) {
 }
 
 function act() {
-  switch ($("team-act").dataset.act) {
+  const { act, to } = $("team-act").dataset; // What the button says now. A change of the view draws it again.
+  switch (act) {
     case "plan": openView("plan", "plan-text"); break;
     case "invite": openView("plan"); copyInvitation($("team-copied")); break;
     case "merge": $("merge-list").querySelector("a")?.click(); break;
@@ -824,7 +825,7 @@ function act() {
     case "demo": openView("demo"); break;
     case "write":
       openView("build");
-      $("say-to").value = $("team-act").dataset.to; // The name on the button, also when the next look at the board gives another one.
+      $("say-to").value = to;
       saveDraft("say-to");
       $("say-text").focus();
       break;
