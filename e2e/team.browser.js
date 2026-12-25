@@ -895,9 +895,9 @@ scenario("the first step invites friends, and after the plan a button opens the 
   assert.equal(await p.visible("#setup-repository"), false);
   assert.equal(await p.text("#setup-run"), "npx -y github:jamesyshd19-cmyk/runthrough open my-copy"); // The real folder: not the example, and not the name on GitHub.
   assert.equal(await p.evaluate('document.querySelector("#app-command").textContent'), "npx -y github:jamesyshd19-cmyk/runthrough app my-copy");
-  assert.equal(await p.evaluate('document.querySelector("#setup-ai-choice").value'), "codex"); // The page knows which AI Maya said.
+  assert.equal(await p.evaluate('document.querySelector("#setup-ai-choice").value'), "claude"); // The page knows which AI Maya said.
   await p.click("#setup-ai-copy");
-  await until(() => p.evaluate('/^codex mcp add runthrough/.test(window.copied)'), "The command was not copied");
+  await until(() => p.evaluate('/^claude mcp add --scope user runthrough/.test(window.copied)'), "The command was not copied");
 }, inviting.serve);
 
 const elsewhere = teamServer({ team: join(emptyTeam("Garden"), { name: "Maya", agent: "Codex" }), me: "Maya", repository: "" });
