@@ -989,11 +989,12 @@ scenario("the team has one deadline, and each page shows the time that is left",
   await p.click(/^Save$/);
   await see(p, "#due-problem", /in the past/);
   await write(5);
+  const written = await p.evaluate('new Date(document.querySelector("#team-due").value).getTime()');
   await sizes(p);
   await p.click(/^Save$/);
   await see(p, "#due-left", /^4 h 5[89] min left$/); // The field has no seconds, so a new minute can start at any moment.
   assert.equal(await p.evaluate("document.activeElement.id"), "due-title");
-  assert.ok(Math.abs(timed.state.team.dueAt - Date.now() - 5 * 3_600_000) < 120_000);
+  assert.equal(timed.state.team.dueAt, written);
   await p.click('.views a[href="#build"]');
   await see(p, "#team-line", /^4 h 5[89] min left Checked/);
   await p.click('.views a[href="#demo"]'); // The empty demo starts with the goal of the team, and with its deadline.
