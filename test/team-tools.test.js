@@ -302,6 +302,36 @@ test("the assistant hears where work is: not committed, in other tasks, on one c
   assert.match(late, /in this order: t1-sensor \(T1, Ana\)\.[^]*T1 \(Ana\) was merged, but its branch t1-sensor has newer commits that are not in the main branch\. Tell the user: merge this branch again\.[^]*deletes the branch on GitHub\.[^]*T1 “Sensor”: done and merged, but t1-sensor has newer work that is not in the main branch\./);
 });
 
+test("an assistant that committed on the main branch brings the work to its task, and the teammate gets it", async (t) => {
+  git("", "init", "-q", "--bare", "lost.git");
+  git("", "clone", "-q", "lost.git", "lost seed");
+  git("lost seed", "commit", "-qm", "First", "--allow-empty");
+  git("lost seed", "push", "-q", "origin", "HEAD:main");
+  for (const name of ["ana", "ben"]) git("", "clone", "-q", "lost.git", `lost ${name}`);
+  const [ana, ben] = await Promise.all(["ana", "ben"].map((name) => assistant(t, `lost ${name}`)));
+  await ana.call("join_team", { name: "Ana", agent: "Codex" });
+  await ben.call("join_team", { name: "Ben", agent: "Codex" });
+  const all = { ...plan, tasks: [{ ...plan.tasks[0], owner: "Ana" }, { ...plan.tasks[1], owner: "Ben", needs: ["T1"] }] };
+  await ana.call("plan_work", { ...all, division: /division: "(\w+)"/.exec((await ana.call("plan_work", all)).text)[1] });
+  const run = (who, words) => { for (const line of words.split("\n").filter((row) => row.startsWith("git "))) git(`lost ${who}`, ...line.split(" ").slice(1)); };
+
+  await ana.call("start_task", { task: "T1" }); // The assistant forgets the lines of this answer.
+  mkdirSync(join(root, "lost ana", "server"));
+  writeFileSync(join(root, "lost ana", "server", "api.js"), "api\n");
+  git("lost ana", "add", "-A");
+  git("lost ana", "commit", "-qm", "Server");
+  const end = (more) => ana.call("finish_task", { task: "T1", note: "Ready", checked: "It runs", ...more });
+  const [plain, noCode] = [await end(), await end({ withoutCode: true })];
+  assert.equal(plain.isError, true);
+  assert.equal(noCode.text, plain.text);
+  assert.match(plain.text, /^The work on T1 is not on its branch t1-reservation-server\. There are commits with files of T1 on main on this computer: server\/api\.js\. Run:\ngit switch -c t1-reservation-server\ngit push -u origin t1-reservation-server\nThen finish T1 again, without withoutCode\.\n/);
+  assert.match((await ben.call("team_status")).text, /T2 waits for T1/);
+  run("ana", plain.text);
+  assert.match((await end()).text, /^T1 is done\./);
+  run("ben", (await ben.call("start_task", { task: "T2" })).text.split("Then build it")[0]);
+  assert.equal(readFileSync(join(root, "lost ben", "server", "api.js"), "utf8").trim(), "api");
+});
+
 test("wrong arguments give a clear sentence", async (t) => {
   const ana = await assistant(t, "ana");
   assert.match((await ana.call("send_message", {})).text, /Include arguments\.text/);

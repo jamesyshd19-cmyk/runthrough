@@ -13,7 +13,7 @@ import { projectKey, serve } from "../scripts/serve.mjs";
 import { WAIT, callTeamTool, readDue } from "../scripts/mcp/team-tools.mjs";
 import { openProject, openRepository } from "../scripts/team/git.mjs";
 import { openSession } from "../scripts/team/session.mjs";
-import { findTask } from "../src/team.js";
+import { TeamError, findTask } from "../src/team.js";
 
 const cli = fileURLToPath(new URL("../scripts/cli.mjs", import.meta.url));
 const root = realpathSync.native(mkdtempSync(join(tmpdir(), "runthrough-wait-")));
@@ -245,6 +245,16 @@ test("a change stops when nobody wants it any more, also after a push that did n
   }, { troubles: 0 });
   await assert.rejects(openProject(slow).update((now) => ({ ...now, goal: "New" }), "Change", "", { signal: second.signal }), { name: "AbortError" });
   assert.equal(asked, second.signal);
+});
+
+test("only a push that can have arrived says that the change can be saved already", async () => {
+  const { folder } = await team("lost"), real = openRepository(folder);
+  const cut = (stderr) => Object.assign((args, options) => (args.includes("push") || (args.includes("ls-remote") && isCut) ? (isCut = true, Promise.reject(Object.assign(new TeamError("GitHub cannot be reached."), { git: stderr }))) : real(args, options)), { troubles: 0 });
+  let isCut = false;
+  const change = (stderr) => { isCut = false; return openProject(cut(stderr)).update((now) => ({ ...now, goal: "New" }), "Change"); };
+  for (const text of ["Connection to github.com closed by remote host.", "error: RPC failed; curl 56 Recv failure: Connection reset by peer", ""]) await assert.rejects(change(text), /It can be saved already/, text);
+  // These never reached GitHub, or GitHub said no. A new try is right.
+  for (const text of ["fatal: unable to access 'https://github.com/team/app.git/': Could not resolve host: github.com", " ! [rejected] a -> b (stale info)"]) await assert.rejects(change(text), { message: "GitHub cannot be reached." }, text);
 });
 
 test("a deadline keeps exactly the day and the time that a person wrote", () => {

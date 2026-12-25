@@ -305,7 +305,7 @@ export function openSession(folder = process.cwd()) {
     const task = findTask(old, wanted);
     // Someone else's task, or one that nobody started, gets the clear answer of the rule before a look at Git.
     finish(old, name, wanted, {}, 0);
-    const work = await branches[withoutCode ? "noWork" : "pushedWork"](task, under(old, wanted), finished(old), { found: look, unsavedOk });
+    const work = await branches[withoutCode ? "noWork" : "pushedWork"](task, under(old, wanted), finished(old), { found: look, unsavedOk, others: old.tasks.filter((other) => other !== task) });
     const now = Date.now();
     const merged = await mergedCommits(old, { found: look });
     const team = await project.update((current) => {

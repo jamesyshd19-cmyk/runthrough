@@ -1513,6 +1513,243 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     assert.equal((await a.finishTask({ withoutCode: true })).task.state, "done");
   });
 
+  /** Runs the lines of an answer as a person does: each one exactly as it stands there. */
+  const runLines = async (person, promise) => {
+    const words = await promise.then(() => assert.fail("The task ended"), (error) => error.message);
+    const lines = words.split("\n").filter((line) => line.startsWith("git "));
+    assert.ok(lines.length, words);
+    for (const line of lines) await person.git(...line.split(" ").slice(1));
+    return words;
+  };
+  const twoTasks = async () => {
+    const all = await repo(), b = await all.clone("Ben");
+    await b.act("join", { name: "Ben" });
+    await all.a.act("join", { name: "Ana" });
+    await all.a.plan({ tasks: [task("Ana", "a"), task("Ben", "b"), task("Ana", "c")] });
+    await all.a.startTask();
+    return { ...all, b };
+  };
+  const onGitHub = (a, branch) => a.git("ls-tree", "-r", "--name-only", "origin/" + branch);
+
+  test("work on the wrong branch does not get lost: the answer names the place, and its lines bring the work to the task", async () => {
+    const places = {
+      "main on this computer": async (a) => { await a.commit("a"); },
+      "feature/food on this computer": async (a) => {
+        await a.git("switch", "-qc", "feature/food");
+        await a.commit("a");
+        await a.git("push", "-q", "-u", "origin", "feature/food");
+        await a.git("switch", "-q", "main");
+      },
+      "feature/food on GitHub": async (a, clone) => {
+        const other = await clone("another computer");
+        await other.git("switch", "-qc", "feature/food");
+        await other.commit("a");
+        await other.git("push", "-q", "origin", "feature/food");
+      },
+      "a commit without a branch on this computer": async (a) => { await a.git("switch", "-q", "--detach"); await a.commit("a"); },
+    };
+    await Promise.all(Object.entries(places).flatMap(([place, make]) => ["none", "here", "GitHub"].map(async (state) => {
+      const { a, clone } = await twoTasks();
+      if (state !== "none") await a.git("branch", "--no-track", T1, "main");
+      if (state === "GitHub") {
+        await a.git("push", "-q", "origin", T1);
+        await a.git("branch", "-D", T1);
+      }
+      await make(a, clone);
+      const words = await a.finishTask({ withoutCode: true }).then(() => assert.fail(place + state), (error) => error.message);
+      assert.ok(words.startsWith(`The work on T1 is not on its branch t1-build-a. There are commits with files of T1 on ${place}: a. Run:\ngit switch `), words);
+      assert.match(words, /\nThen finish T1 again|then push\. Then finish T1 again, without withoutCode\./);
+      assert.match(words, /are not for T1, or if nobody needs them, do not run these lines\. Tell the user what is there, and ask\. After a yes, finish T1 again with withoutCode and unsaved_ok/);
+      assert.equal(await runLines(a, a.finishTask({})), words); // The same text for both ways to end.
+      assert.equal((await a.finishTask({})).task.state, "done", place + state);
+      assert.equal(await onGitHub(a, T1), "a\nbase");
+    })));
+  });
+
+  test("work on the branch of the last task, or a part that is on another branch, does not get lost", async () => {
+    const { a } = await twoTasks();
+    await a.git("switch", "-qc", T1);
+    await a.commit("a");
+    await a.git("push", "-q", "-u", "origin", T1);
+    // A part of T1 is on the main branch of this computer, where the folder is now.
+    await a.git("switch", "-q", "main");
+    await a.commit("a", "more work");
+    await a.git("reset", "-q", "--hard", "HEAD~1");
+    await a.git("merge", "-q", "--ff-only", T1);
+    await a.commit("a", "more work");
+    assert.match(await runLines(a, a.finishTask({})), /^The branch t1-build-a does not have all the work on T1\. There are commits with files of T1 on main on this computer: a\. [^]*After a yes, finish T1 again with unsaved_ok\.$/);
+    assert.equal(await a.git("show", `origin/${T1}:a`), "more work");
+    assert.equal((await a.finishTask({})).task.state, "done");
+    // The next task begins, and nobody changes the branch.
+    await a.startTask("T3");
+    await a.commit("c");
+    await a.git("push", "-q");
+    assert.match(await runLines(a, a.finishTask({ task: "T3" })), /on t1-build-a on this computer: c\. Run:\ngit switch -c t3-build-c\ngit push -u origin t3-build-c\n/);
+    const { task: ended, others } = await a.finishTask({ task: "T3" });
+    assert.deepEqual([ended.state, others], ["done", []]);
+  });
+
+  test("the user can say that commits on another branch are not for the task", async () => {
+    const { a } = await twoTasks();
+    await a.commit("a", "an experiment");
+    await refused(a.finishTask({ withoutCode: true }), /ask\. After a yes/);
+    assert.equal((await a.finishTask({ withoutCode: true, unsaved_ok: true })).task.state, "done");
+    // Or the real work is on the branch of the task, and the folder is still on the other branch.
+    await a.act("reopen", { task: "T1" });
+    await a.startTask("T1");
+    await a.git("switch", "-qc", T1, "origin/main");
+    await a.commit("a", "the real work");
+    await a.git("push", "-q", "origin", T1);
+    await a.git("switch", "-q", "main");
+    await refused(a.finishTask({ task: "T1" }), /^The branch t1-build-a does not have all the work on T1/);
+    assert.equal((await a.finishTask({ task: "T1", unsaved_ok: true })).task.state, "done");
+  });
+
+  test("two places with work for a task are both in the answer, and only the user knows the second one", async () => {
+    const { a } = await twoTasks();
+    await a.git("switch", "-qc", "try", "main");
+    await a.commit("a", "one");
+    await a.git("switch", "-qc", "copy"); // The same commits in two places are one place.
+    await a.git("switch", "-q", "main");
+    mkdirSync(join(a.folder, "A"), { recursive: true });
+    await a.commit("A/more", "two");
+    await refused(a.finishTask({}), /on main on this computer: A\/more\. Run:\ngit switch -c t1-build-a\ngit push -u origin t1-build-a\n[^]*There are also commits with files of T1 on (try|copy) on this computer: a\. Ask the user if they are for T1 too\. If yes, run this before the push:\ngit merge --no-edit (try|copy)\nIf the commits are not for T1/);
+  });
+
+  test("work that is safe, or that belongs to somebody else, is no reason for an alarm", async () => {
+    const cases = {
+      "the main branch has it": async ({ a }) => { await a.commit("a"); await a.git("push", "-q", "origin", "main"); },
+      "a squash of it, and newer work on the same line": async ({ a, b }) => {
+        await a.git("switch", "-qc", "food");
+        await a.commit("a", "one");
+        await a.commit("a", "two");
+        await a.git("push", "-q", "origin", "food");
+        await b.git("fetch", "-q");
+        await b.git("merge", "-q", "--squash", "origin/food");
+        await b.git("commit", "-qm", "Squash");
+        await b.commit("a", "three");
+        await b.git("push", "-q", "origin", "main");
+      },
+      "the same change as a new commit in the main branch, and newer work": async ({ a, b }) => {
+        await a.git("switch", "-qc", "food");
+        const commit = await a.commit("a", "one");
+        await a.commit("b", "of Ben");
+        await a.git("push", "-q", "origin", "food");
+        await b.commit("base", "moved on");
+        await b.git("fetch", "-q");
+        await b.git("cherry-pick", commit);
+        await b.commit("a", "newer");
+        await b.git("push", "-q", "origin", "main");
+      },
+      "the same file, written two times": async ({ a, b }) => {
+        await b.commit("base", "moved on");
+        await b.commit("a", "same");
+        await b.git("push", "-q", "origin", "main");
+        await a.commit("a", "same");
+      },
+      "a change that somebody took back": async ({ a }) => { await a.commit("a"); await a.git("revert", "--no-edit", "HEAD"); },
+      "work on other files, also with a name that looks the same": async ({ a }) => { await a.commit("a2"); await a.commit("ab.js"); await a.commit("c"); },
+      "a teammate has the file on the branch of a task": async ({ b }) => {
+        await b.follow((await b.startTask()).commands);
+        await b.commit("a", "of Ben");
+        await b.git("push", "-q", "origin", "t2-build-b");
+      },
+      "an old branch on GitHub": async ({ b }) => {
+        await b.git("switch", "-qc", "old-design");
+        b.write("a", "old");
+        await b.git("add", "a");
+        await run("git", ["commit", "-qm", "Old"], { cwd: b.folder, env: { ...process.env, GIT_COMMITTER_DATE: "2020-01-01T00:00:00Z" } });
+        await b.git("push", "-q", "origin", "old-design");
+      },
+      "a branch that the user deleted on GitHub": async ({ a, b }) => {
+        await b.git("switch", "-qc", "food");
+        await b.commit("a");
+        await b.git("push", "-q", "origin", "food");
+        await a.git("fetch", "-q");
+        await b.git("push", "-q", "origin", "--delete", "food");
+      },
+    };
+    await Promise.all(Object.entries(cases).map(async ([name, make]) => {
+      const all = await twoTasks();
+      await make(all);
+      await refused(all.a.finishTask({}), /^The branch t1-build-a is not on GitHub yet\. Commit your work, then run: git push -u origin t1-build-a\nIf the work is in the main branch on GitHub already, finish the task with withoutCode\.$/);
+      assert.equal((await all.a.finishTask({ withoutCode: true })).task.state, "done", name);
+    }));
+  });
+
+  test("finished work is no alarm for the next task on the same files, also after a new commit with the same change", async () => {
+    const { a } = await repo();
+    await a.act("join", { name: "Ana" });
+    await a.plan({ tasks: [task("Ana", "a"), task("Ana", "a", ["T1"])] });
+    await a.startTask();
+    // The first commit was on the main branch of this computer, and a copy of it went to the branch.
+    const commit = await a.commit("a", "one");
+    await a.git("switch", "-qc", T1, "origin/main");
+    await a.commit("base", "first");
+    await a.git("cherry-pick", commit);
+    await a.commit("a", "two");
+    await a.git("push", "-q", "origin", T1);
+    await a.finishTask({});
+    await a.startTask("T2");
+    await a.git("switch", "-q", "main");
+    assert.equal((await a.finishTask({ withoutCode: true })).task.state, "done");
+    // The branch of another open task of the same person has its own work in the same file.
+    await a.act("add", { task: { ...task("Ana", "a"), title: "Three" } });
+    await a.act("add", { task: { ...task("Ana", "a"), title: "Four" } });
+    await a.follow((await a.startTask("T3")).commands);
+    await a.commit("a", "three");
+    await a.git("push", "-q", "-u", "origin", "HEAD");
+    await a.act("release", { task: "T3" });
+    await a.startTask("T4");
+    assert.equal((await a.finishTask({ task: "T4", withoutCode: true })).task.state, "done");
+  });
+
+  test("a branch that a friend pushed to and that has a new commit here gets a merge, and no push that GitHub refuses", async () => {
+    for (const isOn of [true, false]) {
+      const { a, b } = await twoTasks();
+      await a.git("switch", "-qc", T1);
+      await a.commit("a");
+      await a.git("push", "-q", "-u", "origin", T1);
+      await b.git("fetch", "-q");
+      await b.git("switch", "-q", T1);
+      await b.commit("help", "of Ben");
+      await b.git("push", "-q");
+      await a.commit("a", "newer work");
+      await assert.rejects(a.git("push", "-q", "origin", T1)); // This is why the answer cannot be only "git push".
+      if (!isOn) await a.git("switch", "-q", "main");
+      const expected = `1 commit is not on GitHub yet. The branch ${T1} on GitHub also has work that this computer does not have. Run:\n${isOn ? "" : `git switch ${T1}\n`}git fetch origin\ngit merge --no-edit origin/${T1}\ngit push -u origin ${T1}\nIf the merge conflicts, keep the work of both, commit, and then push. Do not use a force push: it deletes the other work on GitHub.`;
+      assert.equal(await runLines(a, a.finishTask({})), expected);
+      assert.equal((await a.finishTask({})).task.state, "done");
+      assert.equal(await onGitHub(a, T1), "a\nbase\nhelp");
+      assert.equal(await a.git("show", `origin/${T1}:a`), "newer work");
+    }
+  });
+
+  test("a connection that ends after a save says that the change can be saved already", async () => {
+    const { a, remote } = await twoTasks();
+    // GitHub takes the push. Then it is gone for the answer, and for the look after it.
+    const [cut, config] = [join(remote, "..", "cut"), join(remote, "config")].map((path) => path.replaceAll("\\", "/")), before = readFileSync(config, "utf8");
+    writeFileSync(cut, `git receive-pack "$@"\ngit config -f "${config}" core.repositoryformatversion 99\nexit 1\n`);
+    await a.git("config", "remote.origin.receivepack", `sh '${cut}'`);
+    await refused(a.act("add", { task: { ...task("Ana", "slides"), title: "Slides" } }), /^The connection to GitHub stopped while Runthrough saved this change\. It can be saved already, so do not do it again yet\. When GitHub answers again, look at the board of the team first \(an AI calls team_status\)\. Do it again only if the change is not there\.$/);
+    writeFileSync(config, before);
+    await a.git("config", "--unset", "remote.origin.receivepack");
+    // The look shows the change, so nobody does it again, and the work goes on.
+    assert.deepEqual((await a.view()).team.tasks.filter(({ title }) => title === "Slides").map(({ id }) => id), ["T4"]);
+    assert.equal((await a.finishTask({ withoutCode: true })).task.state, "done");
+  });
+
+  test("a save that GitHub refuses shows the reason of GitHub, and works after the repair", async () => {
+    const { a, remote } = await twoTasks();
+    const hook = join(remote, "hooks", "pre-receive");
+    mkdirSync(join(remote, "hooks"), { recursive: true });
+    writeFileSync(hook, "#!/bin/sh\necho 'error: GH013: Repository rule violations found for refs/runthrough/state.' >&2\necho >&2\necho '- Cannot create ref due to creations being restricted.' >&2\nexit 1\n", { mode: 0o755 });
+    chmodSync(hook, 0o755);
+    await refused(a.finishTask({ withoutCode: true }), /^GitHub refused this change\. GitHub says: “GH013: Repository rule violations found: Cannot create ref due to creations being restricted\.”\. Ask the owner of the repository to look at its rules on GitHub\.$/);
+    await rm(hook);
+    assert.equal((await a.finishTask({ withoutCode: true })).task.state, "done");
+  });
+
   test("new work after an end without code counts, also in the same session", async () => {
     const { a } = await repo();
     await begin(a);
@@ -1884,6 +2121,17 @@ test("a Git error gets the right sentence, whatever the names and numbers in it"
       "ssh: Could not resolve hostname github.com: nodename nor servname provided, or not known", "Connection closed by 140.82.112.3 port 22",
       "Connection to github.com closed by remote host.", "client_loop: send disconnect: Broken pipe",
     ].map((line) => line + sshEnd));
+  const failed = "\n ! [remote rejected] HEAD -> main (pre-receive hook declined)\nerror: failed to push some refs to 'https://ana:secret@github.com/team/app.git'";
+  says(/^GitHub refused the access\. .* GitHub says: “This repository was archived so it is read-only\.”\.$/, "remote: This repository was archived so it is read-only.\nfatal: unable to access 'https://github.com/team/app.git/': The requested URL returned error: 403");
+  says(/^GitHub refused this change\. GitHub says: “No pushes at night\.”\. Ask the owner/, "remote: \nremote: No pushes at night.        \nremote: Ask me.        " + failed);
+  says(/^GitHub refused this change\. GitHub says: “pre-receive hook declined”\. Ask the owner/, failed);
+  says(/^GitHub refused this change\. GitHub says: “Internal Server Error”\. Wait one minute, then try again\./, "remote: Internal Server Error        \n ! [remote rejected] HEAD -> main (Internal Server Error)\nerror: failed to push some refs");
+  // No login and no token of an address gets into an answer, and a long reason stays short.
+  for (const text of ["error: failed to push some refs to 'https://ana:sec@ret@github.com/team/app.git'", "remote: See https://ana:sec@ret@github.com/x and ghp_secret1234 or github_pat_secret_12" + failed, "remote: " + "long ".repeat(200) + failed]) {
+    const words = explain({}, text);
+    assert.doesNotMatch(words, /ana|sec|ret/, words);
+    assert.ok(words.length < 400, words);
+  }
   says(/^Git does not trust this folder/, "fatal: detected dubious ownership in repository at 'C:/Projects/Team Network'");
   says(/^Git could not do this/,
     "fatal: Unable to create '/home/ana/My network files/app/.git/x.lock': File exists.",

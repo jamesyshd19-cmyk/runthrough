@@ -5,7 +5,7 @@ import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { TeamError, absentOf, emptyTeam, fileName, isFileOf, readTeam } from "../../src/team.js";
+import { TeamError, absentOf, emptyTeam, fileName, isFileOf, placesMeet, readTeam } from "../../src/team.js";
 
 const REF = "refs/runthrough/state";
 const FILE = "team.json";
@@ -20,8 +20,9 @@ const AUTHOR = Object.fromEntries(["AUTHOR", "COMMITTER"].flatMap((role) => [[`G
  * Names of branches and remotes come from other people, and the assistant gets them inside commands.
  * So only plain names pass. A name such as "main;rm -rf ~" is a legal branch name in Git.
  */
+const isPlainName = (name) => /^[A-Za-z0-9_][\w./-]*$/.test(name);
 function plain(name, what) {
-  if (/^[A-Za-z0-9_][\w./-]*$/.test(name)) return name;
+  if (isPlainName(name)) return name;
   throw new TeamError(`The name of the ${what} has characters that are not safe in a command. Use only letters, numbers, ".", "_", "/" and "-".`);
 }
 
@@ -74,17 +75,35 @@ export function openRepository(folder) {
 
 const UNKNOWN = "Git could not do this:";
 
+/** One line of an answer, short, and without a login or a token. An address can have them, for example "https://ana:secret@github.com". */
+const shown = (text) => text.replace(/\/\/[^\s/]*@/g, "//").replace(/\b(gh[pousr]_|github_pat_)\w+/g, "...").replace(/[\p{Cc}\p{Cf}]/gu, "").trim().slice(0, 200).trim();
+
+/** The reason that GitHub gives itself, in the lines after "remote:". For broken rules, the rule stands in the first line with a "-". */
+function reasonOf(stderr) {
+  const lines = [...stderr.matchAll(/^remote:[ \t]*(.*)$/gm)].map(([, text]) => text.replace(/^(error|fatal):\s*/i, "").trim())
+    .filter((text) => /[\p{L}\p{N}]/u.test(text) && !/^(Enumerating|Counting|Compressing|Resolving|Total) /.test(text));
+  const [first = ""] = lines, rule = /rule violations/i.test(first) && lines.find((text) => /^- /.test(text));
+  return shown(rule ? `${first.replace(/ for refs\/\S*$/, "")}: ${rule.slice(2)}` : first);
+}
+
 export function explain(error, stderr) {
   // Only whole phrases of Git count. A branch can have the name "fix/connection", and a commit number can have 403 in it.
   if (error.killed) return "GitHub did not answer in 30 seconds. Check the connection, then try again.";
   if (/not a git repository/i.test(stderr)) return "This folder is not a Git repository. Open your assistant in the team's repository.";
   if (/detected dubious ownership/i.test(stderr)) return "Git does not trust this folder, because another user of this computer owns it. Clone the repository again as yourself, or run `git status` here and do what Git says.";
   // The order matters. HTTPS says "unable to access" for a refused access too, and SSH ends each lost connection with "access rights".
-  const refused = "GitHub refused the access. Run the join command of your team again in a terminal: it checks the access and helps you to sign in.";
+  const reason = reasonOf(stderr), known = /^(permission to .* denied|(repository )?not found|repository not found|invalid username)/i.test(reason);
+  const refused = `GitHub refused the access. Run the join command of your team again in a terminal: it checks the access and helps you to sign in.${reason && !known ? ` GitHub says: “${reason}”.` : ""}`;
   if (/could not read (username|password)|authentication failed|permission denied \(|permission to \S+ denied|returned error: 40[13]|repository not found|repository '.*' not found/i.test(stderr)) return refused;
+  // GitHub got the push and said no. The last line of Git says only that "some refs" failed.
+  const no = /\[remote rejected\][^\n]*\(([^\n]*)\)\s*$/m.exec(stderr);
+  if (no) {
+    const isRule = /declined|protected|rule|denied|not allowed|prohibited/i.test(`${no[1]} ${reason}`);
+    return `GitHub refused this change. GitHub says: “${reason || shown(no[1])}”. ${isRule ? "Ask the owner of the repository to look at its rules on GitHub." : "Wait one minute, then try again. If it stays, show this text to the owner of the repository."}`;
+  }
   if (/could not resolve (host|proxy)|unable to access 'https?:|failed to connect|(connection|operation) timed out|connection (refused|reset|closed)|closed by remote host|broken pipe|no route to host|network is (unreachable|down)/i.test(stderr)) return "GitHub cannot be reached. Check the connection, then try again.";
   if (/could not read from remote|access rights/i.test(stderr)) return refused;
-  return `${UNKNOWN} ${stderr.trim().split("\n").at(-1)?.slice(0, 200) || "no reason given"}`;
+  return `${UNKNOWN} ${reason || shown(stderr.trim().split("\n").at(-1)) || "no reason given"}`;
 }
 
 const remoteOf = new WeakMap(); // One name for each open repository.
@@ -98,6 +117,10 @@ async function askRemote(git) {
   if (!remotes.length) throw new TeamError("This repository is not on GitHub yet. Push it to GitHub first, then the team can share it.");
   return remotes.includes("origin") ? "origin" : plain(remotes[0], "remote");
 }
+
+/** Git says itself that the push did not arrive: it found no way to GitHub, had no access, or got a no. */
+const NOT_SENT = /could not resolve (host|proxy)|failed to connect|connection refused|no route to host|network is (unreachable|down)|could not read (username|password)|authentication failed|permission denied|not found|rejected\]/i;
+const MAYBE_SAVED = "The connection to GitHub stopped while Runthrough saved this change. It can be saved already, so do not do it again yet. When GitHub answers again, look at the board of the team first (an AI calls team_status). Do it again only if the change is not there.";
 
 /** The team's shared project: `read` gets the newest one, and `update` changes it safely. */
 export function openProject(git) {
@@ -168,7 +191,11 @@ export function openProject(git) {
         // The wait comes before the look, so that the next push stands on a project that is as new as possible.
         await new Promise((resolve) => setTimeout(resolve, Math.random() * 150 * (attempt + 1)));
         // The answer can get lost after GitHub took the change. Then the project already has it.
-        const now = await newest({ signal });
+        const now = await newest({ signal }).catch((problem) => {
+          signal?.throwIfAborted();
+          // GitHub does not answer now, so nobody knows if it has the change. A second try could save the same task or message two times.
+          throw typeof problem.git === "string" && !NOT_SENT.test(error.git ?? "") ? new TeamError(MAYBE_SAVED) : problem;
+        });
         if (now.commit && (now.commit === mine || await git(["merge-base", "--is-ancestor", mine, now.commit], { ok: true }))) return now.team;
         if (now.commit === commit) throw error; // Nobody was faster, so the push itself failed.
       }
@@ -552,11 +579,101 @@ export function openBranches(git) {
     return open;
   }
 
+  /** The lines that bring the own commits of the branch to GitHub. GitHub refuses a push without the newest work of the branch, and a force push would delete that work. */
+  async function pushWay(branch, remote, own, ref) {
+    const push = `git push -u ${remote} ${branch}`;
+    if (!ref || await isIn(ref, own)) return `Run: ${push}`;
+    const isOn = await git(["branch", "--show-current"]) === branch;
+    return [`The branch ${branch} on GitHub also has work that this computer does not have. Run:`, ...(isOn ? [] : [`git switch ${branch}`]), `git fetch ${remote}`, `git merge --no-edit ${remote}/${branch}`, push,
+      "If the merge conflicts, keep the work of both, commit, and then push. Do not use a force push: it deletes the other work on GitHub."].join("\n");
+  }
+
+  const DAY = 86_400;
+  /**
+   * Work for this task that is in commits, but not on its branch: somebody forgot "git switch", or used an own name for the branch.
+   * It looks at the present place of this folder, and with `isEverywhere` also at the other branches here and on GitHub. A commit counts if it changes
+   * files of this task and is not in the main branch, in finished work, or on the branch of a teammate's task, also not as the same change or the same file.
+   * `ref` and `own` are the commits of the branch on GitHub and here. `others` has the other tasks of the team.
+   */
+  async function strays(task, { remote, main: base, there }, { ref = "", own = "", finished = [], others = [], isEverywhere = false }) {
+    if (!task.files.length) return []; // Without a place, each commit would count.
+    const theirs = `refs/remotes/${remote}/`, mainBranch = base.slice(remote.length + 1);
+    const all = (await git(["for-each-ref", "--sort=-committerdate", "--format=%(HEAD)%(objectname) %(committerdate:unix) %(refname)", "refs/heads", theirs])).split("\n").filter(Boolean).map((row) => {
+      const [commit, at, ref] = row.slice(1).split(" "), isLocal = ref.startsWith("refs/heads/");
+      return { commit, at: Number(at), isLocal, isHead: row[0] === "*", name: ref.slice(isLocal ? "refs/heads/".length : theirs.length) };
+    });
+    let head = all.find(({ isHead }) => isHead);
+    if (!head) {
+      const commit = await git(["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]).catch((error) => {
+        if (error.exit !== 1) throw error;
+        return ""; // No commit yet.
+      });
+      if (commit) head = { commit, isLocal: true, isHead: true, name: "" };
+    }
+    // An old branch, one of an earlier plan or one that only GitHub has is mostly other work. It counts only with commits from the time of this task.
+    const start = Math.floor((task.startedAt ?? 0) / 1000), taskOf = (name) => others.find(({ branch }) => branch === name);
+    const since = ({ name, isLocal, isHead }) => (isHead || (isLocal && name === mainBranch) ? 0 : !isLocal || taskOf(name) || /^(\d+-)?t\d+(-|$)/.test(name) ? start : start - DAY);
+    const rest = isEverywhere ? all.filter((place) => !place.isHead && (place.isLocal || (place.name !== mainBranch && there.has(place.name))) && place.at >= since(place)) : [];
+    const safePlaces = [base, ref, own].filter(Boolean), known = finished.map(({ commit }) => commit).filter(Boolean);
+    const places = [...(head ? [head] : []), ...rest.filter(({ isLocal }) => isLocal).slice(0, 100), ...rest.filter(({ isLocal }) => !isLocal).slice(0, 100)]
+      .filter(({ name, commit }, index, list) => name !== task.branch && ![...safePlaces, ...known].includes(commit) && list.findIndex((other) => other.commit === commit) === index);
+    if (!places.length) return [];
+    const safe = [...safePlaces, ...known, ...others.filter(({ owner }) => owner !== task.owner).map(({ branch }) => there.get(branch)).filter(Boolean)].map((commit) => `^${commit}`);
+    const paths = ["--", ...task.files.map((file) => `:(top,literal,icase)${file}`)];
+    const list = async (options, names) => (await git([...options, "--ignore-missing", "--no-merges", "--stdin"], { input: [...names, ...paths].join("\n") + "\n" })).split("\n").filter(Boolean);
+    if (!(await list(["rev-list", "--max-count=1"], [...places.map(({ commit }) => commit), ...safe])).length) return [];
+
+    // From here on, there is something to look at. The same change or the same file on a safe place is no lost work.
+    const versions = [...safePlaces];
+    for (const other of finished) if (other.commit && other.files?.some((one) => task.files.some((two) => placesMeet(one, two))) && await has(other.commit)) versions.push(other.commit);
+    const found = await fourAtATime(places, async (place) => {
+      const { commit: tip, name } = place;
+      let commits = await list(["rev-list", ...(since(place) > 0 ? [`--max-age=${since(place)}`] : [])], [tip, ...safe]);
+      for (const version of commits.length ? versions : []) {
+        const fresh = new Set(await list(["rev-list", "--cherry-pick", "--right-only"], [`${version}...${tip}`]));
+        commits = commits.filter((commit) => fresh.has(commit));
+      }
+      if (!commits.length) return null;
+      const changed = await git(["log", "--no-walk", "--format=", "--name-only", "--no-renames", "-z", "--stdin"], { input: [...commits, ...paths].join("\n") + "\n" });
+      let files = [...new Set(changed.split("\0").map((file) => file.replace(/^\n+/, "")).filter(Boolean))];
+      // A branch of another open task of this person can have its own work in the same files.
+      const other = taskOf(name);
+      if (other && other.state !== "done") files = files.filter((file) => !isFileOf(other, file));
+      for (const version of files.length ? versions : []) {
+        const differs = await between(version, tip);
+        files = files.filter((file) => differs.has(file));
+      }
+      if (!files.length) return null;
+      for (const version of safePlaces) if (await isMerged(tip, version)) return null;
+      return { ...place, commits, files };
+    });
+    // A place that has nothing more than another one says nothing new. The present place of the folder comes first.
+    const real = found.filter(Boolean), holds = (one, two) => two.commits.every((commit) => one.commits.includes(commit));
+    return real.filter((place, index) => !real.some((other, at) => other !== place && holds(other, place) && (!holds(place, other) || at < index)));
+  }
+
+  /** What to do with work that is not on the branch of its task. `isPart` says that the branch has other work already. */
+  async function strayWords({ id, branch }, places, remote, { ref, own, isPart = false }) {
+    const where = ({ name, isLocal }) => (!name ? "a commit without a branch on this computer" : `${fileName(name)} ${isLocal ? "on this computer" : "on GitHub"}`);
+    const what = ({ files }) => `${files.slice(0, 5).map(fileName).join(", ")}${files.length > 5 ? ` and ${files.length - 5} more` : ""}`;
+    const target = ({ name, isLocal, commit }) => (!name || !isPlainName(name) ? commit : isLocal ? name : `${remote}/${name}`);
+    const [first, ...more] = places, merge = (place) => `git merge --no-edit ${target(place)}`;
+    const lines = own || ref ? [own ? `git switch ${branch}` : `git switch -c ${branch} --track ${remote}/${branch}`, ...(own && ref && !await isIn(ref, own) ? [`git merge --no-edit ${remote}/${branch}`] : []), merge(first)]
+      : [`git switch -c ${branch}${first.isHead ? "" : ` --no-track ${target(first)}`}`];
+    return [
+      `${isPart ? `The branch ${branch} does not have all the work on ${id}` : `The work on ${id} is not on its branch ${branch}`}. There are commits with files of ${id} on ${where(first)}: ${what(first)}. Run:`,
+      ...lines, `git push -u ${remote} ${branch}`,
+      `${own || ref ? "If the merge conflicts, repair the files, commit, and then push. " : ""}Then finish ${id} again, without withoutCode.`,
+      more.length && `There are also commits with files of ${id} on ${more.slice(0, 3).map((place) => `${where(place)}: ${what(place)}`).join("; ")}. Ask the user if they are for ${id} too. If yes, run this before the push:\n${more.slice(0, 3).map(merge).join("\n")}`,
+      `If the commits${more.length ? "" : ` on ${where(first)}`} are not for ${id}, or if nobody needs them, do not run these lines. Tell the user what is there, and ask. After a yes, finish ${id} again with ${isPart ? "unsaved_ok" : "withoutCode and unsaved_ok if it has no code, or push its real work first"}.`,
+    ].filter(Boolean).join("\n");
+  }
+
   /**
    * The answer for a task that ends without code. If its branch still has work, nobody would merge it, and the board would
    * say that the main branch has everything. The same for work that nobody pushed. A branch that is merged, empty or gone is fine.
    */
-  async function noWork(task, earlier, finished, { found = refresh(), unsavedOk = false } = {}) {
+  async function noWork(task, earlier, finished, { found = refresh(), unsavedOk = false, others = [] } = {}) {
     const { remote } = await found, open = await checkOpen(task, `git push -u ${remote} ${task.branch}`, unsavedOk);
     const ref = await commitOf(task.branch, await found), own = await ownCommit(task);
     // Git remembers what was on GitHub, so a branch that the user deleted there is no work that nobody pushed.
@@ -567,12 +684,14 @@ export function openBranches(git) {
     };
     if (isUnsent) {
       const files = await workOf(own);
-      if (files.length) throw new TeamError(`The branch ${task.branch} on this computer has work that the team would not get: ${files.slice(0, 5).map(fileName).join(", ")}. Run: git push -u ${remote} ${task.branch}\nThen finish ${task.id} without withoutCode. If the work should stay only on this computer, ask the user. After a yes, finish the task again with withoutCode and unsaved_ok.`);
+      if (files.length) throw new TeamError(`The branch ${task.branch} on this computer has work that the team would not get: ${files.slice(0, 5).map(fileName).join(", ")}. ${await pushWay(task.branch, remote, own, ref)}\nThen finish ${task.id} without withoutCode. If the work should stay only on this computer, ask the user. After a yes, finish the task again with withoutCode and unsaved_ok.`);
     }
     if (ref) {
       const files = await workOf(ref);
       if (files.length) throw new TeamError(`The branch ${task.branch} on GitHub has work that is not in the main branch: ${files.slice(0, 5).map(fileName).join(", ")}. Finish ${task.id} without withoutCode, so that the team can merge it. If the main branch has this work in another form, or if nobody needs it, tell the user. Only the user decides that: they delete the branch on GitHub, and then you finish ${task.id} again.`);
     }
+    const lost = unsavedOk ? [] : await strays(task, await found, { ref, own, finished, others, isEverywhere: true });
+    if (lost.length) throw new TeamError(await strayWords(task, lost, remote, { ref, own }));
     return { files: [], open, commit: "", link: "" };
   }
 
@@ -580,20 +699,32 @@ export function openBranches(git) {
    * What the pushed branch of a task changed, without the work that it got from other branches. `earlier` has the tasks
    * that must be in it. `finished` has all finished tasks: a branch that came from another person can stand on their earlier work.
    */
-  async function pushedWork(task, earlier, finished = earlier, { found = refresh(), unsavedOk = false } = {}) {
+  async function pushedWork(task, earlier, finished = earlier, { found = refresh(), unsavedOk = false, others = [] } = {}) {
     const { remote, base } = await check(null, found);
     const push = `git push -u ${remote} ${task.branch}`, open = await checkOpen(task, push, unsavedOk);
     const ref = await commitOf(task.branch, await found);
-    if (!ref || !await has(ref)) throw new TeamError(`The branch ${task.branch} is not on GitHub yet. Commit your work, then run: ${push}\nIf the work is in the main branch already, finish the task with withoutCode.`);
-    const own = await ownCommit(task);
+    const own = await ownCommit(task), isThere = Boolean(ref) && await has(ref);
+    /** Stops the end of the task if its work is on another branch. */
+    const checkStrays = async (options) => {
+      const places = unsavedOk ? [] : await strays(task, await found, { ref, own, finished, others, ...options });
+      if (places.length) throw new TeamError(await strayWords(task, places, remote, { ref, own, isPart: !options.isEverywhere }));
+    };
+    const IS_MERGED = "in the main branch on GitHub already";
+    if (!isThere) {
+      // The own branch has work that waits for a push. That comes first.
+      const isWaiting = own && await git(["rev-list", "--ignore-missing", "--max-count=1", own, "--not", base, ...finished.map(({ commit }) => commit).filter(Boolean)]) !== "";
+      if (!isWaiting) await checkStrays({ isEverywhere: true });
+      throw new TeamError(`The branch ${task.branch} is not on GitHub yet. Commit your work, then run: ${push}\nIf the work is ${IS_MERGED}, finish the task with withoutCode.`);
+    }
     if (own) {
       const waiting = Number(await git(["rev-list", "--count", `${ref}..${own}`]));
-      if (waiting) throw new TeamError(`${waiting} ${waiting === 1 ? "commit is" : "commits are"} not on GitHub yet. Run: ${push}`);
+      if (waiting) throw new TeamError(`${waiting} ${waiting === 1 ? "commit is" : "commits are"} not on GitHub yet. ${await pushWay(task.branch, remote, own, ref)}`);
     }
     const [lost] = await missing(await missing(earlier, await commitAt(base), finished), ref, finished);
     if (lost) throw new TeamError(`Your branch does not have the finished work of ${lost.id} (${lost.owner}). Run: git merge --no-edit ${lost.commit}`);
     const [files, all] = await Promise.all([newFiles(ref, base, earlier, finished), git(["ls-tree", "-r", "--full-tree", "-z", "--name-only", ref])]);
-    if (!files.length) throw new TeamError(`The branch ${task.branch} on GitHub has no new work. Commit and push it first. If this task has no files, or its work is in the main branch already, finish it with withoutCode.`);
+    await checkStrays({ isEverywhere: !files.length });
+    if (!files.length) throw new TeamError(`The branch ${task.branch} on GitHub has no new work. Commit and push it first. If this task has no files, or its work is ${IS_MERGED}, finish it with withoutCode.`);
     return { files, open, absent: absentOf(task, all.split("\0")), commit: ref, link: pullRequestLink(await git(["remote", "get-url", remote]), base.slice(remote.length + 1), task.branch) };
   }
 

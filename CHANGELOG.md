@@ -45,6 +45,10 @@ Fewer collisions:
 - Your AI does not offer a friend’s task that became ready a moment ago.
 - The team can have one deadline, which the AI of everyone knows. Set it on the page **Plan**, or tell your AI. The demo gets it too.
 - A request that your AI cancels stops at once.
+- Work on the wrong branch does not get lost. At the end of a task, your AI hears where the work is, and which lines bring it to the right branch.
+- If a friend pushed to the same branch, your AI gets the lines that keep the work of both.
+- If the connection stops during a save, Runthrough says that the change can be saved already. So nobody makes the same task two times.
+- If GitHub refuses a save, you see the reason of GitHub.
 
 Safer start:
 

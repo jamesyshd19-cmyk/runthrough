@@ -65,13 +65,13 @@ export const teamTools = [
   },
   {
     name: "finish_task",
-    description: "Marks this person's task as done. First do the check of the task, commit, and push the branch. Runthrough looks at the files on that branch and refuses it if they belong to another person's task, or if files of this task are not committed.",
+    description: "Marks this person's task as done. First do the check of the task, commit, and push the branch. Runthrough looks at the files on that branch and refuses it if they belong to another person's task, or if work on this task is not committed or is on another branch.",
     inputSchema: record({
       task: number,
       note: text("What the next person must know: names, addresses, shapes, how to run it. One to three sentences.", 1400),
       checked: text("How you did the check of the task, and what came out, for example: npm test, 12 passed. If you did not do it: not checked, and why. The team reads it.", TEAM_LIMITS.checked),
       withoutCode: { type: "boolean", description: "true only if the task has no files in the repository, for example slides" },
-      unsaved_ok: { type: "boolean", description: "true only if the user says that files of this task may stay only on this computer, without a commit. Never decide this yourself: the team does not get these files." },
+      unsaved_ok: { type: "boolean", description: "true only if the user says that files of this task may stay only on this computer, or that commits on another branch are not for this task. Never decide this yourself: the team does not get this work." },
     }, ["task", "note", "checked"]),
     annotations: answer,
   },
