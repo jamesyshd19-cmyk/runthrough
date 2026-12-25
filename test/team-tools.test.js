@@ -222,7 +222,7 @@ test("the assistant that takes over half-finished work looks at it first, or ask
   assert.match(there, /Ana worked on this task before you\. The branch has the work that was pushed\.[^]*look at the branch before you change anything: git log --stat origin\/main\.\.HEAD\n[^]*Do not begin again\./);
   assert.match(there, /The list can also have finished work of other tasks\./);
   await ben.call("change_task", { change: "put_back", task: "T2" });
-  assert.match((await ben.call("plan_work", plan)).text, /THIS REPLACES THE WHOLE PLAN\. Every old task goes from the board \(2\)[^]*The tasks have new numbers: T1 is now T3, T2 is now T4\. The needs are right already\.[^]*Show it to the user/);
+  assert.match((await ben.call("plan_work", plan)).text, /THIS REPLACES THE WHOLE PLAN\. Every old task goes from the board \(2\)[^]*The tasks have new numbers: T1 is now T3, T2 is now T4\. The needs are right already\.[^]*Stop here and show it to the user/);
 });
 
 test("the assistant hears where work is: not committed, in other tasks, on one computer, or newer than the merge", async (t) => {
@@ -498,7 +498,7 @@ test("the assistant offers work to a person who waits or is finished, and moves 
   const row = (title, owner, files, more) => ({ title, owner, files, minutes: 30, done: "It runs", ...more });
   const night = { name: "Night", goal: "It works", tasks: [row("Server", "Ana", ["s/"]), row("Page", "Ben", ["w/"], { needs: ["T1"] }), row("Text", "Ana", ["t/"]), row("Style", "Ana", ["t/css/"]), row("Video", "Cem", ["v/"])] };
   const saved = (await ana.call("plan_work", { ...night, division: /division: "(\w+)"/.exec((await ana.call("plan_work", night)).text)[1] })).text;
-  assert.match((await ana.call("plan_work", { ...night, tasks: night.tasks.map((one, index) => ({ ...one, minutes: index ? 30 : 300 })) })).text, /what is weak in this division:\n- The time is not even: Ana has \d+ minutes, and (Ben|Cem) has 30\.[^]*Offer to make it better[^]*Show it to the user/);
+  assert.match((await ana.call("plan_work", { ...night, tasks: night.tasks.map((one, index) => ({ ...one, minutes: index ? 30 : 300 })) })).text, /what is weak in this division:\n- The time is not even: Ana has \d+ minutes, and (Ben|Cem) has 30\.[^]*Offer to make it better[^]*Stop here and show it to the user/);
   const silent = /- T1 \(Ana\) and T5 \(Cem\) start at the same time, but their details do not say which names they share\./;
   assert.match((await ana.call("plan_work", night)).text, silent);
   assert.doesNotMatch((await ana.call("plan_work", { ...night, tasks: night.tasks.map((one) => ({ ...one, details: "GET /api/meals" })) })).text, /which names they share/);
@@ -518,6 +518,7 @@ test("the assistant offers work to a person who waits or is finished, and moves 
   assert.match(late, /started 2 h 30 min ago, planned 30 min, nothing pushed yet\. Files/);
   assert.doesNotMatch(late, /due in/);
   // The assistant can set the deadline of the team, change it and take it away.
+  assert.match((await ana.call("team_status")).text, /\n\nNo deadline is saved yet\. If the user just told you when the project is due/);
   const deadline = async (due) => (await ana.call("change_task", { change: "deadline", due })).text;
   assert.match(await deadline(new Date(Date.now() + 190 * 60_000).toISOString()), /^The project is due in 3 h (9|10) min\.$/);
   assert.match((await cem.call("team_status")).text, /\n\nThe project is due in 3 h (9|10) min\.\n\n[^]*Ana to everyone, just now:\n> The project is due on /);

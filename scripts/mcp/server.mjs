@@ -10,6 +10,7 @@ const serverInfo = { name, version };
 const capabilities = { tools: {} };
 
 const MOST_WAITING = 100; // Requests that can wait while one runs. The next ones get an error at once. The input is always read, so that a cancel arrives.
+const MOST_UNREAD = 4 * 1024 * 1024; // Bytes of these errors for a client that does not read its answers. Only after so many, the input waits too.
 
 let now; // Requests run one after the other, so there is only one.
 /** Tells a slow tool that nobody waits for its answer any more: the client cancelled the request, or it is gone. */
@@ -95,31 +96,41 @@ export async function serveTools({ tools, callTool, instructions }) {
     }
     const ids = all.filter(({ id, method }) => method !== undefined && (typeof id === "string" || Number.isInteger(id)))
       .map(({ id }) => id);
-    if (waiting >= MOST_WAITING) return { now: ids.map((id) => failure(id, -32000, "Too many requests wait. Send it again later.")) };
+    if (waiting + ids.length > MOST_WAITING) {
+      const errors = ids.map((id) => failure(id, -32000, "Too many requests wait. Send them again later, and not so many at a time."));
+      return { now: Array.isArray(input) ? errors : errors[0] };
+    }
     const own = ids.map((id) => ({ id, isCancelled: false, stop: new AbortController() }));
     for (const request of own) open.set(request.id, request);
     if (isOver) own.forEach(({ stop }) => stop.abort());
-    return async () => {
+    const run = async () => {
       try {
-        if (own.length === 1 && own[0].isCancelled) return undefined; // Nobody wants it any more, so it does not start.
-        const reply = await dispatch(input);
-        return own.length === 1 && own[0].isCancelled ? undefined : reply;
+        return await dispatch(input);
       } finally {
         for (const request of own) if (open.get(request.id) === request) open.delete(request.id);
       }
     };
+    return Object.assign(run, { count: ids.length });
   }
 
   async function dispatch(input) {
     if (Array.isArray(input) && input.length && sessionVersion === "2025-03-26") {
       const replies = [];
       for (const message of input) {
-        const reply = await handle(message);
+        const reply = await answer(message);
         if (reply) replies.push(reply);
       }
       return replies.length ? replies : undefined;
     }
-    return handle(input);
+    return answer(input);
+  }
+
+  /** A request that the client cancelled does not start, and it gets no answer. */
+  async function answer(message) {
+    const request = open.get(message?.id);
+    if (request?.isCancelled) return undefined;
+    const reply = await handle(message);
+    return request?.isCancelled ? undefined : reply;
   }
 
   // Bound memory even when the sender never supplies a newline. Drop one whole
@@ -130,11 +141,16 @@ export async function serveTools({ tools, callTool, instructions }) {
   async function finishLine() {
     const run = length > line.length ? () => failure(null, -32600, "Request exceeds 256 KiB.") : receive(line.subarray(0, length));
     length = 0;
-    if (run.now) { for (const reply of run.now) await write(reply); return; }
-    waiting += 1;
+    if ("now" in run) {
+      const written = write(run.now);
+      if (process.stdout.writableLength > MOST_UNREAD) await written;
+      return;
+    }
+    const { count = 1 } = run;
+    waiting += count;
     last = last.then(async () => {
       await write(await run());
-      waiting -= 1;
+      waiting -= count;
     });
   }
 

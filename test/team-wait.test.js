@@ -112,12 +112,12 @@ test("the tool to wait gives tiny answers, and says when to stop", async () => {
   assert.match(await wait(), /^The user has no task that waits, so do not wait\./);
 });
 
-function program(t, folder) {
+function program(t, folder, protocolVersion = "2025-11-25") {
   const child = spawn(process.execPath, [cli, "mcp"], { cwd: folder, env: { ...process.env, RUNTHROUGH_REPOSITORY: "" } });
   const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
   t.after(() => child.kill());
   const send = (message) => child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
-  send({ id: 0, method: "initialize", params: { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "test", version: "1" } } });
+  send({ id: 0, method: "initialize", params: { protocolVersion, capabilities: {}, clientInfo: { name: "test", version: "1" } } });
   return { child, send, next: async () => JSON.parse((await lines.next()).value) };
 }
 const waitCall = (id) => ({ id, method: "tools/call", params: { name: "wait_for_team", arguments: {} } });
@@ -149,6 +149,30 @@ for (const isSlow of [false, true]) test(`a cancel and the end of the input stop
   child.stdin.end();
   assert.equal((await exited)[0], 0);
   assert.ok(Date.now() - end < 6000, Date.now() - end);
+});
+
+test("a list of requests counts with all its requests, and a cancel reaches each one", async (t) => {
+  const { folder } = await team("list"), { child, next } = program(t, folder, "2025-03-26");
+  const sendAll = (list) => child.stdin.write(`${JSON.stringify(list.map((message) => ({ jsonrpc: "2.0", ...message })))}\n`);
+  assert.equal((await next()).id, 0);
+  sendAll([waitCall(1), waitCall(2), { id: 3, method: "ping" }]);
+  await new Promise((resolve) => setTimeout(resolve, 1500));
+  const from = Date.now();
+  sendAll(Array.from({ length: 98 }, (_, index) => ({ id: 100 + index, method: "ping" })));
+  const errors = await next();
+  assert.deepEqual([errors.length, errors[0].id, errors[0].error.code], [98, 100, -32000]);
+  // This client reads no answer now, although there are many. The program still reads all requests, so the cancel arrives.
+  child.stdout.pause();
+  for (let round = 0; round < 60; round += 1) sendAll(Array.from({ length: 98 }, (_, index) => ({ id: 100 + index, method: "ping" })));
+  sendAll([1, 2].map((requestId) => ({ method: "notifications/cancelled", params: { requestId } })));
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  assert.equal(child.stdin.writableLength, 0);
+  child.stdout.resume();
+  let reply = await next();
+  while (reply[0].error) reply = await next();
+  assert.deepEqual(reply.map(({ id }) => id), [3]);
+  assert.ok(Date.now() - from < 6000, Date.now() - from);
+  child.stdin.end();
 });
 
 test("the team has one deadline, from the plan, the assistant or the page", async (t) => {
@@ -191,6 +215,19 @@ test("a change stops when nobody wants it any more, also after a push that did n
   }, { troubles: 0 });
   await assert.rejects(openProject(spy).update((now) => ({ ...now, goal: "New" }), "Change", "", { signal: stop.signal }), { name: "AbortError" });
   assert.deepEqual(after, []); // No second look at GitHub.
+
+  // The cancel comes while the second look waits for GitHub. That question to GitHub gets the signal, so Git stops.
+  const second = new AbortController();
+  let isPushed = false, asked;
+  const slow = Object.assign((args, options) => {
+    if (args.includes("push")) { isPushed = true; return Promise.reject(Error("No answer")); }
+    if (!isPushed || !args.includes("ls-remote")) return real(args, options);
+    asked = options?.signal;
+    setTimeout(() => second.abort(), 50);
+    return new Promise((resolve, reject) => { asked?.addEventListener("abort", () => reject(asked.reason)); setTimeout(() => reject(Error("The signal did not come")), 3000).unref(); });
+  }, { troubles: 0 });
+  await assert.rejects(openProject(slow).update((now) => ({ ...now, goal: "New" }), "Change", "", { signal: second.signal }), { name: "AbortError" });
+  assert.equal(asked, second.signal);
 });
 
 test("a deadline keeps exactly the day and the time that a person wrote", () => {
