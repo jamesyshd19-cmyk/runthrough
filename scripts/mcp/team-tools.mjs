@@ -306,7 +306,8 @@ const calls = {
     const team = await session.savePlan(plan, division);
     const me = await session.me();
     const ready = team.tasks.filter((task) => !waitsFor(team, task).length).map((task) => `${task.id} (${task.owner})`);
-    return [`The plan is saved. Ready to start: ${ready.join(", ")}.`, board(team, me), dueLine(team), isAlone(team) && ALONE, headline(team, me)];
+    // savePlan checks that the division is the one the user just saw.
+    return [`The plan is saved. Ready to start: ${ready.join(", ")}.`, dueLine(team), isAlone(team) && ALONE, headline(team, me)];
   },
   async start_task(session, { task: id, begin_again: beginAgain = false }) {
     const { team, task, commands, push, again, before, isThere, base, stopped, ready, isHere, packages = [] } = await session.startTask(id, { beginAgain });
