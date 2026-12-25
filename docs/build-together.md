@@ -221,7 +221,8 @@ Then plan and practise the demo on the same page, under **Demo**. The [guide for
 | A second task while your first one is open | Finish the first one |
 | A finished task whose branch is not on GitHub | Push the branch |
 | A finished task with files that are not committed | Commit and push them. If they should stay only on your computer, tell your AI |
-| A branch that changed files of another person's task | Undo those changes. Ask the owner to make them, or add a task for them that needs the owner's task |
+| A branch that changed files of another person's task | Undo those changes. Ask the owner to make them, or add a task for them that needs the owner's task. If the changes came with commits of a teammate, do not delete them. Make your branch again from the main branch with only your own commits |
+| Your commits are on a different branch | Runthrough says where they are, and gives the lines that bring them to the right branch |
 | A new package (`npm install`), when `package.json` belongs to another person's task | Undo the change, but do not finish without the package. Ask the owner to add it and to finish their task. If the task is done already, add a new task for the file that needs the finished one. Then merge their finished branch into yours |
 
 If a branch changed files that are in no task, or files of a task that it needs, Runthrough accepts it and tells your AI.
