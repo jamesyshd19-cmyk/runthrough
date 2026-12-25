@@ -81,8 +81,19 @@ function drawNotes(step, number) {
       id: `notes-${step.id}`, className: "grow", rows: 2, value: step.notes, maxLength: LIMITS.longText,
       placeholder: "You see this on the screen during a run",
     });
-    notes.addEventListener("input", () => { step.notes = notes.value; changed(); });
-    box.replaceChildren(make("label", { text: "What to say", htmlFor: notes.id }), notes);
+    const counter = make("span", { className: "hint", id: `remaining-${step.id}` });
+    const status = make("span", { className: "visually-hidden", role: "status" });
+    notes.setAttribute("aria-describedby", counter.id);
+    const updateCount = () => {
+      const left = LIMITS.longText - notes.value.length;
+      counter.hidden = left >= 50;
+      counter.textContent = counter.hidden ? "" : `${left} character${left === 1 ? "" : "s"} left`;
+      if (counter.hidden && status.textContent) status.textContent = "";
+      else if (!counter.hidden && !status.textContent) status.textContent = "Fewer than 50 characters left";
+    };
+    notes.addEventListener("input", () => { step.notes = notes.value; updateCount(); changed(); });
+    box.replaceChildren(make("label", { text: "What to say", htmlFor: notes.id }), notes, counter, status);
+    updateCount();
     return notes;
   };
   if (step.notes) showBox();
