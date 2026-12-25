@@ -1,7 +1,7 @@
 // The tools that a person's own assistant uses to work in a team. Each answer is short text:
 // what happened, what to do now, and what the teammates said.
 import { PlanError } from "../../src/plan.js";
-import { NAME_TAKEN, TEAM_LIMITS, TeamError, decisions, fileName, findTask, helpTasks, inbox, isAllMerged, isFileOf, isLate, isPackageFile, list, markSeen, minutesOf, nextTask, nobodyStarted, openToMerge, quietFor, spareTasks, waitsFor, weakPoints, worthWaiting } from "../../src/team.js";
+import { NAME_TAKEN, TEAM_LIMITS, TeamError, decisions, fileName, findTask, helpTasks, inbox, isAllMerged, isFileOf, isLate, isPackageFile, list, markSeen, minutesOf, nextTask, nobodyStarted, openToMerge, quietFor, shortestTime, spareTasks, waitsFor, weakPoints, worthWaiting } from "../../src/team.js";
 import { duration, pushWords } from "../../src/ui/team-words.js";
 import { openSession } from "../team/session.mjs";
 import { callSignal, isCancelled } from "./server.mjs";
@@ -194,6 +194,11 @@ function dueLine({ dueAt }, now = Date.now()) {
   if (!dueAt) return "";
   return dueAt > now ? `The project is due in ${duration(Math.ceil((dueAt - now) / 60_000))}.` : "The deadline of the project is over.";
 }
+/** The minutes of a plan are only an estimate, so this is a warning and stops nothing. A deadline that is over has its own words. */
+function tooLong(team, now = Date.now()) {
+  const left = Math.floor((team.dueAt - now) / 60_000), needed = shortestTime(team, now);
+  return team.dueAt && left > 0 && needed > left ? `By the planned minutes, the open tasks need at least ${duration(needed)}, but the project is due in ${duration(left)}. Make the plan smaller${isAlone(team) ? "" : ", or let more tasks run at the same time"}.` : "";
+}
 const DAY_TIME = /^\d{4}-\d\d-\d\d[T ]\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:\d\d)?$/;
 /** Without a time zone, it is the time of this computer. JavaScript makes 1 March of 29 February without a word, so the day and the time must come back the same. */
 export function readDue(words) {
@@ -285,7 +290,7 @@ const calls = {
     if (!division) {
       const { team: next, code, replaces, old, unmerged, renamed, hasIgnore, hasPackages } = await session.previewPlan(plan);
       const idle = next.people.map((item) => item.name).filter((name) => !minutesOf(next, name));
-      const weak = weakPoints(next);
+      const weak = [tooLong(next), ...weakPoints(next)].filter(Boolean);
       return ["Not saved yet. This is the division:", board(next, await session.me()), dueLine(next),
         isAlone(next) && ALONE,
         idle.length && `Tell the user: ${idle.join(" and ")} ${idle.length === 1 ? "has" : "have"} no task in this plan.`,
@@ -392,7 +397,8 @@ const calls = {
     if (change === "deadline") {
       if (dueAt === undefined) throw new TeamError("Say the deadline in due, for example 2026-12-25T14:00. An empty text takes it away.");
       const team = await session.act("due", { at: readDue(dueAt) });
-      return [dueLine(team) || "The project has no deadline now.", await news(session, team, await session.me())];
+      const long = tooLong(team);
+      return [dueLine(team) || "The project has no deadline now.", long && `Tell the user: ${long}`, await news(session, team, await session.me())];
     }
     const action = { add: "add", give: "hand", put_back: "release", open_again: "reopen", remove: "remove", remove_person: "leave" }[change];
     if (change === "add" && !added) throw new TeamError("Write the new task in new_task.");

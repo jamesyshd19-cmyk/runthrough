@@ -7,7 +7,7 @@ import {
   absentOf,
   checkBranch, NAME_TAKEN, TEAM_LIMITS, TeamError, addTask, before, branchOf, checkName, checkSeen, crossings, decisions, divide, emptyTeam, findPerson, findTask, finish, hand, helpTasks, inbox, isLate,
   join, leave, markSeen, minutesOf, nextTask, openToMerge, packagesOfOthers, placesMeet, quietFor, readPlace, readTeam, release, removeTask, reopen, say, seenTask, setDue, setPlan,
-  isAllMerged, nobodyStarted, spareTasks, start, strayFiles, under, waitsFor, weakPoints, worthWaiting,
+  isAllMerged, nobodyStarted, shortestTime, spareTasks, start, strayFiles, under, waitsFor, weakPoints, worthWaiting,
 } from "../src/team.js";
 import { aloneNote, dueWords, nextThing, stateOf as taskState, taskIn } from "../src/ui/team-words.js";
 
@@ -1045,6 +1045,17 @@ test("a division says what is weak: uneven time, many tasks, and people who cann
   assert.deepEqual(weakPoints(plan([row("Ana", "a/", 60), row("Ben", "b/", 45), row("Cleo", "c/", 50), row("Cleo", "d/", 20, ["T1"])])), []);
   const alone = join(emptyTeam("Garden"), { name: "Ana", agent: "Codex" });
   assert.deepEqual(weakPoints(setPlan(alone, { goal: "g", tasks: [row("Ana", "a/", 60), row("Ana", "b/", 60), row("Ana", "c/", 60)] })), []);
+});
+
+test("the shortest time for a plan is its longest chain, or the work of one person", () => {
+  const row = (owner, files, minutes, needs = []) => task({ owner, files: [files], minutes, needs });
+  assert.equal(shortestTime(plan([row("Ana", "a/", 60), row("Ben", "b/", 90, ["T1"]), row("Cleo", "c/", 60, ["T2"])]), NOW), 210);
+  assert.equal(shortestTime(plan([row("Ana", "a/", 60), row("Ana", "b/", 60), row("Ben", "c/", 90)]), NOW), 120);
+  assert.equal(shortestTime(plan([row("Ana", "a/", 60), row("Ben", "b/", 60), row("Cleo", "c/", 60)]), NOW), 60); // At the same time.
+  // A task in progress counts only with the rest of its time, and one that takes too long with nothing.
+  const going = start(plan([row("Ana", "a/", 60), row("Ben", "b/", 30, ["T1"])]), "Ana", "T1", NOW);
+  assert.deepEqual([0, 40, 500].map((minutes) => shortestTime(going, NOW + minutes * 60_000)), [90, 50, 30]);
+  assert.equal(shortestTime(emptyTeam("Garden"), NOW), 0);
 });
 
 test("a division says when people start at the same time without a word about what they share", () => {

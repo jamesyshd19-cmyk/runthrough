@@ -541,6 +541,13 @@ export function weakPoints(team) {
   ];
 }
 
+/** The shortest time for the open tasks, in minutes of the plan: the longest chain of tasks that wait for each other, or all tasks of the person with the most. */
+export function shortestTime(team, now) {
+  const left = new Map(team.tasks.map((task) => [task.id, task.state === "done" ? 0 : task.state === "doing" ? Math.max(0, task.minutes - Math.floor((now - task.startedAt) / MINUTE)) : task.minutes]));
+  const ends = new Map(), end = (id) => ends.get(id) ?? ends.set(id, left.get(id) + Math.max(0, ...findTask(team, id).needs.map(end))).get(id);
+  return Math.max(0, ...team.tasks.map(({ id }) => end(id)), ...team.people.map(({ name }) => team.tasks.filter((task) => same(task.owner, name)).reduce((sum, { id }) => sum + left.get(id), 0)));
+}
+
 /** Finished branches that are not in the main branch. Work that others need comes first, then the order in which they ended, because the clocks of two computers can differ. `inside` has the tasks whose work is in the branch of another open task, so nobody merges them one by one. */
 export function openToMerge(team, merged = [], inside = []) {
   const left = team.tasks.filter((task) => task.state === "done" && task.commit && !merged.includes(task.id) && !inside.includes(task.id)).sort((a, b) => a.finishedAt - b.finishedAt);

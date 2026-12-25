@@ -12,13 +12,13 @@ export const AIS = {
   claude: {
     name: "Claude Code", program: "claude", where: "only for this project",
     add: (start, scope = "local") => ["mcp", "add", "--scope", scope, "runthrough", "--", ...start], begin: (words) => [words], remove: ["mcp", "remove", "--scope", "local", "runthrough"],
-    look: "claude mcp get runthrough", install: "https://code.claude.com/docs/en/overview",
+    look: "claude mcp get runthrough", install: "https://code.claude.com/docs/en/overview", app: "Claude Desktop",
   },
   codex: {
     name: "Codex", program: "codex", where: "for all your projects",
     // Without the setting, Codex starts after one second, also when the tools of the team are not there yet.
     add: (start) => ["mcp", "add", "runthrough", "--", ...start], begin: (words) => ["-c", "mcp_optional_startup_grace_ms=0", words],
-    look: "codex mcp get runthrough", install: "https://developers.openai.com/codex/cli/",
+    look: "codex mcp get runthrough", install: "https://developers.openai.com/codex/cli/", app: "the ChatGPT desktop app",
   },
   opencode: {
     name: "opencode", program: "opencode", where: "for all your projects",

@@ -168,7 +168,7 @@ describe("runthrough join", { concurrency: 1 }, () => {
   test("a person without an AI hears it before anything changes", async () => {
     const { text, code } = await run("eve", ["join", "ana/plant-pal"], ["Eve", "", "1", "y"], noAis); // Enter alone is no answer here.
     assert.equal(code, 1);
-    assert.match(text, /No AI that Runthrough can connect is on this computer\.[\s\S]*Runthrough gives no AI usage\.[\s\S]*Claude Code is not on this computer\. .*Nothing changed\.\n {2}https:\/\/code\.claude\.com/);
+    assert.match(text, /No AI that Runthrough can connect is on this computer\.[\s\S]*Runthrough gives no AI usage\.[\s\S]*Claude Code is not on this computer\. .*Nothing changed\.\n {2}https:\/\/code\.claude\.com\S*\nDo you have only Claude Desktop\? Runthrough needs the terminal program too\./);
     assert.equal(existsSync(join(root, "eve", "plant-pal")), false);
     assert.equal(people("plant-pal").length, 1);
   });

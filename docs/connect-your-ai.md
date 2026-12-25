@@ -55,6 +55,7 @@ claude mcp list
 ```
 
 To remove it, run `claude mcp remove --scope user runthrough`. If you used the join command, run `claude mcp remove --scope local runthrough` in the folder of the project instead. If the repository has the file `.mcp.json` from `runthrough setup`, the connection comes from this file. Then use `/mcp` in Claude Code to turn it off for you.
+Claude Desktop uses the same settings for local sessions of Claude Code. The chat of Claude Desktop needs the extension at the top of this page, and has no tools for a team.
 
 ### [Codex](https://developers.openai.com/codex/mcp/)
 

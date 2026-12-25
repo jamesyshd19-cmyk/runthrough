@@ -630,6 +630,7 @@ test("the assistant offers work to a person who waits or is finished, and moves 
   const deadline = async (due) => (await ana.call("change_task", { change: "deadline", due })).text;
   assert.match(await deadline(new Date(Date.now() + 190 * 60_000).toISOString()), /^The project is due in 3 h (9|10) min\.$/);
   assert.match((await cem.call("team_status")).text, /\n\nThe project is due in 3 h (9|10) min\.\n\n[^]*Ana to everyone, just now:\n> The project is due on /);
+  assert.match(await deadline(new Date(Date.now() + 10 * 60_000).toISOString()), /^The project is due in (9|10) min\.\n\nTell the user: By the planned minutes, the open tasks need at least [^,]+, but the project is due in 9 min\. Make the plan smaller/);
   assert.equal(await deadline("tomorrow"), "Write the deadline as day and time, for example 2026-12-25T14:00.");
   assert.match(await deadline("2020-01-01T10:00"), /in the past/);
   assert.match((await ana.call("change_task", { change: "deadline" })).text, /^Say the deadline in due/);

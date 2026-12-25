@@ -103,8 +103,8 @@ async function chooseAi(talk) {
     while (!name) name = (await talk.ask("Which one? For example Kiro: ")).replace(/[\p{Cc}\p{Cf}]+/gu, " ").trim().slice(0, TEAM_LIMITS.name).trim();
     return { ai: "", name, program: "" };
   }
-  const ai = ids[answer - 1], { name, install, check } = AIS[ai];
-  if (!programs[ai]) throw new TeamError(`${name} is not on this computer. Install it, then run the same command again. Nothing changed.\n  ${install}`);
+  const ai = ids[answer - 1], { name, install, check, app } = AIS[ai];
+  if (!programs[ai]) throw new TeamError(`${name} is not on this computer. Install it, then run the same command again. Nothing changed.\n  ${install}${app ? `\nDo you have only ${app}? Runthrough needs the terminal program too. After that you can also work in the app, because both use the same settings.` : ""}`);
   const said = check && await runProgram(programs[ai], check.words, { cwd: homedir(), timeout: 30_000 });
   if (said && !(said.ok && check.fits.test(said.text))) throw new TeamError(`${check.otherwise}, then run the same command again. Nothing changed.\n  ${install}`);
   return { ai, name, program: programs[ai] };
@@ -159,7 +159,7 @@ async function connect(talk, { ai, name, program }, path) {
   // Other AIs, such as Copilot CLI, read these files too. So for them, a strange entry in each of the two counts.
   if ((ai in files ? [files[ai]] : [files.claude, files.codex]).includes("strange")) throw new TeamError(`Stop: this repository has a "runthrough" entry${ai in files ? ` for ${name}` : ""} that can start another program. Do not start ${name} in ${path} before your team has looked at it.`);
   if (!ai) {
-    talk.say(`\nYou connect ${name} yourself. Add a local MCP server with the name "runthrough" and this command:\n  ${startLine(packageAddress())}\nThis guide shows where, for Copilot in VS Code, the window of Grok Build and others:\n  ${OTHER_AIS}`);
+    talk.say(`\nYou connect ${name} yourself. Add a local MCP server with the name "runthrough" and this command:\n  ${startLine(packageAddress())}\nThis guide shows where, for Copilot in VS Code, the app of Antigravity, the window of Grok Build and others:\n  ${OTHER_AIS}`);
     return false;
   }
   const { where, look, replaces, remove } = AIS[ai];

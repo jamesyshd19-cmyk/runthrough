@@ -58,6 +58,8 @@ The next step is clear:
 
 - When the join command opens the board, it says to start your AI in a new terminal window, with the lines. The page says it too when you copy a plan.
 - If GitHub shows a conflict, the list of branches to merge says what to ask the AI.
+- If the tasks need more time than there is until the deadline, your AI says so before the plan is saved. This is a warning, and you decide.
+- If you have only the app of Claude or of ChatGPT, the join command says that it also needs the terminal program. There is a guide for the app of Antigravity.
 
 Calmer pages:
 
@@ -83,7 +85,7 @@ A new look:
 - The top has one sentence that says what you do now, and one button. The left column is gone.
 - **Build** has one lane for each person. Press a task to open it. Work that is merged goes into the tube **main**.
 - **Build** also shows before there is a plan. A person who waits can write to the right friend with one press. When all tasks are done, the order to merge is at the top.
-- The first visit to an empty **Demo** fills in the goal and the people of the team’s plan. You can undo it.
+- The first visit to an empty **Demo** fills in the goal and the people of the team’s plan.
 - A team can write messages before there is a plan.
 - The join command offers to open the page of your team when there is no plan yet.
 - In the window of a task, the line about the saved work has its own place, and nothing moves when the answer comes.

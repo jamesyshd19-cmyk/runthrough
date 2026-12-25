@@ -16,6 +16,7 @@ Runthrough gives no AI usage. You use your own AI, with its own limits and price
 | [Grok Build in a terminal](#grok-build) (was Cursor) | The join command does it | Only the command that connects it, with version 1.0.116 on a Mac |
 | [GitHub Copilot in VS Code](#github-copilot-in-vs-code) | By hand | Not yet |
 | [Grok Build, only the window](#the-window-of-grok-build) | By hand | Not yet |
+| [Antigravity, only the app](#the-app-of-antigravity) | By hand | Not yet |
 | [Devin CLI, Kiro and others](#an-ai-that-is-not-in-the-list) | By hand | Not yet |
 
 The settings come from the official page of each tool, as it was on 24 December 2026. The pages can change.
@@ -107,6 +108,27 @@ Then run `agy` in the project folder. It asks before it uses a tool. To remove t
 
 The plan for individuals costs nothing and has limits.
 Sources: [MCP in Antigravity](https://antigravity.google/docs/mcp/), [prices](https://antigravity.google/pricing/), [the change from Gemini CLI](https://github.com/google-gemini/gemini-cli#readme).
+
+### The app of Antigravity
+
+Make the file `.agents/mcp_config.json` in the project folder. It is only for this project. If the file is there already, add only the `runthrough` part.
+Write the full path of your project folder in the last line:
+
+```json
+{
+  "mcpServers": {
+    "runthrough": {
+      "command": "npx",
+      "args": ["--allow-git=root", "-y", "github:jamesyshd19-cmyk/runthrough"],
+      "env": { "RUNTHROUGH_REPOSITORY": "/the/full/path/of/your/project" }
+    }
+  }
+}
+```
+
+Open the folder in Antigravity and trust it. Then look at the list of MCP servers in the app: it must show `runthrough`.
+Do not commit the file. The path is only right on your computer.
+Source: [MCP in Antigravity](https://antigravity.google/docs/mcp/).
 
 ## opencode
 

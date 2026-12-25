@@ -379,11 +379,13 @@ ${plan}
   assert.equal(await p.visible("#team-build"), true);
   assert.equal(await p.evaluate('document.querySelector("#show-example").hidden'), true);
 
-  // The demo is empty, so it starts with this team. After “Undo” a button does the same.
+  // The demo is empty, so it starts with this team. That takes nothing away, so there is no “Undo”. For a new plan, a button does the same.
   await p.click('.views a[href="#demo"]');
   assert.equal(await p.value("#moment"), "Water the plant");
   assert.equal(await p.visible("#team-demo"), false);
-  await p.click("#undo");
+  assert.equal(await p.visible("#undo"), false);
+  await p.click("#plans");
+  await p.click("#new-plan");
   await p.click("#team-to-demo");
   assert.equal(await p.value("#moment"), "Water the plant");
   assert.equal(await p.value('[id^="owner-"]'), "Maya");

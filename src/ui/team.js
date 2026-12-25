@@ -9,7 +9,7 @@ import { exampleTeam } from "../team-example.js";
 import { NAME_TAKEN, isAllMerged, list, nobodyStarted, seenTask, waitsFor } from "../team.js";
 import { connectChoice } from "./connect.js";
 import { $, BLOCKED, ask, commandWords, isLive, keepFocus, make, project } from "./dom.js";
-import { app, newPlan, onDraw, readText, readyToLeave, replacePlan, replaceWithUndo, storage, tabStorage, writeText } from "./state.js";
+import { app, newPlan, onDraw, readText, readyToLeave, replacePlan, storage, tabStorage, writeText } from "./state.js";
 import { marble } from "./marble.js";
 import { toLocalInput } from "./submission.js";
 import { drawBoard, drawMerge, drawMessages, drawPeople, drawPlan, everyone, moodOf, taskFacts, tick } from "./team-board.js";
@@ -479,7 +479,7 @@ function fillDemo() {
   const steps = team.people.slice(0, LIMITS.steps).map(({ name }) => createStep({ owner: name, seconds }));
   keepDemo();
   const submission = team.dueAt ? { ...app.plan.submission, dueAt: new Date(team.dueAt).toISOString() } : app.plan.submission;
-  replaceWithUndo({ ...app.plan, name: team.name.slice(0, LIMITS.shortText), moment: team.goal.slice(0, LIMITS.longText), steps, submission }, "The demo is only on this computer. One person writes it, and sends it to the others with “Share or save”.");
+  replacePlan({ ...app.plan, name: team.name.slice(0, LIMITS.shortText), moment: team.goal.slice(0, LIMITS.longText), steps, submission }, "The demo is only on this computer. One person writes it, and sends it to the others with “Share or save”.");
 }
 
 // ---------- One task ----------
