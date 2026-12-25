@@ -4,10 +4,11 @@ Runthrough is an early alpha. This page says what we tried, and what nobody has 
 
 ## Tried with real AIs
 
-All these tests used one computer, and a shared folder in place of GitHub.
+All these tests used one computer.
 
-- One Claude Code and one Codex built a small test project from one pasted plan, in two copies.
-- A real Claude Code stopped in the middle, and a real Codex finished its task from the saved work. In another run, it was the other way around.
+- Two Codex AIs built a small page together, at the same time, with a shared repository on GitHub. They had four tasks, wrote to each other and handed one task over. All of it is merged, and the page works. Both used the same GitHub account.
+- With a shared folder in place of GitHub, one Claude Code and one Codex built a small test project from one pasted plan, in two copies.
+- With the same folder, a real Claude Code stopped in the middle, and a real Codex finished its task from the saved work. In another run, it was the other way around.
 
 ## Checked by automatic tests
 
@@ -16,7 +17,8 @@ All these tests used one computer, and a shared folder in place of GitHub.
 
 ## Not tried yet
 
-- A shared repository on GitHub, with a team that builds a project.
+- A team of two or more people, each with their own GitHub account and computer.
+- Claude Code with a shared repository on GitHub.
 - A real team at an event.
 - A person who works on a Windows laptop.
 - The app on Windows and Linux, by a person. Only automatic tests check its launchers there.

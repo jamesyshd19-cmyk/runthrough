@@ -49,4 +49,4 @@ jobs:
           unzip -tq "$zip"
           sha256sum "$zip" > SHA256SUMS
           gh release create "$tag" "$zip" SHA256SUMS --verify-tag --draft --prerelease --title "Runthrough ${tag#v}" \
-            --notes "Needs Node.js 22 or later and Git. Unzip it. Then type this in your project: node <the folder>/scripts/cli.mjs app. It does not update itself. Commit $GITHUB_SHA."
+            --notes "Needs Node.js 22 or later and Git. Unzip it. Then type this in your project: node <path to the Runthrough folder>/scripts/cli.mjs app. It does not update itself. Commit $GITHUB_SHA."

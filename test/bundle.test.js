@@ -67,7 +67,7 @@ test("the Desktop bundle is reproducible and runs from a different folder", asyn
   assert.equal(manifest.manifest_version, "0.4");
   assert.equal(manifest.name, "runthrough");
   assert.equal(manifest.version, pkg.version);
-  assert.match(manifest.version, /^\d+\.\d+\.\d+$/);
+  assert.match(manifest.version, /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/);
   assert.ok(manifest.description.trim());
   assert.equal(manifest.author.name, "James Yoshida");
   assert.deepEqual(manifest.repository, { type: "git", url: "https://github.com/jamesyshd19-cmyk/runthrough" });

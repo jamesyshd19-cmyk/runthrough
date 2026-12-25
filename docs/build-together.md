@@ -268,7 +268,7 @@ To remove the plan for the whole team, run `git push origin --delete refs/runthr
 
 ## Limits
 
-- This is new. Nobody has used it with a shared repository on GitHub, on a Windows laptop or in a real team yet. See [what we tested](tested.md).
+- This is new. No real team has used it yet, and nobody has tried it by hand on a Windows laptop. See [what we tested](tested.md).
 - An AI that does not use Runthrough can still edit any file on its own laptop. Runthrough sees a wrong file when the task is finished, not while the AI writes it.
 - Runthrough looks at which files changed. It does not read the code or run your tests. Two branches with different files can still not work together.
 - The minutes are an estimate. An even division on paper can feel uneven later. Give a task to someone else when that happens.
