@@ -249,7 +249,7 @@ if (words[1] === "add") { if (names.includes(name)) stop("MCP server " + name + 
     // The AI does not take the new command: the old entry was never away.
     has('name === "runthrough-new"');
     const full = await answer("y");
-    assert.match(full.text, /Nothing has changed\. The old entry of Claude Code is still there[^]*! Claude Code did not take it: The disk is full/);
+    assert.match(full.text, /Nothing has changed\. The old entry of Claude Code is still there\. To replace it yourself, first run: claude mcp remove --scope local runthrough\nThen run: claude mcp add [^]*! Claude Code did not take it: The disk is full\nRun the command yourself in /);
     assert.deepEqual([said(full), names()], [[add, second], ["runthrough"]]);
     // It takes the second name only: that entry stays, and the person hears its name.
     has('name === "runthrough"');
@@ -273,7 +273,7 @@ if (words[1] === "add") { if (names.includes(name)) stop("MCP server " + name + 
     program("opencode", { says: "opencode v2.5.1" });
     const { text, calls } = await run("ben", ["join", "ana/set"], ["Ben", String(Object.keys(AIS).indexOf("opencode") + 1), "y", "n", "n"], {},
       ["--import", "data:text/javascript,process.stdin.isTTY=process.stdout.isTTY=true"]); // A real terminal offers the page of the team here.
-    assert.match(text, /Run the command above yourself, in a folder that is not the project/); // There, opencode would read the settings of the repository.
+    assert.match(text, /Run the command yourself, in a folder that is not the project/); // There, opencode would read the settings of the repository.
     assert.match(text, /This repository has settings for opencode: opencode\.json\..*Look at them before you start it\.[^]*Start your AI in the project[^]*Open the board of your team/);
     assert.ok(!calls.some((words) => words.includes("--prompt")), text);
   });

@@ -825,6 +825,7 @@ function act() {
     case "write":
       openView("build");
       $("say-to").value = nextThing(view, Date.now()).to;
+      saveDraft("say-to");
       $("say-text").focus();
       break;
     case "check": checkNow(); break;
@@ -879,8 +880,11 @@ function connectForms() {
     $("say-status").textContent = "";
     const about = taskIn(text, view.team.tasks), isDecision = $("say-to").value === DECISION;
     if (!(await send($("say-form"), "say-problem", { do: "say", text, task: about, ...(isDecision ? { decision: true } : { to: $("say-to").value }) })).ok) return;
-    if ($("say-text").value === text) $("say-text").value = ""; // The user may have written more in the meantime.
-    if (isDecision && $("say-to").value === DECISION) $("say-to").value = ""; // The next message is mostly not one. A choice that was made in the meantime stays.
+    // The user may have written more in the meantime. Then these words and their receiver stay as they are on the screen.
+    if ($("say-text").value === text) {
+      $("say-text").value = "";
+      if (isDecision && $("say-to").value === DECISION) $("say-to").value = ""; // The next message is mostly not one.
+    }
     ["say-text", "say-to"].forEach(saveDraft);
     if (!$("say-text").value) writeText(tabStorage, draftKey("say-to"), "");
     $("say-status").textContent = isDecision ? "Sent. Each AI sees this decision when it starts a task." : about ? `Sent, about ${about}.` : "Sent.";

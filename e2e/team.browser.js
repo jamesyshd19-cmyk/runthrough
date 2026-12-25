@@ -532,12 +532,20 @@ scenario("text of the team stays text, a message arrives, and a typed one is not
   await until(() => hostile.state.posts.length > sent + 1, "The page did not send the message");
   await p.evaluate('document.querySelector("#say-to").selectedIndex = 1');
   await p.fill("#say-text", "Prices are in euros.");
-  hostile.state.hold = null;
   release();
   await see(p, "#say-status", /^Sent\.$/);
+  // And a second decision that the person writes while the first one goes out.
+  hostile.state.hold = new Promise((done) => { release = done; });
   await p.click(/^Send$/);
+  await until(() => hostile.state.posts.length > sent + 2, "The page did not send the decision");
+  await p.fill("#say-text", "The colour is blue.");
+  hostile.state.hold = null;
+  release();
   await see(p, "#say-status", /Each AI sees this decision/);
-  assert.deepEqual(hostile.state.posts.at(-1).body, { do: "say", text: "Prices are in euros.", decision: true });
+  await p.click(/^Send$/);
+  await until(() => hostile.state.posts.length > sent + 3, "The page did not send the second decision");
+  assert.deepEqual(hostile.state.posts.slice(-2).map(({ body }) => body), ["Prices are in euros.", "The colour is blue."].map((text) => ({ do: "say", text, decision: true })));
+  await until(async () => await p.value("#say-text") === "", "The words stayed");
   await p.fill("#say-text", "");
   await p.evaluate('document.querySelector("#say-to").selectedIndex = 0');
 
@@ -1414,8 +1422,14 @@ scenario("a person who leaves gives all open tasks in one step, and a person who
   const p = controls(await open());
   await p.go(p.url);
   await see(p, "#team-verdict", /^You wait for Ana$/);
+  await p.fill("#say-text", "Are you there?");
   await p.click(/^Write to Ana$/);
   assert.deepEqual(await p.evaluate('[document.activeElement.id, document.querySelector("#say-to").value]'), ["say-text", "Ana"]);
+  await p.evaluate("window.isOld = true; location.reload()"); // The words are for Ana after a reload too.
+  await until(() => p.evaluate("!window.isOld && document.readyState === 'complete'").catch(() => false), "The page did not reload");
+  await p.wait("#team-build");
+  assert.deepEqual([await p.value("#say-text"), await p.value("#say-to")], ["Are you there?", "Ana"]);
+  await p.fill("#say-text", "");
   assert.match(await p.text("#team-hint"), / must be done first\. Then you can start “Slides”\. Nobody works on “[^”]+” now\. Ana can open it here and give it to you\.$/);
 
   // One task alone would cross with the other one, and the window says what to do.

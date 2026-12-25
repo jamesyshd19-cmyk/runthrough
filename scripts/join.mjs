@@ -189,12 +189,12 @@ async function connect(talk, { ai, name, program }, path) {
         ({ ok, text } = await tell(words));
         if (!ok) { talk.say(`✓ ${name} is connected, with an entry that has the name "${TRIAL}"`); return true; }
         await tell(undo);
-      } else talk.say(`Nothing has changed. The old entry of ${name} is still there. Remove it before you run the command yourself: ${AIS[ai].program} ${remove.join(" ")}`);
+      } else talk.say(`Nothing has changed. The old entry of ${name} is still there. To replace it yourself, first run: ${AIS[ai].program} ${remove.join(" ")}\nThen run: ${AIS[ai].program} ${words.join(" ")}`);
     } else if (isThere) { talk.say(`✓ ${name} keeps its entry with the name "runthrough". To see what it starts: ${look}`); return true; }
     if (ok) { await prepare(talk, startWords(packageAddress()).slice(1)); talk.say(`✓ ${name} is connected`); return true; }
     talk.say(`! ${name} did not take it: ${text.trim().split("\n").at(-1).slice(0, 200)}`);
   }
-  talk.say(ai === "claude" ? `Run the command above yourself in ${path}.` : `Run the command above yourself, in a folder that is not the project. For example: ${homedir()}`);
+  talk.say(ai === "claude" ? `Run the command yourself in ${path}.` : `Run the command yourself, in a folder that is not the project. For example: ${homedir()}`);
   return false;
 }
 
