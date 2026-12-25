@@ -401,17 +401,23 @@ scenario("the advice after a run looks at the whole time too", async open => {
   const p = controls(await open());
   await p.click(/^See an example$/);
   await p.click('.parts a[href="#practice"]');
-  const advice = (planned, actual) => p.evaluate(`(async () => {
+  const advice = (planned, ...runs) => p.evaluate(`(async () => {
     const [{ app, replacePlan }, { addRun, createStep }] = await Promise.all([import("./src/ui/state.js"), import("./src/plan.js")]);
-    const actual = ${JSON.stringify(actual)}, plan = { ...app.plan, limitSeconds: 180, runs: [], steps: actual.map((_, index) => createStep({ title: actual.join() + " part " + index, seconds: ${planned} })) }; // New words, so that the run before does not count.
-    const steps = plan.steps.map(({ id, title, seconds }, index) => ({ id, title, planned: seconds, actual: actual[index] }));
-    replacePlan(addRun(plan, { at: new Date().toISOString(), seconds: actual.reduce((sum, seconds) => sum + seconds), steps, outcome: "worked", note: "" }));
+    const runs = ${JSON.stringify(runs)};
+    let plan = { ...app.plan, limitSeconds: 180, runs: [], steps: runs[0].map((_, index) => createStep({ title: runs.join() + " part " + index, seconds: ${planned} })) }; // New words, so that the runs before do not count.
+    for (const actual of runs) {
+      const steps = plan.steps.map(({ id, title, seconds }, index) => ({ id, title, planned: seconds, actual: actual[index] }));
+      plan = addRun(plan, { at: new Date().toISOString(), seconds: actual.reduce((sum, seconds) => sum + seconds), steps, outcome: "worked", note: "" });
+    }
+    replacePlan(plan);
     return document.querySelector("#lesson").textContent;
   })()`);
   // Each step is only a little late, and together they are too long.
   assert.equal(await advice(35, [39, 39, 38, 39, 39]), "No step alone takes too long, but together they are 0:14 over the limit. Cut something.");
   assert.equal(await advice(40, [30, 42, 43, 43, 43]), "No step alone takes too long, but together they are 0:21 over the limit. Cut something.");
   assert.equal(await advice(35, [36, 36, 36, 36, 36]), "Every step is close to its planned time."); // Exactly the limit.
+  assert.equal(await advice(36, [35, 36, 35, 36, 38], [36, 35, 36, 35, 38]), "Every step is close to its planned time."); // Both runs too, although the rounded averages of the steps are 182 seconds.
+  assert.equal(await advice(36, [38, 38, 38, 38, 38], [36, 36, 36, 36, 36]), "No step alone takes too long, but together they are 0:05 over the limit. Cut something.");
   assert.equal(await advice(35, [50, 35, 35, 35, 35]), "Step 1 takes 0:15 too long. Cut it, or give it more time.");
 });
 

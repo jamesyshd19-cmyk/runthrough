@@ -1,5 +1,5 @@
 // The Practice part: planned times against actual times, and every run so far.
-import { MIN_STEP_PRACTICE, deleteRun, formatTime, stepTimes, totalSeconds, useActualTimes, versionsFor } from "../plan.js";
+import { MIN_STEP_PRACTICE, comparedRuns, deleteRun, formatTime, stepTimes, totalSeconds, useActualTimes, versionsFor } from "../plan.js";
 import { MIN_BACKUP_SECONDS, isFullRun } from "../readiness.js";
 import { $, ask, make, makeButton } from "./dom.js";
 import { app, onDraw, replacePlan, replaceWithUndo } from "./state.js";
@@ -53,7 +53,8 @@ function drawCompare() {
   const late = times.map(({ planned, actual }) => (actual ?? planned) - planned);
   const most = Math.max(...late);
   const early = -late.reduce((sum, seconds) => sum + seconds, 0);
-  const over = totalSeconds(app.plan) - early - app.plan.limitSeconds;
+  const compared = comparedRuns(app.plan);
+  const over = Math.round(compared.reduce((sum, run) => sum + run.seconds, 0) / compared.length) - app.plan.limitSeconds; // Not from the steps, because each of them is rounded.
   if (most >= CLOSE) $("lesson").textContent = `Step ${late.indexOf(most) + 1} takes ${formatTime(most)} too long. Cut it, or give it more time.`;
   else if (over > 0) $("lesson").textContent = `No step alone takes too long, but together they are ${formatTime(over)} over the limit. Cut something.`;
   else if (late.every((seconds) => seconds > -CLOSE)) $("lesson").textContent = "Every step is close to its planned time.";
