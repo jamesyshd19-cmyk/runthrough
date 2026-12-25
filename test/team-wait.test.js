@@ -135,9 +135,9 @@ for (const isSlow of [false, true]) test(`a cancel and the end of the input stop
   const late = await next();
   assert.deepEqual([late.id > 150, late.error.code], [true, -32000]); // The last ones hear at once that there are too many.
   for (let id = late.id + 1; id < 250; id += 1) assert.equal((await next()).error.code, -32000);
-  for (const requestId of [2, 1, 77]) send({ method: "notifications/cancelled", params: { requestId } });
   send({ id: 3, method: "ping" });
   assert.deepEqual((({ id, error }) => [id, error.code])(await next()), [3, -32000]);
+  for (const requestId of [2, 1, 77]) send({ method: "notifications/cancelled", params: { requestId } });
   for (let id = 100; id < late.id; id += 1) assert.equal((await next()).id, id); // A cancelled request gets no answer.
   send({ id: 5, method: "ping" });
   assert.deepEqual(await next(), { jsonrpc: "2.0", id: 5, result: {} });
