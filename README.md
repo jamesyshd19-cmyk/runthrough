@@ -4,7 +4,7 @@
 
 **One hackathon project. Everyone brings their own AI.**
 
-Your AI divides the plan. Runthrough checks the division, and each AI builds only its own part.
+Your AI divides the plan. Runthrough checks that no two people change the same files at the same time, and each AI builds its own part.
 
 [![Tests](https://github.com/jamesyshd19-cmyk/runthrough/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/jamesyshd19-cmyk/runthrough/actions/workflows/test.yml)
 
@@ -68,7 +68,7 @@ Each person can use a different one. It must work in the files on your computer,
 
 - **One owner for each file.** Runthrough refuses a plan in which two people change the same files at the same time.
 - **Only your own tasks.** Your AI cannot start the task of another person, or one that must wait.
-- **A look at the real branch.** If a branch changed a file of another person’s task, the AI cannot finish. It gets an answer like this:
+- **A look at the real branch.** If a branch changed a file of another person’s task, the AI cannot finish. Only files of merged work, and of a task that it builds on, are free. It gets an answer like this:
 
 > This branch changes files of other people: server/send.js (T2, Ana). Undo those changes. Then ask the owner to make them, or add a task for them that needs the task of the owner.
 

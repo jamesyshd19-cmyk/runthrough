@@ -654,6 +654,12 @@ dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after {
   .step-title, .step-notes { grid-column: 2 / -1; }
   .step-owner { grid-column: 2; }
   .step-notes .link { min-height: var(--control); }
+  /* There is no line of headings here, so the small fields keep their name next to the words. In an empty field, the hint is the name. */
+  .row > :is(.step-owner, .question-owner, .item-owner, .step-notes, .question-answer):not(:has(:placeholder-shown)) > label { position: static; width: auto; height: auto; margin: 0 0 -.5rem; padding-left: 1rem; clip-path: none; font-size: .875rem; font-weight: 500; }
+  .row > :is(.step-owner, .question-owner, .item-owner):not(:has(:placeholder-shown)) { display: flex; align-items: center; }
+  .row > :is(.step-owner, .question-owner, .item-owner):not(:has(:placeholder-shown)) > label { flex: none; margin: 0; }
+  .row > :is(.step-owner, .question-owner, .item-owner):not(:has(:placeholder-shown)) > input { padding-left: .5rem; }
+  @media (max-width: 22rem) { .row > .step-owner:not(:has(:placeholder-shown)) > label { position: absolute; width: 1px; height: 1px; padding: 0; clip-path: inset(50%); } .row > .step-owner:not(:has(:placeholder-shown)) > input { padding-left: 1rem; } } /* The name of the person needs the place. */
   :is(.team-line, footer) .link { min-height: var(--control); margin-block: -.75rem; } /* Easy to press, and nothing moves. */
   /* Below the number, so they do not make the step longer. */
   .step .row-buttons { flex-direction: column; grid-row: 2 / 5; grid-column: 1; }

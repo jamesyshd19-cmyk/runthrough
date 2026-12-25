@@ -11,6 +11,7 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { projectKey, serve } from "../scripts/serve.mjs";
 import { WAIT, callTeamTool, readDue } from "../scripts/mcp/team-tools.mjs";
+import { openProject, openRepository } from "../scripts/team/git.mjs";
 import { openSession } from "../scripts/team/session.mjs";
 import { findTask } from "../src/team.js";
 
@@ -130,11 +131,16 @@ for (const isSlow of [false, true]) test(`a cancel and the end of the input stop
   send(waitCall(2)); // This one waits behind the first one, and never starts.
   await new Promise((resolve) => setTimeout(resolve, 1500));
   const from = Date.now();
-  for (let id = 100; id < 130; id += 1) send({ id, method: "ping" }); // Many requests behind it must not keep the cancel out.
+  for (let id = 100; id < 250; id += 1) send({ id, method: "ping" }); // Many requests behind it must not keep the cancel out.
+  const late = await next();
+  assert.deepEqual([late.id > 150, late.error.code], [true, -32000]); // The last ones hear at once that there are too many.
+  for (let id = late.id + 1; id < 250; id += 1) assert.equal((await next()).error.code, -32000);
   for (const requestId of [2, 1, 77]) send({ method: "notifications/cancelled", params: { requestId } });
   send({ id: 3, method: "ping" });
-  for (let id = 100; id < 130; id += 1) assert.equal((await next()).id, id);
-  assert.equal((await next()).id, 3); // A cancelled request gets no answer.
+  assert.deepEqual((({ id, error }) => [id, error.code])(await next()), [3, -32000]);
+  for (let id = 100; id < late.id; id += 1) assert.equal((await next()).id, id); // A cancelled request gets no answer.
+  send({ id: 5, method: "ping" });
+  assert.deepEqual(await next(), { jsonrpc: "2.0", id: 5, result: {} });
   assert.ok(Date.now() - from < 6000, Date.now() - from);
 
   send(waitCall(4));
@@ -174,6 +180,17 @@ test("the team has one deadline, from the plan, the assistant or the page", asyn
   const gone = await post({ do: "due", at: 0 });
   assert.deepEqual([gone.team.dueAt, gone.team.messages.at(-1).text], [0, "The project has no deadline any more."]);
   assert.equal((await ben.read()).dueAt, 0);
+});
+
+test("a change stops when nobody wants it any more, also after a push that did not work", async () => {
+  const { folder } = await team("stop"), real = openRepository(folder), stop = new AbortController(), after = [];
+  const spy = Object.assign((args, options) => {
+    if (args.includes("push")) { stop.abort(); return Promise.reject(Error("No answer")); }
+    if (stop.signal.aborted) after.push(args[0]);
+    return real(args, options);
+  }, { troubles: 0 });
+  await assert.rejects(openProject(spy).update((now) => ({ ...now, goal: "New" }), "Change", "", { signal: stop.signal }), { name: "AbortError" });
+  assert.deepEqual(after, []); // No second look at GitHub.
 });
 
 test("a deadline keeps exactly the day and the time that a person wrote", () => {

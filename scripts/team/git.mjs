@@ -166,7 +166,7 @@ export function openProject(git) {
       } catch (error) {
         signal?.throwIfAborted();
         // The answer can get lost after GitHub took the change. Then the project already has it.
-        const now = await newest();
+        const now = await newest({ signal });
         if (now.commit && (now.commit === mine || await git(["merge-base", "--is-ancestor", mine, now.commit], { ok: true }))) return now.team;
         if (now.commit === commit) throw error; // Nobody was faster, so the push itself failed.
       }

@@ -9,7 +9,7 @@ const { name, version } = JSON.parse(readFileSync(new URL("../../package.json", 
 const serverInfo = { name, version };
 const capabilities = { tools: {} };
 
-const MOST_WAITING = 4 * 1024 * 1024; // Bytes of the requests that can wait while one runs. More of them stay in the pipe. An AI never comes near this, so a cancel always arrives.
+const MOST_WAITING = 100; // Requests that can wait while one runs. The next ones get an error at once. The input is always read, so that a cancel arrives.
 
 let now; // Requests run one after the other, so there is only one.
 /** Tells a slow tool that nobody waits for its answer any more: the client cancelled the request, or it is gone. */
@@ -93,8 +93,10 @@ export async function serveTools({ tools, callTool, instructions }) {
       const request = method === "notifications/cancelled" && open.get(params?.requestId);
       if (request) request.isCancelled = true, request.stop.abort();
     }
-    const own = all.filter(({ id, method }) => method !== undefined && (typeof id === "string" || Number.isInteger(id)))
-      .map(({ id }) => ({ id, isCancelled: false, stop: new AbortController() }));
+    const ids = all.filter(({ id, method }) => method !== undefined && (typeof id === "string" || Number.isInteger(id)))
+      .map(({ id }) => id);
+    if (waiting >= MOST_WAITING) return { now: ids.map((id) => failure(id, -32000, "Too many requests wait. Send it again later.")) };
+    const own = ids.map((id) => ({ id, isCancelled: false, stop: new AbortController() }));
     for (const request of own) open.set(request.id, request);
     if (isOver) own.forEach(({ stop }) => stop.abort());
     return async () => {
@@ -124,17 +126,16 @@ export async function serveTools({ tools, callTool, instructions }) {
   // oversized line and resume at the next request. Count bytes, not characters.
   const line = Buffer.alloc(256 * 1024);
   let length = 0, last = Promise.resolve(), waiting = 0;
+  const write = async (reply) => { if (reply && !process.stdout.write(JSON.stringify(reply) + "\n")) await once(process.stdout, "drain"); };
   async function finishLine() {
     const run = length > line.length ? () => failure(null, -32600, "Request exceeds 256 KiB.") : receive(line.subarray(0, length));
-    const size = Math.min(length, line.length) + 1024;
     length = 0;
-    waiting += size;
+    if (run.now) { for (const reply of run.now) await write(reply); return; }
+    waiting += 1;
     last = last.then(async () => {
-      const reply = await run();
-      if (reply && !process.stdout.write(JSON.stringify(reply) + "\n")) await once(process.stdout, "drain");
-      waiting -= size;
+      await write(await run());
+      waiting -= 1;
     });
-    if (waiting >= MOST_WAITING) await last;
   }
 
   for await (const chunk of process.stdin) {
