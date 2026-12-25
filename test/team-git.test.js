@@ -1672,7 +1672,7 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
     await Promise.all(Object.entries(cases).map(async ([name, make]) => {
       const all = await twoTasks();
       await make(all);
-      await refused(all.a.finishTask({}), /^The branch t1-build-a is not on GitHub yet\. Commit your work, then run: git push -u origin t1-build-a\nIf the work is in the main branch on GitHub already, finish the task with withoutCode\.$/);
+      await refused(all.a.finishTask({}), /^The branch t1-build-a is not on this computer, and not on GitHub yet\. Run:\ngit switch -c t1-build-a\nCommit your work there, then run:\ngit push -u origin t1-build-a\nIf the work is in the main branch on GitHub already, finish the task with withoutCode\.$/);
       assert.equal((await all.a.finishTask({ withoutCode: true })).task.state, "done", name);
     }));
   });
@@ -1864,6 +1864,84 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
       assert.equal((await a.finishTask({})).task.state, "done", name);
       assert.equal(await onGitHub(a, T1), "a\nbase");
     }
+  });
+
+  test("before a replacement on GitHub, the answer names the work of a friend that it deletes, and only then", async () => {
+    const byBen = ["--author", "Ben\u200b Lee <ben@example.invalid>"];
+    const again = async (a) => { await a.git("reset", "-q", "--hard", "HEAD~1"); await a.commit("a", "newer"); };
+    const ways = {
+      "a reset removes the commit of Ben": { change: again, names: "help" },
+      "a reset removes the changes that Ben made in a merge": {
+        change: again, names: "help",
+        async push(b) {
+          await b.git("switch", "-qc", "side", "origin/main");
+          await b.commit("side");
+          await b.git("switch", "-q", T1);
+          await b.git("merge", "-q", "--no-ff", "--no-commit", "side");
+          b.write("help", "of Ben");
+          await b.git("add", "help");
+          await b.git("commit", "-qm", "Merge", ...byBen);
+        },
+      },
+      "the commit of Ben stays, on top of a changed one": {
+        async change(a) {
+          const theirs = await a.git("rev-parse", "HEAD");
+          await again(a);
+          await a.git("cherry-pick", theirs);
+        },
+      },
+      "another branch on GitHub has the commit of Ben": { change: again, after: (b) => b.git("push", "-q", "origin", "HEAD:refs/heads/ben-help") },
+    };
+    await Promise.all(Object.entries(ways).map(async ([name, { change, names, push, after }]) => {
+      const { a, b } = await twoTasks();
+      await a.git("switch", "-qc", T1);
+      await a.commit("a");
+      await a.git("push", "-q", "-u", "origin", T1);
+      await b.git("fetch", "-q");
+      await b.git("switch", "-q", T1);
+      if (push) await push(b);
+      else {
+        b.write("help", "of Ben");
+        await b.git("add", "help");
+        await b.git("commit", "-qm", "Help", ...byBen);
+      }
+      await b.git("push", "-q", "origin", T1);
+      await after?.(b);
+      await a.git("pull", "-q", "--ff-only");
+      const old = await a.git("rev-parse", "HEAD");
+      await change(a);
+      const words = await runLines(a, a.finishTask({}));
+      const friend = names ? `It also has work of Ben Lee: ${names}. A replacement deletes it there, so ask Ben Lee too. ` : "";
+      assert.ok(words.includes(` were changed or removed here after the push. ${friend}Ask the user if the version on GitHub can be replaced. After a yes, run:\ngit push --force-with-lease=${T1}:${old} origin ${T1}\n`), `${name}: ${words}`);
+      assert.equal((await a.finishTask({})).task.state, "done", name);
+      assert.equal((await onGitHub(a, T1)).includes("help"), name.includes("stays"), name);
+    }));
+  });
+
+  test("a task whose branch is not on this computer gets lines that make it first", async () => {
+    const make = `git switch -c ${T1}`, get = `git fetch origin\n${make} --track origin/${T1}`;
+    const ways = [
+      ["", `The branch ${T1} is not on this computer, and not on GitHub yet. Run:\n${make}\n`],
+      ["open", `These files of T1 are not committed, so the team would not get them: a. The branch ${T1} is not on this computer. Run:\n${make}\n`],
+      ["open, and the branch is on GitHub", `These files of T1 are not committed, so the team would not get them: a. The branch ${T1} is not on this computer. Run:\n${get}\n`],
+    ];
+    await Promise.all(ways.flatMap(([state, start]) => [true, false].filter((withoutCode) => state || !withoutCode).map(async (withoutCode) => {
+      const { a, b } = await twoTasks();
+      if (state.includes("GitHub")) await b.git("push", "-q", "origin", `HEAD:refs/heads/${T1}`);
+      if (state) a.write("a", "new");
+      const words = await a.finishTask({ withoutCode }).then(() => assert.fail(state), (error) => error.message);
+      assert.ok(words.startsWith(`${start}Commit your work there, then run:\ngit push -u origin ${T1}\nIf `), words);
+      const lines = words.split("\n").filter((line) => line.startsWith("git ")), last = lines.pop();
+      for (const line of lines) await a.git(...line.split(" ").slice(1));
+      await a.commit("a", "new");
+      await a.git(...last.split(" ").slice(1));
+      assert.equal((await a.finishTask({})).task.state, "done");
+      assert.equal(await onGitHub(a, T1), "a\nbase");
+    })));
+    // With the branch here, "git push" is enough.
+    const { a } = await twoTasks();
+    await a.git("switch", "-qc", T1);
+    await refused(a.finishTask({}), /^The branch t1-build-a is not on GitHub yet\. Commit your work, then run: git push -u origin t1-build-a\nIf the work is in the main branch on GitHub already, finish the task with withoutCode\.$/);
   });
 
   test("a branch on GitHub with commits of another person is a question first, with the name of the person", async () => {
