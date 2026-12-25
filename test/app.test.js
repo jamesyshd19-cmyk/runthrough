@@ -24,10 +24,10 @@ const temporary = (t) => {
 const status = (url, path, options = {}) => new Promise((resolve, reject) => {
   request(new URL(url), { ...options, path }, (answer) => { answer.resume(); resolve({ status: answer.statusCode, type: answer.headers["content-type"] }); }).on("error", reject).end();
 });
-// Linux, macOS and Windows usually give away higher ports by themselves, so other programs do not come and go next to these.
+// Linux, macOS and Windows usually give away higher ports by themselves, so other programs seldom come and go next to these.
 let quiet = 20_000 + Math.floor(Math.random() * 10_000);
-/** The first of ten ports for one test. They are never the ones of an earlier test, because `fetch` can still hold a connection to those. */
-const quietPort = () => (quiet += 10);
+/** The first port for one test. It is far from the ones of an earlier test, because `fetch` can still hold a connection to those. */
+const quietPort = () => (quiet += 100);
 
 test("the shell reads a path with quotes and spaces as one word", { skip: WINDOWS }, () => {
   assert.equal(shellWord("it's"), "'it'\\''s'");
@@ -128,15 +128,14 @@ test("the server gives the files of the page and nothing else", async (t) => {
 
 describe("the server of the app window", () => {
   test("a second start finds the first server, also when a different program has the port", async (t) => {
-    const folder = temporary(t), other = createServer((request, response) => response.end("{}")), servers = [other];
-    // Also after a failure, because the tests wait for each server that is open.
-    t.after(() => { for (const server of servers) { server.close(); server.closeAllConnections(); } });
+    const folder = temporary(t), other = createServer((request, response) => response.end("{}")), starts = [];
+    // Also after a failure, and also a server that comes later, because the tests wait for each one that is open.
+    t.after(async () => { for (const { value: server } of await Promise.allSettled([other, ...starts])) if (server) { server.close(); server.closeAllConnections(); } });
     let first = quietPort();
     while (!await listen(other, first)) first++; // Another program can have this port. The test keeps the one that it gets.
-    const start = async () => {
-      const server = await serveWindows(folder, { first, end() {} });
-      if (server) servers.push(server);
-      return server;
+    const start = () => {
+      starts.push(serveWindows(folder, { first, end() {} }));
+      return starts.at(-1);
     };
     // Two clicks at the same time.
     const started = (await Promise.all([start(), start()])).filter(Boolean);
