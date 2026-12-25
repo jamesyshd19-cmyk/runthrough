@@ -32,7 +32,7 @@ Less waiting:
 - After a reload on Demo, an empty demo still starts with the goal and the people of the team.
 - “Draft it with your AI” is there until a step has a title, also when the plan has a goal already.
 - The tools of your AI answer faster: they show the messages of your team at once, and the end of a task does less work, most of all late in the project. The first board and “Send” are faster too.
-- They also ask GitHub less often, and two things at the same time. The first board comes sooner, and a friend joins with one question less.
+- They also ask GitHub two things at the same time, and a friend joins with one question less.
 - The website, the app and the page for friends load faster. On a second visit, your browser has most files already.
 - The marble run starts in small steps, so the page can answer a click at the same time. A key press in Demo draws only what changed.
 

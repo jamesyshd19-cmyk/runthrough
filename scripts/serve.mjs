@@ -84,14 +84,11 @@ export function openLook(ask = isPublic, now = Date.now) {
 
 /**
  * The team's project for the page. The page may do what a person decides; tasks start and finish in the assistant.
- * `prepare` looks at GitHub before the browser asks, and the first question of the page waits for the same look while it still runs. Each other answer reads the newest project.
+ * `prepare` looks at GitHub before the browser asks. The page still reads the newest project for each answer. It only finds the look at the branches ready.
  */
 function serveTeam(folder, project) {
-  let session, early = null;
-  const prepare = () => {
-    early = (session ??= openSession(folder)).view();
-    early.catch(() => {}).then(() => { early = null; }); // The page hears the reason when it asks.
-  };
+  let session;
+  const prepare = () => { (session ??= openSession(folder)).view().catch(() => {}); }; // The page asks again, and then it hears the reason.
   const look = openLook(process.env.NODE_TEST_CONTEXT ? async () => null : isPublic); // A test asks nobody on the internet.
   const withLook = (view) => ({ ok: true, ...view, isPublic: look(view.repository) });
   const pageActions = ["join", "say", "hand", "release", "reopen", "remove", "due"];
@@ -105,11 +102,9 @@ function serveTeam(folder, project) {
     if (asked !== project) return send(409, { ok: false, problem: "This window is from another project. Close it, and open Runthrough again." });
     try {
       session ??= openSession(folder);
-      const first = query.has("now") ? null : early;
-      early = null; // Only for the first question. After a change it is too old.
       // Apart from the board, so that a slow look at the files of a person never holds it up.
       if (request.method === "GET" && isWork) return send(200, { ok: true, ...await session.work(query.get("task")) });
-      if (request.method === "GET") return send(200, withLook(await (first ?? session.view(undefined, { maxAge: query.has("now") ? 0 : 20_000 })))); // `now`: a person looks, perhaps just after a merge.
+      if (request.method === "GET") return send(200, withLook(await session.view(undefined, { maxAge: query.has("now") ? 0 : 20_000 }))); // `now`: a person looks, perhaps just after a merge.
       // Another website can make a browser send a simple request to this address, but not with this header.
       if (request.headers["x-runthrough"] !== "1" || !/^application\/json\b/.test(request.headers["content-type"] ?? "")) return send(403, { ok: false, problem: "Only the Runthrough page can do this." });
       const { do: action, ...values } = await readBody(request) ?? {};
