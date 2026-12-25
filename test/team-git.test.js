@@ -1892,7 +1892,15 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
       },
       "another branch on GitHub has the commit of Ben": { change: again, after: (b) => b.git("push", "-q", "origin", "HEAD:refs/heads/ben-help") },
       "the new version has other spaces in the file of Ben": { async change(a) { await again(a); await a.commit("help", "ofBen"); }, names: "help" },
-      "Git has no email here now": { async change(a) { await again(a); await a.git("config", "user.email", ""); }, names: "help", after: (b) => b.git("config", "user.email", "") },
+      "Ben changed the commit of Ana": {
+        change: again, names: "a, help",
+        async push(b) {
+          b.write("help", "of Ben");
+          b.write("a", "of Ben");
+          await b.git("add", "-A");
+          await run("git", ["commit", "-q", "--amend", "--no-edit"], { cwd: b.folder, env: { ...process.env, GIT_COMMITTER_NAME: "Ben Lee", GIT_COMMITTER_EMAIL: "ben@example.invalid" } });
+        },
+      },
       // Windows has no such name.
       ...(process.platform !== "win32" && { "the name of a file starts with a sign that nobody sees": { change: again, file: "\u0001help", names: "help" } }),
     };
@@ -1909,9 +1917,10 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
         await b.git("add", file);
         await b.git("commit", "-qm", "Help", ...byBen);
       }
-      await b.git("push", "-q", "origin", T1);
+      await b.git("push", "-q", "--force", "origin", T1);
       await after?.(b);
-      await a.git("pull", "-q", "--ff-only");
+      await a.git("fetch", "-q");
+      await a.git("reset", "-q", "--hard", `origin/${T1}`);
       const old = await a.git("rev-parse", "HEAD");
       await change(a);
       const words = await runLines(a, a.finishTask({}));
@@ -1923,41 +1932,57 @@ describe("Team Git sessions", { concurrency: 5 }, () => {
   });
 
   test("a task whose branch is not on this computer gets lines that make it first", async () => {
-    const make = `git switch -c ${T1}`, get = `git fetch origin\ngit switch --no-overwrite-ignore -c ${T1} --no-track origin/${T1}`;
-    const ways = [
-      ["", `The branch ${T1} is not on this computer, and not on GitHub yet. Run:\n${make}\n`],
-      ["open", `These files of T1 are not committed, so the team would not get them: a. The branch ${T1} is not on this computer. Run:\n${make}\n`],
-      ["open, and the branch is on GitHub", `These files of T1 are not committed, so the team would not get them: a. The branch ${T1} is not on this computer. Run:\n${get}\n`],
-    ];
-    await Promise.all(ways.flatMap(([state, start]) => [true, false].filter((withoutCode) => state || !withoutCode).map(async (withoutCode) => {
+    const make = `git switch -c ${T1}`, push = `git push -u origin ${T1}`, saved = (name = `${T1}-saved`) => [`git switch -c ${name}`, "git fetch origin", `git switch --no-overwrite-ignore -c ${T1} --no-track origin/${T1}`, `git merge --no-edit ${name}`, push];
+    const open = "These files of T1 are not committed, so the team would not get them: a. The branch", ways = {
+      "no work": { start: `The branch ${T1} is not on this computer, and not on GitHub yet. Run:\n`, lines: [make, push] },
+      "open work": { start: `${open} ${T1} is not on this computer. Run:\n`, lines: [make, push], write: "a" },
+      "GitHub has the branch": { start: `${open} ${T1} is not on this computer. Run:\n`, lines: saved(), write: "a", theirs: "help" },
+      "GitHub has the same file": { start: `${open} ${T1} is not on this computer. Run:\n`, lines: saved(), write: "a", theirs: "a" },
+      "the name for the saved work is taken": { start: `${open} ${T1} is not on this computer. Run:\n`, lines: saved(`${T1}-saved-2`), write: "a", theirs: "help", before: (a) => a.git("branch", `${T1}-saved`) },
+      "a clone of only one branch": { start: `${open} ${T1} is not on this computer. Run:\n`, lines: saved(), write: "a", theirs: "help", before: (a) => a.git("config", "remote.origin.fetch", "+refs/heads/main:refs/remotes/origin/main") },
+    };
+    await Promise.all(Object.entries(ways).flatMap(([name, way]) => [true, false].filter((withoutCode) => way.write || !withoutCode).map(async (withoutCode) => {
       const { a, b } = await twoTasks();
-      if (state.includes("GitHub")) await b.git("push", "-q", "origin", `HEAD:refs/heads/${T1}`);
-      if (state) a.write("a", "new");
-      const words = await a.finishTask({ withoutCode }).then(() => assert.fail(state), (error) => error.message);
-      assert.ok(words.startsWith(`${start}Commit your work there, then run:\ngit push -u origin ${T1}\nIf `), words);
-      const lines = words.split("\n").filter((line) => line.startsWith("git ")), last = lines.pop();
-      for (const line of lines) await a.git(...line.split(" ").slice(1));
+      if (way.theirs) {
+        await b.git("switch", "-qc", T1);
+        await b.commit(way.theirs, "new");
+        await b.git("push", "-q", "origin", T1);
+      }
+      await way.before?.(a);
+      if (way.write) a.write(way.write, "new");
+      const words = await a.finishTask({ withoutCode }).then(() => assert.fail(name), (error) => error.message);
+      assert.ok(words.startsWith(way.start), `${name}: ${words}`);
+      const [first, ...rest] = words.split("\n").filter((line) => line.startsWith("git "));
+      assert.deepEqual([first, ...rest], way.lines, name);
+      assert.ok(words.includes(`${first}\nCommit your work there, then run:\n${rest[0]}`), words);
+      await a.git(...first.split(" ").slice(1));
       await a.commit("a", "new");
-      await a.git(...last.split(" ").slice(1));
-      assert.equal((await a.finishTask({})).task.state, "done");
-      assert.equal(await onGitHub(a, T1), "a\nbase");
+      for (const line of rest) await a.git(...line.split(" ").slice(1));
+      assert.equal((await a.finishTask({})).task.state, "done", name);
+      assert.equal(await onGitHub(a, T1), way.theirs === "help" ? "a\nbase\nhelp" : "a\nbase", name);
     })));
-    // A clone of only one branch, and an ignored file here that a friend has in the branch: Git must stop and keep the file.
-    const other = await twoTasks(), ana = other.a, ben = other.b;
+    // A file that Git ignores here, and that a friend has in the branch: Git must stop and keep it.
+    const { a: ana, b: ben } = await twoTasks();
     await ben.git("switch", "-qc", T1);
     await ben.commit("secret", "of Ben");
     await ben.git("push", "-q", "origin", T1);
-    await ana.git("config", "remote.origin.fetch", "+refs/heads/main:refs/remotes/origin/main");
     ana.write(".git/info/exclude", "secret\n");
     ana.write("secret", "of Ana");
     ana.write("a", "new");
-    const [, line] = (await ana.finishTask({}).then(() => assert.fail(), (error) => error.message)).split("\n").filter((text) => text.startsWith("git "));
-    assert.equal(line, get.split("\n")[1]);
-    await assert.rejects(ana.git(...line.split(" ").slice(1)), /secret/);
+    const [first, get, change] = (await ana.finishTask({}).then(() => assert.fail(), (error) => error.message)).split("\n").filter((line) => line.startsWith("git "));
+    await ana.git(...first.split(" ").slice(1));
+    await ana.commit("a", "new");
+    await ana.git(...get.split(" ").slice(1));
+    await assert.rejects(ana.git(...change.split(" ").slice(1)));
     assert.equal(readFileSync(join(ana.folder, "secret"), "utf8"), "of Ana");
-    await ana.git("clean", "-qfx", "secret");
-    await ana.git(...line.split(" ").slice(1));
-    assert.equal(await ana.git("branch", "--show-current"), T1);
+    // Git cannot make a branch in the middle of a merge.
+    const { a: busy } = await twoTasks();
+    await busy.git("switch", "-qc", "side");
+    await busy.commit("side");
+    await busy.git("switch", "-q", "main");
+    await busy.git("merge", "-q", "--no-ff", "--no-commit", "side");
+    busy.write("a", "new");
+    await refused(busy.finishTask({}), /The branch t1-build-a is not on this computer\. If Git is in the middle of a merge, a rebase or a cherry-pick, end that first\. Then run:\ngit switch -c t1-build-a\n/);
     // With the branch here, "git push" is enough.
     const { a } = await twoTasks();
     await a.git("switch", "-qc", T1);

@@ -574,15 +574,21 @@ export function openBranches(git) {
 
   /**
    * The lines for work that is not committed, when its branch is not on this computer. Git cannot push a branch that is not there.
-   * Git must not write over a file that it ignores here, for example one with a password. In a clone of only one branch, "--track" would fail.
+   * If GitHub has the branch, the work gets its own branch first, because open files can stop the change to it. Git must also not write
+   * over a file that it ignores here, for example one with a password. In a clone of only one branch, "--track" would fail.
    */
-  const makeWay = (branch, remote, isOnGitHub) => ["Run:", ...(isOnGitHub ? [`git fetch ${remote}`, `git switch --no-overwrite-ignore -c ${branch} --no-track ${remote}/${branch}`] : [`git switch -c ${branch}`]),
-    "Commit your work there, then run:", `git push -u ${remote} ${branch}`].join("\n");
+  async function makeWay(branch, remote, isOnGitHub) {
+    const isBusy = (await Promise.all(["MERGE_HEAD", "REBASE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD"].map(has))).includes(true);
+    let name = isOnGitHub ? `${branch}-saved` : branch;
+    for (let number = 2; isOnGitHub && await has(`refs/heads/${name}`); number += 1) name = `${branch}-saved-${number}`;
+    return [`${isBusy ? "If Git is in the middle of a merge, a rebase or a cherry-pick, end that first. Then run" : "Run"}:`, `git switch -c ${name}`, "Commit your work there, then run:",
+      ...(isOnGitHub ? [`git fetch ${remote}`, `git switch --no-overwrite-ignore -c ${branch} --no-track ${remote}/${branch}`, `git merge --no-edit ${name}`] : []), `git push -u ${remote} ${branch}`].join("\n");
+  }
 
   /** The files that are not committed. A person does one task at a time, so the ones in the places of the task belong to it, also on another branch. */
   async function checkOpen(task, { remote, there }, own, unsavedOk) {
     const open = (await openFiles()).map(({ file }) => file), files = open.filter((file) => isFileOf(task, file));
-    if (files.length && !unsavedOk) throw new TeamError(`These files of ${task.id} are not committed, so the team would not get them: ${shorten(files.map(fileName))}. ${own ? `Commit them on ${task.branch}, then run: git push -u ${remote} ${task.branch}` : `The branch ${task.branch} is not on this computer. ${makeWay(task.branch, remote, there.has(task.branch))}`}\nIf they should stay only on this computer, for example a file with a password, ask the user. After a yes, finish the task again with unsaved_ok.`);
+    if (files.length && !unsavedOk) throw new TeamError(`These files of ${task.id} are not committed, so the team would not get them: ${shorten(files.map(fileName))}. ${own ? `Commit them on ${task.branch}, then run: git push -u ${remote} ${task.branch}` : `The branch ${task.branch} is not on this computer. ${await makeWay(task.branch, remote, there.has(task.branch))}`}\nIf they should stay only on this computer, for example a file with a password, ask the user. After a yes, finish the task again with unsaved_ok.`);
     return open;
   }
 
@@ -606,18 +612,21 @@ export function openBranches(git) {
       myEmail(),
       git(["diff", "--name-only", "--no-renames", "--no-ext-diff", "-z", own, ref]).then((text) => new Set(text.split("\0"))),
       // For a merge, "--cc" names only the files that are different from both sides, for example after a conflict.
-      git(["log", "--ignore-missing", "--format=%x01%H%x00%ae%x00%an", "--cc", "--name-only", "--no-renames", "-z", "--stdin"], { input: range.join("\n") + "\n" }),
+      git(["log", "--ignore-missing", "--format=%x01%H%x00%ae%x00%an%x00%ce%x00%cn", "--cc", "--name-only", "--no-renames", "-z", "--stdin"], { input: range.join("\n") + "\n" }),
     ]);
     const rows = [], authors = new Set(), files = new Set();
     for (const text of log.split("\0")) {
       if (/^\n?\x01[0-9a-f]{40,64}$/.test(text)) rows.push([]);
       else rows.at(-1)?.push(text);
     }
-    for (const [email, author, ...changed] of rows) {
-      // Git can have no email here now. Then each author counts.
+    // Git can have no email here now. Then each person counts. GitHub itself commits a change that somebody makes on its page.
+    const isOther = (email) => !me || ![me, "noreply@github.com"].includes(email.toLowerCase());
+    for (const [email, author, byEmail, by, ...changed] of rows) {
       const lost = changed.map((file, index) => index ? file : file.replace(/^\n+/, "")).filter((file) => different.has(file) && file);
-      if ((me && email.toLowerCase() === me) || !lost.length) continue;
-      authors.add(fileName(author));
+      // A friend can also change a commit of this person: then the friend is only the one who committed it.
+      const name = isOther(email) ? author : isOther(byEmail) ? by : "";
+      if (!name || !lost.length) continue;
+      authors.add(fileName(name));
       for (const file of lost) files.add(fileName(file));
     }
     const people = shorten([...authors]);
@@ -815,7 +824,7 @@ export function openBranches(git) {
       // The own branch has work that waits for a push. That comes first.
       const isWaiting = own && await git(["rev-list", "--ignore-missing", "--max-count=1", own, "--not", base, ...finished.map(({ commit }) => commit).filter(Boolean)]) !== "";
       if (!isWaiting) await checkStrays({ isEverywhere: true });
-      throw new TeamError(`${own || ref ? `The branch ${task.branch} is not on GitHub yet. Commit your work, then run: git push -u ${remote} ${task.branch}` : `The branch ${task.branch} is not on this computer, and not on GitHub yet. ${makeWay(task.branch, remote, false)}`}\nIf the work is ${IS_MERGED}, finish the task with withoutCode.`);
+      throw new TeamError(`${own || ref ? `The branch ${task.branch} is not on GitHub yet. Commit your work, then run: git push -u ${remote} ${task.branch}` : `The branch ${task.branch} is not on this computer, and not on GitHub yet. ${await makeWay(task.branch, remote, false)}`}\nIf the work is ${IS_MERGED}, finish the task with withoutCode.`);
     }
     if (own) {
       const waiting = Number(await git(["rev-list", "--count", `${ref}..${own}`]));
