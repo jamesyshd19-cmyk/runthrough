@@ -299,3 +299,27 @@ scenario("times read as people write them, and a wrong time says why", async ope
   assert.equal(await p.value("#limit"), "60");
   assert.match(await p.text("#message-text"), /“soon” is not a time/);
 });
+
+scenario("speaker notes announce the limit once per crossing below 50 characters", async open => {
+  const p = controls(await open());
+  await p.click(".step-notes button");
+  const field = ".step-notes textarea";
+  const counter = ".step-notes .hint";
+  const status = '.step-notes [role="status"]';
+  const limit = await p.evaluate('document.querySelector(".step-notes textarea").maxLength');
+  const leave = n => p.fill(field, "a".repeat(limit - n));
+  await leave(50);
+  assert.equal(await p.visible(counter), false);
+  await leave(49);
+  assert.equal(await p.text(counter), "49 characters left");
+  assert.equal(await p.text(status), "Fewer than 50 characters left");
+  await leave(1);
+  assert.equal(await p.text(counter), "1 character left");
+  assert.equal(await p.text(status), "Fewer than 50 characters left");
+  await leave(0);
+  assert.equal(await p.text(counter), "0 characters left");
+  await leave(50);
+  assert.equal(await p.text(status), "");
+  await leave(30);
+  assert.equal(await p.text(status), "Fewer than 50 characters left");
+});
