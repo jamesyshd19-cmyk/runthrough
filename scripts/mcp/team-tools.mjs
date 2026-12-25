@@ -196,7 +196,7 @@ function dueLine({ dueAt }, now = Date.now()) {
 }
 /** The minutes of a plan are only an estimate, so this is a warning and stops nothing. A deadline that is over has its own words. */
 function tooLong(team, now = Date.now()) {
-  const left = Math.floor((team.dueAt - now) / 60_000), needed = shortestTime(team, now);
+  const left = Math.ceil((team.dueAt - now) / 60_000), needed = shortestTime(team, now);
   return team.dueAt && left > 0 && needed > left ? `By the planned minutes, the open tasks need at least ${duration(needed)}, but the project is due in ${duration(left)}. Make the plan smaller${isAlone(team) ? "" : ", or let more tasks run at the same time"}.` : "";
 }
 const DAY_TIME = /^\d{4}-\d\d-\d\d[T ]\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:\d\d)?$/;

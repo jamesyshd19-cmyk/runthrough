@@ -104,7 +104,7 @@ async function chooseAi(talk) {
     return { ai: "", name, program: "" };
   }
   const ai = ids[answer - 1], { name, install, check, app } = AIS[ai];
-  if (!programs[ai]) throw new TeamError(`${name} is not on this computer. Install it, then run the same command again. Nothing changed.\n  ${install}${app ? `\nDo you have only ${app}? Runthrough needs the terminal program too. After that you can also work in the app, because both use the same settings.` : ""}`);
+  if (!programs[ai]) throw new TeamError(`${name} is not on this computer. Install it, then run the same command again. Nothing changed.\n  ${install}${app ? `\nDo you have only ${app}? Runthrough needs the terminal program too. After that you can also work in its part for code, because both use the same settings.` : ""}`);
   const said = check && await runProgram(programs[ai], check.words, { cwd: homedir(), timeout: 30_000 });
   if (said && !(said.ok && check.fits.test(said.text))) throw new TeamError(`${check.otherwise}, then run the same command again. Nothing changed.\n  ${install}`);
   return { ai, name, program: programs[ai] };
@@ -169,9 +169,9 @@ async function connect(talk, { ai, name, program }, path) {
     const isOld = files.old.includes(ai), [npx, ...rest] = startWords(address).filter((word) => !isOld || word !== ALLOW);
     const isSafe = isKnown(address), isReady = isSafe && await prepare(talk, rest); // Nothing of a teammate runs before the person agrees in the AI.
     talk.say(`${isSafe ? "✓ " : ""}${name} connects through the team's repository, with this command:\n  ${[npx, ...rest].join(" ")}\n  At the first start, it asks if you trust the folder and what it starts.`);
-    if (!isSafe) talk.say(`  The project names this version, and nothing of it has run yet. If you do not know who chose it, ask your team before you say yes in ${name}.`);
+    if (!isSafe) talk.say(`  The project names this version, and this command has not run it. If you do not know who chose it, ask your team before you say yes in ${name}.\n  The first start gets it from GitHub, which can be slow. If the tools are not there, start ${name} again.`);
     if (isOld) talk.say(`! This command is old. npm 12 does not start it, and shows the error EALLOWGIT. One person of the team gets the new command ${boardLines(path, "setup")}`);
-    return isReady || !isOld || !isSafe; // The old command still works with npm 10 and 11.
+    return isReady || !isOld; // The old command still works with npm 10 and 11.
   }
   const words = connectWords(ai);
   talk.say(`\nThis connects Runthrough to ${name}, ${where}:\n  ${AIS[ai].program} ${words.join(" ")}${replaces ? '\nIt replaces an older entry with the name "runthrough".' : ""}`);
@@ -255,7 +255,7 @@ export async function joinCommand(repositoryText, { folder = process.cwd(), inpu
       talk.close();
       await open({ show: true, folder: copy.path });
       // This terminal is busy now. The person pastes the plan, so the AI starts without a first sentence.
-      return talk.say(`It stays open until you press Ctrl+C here.${begin ? ` Start your AI in a new terminal window ${linesIn(copy.path, program)}` : ""}`);
+      return talk.say(`It stays open until you press Ctrl+C here.${begin && isConnected ? ` Start your AI in a new terminal window ${linesIn(copy.path, program)}` : ""}`);
     }
     if (found.length || !isConnected || !await talk.agree(`Start ${chosen.name} here now, and ask it: "${words}"`)) return talk.say(byHand);
     talk.close();

@@ -565,7 +565,7 @@ describe("signing in to GitHub", { concurrency: 1 }, () => {
   test("yes opens the board of the project that the person joined", { timeout: 60_000 }, async () => {
     const whenOpen = async (url) => Object.assign(...await Promise.all(["app", "team"].map(async (path) => (await fetch(`${url}api/${path}`)).json())));
     const ben = person("board", { gh: "ben", isConnected: true });
-    const { page, text } = await ben.join("private", ["n", "y"], { more: { PORT: "0", NO_OPEN: "1" }, whenOpen });
+    const { page, text } = await ben.join("private", ["y", "y"], { more: { PORT: "0", NO_OPEN: "1" }, whenOpen });
     // The page keeps this terminal busy, so the AI needs a new one.
     assert.match(text, /It stays open until you press Ctrl\+C here\. Start your AI in a new terminal window with these lines[^]*\n  claude\n/);
     assert.ok(page?.ok, `${page}\n${text}`);
@@ -784,7 +784,7 @@ describe("runthrough setup", () => {
     project("fork", { ".mcp.json": JSON.stringify({ mcpServers: servers }) });
     const friend = await run("dan", ["join", "ana/fork"], ["Dan", "1", "y", "n"]);
     assert.deepEqual(friend.calls, [], friend.text);
-    assert.match(friend.text, /\nClaude Code connects through the team's repository[^]*nothing of it has run yet\. If you do not know who chose it, ask your team before you say yes in Claude Code\./);
+    assert.match(friend.text, /\nClaude Code connects through the team's repository[^]*this command has not run it\. If you do not know who chose it, ask your team before you say yes in Claude Code\./);
     assert.doesNotMatch(friend.text, /✓ Claude Code/);
     assert.deepEqual(["copilot", "muse", "grok"].map((ai) => filesFor(ai, join(root, "dan", "fork"))), [[".mcp.json"], [".mcp.json"], [".mcp.json"]]);
     for (const [other, safe] of [[address, true], [`${address}#v0.4.0-alpha.1`, true], [strange, false]]) assert.equal(isKnown(other), safe);

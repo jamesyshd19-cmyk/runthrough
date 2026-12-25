@@ -58,7 +58,7 @@ The next step is clear:
 
 - When the join command opens the board, it says to start your AI in a new terminal window, with the lines. The page says it too when you copy a plan.
 - If GitHub shows a conflict, the list of branches to merge says what to ask the AI.
-- If the tasks need more time than there is until the deadline, your AI says so before the plan is saved. This is a warning, and you decide.
+- If your team has a deadline and the tasks need more time than there is, your AI says so before the plan is saved. This is a warning, and you decide.
 - If you have only the app of Claude or of ChatGPT, the join command says that it also needs the terminal program. There is a guide for the app of Antigravity.
 
 Calmer pages:
