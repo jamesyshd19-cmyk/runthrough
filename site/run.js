@@ -17,6 +17,8 @@ const EVERY = 3.4; // Units between two marbles of one lane.
 const canvas = document.getElementById("run");
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 const up = new Vector3(0, Math.cos(TILT), Math.sin(TILT));
+/** The start is a lot of work. Between its steps, the page can answer a click. */
+const pause = () => new Promise((done) => setTimeout(done));
 
 // ---------- Light ----------
 
@@ -30,7 +32,13 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = PCFShadowMap;
 const scene = new Scene();
 const camera = new PerspectiveCamera(16, 1, 1, 200);
-scene.environment = new PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+await pause();
+// The light comes from a picture of a room. The graphics card gets its shaders ready while the page makes the marbles.
+const room = new RoomEnvironment();
+renderer.outputColorSpace = "srgb-linear"; // As in that picture, because the shaders depend on it.
+const roomIsReady = renderer.compileAsync(room, camera);
+renderer.outputColorSpace = SRGBColorSpace;
+await pause();
 scene.environmentIntensity = 0.5;
 scene.add(new HemisphereLight("#ffffff", "#ffe0b0", 0.85));
 const sun = new DirectionalLight("#fff3dc", 1.7);
@@ -135,7 +143,7 @@ const skins = COLOURS.map((colour, i) => {
   map.colorSpace = SRGBColorSpace;
   return new MeshStandardMaterial({ map, roughness: 0.25 });
 });
-const ball = new SphereGeometry(1, 36, 24), small = new SphereGeometry(1, 20, 14);
+const ball = new SphereGeometry(1, 36, 24), small = new SphereGeometry(1, 14, 14, -0.2 * Math.PI, 1.4 * Math.PI); // Nobody sees the back of an eye.
 const white = new MeshStandardMaterial({ color: "#ffffff", roughness: 0.25 });
 const black = new MeshStandardMaterial({ color: "#1b1430", roughness: 0.1 });
 
@@ -375,6 +383,9 @@ addEventListener("pointermove", (event) => { if (event.pointerType === "mouse") 
 addEventListener("team", (event) => { people = event.detail; build(); drawStill(); });
 
 await document.fonts.ready; // The words decide how long the page is.
+await roomIsReady;
+scene.environment = new PMREMGenerator(renderer).fromScene(room, 0.04).texture;
+await pause();
 build();
 const size = () => [innerWidth, canvas.clientHeight, document.body.offsetHeight].join();
 let wait, built = size();
@@ -409,4 +420,5 @@ stop.addEventListener("click", () => {
   isChosen = true; // From now on, only the visitor decides.
   stand(!isStopped);
 });
+await renderer.compileAsync(scene, camera); // The shaders of the first picture, also without a wait of the page.
 go();
