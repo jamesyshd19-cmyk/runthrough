@@ -63,8 +63,8 @@ export function placesMeet(a, b) {
 export function absentOf(task, files) {
   const there = files.map((file) => file.toLowerCase());
   return task.files.filter((place) => {
-    const wanted = place.toLowerCase().replace(/\/$/, "");
-    return !there.some((file) => file === wanted || file.startsWith(`${wanted}/`));
+    const wanted = place.toLowerCase(), folder = wanted.replace(/\/?$/, "/");
+    return !there.some((file) => file === wanted || file.startsWith(folder));
   });
 }
 

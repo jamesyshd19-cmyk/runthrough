@@ -318,6 +318,9 @@ test("titles that changed places are a new order, and not a typo", () => {
   assert.equal(runsToKeep({ ...ready, steps: [{ ...one, title: two.title }, { ...two, title: one.title }] }), null);
   assert.equal(runsToKeep({ ...ready, steps: [{ ...one, title: "A new start" }, { ...two, title: one.title }] }), null);
   assert.ok(runsToKeep({ ...ready, steps: [{ ...one, title: `${one.title}!` }, two] }));
+  // Two steps can have the same title. The one that stays did not move.
+  const same = practise({ ...ready, runs: [], steps: [one, { ...two, title: one.title }] }, ALL);
+  assert.ok(runsToKeep(fixWord(same)));
 });
 
 test("a copy from an older version of the app does not take away the offer", () => {

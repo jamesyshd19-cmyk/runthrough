@@ -1017,5 +1017,6 @@ test("a package file of another person: a warning before the start, and the way 
 test("a planned file is there only as itself, and a folder only with a file in it", () => {
   const task = { files: ["src/index.js", "Pages/", ".gitignore", "docs"] };
   assert.deepEqual(absentOf(task, ["src", "pages/a.html", "docs2/x", ""]), ["src/index.js", ".gitignore", "docs"]);
+  assert.deepEqual(absentOf(task, ["pages", "docs"]), ["src/index.js", "Pages/", ".gitignore"]);
   assert.deepEqual(absentOf(task, ["SRC/index.js", "Pages/a.html", ".gitignore", "docs/x/y.md"]), []);
 });
