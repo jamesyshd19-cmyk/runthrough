@@ -2489,6 +2489,8 @@ scenario("a person who leaves gives all open tasks in one step, and a person who
   await see(p, "#task-problem", /T2 changed in the meantime, so nothing is saved\.|The open tasks for Ben changed\..*T2/);
   assert.equal(leaving.state.team, again);
   await change(again);
+  await see(p, "#task-changed", /^The task list changed\. Check the details below\.$/);
+  await see(p, "#task-problem", /The open tasks for Ben changed\..*T2/);
   await untick("The tick stayed after T2 started again");
   await p.click("#task-all");
   await p.click(/^Give them$/);

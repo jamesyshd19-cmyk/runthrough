@@ -916,7 +916,8 @@ function drawTaskDialog() {
 
   const canChange = isLive && Boolean(view.me) && !otherPerson && Boolean(task);
   const state = task?.state;
-  setText("task-changed", visit.changed);
+  // A group can contain 40 tasks. Keep the full list by Review, out of the sticky notice.
+  setText("task-changed", visit.changed.length > 76 ? "The task list changed. Check the details below." : visit.changed);
   $("task-changed").hidden = !visit.changed;
   setText("task-title", task ? `${id}: ${task.title}` : `${id} was removed`);
   const face = $("task-face");
