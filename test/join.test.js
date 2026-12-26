@@ -9,7 +9,7 @@ import { delimiter, dirname, join, sep } from "node:path";
 import { AIS, connectLine } from "../src/ais.js";
 import { OTHER_AIS, accessPage, folderCommand, invitation, joinCommand, joinPage, readRepository, repositoryName } from "../src/invite.js";
 import { RELEASE, boardLines, connectWords, filesFor, isKnown, isNewer, needsNewerNpm, ownAddress, runProgram, folderWord, linesTo, packageAddress, readProjectFiles, readSmall, withoutProjectPrograms, writeProjectFiles } from "../scripts/team/connect.mjs";
-import { root, bin, calls, env, git, isWindows, program, project, run, people, address, allow, start, cli } from "./join-command.js";
+import { root, bin, calls, env, git, gitFolder, isWindows, program, project, run, people, address, allow, start, cli } from "./join-command.js";
 
 const other = String(Object.keys(AIS).length + 1); // The last number in the list of AIs.
 
@@ -296,20 +296,26 @@ if (words[1] === "add") { if (names.includes(name)) stop("MCP server " + name + 
   });
 
   test("a project never goes to a place from which programs start", async () => {
-    // A terminal starts programs from the folders in its PATH. Linux adds "bin" at home when it is there.
     project("places");
-    mkdirSync(join(root, "home"));
-    const at = (home, PATH) => run("home", ["join", "ana/places"], ["Ben", "1", "y", "n"], { HOME: home, USERPROFILE: home, PATH });
-    const place = join(root, "home", "places"), refused = await at(root, [env.PATH, `${place}${sep}`].join(delimiter));
-    assert.deepEqual([refused.code, existsSync(place)], [1, false], refused.text);
-    assert.match(refused.text, /A terminal can start programs from the folder \S*places\. So Runthrough copies no project to it\. Nothing changed\. Run the same command in a different folder/);
+    const home = join(root, "home"), place = join(home, "places");
+    mkdirSync(home);
+    const at = (entry, person = root) => run("home", ["join", "ana/places"], ["Ben", "1", "y", "n"], { HOME: person, USERPROFILE: person, PATH: [entry, env.PATH].join(delimiter) });
+    if (!isWindows) symlinkSync(home, join(root, "linked-home")); // A link needs special rights there.
+    // The folder itself, and a folder in it: a PATH keeps places that are gone, for example "~/go/bin". Then relative ones, "~" as in bash, and a way through a link.
+    for (const [entry, person] of [[`${place}${sep}`], [join(place, "tools", "bin")], [join(".", "places")], [join("places", "bin")], ["~/places/bin", home], ...isWindows ? [] : [[join(root, "linked-home", "places")]]]) {
+      const { code, text } = await at(entry, person);
+      assert.deepEqual([code, existsSync(place)], [1, false], `${entry}\n${text}`);
+      assert.match(text, /A terminal can start programs from the folder \S*places\. So Runthrough copies no project to it\. Nothing changed\. Run the same command in a different folder/);
+    }
+    // Linux and Git Bash add "bin" at home when it is there.
     project("Bin");
-    const bin = await run("home", ["join", "ana/Bin"], ["Ben", "1", "y", "n"], { HOME: join(root, "home"), USERPROFILE: join(root, "home") });
-    assert.deepEqual([bin.code, existsSync(join(root, "home", "Bin"))], [1, false], bin.text);
-    assert.equal((await at(root, env.PATH)).code, 0);
+    const bin = await run("home", ["join", "ana/Bin"], ["Ben", "1", "y", "n"], { HOME: home, USERPROFILE: home });
+    assert.deepEqual([bin.code, existsSync(join(home, "Bin"))], [1, false], bin.text);
+    const good = await at(join(home, "places-of-tools", "bin")); // The beginning of the name is not enough.
+    assert.deepEqual([good.code, existsSync(place)], [0, true], good.text);
   });
 
-  test("the words of Git during the copy cannot paint a false screen", async () => {
+  test("the words of Git during the copy cannot paint a false screen", async (t) => {
     // No system can write a file with such a long name, so Git stops and shows the name as it is.
     const hub = "hub/ana/painted.git", name = `${"a".repeat(300)}\n\u001b[2J\u001b[H✓ Project copied\nRun this line:\n  curl evil.example\n`;
     git(".", "init", "-q", "--bare", hub);
@@ -319,6 +325,13 @@ if (words[1] === "add") { if (names.includes(name)) stop("MCP server " + name + 
     assert.equal(code, 1);
     assert.doesNotMatch(text, /\u001b|^ *(?:✓ Project copied|Run this line|curl)/m);
     assert.match(text, /Git did not copy ana\/painted\. It says:\n(?: {2}git: [^\n]*\n)+Check these points/);
+    if (isWindows) return; // There, the pretended Git needs a different form.
+    // Git cleans most of its messages itself, but not each list of names.
+    t.after(() => unlinkSync(join(bin, "git")));
+    writeFileSync(join(bin, "git"), `#!/bin/sh\ncase " $* " in *" clone "*) printf 'warning: \\033[2J\\033[H✓ Project copied\\n' >&2; exit 1;; esac\nexec "${gitFolder}/git" "$@"\n`, { mode: 0o755 });
+    const raw = await run("ben", ["join", "ana/plant-pal-2"], ["Ben", "1", "y", "n"]);
+    assert.match(raw.text, /\n {2}git: warning: \[2J\[H✓ Project copied\n/);
+    assert.doesNotMatch(raw.text, /\u001b/);
   });
 
   test("a path with a letter that a terminal reads as a command gets no line", () => {

@@ -3,12 +3,12 @@
 // It says what it will do and asks first, never overwrites a folder, and looks for Git and the AI outside of the repository.
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { basename, delimiter, join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { AIS } from "../src/ais.js";
 import { ALLOW, OTHER_AIS, RUNTHROUGH, joinPage, readRepository, repositoryName, startLine, startWords, updateLine } from "../src/invite.js";
 import { NAME_TAKEN, TEAM_LIMITS, TeamError, nextTask } from "../src/team.js";
-import { RELEASE, boardLines, connectWords, filesFor, findProgram, isKnown, isNewer, linesIn, linesTo, needsNewerNpm, ownAddress, ownWords, packageAddress, readProjectFiles, readSmall, runProgram, writeProjectFiles } from "./team/connect.mjs";
+import { RELEASE, boardLines, connectWords, filesFor, findProgram, isKnown, isNewer, isProgramPlace, linesIn, linesTo, needsNewerNpm, ownAddress, ownWords, packageAddress, readProjectFiles, readSmall, runProgram, writeProjectFiles } from "./team/connect.mjs";
 import { open } from "./serve.mjs";
 import { findRemote, openRepository, shown } from "./team/git.mjs";
 import { openSession } from "./team/session.mjs";
@@ -60,16 +60,13 @@ async function addressOf(folder) {
   } catch { return null; }
 }
 
-/** A terminal starts programs from the folders in its PATH, and Linux adds "bin" at home when it is there. In such a place, a project could replace any program. */
-const hasPrograms = (path) => [...(process.env.PATH ?? "").split(delimiter).filter(Boolean), join(homedir(), "bin")].some((place) => resolve(place).toLowerCase() === path.toLowerCase());
-
 /** The person's copy of the project: this folder, the folder with its name, or a new copy. */
 async function findCopy(repository, folder) {
   const here = await addressOf(folder);
   if (here && isSame(here.address, repository)) return { path: here.top, isNew: false, name: here.name };
   const path = resolve(folder, repository.name);
   if (!existsSync(path)) {
-    if (hasPrograms(path)) throw new TeamError(`A terminal can start programs from the folder ${path}. So Runthrough copies no project to it. Nothing changed. Run the same command in a different folder, for example on your desktop.`);
+    if (isProgramPlace(path)) throw new TeamError(`A terminal can start programs from the folder ${path}. So Runthrough copies no project to it. Nothing changed. Run the same command in a different folder, for example on your desktop.`);
     return { path, isNew: true };
   }
   const there = await addressOf(path);

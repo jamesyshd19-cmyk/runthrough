@@ -2,7 +2,8 @@
 // or with the command of the AI itself. Runthrough never sees a login.
 import { accessSync, chmodSync, constants, copyFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { spawn } from "node:child_process";
-import { basename, delimiter, dirname, isAbsolute, join, relative, sep } from "node:path";
+import { homedir } from "node:os";
+import { basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { AIS } from "../../src/ais.js";
 import { ALLOW, RUNTHROUGH, startLine, startWords } from "../../src/invite.js";
@@ -195,6 +196,18 @@ export function writeProjectFiles(folder, wanted = RELEASE, { isUpdate = false }
   }
   writeAll(folder, texts);
   return texts.map(([file]) => file);
+}
+
+const PATH_AT_START = process.env.PATH ?? ""; // Later, cli.mjs takes some places out.
+
+/**
+ * True if a terminal can start programs from this new folder, or from a folder in it. A PATH often keeps places that are gone, for example "~/go/bin", and
+ * Linux and Git Bash add "bin" at home when it is there. In such a place, a project could replace any program.
+ */
+export function isProgramPlace(path, folder = process.cwd()) {
+  const real = (place) => { try { return realpathSync.native(place); } catch { return dirname(place) === place ? place : join(real(dirname(place)), basename(place)); } };
+  const places = PATH_AT_START.split(delimiter).filter(Boolean).map((place) => place.replaceAll('"', "").replace(/^~(?=[\\/])/, () => homedir())), top = `${real(path)}${sep}`.toLowerCase();
+  return [...places, join(homedir(), "bin")].some((place) => `${real(resolve(folder, place))}${sep}`.toLowerCase().startsWith(top));
 }
 
 /**
