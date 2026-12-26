@@ -172,6 +172,28 @@ scenario("a late AI prompt cannot confirm removed notes or replace a newer answe
   assert.equal(await p.evaluate("document.activeElement.id"), "ai-answer");
 });
 
+scenario("a late AI prompt with notes warns after the assistant closes", async open => {
+  const p = assistant(await open(delayedCopy));
+  await p.click(/example/i);
+  if (await p.visible("#shared-open")) await p.click("#shared-open");
+  for (const [i, ok] of [true, false].entries()) {
+    await p.click("#ask-ai");
+    await p.click("#ai-notes");
+    await p.click("#ai-copy");
+    await p.click("#ai-notes");
+    await p.click("#ai-copy");
+    await p.evaluate(`window.writes[${2 * i + 1}](${ok})`);
+    if (!ok) await p.evaluate('window.copied = document.getElementById("ai-prompt").value');
+    assert.doesNotMatch(await p.evaluate("window.copied"), /Hold up the dead plant/);
+    await p.key("Escape");
+    await until(async () => !await p.isOpen("ai-dialog"), "The assistant stayed open");
+    await p.evaluate(`window.writes[${2 * i}](true)`);
+    assert.match(await p.evaluate("window.copied"), /Hold up the dead plant/);
+    assert.equal(await p.visible("#copy-warning"), true);
+    await p.click("#close-copy-warning");
+  }
+});
+
 scenario("a late AI command cannot confirm a later visit to the assistant", async open => {
   const p = assistant(await open(delayedCopy));
   await p.click("#ask-ai");

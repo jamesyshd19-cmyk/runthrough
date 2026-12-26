@@ -25,10 +25,9 @@ function clearCopy() {
 
 function copy(text, message) {
   clearCopy();
-  const visit = shareVisit, dialog = $("share-dialog"), warning = $("copy-warning");
+  const visit = shareVisit, dialog = $("share-dialog");
   const clearNotice = () => {
     if ($("message-text").textContent === message) say("");
-    warning.hidden = true;
   };
   copyText(text, $("share-status"), message, {
     current: () => visit === shareVisit,
@@ -38,7 +37,6 @@ function copy(text, message) {
       clear: clearNotice,
       warn() {
         clearNotice();
-        warning.hidden = false;
         if (dialog.open) $("share-status").textContent = $("copy-warning-text").textContent;
       },
     },

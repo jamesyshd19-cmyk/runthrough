@@ -1,6 +1,13 @@
 // The invitation and the app each have several buttons for one clipboard.
 // A slow browser can finish two writes in either order.
-let latest, clearShareWarning;
+let latest;
+
+// The app has a persistent warning outside all its dialogs. A late write can replace
+// a manual copy too, long after the original button and its instructions disappear.
+function warnOutsideDialog(show) {
+  const warning = document.getElementById("copy-warning");
+  if (warning) warning.hidden = !show;
+}
 
 /** A failed copy must not replace text the person selected while waiting. */
 function stillWaiting() {
@@ -17,10 +24,8 @@ function stillWaiting() {
 /** Report only the latest request in the same window and project. Never write a second time on our own. */
 export async function copyText(text, status, done, { current, blocked, replaced, changed, visible, notice }) {
   latest?.clear?.();
-  clearShareWarning?.();
-  clearShareWarning = null;
   status.textContent = "";
-  const waiting = stillWaiting(), request = { text, notice };
+  const waiting = stillWaiting(), request = { text };
   latest = request;
   let copied = true;
   try {
@@ -31,32 +36,27 @@ export async function copyText(text, status, done, { current, blocked, replaced,
   if (request !== latest) {
     if (copied && latest.text !== text) {
       latest.warn?.();
-      // A shared link may contain notes. Its warning belongs on the page even if
-      // the newer copy was manual, or its dialog and instructions are gone.
-      const share = latest.notice ?? notice;
-      if (share && latest.finished) {
-        share.warn();
-        clearShareWarning = share.clear;
-      }
+      warnOutsideDialog(true);
     }
     return;
   }
-  request.finished = true;
   if (!current()) {
     changed?.(copied);
-    if (copied && notice) {
-      notice.warn();
-      clearShareWarning = notice.clear;
-    }
+    if (copied) warnOutsideDialog(true);
     return;
   }
   // A closed step gets no new confirmation or selection. An existing paste instruction
   // still needs a warning if a late write makes it wrong before the step reopens.
-  if (visible && !visible()) return;
+  if (visible && !visible()) {
+    if (copied) warnOutsideDialog(true);
+    return;
+  }
+  if (copied) warnOutsideDialog(false);
   // Sharing closes its dialog on success. Its warning must outlive the brief confirmation.
   if (copied && notice) {
     notice.show(done);
     request.clear = notice.clear;
+    request.warn = notice.warn;
     return true;
   }
   if (copied) {
