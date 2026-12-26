@@ -12,9 +12,9 @@ async function page(t, folder) {
   t.after(() => server.close());
   const address = url + "api/team", project = projectKey(folder);
   const get = async () => (await fetch(address + "?now")).json();
-  const post = async (body, id = randomUUID()) => (await fetch(address, {
+  const post = async (body, id = randomUUID(), more = {}) => (await fetch(address, {
     method: "POST", body: JSON.stringify(body),
-    headers: { "Content-Type": "application/json", "X-Runthrough": "1", "X-Runthrough-Project": project, "X-Runthrough-Action": id },
+    headers: { "Content-Type": "application/json", "X-Runthrough": "1", "X-Runthrough-Project": project, "X-Runthrough-Action": id, ...more },
   })).json();
   return { get, post };
 }
@@ -51,4 +51,38 @@ test("a real refusal is still a refusal", async (t) => {
   assert.match(answer.problem, /past/);
   assert.equal(answer.saved, undefined);
   assert.equal((await get()).team.dueAt, 0);
+});
+
+test("two copies of one click send one message, two clicks can send the same words", async (t) => {
+  const { a } = await repo();
+  await a.act("join", { name: "Ana" });
+  const { post } = await page(t, a.folder);
+  const id = randomUUID(), body = { do: "say", text: "Ready" };
+  const answers = await Promise.all([post(body, id), post(body, id)]);
+  assert.ok(answers.every(answer => answer.ok));
+  const words = async () => (await a.read()).messages.map(message => message.text);
+  assert.deepEqual(await words(), ["Ready"]);
+  await a.act("say", { text: "Next" });
+  // The first board after "Ready" would hide the message that came later.
+  const again = await post(body, id, { "X-Runthrough-Retry": "1" });
+  assert.deepEqual(again.team.messages.map(message => message.text), ["Ready", "Next"]);
+  assert.equal((await post({ ...body, text: "Other words" }, id)).ok, false);
+  assert.equal((await post(body)).ok, true);
+  assert.deepEqual(await words(), ["Ready", "Next", "Ready"]);
+});
+
+test("a server that does not know the first send never assumes that it failed", async (t) => {
+  const { a } = await repo();
+  await a.act("join", { name: "Ana" });
+  const first = await page(t, a.folder), second = await page(t, a.folder);
+  const { serverId } = await first.get();
+  assert.ok(serverId);
+  const id = randomUUID(), body = { do: "say", text: "Once" };
+  const sender = { "X-Runthrough-Server": serverId };
+  assert.equal((await first.post(body, id, sender)).ok, true);
+  // A browser can repeat a request itself. The new server has no record of the old click.
+  assert.equal((await second.post(body, id, sender)).code, "UNKNOWN_ACTION");
+  // The page can also reload on the new server before a person presses Send again.
+  assert.equal((await second.post(body, id, { "X-Runthrough-Retry": "1" })).code, "UNKNOWN_ACTION");
+  assert.deepEqual((await a.read()).messages.map(message => message.text), ["Once"]);
 });

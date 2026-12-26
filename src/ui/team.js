@@ -32,7 +32,7 @@ let problem = "";     // Why the last check failed. The board stays as it was.
 let savedSinceCheck = false; // A change reached Git, but a fresh board did not reach the page.
 let isChecking = false;
 let asksAgain = false; // A person asked while a check was on its way. Its answer can be too old for them.
-let sending = 0;      // Actions that wait for an answer. A check then could show the team without them.
+const sending = new Set(); // Forms that wait for an answer. A check then could show the team without their changes.
 let turn = 0;         // An answer to an old question must not replace a newer one.
 let timer = null;
 let drawn = "";       // What the board shows now, so that it is built again only after a change.
@@ -56,11 +56,17 @@ let newFrom = null;    // Messages after this number have the mark "New". It sta
 
 // ---------- Asking the server ----------
 
-async function request(body, path = "/api/team") {
+async function request(body, path = "/api/team", action = {}) {
+  const headers = { "X-Runthrough-Project": project };
+  if (body) {
+    Object.assign(headers, { "Content-Type": "application/json", "X-Runthrough": "1", "X-Runthrough-Action": action.id });
+    if (view?.serverId) headers["X-Runthrough-Server"] = view.serverId;
+    if (action.retry) headers["X-Runthrough-Retry"] = "1";
+  }
   const response = await fetch(path, {
     signal: AbortSignal.timeout(WAIT_MS),
     cache: "no-store",
-    headers: { "X-Runthrough-Project": project, ...(body && { "Content-Type": "application/json", "X-Runthrough": "1" }) },
+    headers,
     ...(body && { method: "POST", body: JSON.stringify(body) }),
   }).catch(() => null);
   const answer = await response?.json().catch(() => null);
@@ -72,7 +78,7 @@ async function request(body, path = "/api/team") {
 async function check(now = false) {
   clearTimeout(timer);
   if (isChecking) asksAgain ||= now;
-  if (isChecking || sending || !isLive) return;
+  if (isChecking || sending.size || !isLive) return;
   isChecking = true;
   asksAgain = false;
   if (now) looked = {}; // The person comes back from the terminal, or presses the button.
@@ -87,7 +93,7 @@ async function check(now = false) {
 /** The next check: at once if a person waits for it. Otherwise later, and much later if nobody looks. */
 function plan() {
   clearTimeout(timer);
-  if (asksAgain && !isChecking && !sending) return check(true);
+  if (asksAgain && !isChecking && !sending.size) return check(true);
   timer = setTimeout(check, document.visibilityState === "visible" ? CHECK_MS : AWAY_MS);
 }
 
@@ -157,15 +163,17 @@ function tellNews(title, news) {
 
 /** Sends one action for a form, and shows a problem next to it. `ok` is true when it worked. */
 async function send(form, problemId, body) {
+  if (sending.has(form)) return { ok: false };
   const buttons = form.querySelectorAll("button"), place = document.activeElement;
   buttons.forEach((button) => { button.disabled = true; });
   $(problemId).hidden = true;
   turn++;
   const mine = turn;
-  sending++;
+  if (sending.size) asksAgain = true; // Neither answer alone has to include the other form's change.
+  sending.add(form);
   drawChecked();
-  const answer = await request(body);
-  sending--;
+  const answer = await request(body, "/api/team", { id: crypto.randomUUID() });
+  sending.delete(form);
   drawChecked();
   buttons.forEach((button) => { button.disabled = false; });
   if (document.activeElement === document.body && form.contains(place)) place.focus({ preventScroll: true }); // A button that is off loses the keyboard.
@@ -431,7 +439,7 @@ function whatNext() {
 
 function drawChecked() {
   if (!isLive) return;
-  $("team-check").disabled = sending > 0;
+  $("team-check").disabled = sending.size > 0;
   if (view) $("team-checked").textContent = isChecking ? "Checking…" : checked(view.checkedAt, Date.now());
   else $("team-checked").textContent = "";
   drawDue();
@@ -896,7 +904,7 @@ function connectForms() {
     // Safari ends a Japanese or Chinese word before this event. Then only the number 229 says that Enter was for the word.
     if (event.key !== "Enter" || event.shiftKey || event.isComposing || event.keyCode === 229 || matchMedia("(pointer: coarse)").matches) return;
     event.preventDefault();
-    if (!sending) $("say-form").requestSubmit();
+    if (!sending.has($("say-form"))) $("say-form").requestSubmit();
   });
   $("say-form").addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -905,9 +913,9 @@ function connectForms() {
     const to = $("say-to").value, about = taskIn(text, view.team.tasks), isDecision = to === DECISION;
     if (!(await send($("say-form"), "say-problem", { do: "say", text, task: about, ...(isDecision ? { decision: true } : { to }) })).ok) return;
     // The user may have written more in the meantime. Then these words and their receiver stay as they are on the screen.
-    if ($("say-text").value === text) {
+    if ($("say-text").value === text && $("say-to").value === to) {
       $("say-text").value = "";
-      if (isDecision && $("say-to").value === DECISION) $("say-to").value = ""; // The next message is mostly not one.
+      if (isDecision) $("say-to").value = ""; // The next message is mostly not one.
     }
     fitFields(); // An empty field is small again, also in an older browser.
     ["say-text", "say-to"].forEach(saveDraft);

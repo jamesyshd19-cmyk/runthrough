@@ -47,6 +47,7 @@ function teamServer({ team = null, me = "", merged = [], pushed, empty = false, 
         for await (const part of request) text += part;
         const body = JSON.parse(text);
         state.posts.push({ body, header: request.headers["x-runthrough"], type: request.headers["content-type"] });
+        (state.ids ??= []).push(request.headers["x-runthrough-action"]);
         await state.hold;
         try {
           if (state.problem) throw Error(state.problem);
@@ -609,6 +610,32 @@ scenario("a saved message with a failed refresh keeps the board and checks again
   assert.equal(await p.visible("#team-merge"), true);
   assert.equal(stale.state.posts.length, 1);
 }, stale.serve);
+
+const sending = teamServer({ team: exampleTeam(Date.now()), me: "Ana" });
+scenario("each click has its own number and one form cannot send twice at the same time", async open => {
+  const p = controls(await open());
+  await p.go(p.url);
+  await p.wait("#say-text");
+  let release;
+  sending.state.hold = new Promise(done => { release = done; });
+  await p.fill("#say-text", "Ready");
+  await p.fill("#say-to", "Ben");
+  await p.evaluate('const form = document.querySelector("#say-form"); form.requestSubmit(); form.requestSubmit()');
+  await until(() => sending.state.posts.length > 0, "No message");
+  await p.fill("#say-to", "");
+  release();
+  await see(p, "#say-status", /^Sent/);
+  assert.equal(sending.state.posts.length, 1);
+  assert.equal(sending.state.posts[0].body.to, "Ben");
+  // A change of receiver alone is a new draft. It must keep the words too.
+  assert.equal(await p.value("#say-to"), "");
+  assert.equal(await p.value("#say-text"), "Ready");
+  await p.click(/^Send$/);
+  await until(async () => await p.value("#say-text") === "", "Second message not sent");
+  assert.equal(sending.state.posts.length, 2);
+  for (const id of sending.state.ids) assert.match(id, /^[a-f0-9-]{36}$/);
+  assert.notEqual(sending.state.ids[0], sending.state.ids[1]);
+}, sending.serve);
 
 const slow = teamServer();
 scenario("a check during a slow save does not hide the answer of the save", async open => {

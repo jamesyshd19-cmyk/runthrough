@@ -11,6 +11,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { TeamError } from "../src/team.js";
 import { isPublic } from "./team/github.mjs";
+import { pageActions } from "./team/page-actions.mjs";
 import { openSession } from "./team/session.mjs";
 
 /** The first address to try. `PORT` can choose a different one. */
@@ -90,8 +91,9 @@ function serveTeam(folder, project) {
   let session;
   const prepare = () => { (session ??= openSession(folder)).view().catch(() => {}); }; // The page asks again, and then it hears the reason.
   const look = openLook(process.env.NODE_TEST_CONTEXT ? async () => null : isPublic); // A test asks nobody on the internet.
-  const withLook = (view) => ({ ok: true, ...view, isPublic: look(view.repository) });
-  const pageActions = ["join", "say", "hand", "release", "reopen", "remove", "due"];
+  const { serverId, run } = pageActions();
+  const withLook = (view) => ({ ok: true, ...view, serverId, isPublic: look(view.repository) });
+  const allowedActions = ["join", "say", "hand", "release", "reopen", "remove", "due"];
   async function answer(request, response) {
     const send = (status, value) => response.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }).end(JSON.stringify(value));
     const [path, words] = request.url.split("?");
@@ -108,13 +110,15 @@ function serveTeam(folder, project) {
       // Another website can make a browser send a simple request to this address, but not with this header.
       if (request.headers["x-runthrough"] !== "1" || !/^application\/json\b/.test(request.headers["content-type"] ?? "")) return send(403, { ok: false, problem: "Only the Runthrough page can do this." });
       const { do: action, ...values } = await readBody(request) ?? {};
-      if (!pageActions.includes(action)) throw new TeamError("The page cannot do this. Ask your AI.");
-      const team = await session.act(action, values);
+      if (!allowedActions.includes(action)) throw new TeamError("The page cannot do this. Ask your AI.");
+      const id = request.headers["x-runthrough-action"], server = request.headers["x-runthrough-server"];
+      const retry = request.headers["x-runthrough-retry"] === "1";
+      const team = await run({ id, server, retry }, { do: action, ...values }, () => session.act(action, values));
       // Git already has the change. If the next read fails, asking the person to try again can send a message twice.
       let board;
       try {
         // A message changes no branch, so a look of a moment ago is still good for the board after it.
-        board = withLook(await session.view(team, { maxAge: action === "say" ? 20_000 : 0 }));
+        board = withLook(await session.view(team, { maxAge: team && action === "say" ? 20_000 : 0 }));
       } catch (error) {
         if (!(error instanceof TeamError)) console.error(error);
         return send(200, { ok: true, saved: true, stale: true, problem: "Saved. Runthrough could not refresh the board." });
