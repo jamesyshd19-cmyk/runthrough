@@ -31,7 +31,7 @@ export function marble(index, mood = "awake") {
   return picture;
 }
 
-/** The large marble at the top looks at the mouse. styles.css holds the eyes still for people who want less motion. */
+/** The marble at the top looks at the mouse. styles.css holds the eyes still for people who want less motion. */
 export function followMouse() {
   addEventListener("pointermove", ({ pointerType, clientX, clientY }) => {
     if (pointerType !== "mouse") return;

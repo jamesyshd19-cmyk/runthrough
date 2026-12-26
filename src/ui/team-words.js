@@ -71,7 +71,7 @@ export function nextThing(view, now) {
   if (!team.tasks.length && isAlone && repositoryName(view.repository)) return { title: "Bring your team", hint: "The others are not here yet. Send them the invitation. When everyone is here, one person gives the plan to their AI.", act: "invite", button: "Copy the invitation" };
   if (!team.tasks.length) return { title: "Make the plan together", hint: `${isAlone ? "The others are not here yet. " : ""}When everyone is here, one person gives the plan to their AI.`, act: "plan", button: "Paste your plan" };
   const task = team.tasks.find((item) => item.id === next);
-  if (task?.state === "doing") return { title: task.title, hint: `${isLate(task, now) ? "This takes longer than planned. Push what works. Then go on, or ask a teammate for help." : "Your AI has this task."} Done when: ${task.done}`, act: "stopped", button: "My AI stopped" };
+  if (task?.state === "doing") return { title: task.title, hint: `${isLate(task, now) ? "This takes longer than planned. Push what works. Then go on, or ask a teammate for help. " : ""}Done when: ${task.done}`, act: "stopped", button: "My AI stopped" };
   if (task) return { title: `Next: ${task.title}`, hint: "You can start it now. Copy the words, and paste them into your AI.", act: "next", button: "Copy “Do my next task”" };
   if (isAllMerged(team, view.merged)) return { title: "Everything is in the main branch", hint: `Save your work first. Replace origin if your remote has another name. Run “${updateLine(view.main || "main")}”. Stop on any error. Try the whole project. Then one person writes the demo.`, act: "demo", button: "Go to the demo" };
   if (team.tasks.every((item) => item.state === "done")) {

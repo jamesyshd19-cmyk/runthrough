@@ -427,6 +427,11 @@ function drawTeam(team, hasTasks) {
   if (now === drawn && nowMessages === drawnMessages) return;
   if (now !== drawn) {
     $("team-progress").textContent = hasTasks ? progress(team) : "";
+    $("team-meter").hidden = !hasTasks;
+    if (hasTasks) {
+      $("team-meter").max = team.tasks.length;
+      $("team-meter").value = team.tasks.filter((task) => task.state === "done").length;
+    }
     drawBoard(view, openTaskDialog);
     drawMerge(view);
     drawPlan(view, openTaskDialog);
@@ -519,6 +524,11 @@ function fillSelect(select, options) {
 /** One sentence, one button, and the marble of this person. */
 function drawNow() {
   const { title, hint = "", act = "", button = "", to = "" } = whatNext();
+  const task = !problem && !savedSinceCheck && view?.team?.tasks.find(({ id }) => id === view.next);
+  $("team-context").textContent = !isLive ? `Example · ${view.me}’s view`
+    : task ? `${view.me} · ${task.id} · ${task.state === "doing" ? "In progress" : "Ready to start"}`
+    : view?.me || "";
+  $("top").classList.toggle("team-stale", Boolean(problem || savedSinceCheck));
   if ($("team-act").dataset.act !== act) $("team-copied").textContent = "";
   $("team-verdict").closest(".band-in").classList.toggle("is-loading", isLive && !view && !problem);
   $("team-verdict").textContent = title;
@@ -541,25 +551,28 @@ function drawNow() {
   const isIn = Boolean(team?.tasks.length) && isAllMerged(team, view.merged);
   $("top").classList.toggle("team-ready", isIn);
   const face = [team && view.me ? everyone(view).colours.get(view.me) : 0, isIn ? "happy" : team?.tasks.length && view.me ? moodOf(view, view.me) : "awake"];
-  if ($("team-face").dataset.now === String(face)) return; // It rolls in only when something changed.
+  if ($("team-face").dataset.now === String(face)) return;
   $("team-face").dataset.now = face;
   $("team-face").replaceChildren(marble(...face));
 }
 
 function whatNext() {
-  if (!isLive) return { title: `This is ${view.me}’s page`, hint: "An example: three friends build a plant alarm. Each lane is one person, and their AI does only the tasks in that lane." };
+  if (!isLive) return { title: "Ana is building the dry soil alert", hint: "Ben needs her alert before he can connect the sensor. Open a task to see the files and what counts as done." };
   if (savedSinceCheck) return { title: "Your change is saved", hint: "Check the board to see the latest work.", act: "check", button: "Check again" };
   if (problem && view) return { title: "This board may be out of date", hint: "Check again before you start or merge work.", act: "check", button: "Check again" };
   if (view) return nextThing(view, Date.now());
-  if (problem) return { title: "The board did not load", hint: "The reason is on the page.", act: "check", button: "Check again" };
+  if (problem) return { title: "The board did not load", hint: "", act: "check", button: "Check again" };
   return { title: "Build together", hint: "Reading the team’s board…" };
 }
 
 function drawChecked() {
   if (!isLive) return;
   $("team-check").disabled = sending.size > 0;
-  if (view) $("team-checked").textContent = isChecking ? "Checking…" : checked(view.checkedAt, Date.now());
-  else $("team-checked").textContent = "";
+  const stale = problem || savedSinceCheck;
+  $("team-line").classList.toggle("stale", Boolean(stale));
+  const last = view ? checked(view.checkedAt, Date.now()) : "";
+  $("team-checked").textContent = isChecking ? "Checking…" : stale ? `Refresh failed · ${last}` : last;
+  $("team-checked").title = view ? `Last successful check at ${new Date(view.checkedAt).toLocaleTimeString()}` : "";
   drawDue();
 }
 

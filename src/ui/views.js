@@ -7,9 +7,8 @@ const VIEWS = Object.keys(LABELS);
 const listeners = [];
 const projects = { team: "", demo: "" }; // Plan and Build are about the team's project. The other parts are about the demo plan.
 
-let home = "build"; // What an address without "#" shows. It is the demo when the page opened from the link of a demo plan.
-let asked = home;
-let shown = home;
+let asked = "build";
+let shown = "build";
 let hasTasks = true;
 
 const partOf = (name) => (["plan", "build"].includes(name) ? "team" : "demo");
@@ -69,9 +68,9 @@ function show(name) {
 
 function showFromAddress() {
   const address = location.hash.slice(1);
-  const name = ["start", "install"].includes(address) ? "build" : address;
-  if (name && !VIEWS.includes(name)) home = "demo"; // "#example", or a link with a whole demo plan.
-  show(VIEWS.includes(name) ? name : home);
+  // Back to the bare address must work even after opening a shared demo or #example.
+  const name = ["", "start", "install"].includes(address) ? "build" : address;
+  show(VIEWS.includes(name) ? name : "demo");
 }
 
 /** Opens a part, and moves the keyboard to one field in it. */
@@ -84,6 +83,11 @@ export function openView(name, focusId) {
 }
 
 export function connectViews() {
+  $("skip").addEventListener("click", (event) => {
+    event.preventDefault(); // The address already identifies the view.
+    $("workspace").focus({ preventScroll: true });
+    $("workspace").scrollIntoView({ block: "start" });
+  });
   window.addEventListener("hashchange", showFromAddress);
   window.addEventListener("popstate", showFromAddress);
   showFromAddress();

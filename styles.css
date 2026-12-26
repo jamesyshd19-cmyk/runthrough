@@ -1,5 +1,5 @@
 /*
- * A marble run: cream, ink, sun yellow, and one marble for each person.
+ * The same marble marks each person in the plan, the lanes and messages.
  * Order: colours, basics, the top, the lanes, the plan, messages, the demo, windows, the practice run, small screens, paper.
  */
 @font-face { font-family: Figtree; src: url("assets/figtree.woff2") format("woff2"); font-weight: 300 900; font-display: swap; }
@@ -10,14 +10,17 @@
 
 :root {
   color-scheme: light;
-  --ink: #1b1430;
-  --muted: #5f5770;
-  --cream: #fff7e6;
+  --ink: #1c2132;
+  --rule: #dfdfdc;
+  --paper: #fff;
+  --accent: #2444cf;
+  --muted: #565e6b;
+  --cream: #f7f7f4;
   --sun: #ffc83a;
   --mint: #a9e8c8;
   --soft: rgb(27 20 48 / .08);   /* Quiet buttons and boxes, on every colour */
   --softer: rgb(27 20 48 / .05);
-  --edge: #8b839c;               /* Borders of fields, 3:1 on white and cream */
+  --edge: #838894;               /* Borders of fields, 3:1 on white and cream */
   --bad: #b3210a;
   --good: #06633f;
   --blue: #2b3bff;
@@ -49,7 +52,7 @@
 [hidden] { display: none !important; }
 body { color: var(--ink); background: var(--cream); font: 500 1.0625rem/1.5 Figtree, Before, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
 ol, ul { list-style: none; }
-h1, h2, h3, h4 { font-weight: 800; line-height: 1.2; letter-spacing: -.02em; text-wrap: balance; overflow-wrap: anywhere; }
+h1, h2, h3, h4 { font-weight: 730; line-height: 1.2; letter-spacing: -.02em; text-wrap: balance; overflow-wrap: anywhere; }
 h2 { font-size: 1.75rem; letter-spacing: -.035em; line-height: 1.08; }
 h3 { font-size: 1.125rem; }
 h4 { font-size: 1.0625rem; }
@@ -62,7 +65,7 @@ code { font: var(--mono); overflow-wrap: anywhere; }
 button, input, textarea, select { font: inherit; color: inherit; }
 label { font-weight: 700; }
 label:has(+ :is(input, textarea, select)) { display: inline-block; margin-bottom: .3rem; }
-input, textarea, select { width: 100%; min-height: var(--control); padding: .5rem .9rem; background: #fff; border: 2px solid var(--edge); border-radius: 14px; }
+input, textarea, select { width: 100%; min-width: 0; min-height: var(--control); padding: .5rem .9rem; background: #fff; border: 1px solid var(--edge); border-radius: 9px; }
 :is(input, textarea, select):hover { border-color: var(--ink); }
 input:is([type="radio"], [type="checkbox"]) { flex: none; width: 1.35rem; height: 1.35rem; min-height: 0; accent-color: var(--ink); }
 select { appearance: none; padding-right: 2.4rem; background: #fff var(--open) right .8rem center / 1.1rem no-repeat; } /* The browser puts its arrow on the border. */
@@ -71,12 +74,12 @@ textarea { display: block; resize: vertical; }
 @supports not (field-sizing: content) { .grow { resize: vertical; } }
 ::placeholder { color: var(--muted); opacity: 1; }
 
-button, .button { display: inline-flex; align-items: center; justify-content: center; min-height: var(--control); padding: .4rem 1.2rem; font-size: 1rem; font-weight: 700; line-height: 1.2; text-align: center; text-decoration: none; background: var(--soft); border: 0; border-radius: 99px; cursor: pointer; transition: transform .25s var(--spring), background-color .15s; }
+button, .button { display: inline-flex; align-items: center; justify-content: center; min-height: var(--control); padding: .5rem 1rem; font-size: 1rem; font-weight: 660; line-height: 1.2; text-align: center; text-decoration: none; background: var(--soft); border: 0; border-radius: 9px; cursor: pointer; transition: background-color .15s, color .15s; }
 :is(button, .button):hover { background-color: rgb(27 20 48 / .15); }
-:is(button, .button):active { transform: scale(.96); }
+:is(button, .button):active { transform: translateY(1px); }
 button:disabled { opacity: .5; cursor: not-allowed; transform: none; }
-.primary { color: #fff; background: var(--ink); }
-.primary:hover { background-color: #3a2f5c; transform: translateY(-2px); }
+.primary { color: #fff; background: var(--accent); }
+.primary:hover { background-color: #1634ad; }
 .link { min-height: 1.5rem; padding: 0; background: none; text-decoration: underline 2px; text-underline-offset: .2em; border-radius: 4px; }
 .link:hover { background: none; }
 :focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
@@ -105,27 +108,44 @@ button:disabled { opacity: .5; cursor: not-allowed; transform: none; }
 
 /* ---------- The top ---------- */
 
-.top { display: flex; gap: 1rem; align-items: center; justify-content: space-between; padding: 1.1rem var(--side) 0; background: var(--sun); }
-.wordmark { font-size: 1.5rem; font-weight: 900; letter-spacing: -.05em; }
+.skip { position: fixed; z-index: 10; top: .5rem; left: var(--side); padding: .6rem 1rem; color: white; background: var(--ink); border-radius: 6px; transform: translateY(-150%); }
+.skip:focus { transform: none; }
+#workspace { scroll-margin-top: 1rem; }
+.glyph { flex: none; width: 1.15rem; height: 1.15rem; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
+.top { display: flex; gap: clamp(.75rem, 3.25vw, 3.25rem); align-items: center; min-height: 4rem; padding: 0 var(--side); background: var(--paper); border-bottom: 1px solid var(--rule); }
+.wordmark { font-size: 1.375rem; font-weight: 780; letter-spacing: -.04em; }
 .wordmark, .wordmark a { display: flex; gap: .55rem; align-items: center; text-decoration: none; }
+.wordmark a { justify-content: center; min-width: var(--control); min-height: var(--control); }
 .not-started { position: absolute; inset: 7rem var(--side) auto; animation: appear 0s 5s backwards; } /* Only if a file did not arrive in five seconds. */
 /* Until the script has run, these parts are not right yet. A slow computer would show them first, and then everything would jump. */
 .planner:has(> .not-started) :is(.band-in, .desk) { visibility: hidden; }
 noscript { visibility: visible; }
 .planner:has(noscript p) > .not-started { display: none; } /* Without JavaScript, the other message is the right one. */
 @keyframes appear { from { visibility: hidden; } }
-.wordmark img { width: 2.75rem; height: 2.75rem; }
-.views, .parts { display: flex; gap: .15rem; padding: .25rem; background: var(--soft); border-radius: 99px; }
-:is(.views, .parts) a { display: flex; gap: .4rem; align-items: center; min-height: var(--control); padding: 0 1.25rem; font-weight: 800; text-decoration: none; border-radius: 99px; }
-:is(.views, .parts) a:hover { background: var(--soft); }
-:is(.views, .parts) a[aria-current] { color: #fff; background: var(--ink); }
+.wordmark img { width: 2.25rem; height: 2.25rem; }
+.views, .parts { display: flex; gap: .25rem; }
+:is(.views, .parts) a { display: flex; gap: .45rem; align-items: center; justify-content: center; min-height: var(--control); padding: 0 1rem; color: var(--muted); font-size: 1rem; font-weight: 650; text-decoration: none; border-radius: 8px; }
+:is(.views, .parts) a:hover { color: var(--ink); background: var(--softer); }
+.views { align-self: stretch; }
+.views a { position: relative; border-radius: 0; }
+.views a[aria-current] { color: var(--accent); }
+.views a[aria-current]::after { position: absolute; inset: auto .5rem -1px; height: 3px; content: ""; background: currentColor; }
+.parts { padding: .25rem; background: var(--soft); border-radius: 10px; }
+.parts a[aria-current] { color: var(--ink); background: var(--paper); box-shadow: 0 1px 3px var(--soft); }
 
-.band { background: var(--sun); overflow: clip; }
-[data-part="team"] .team-ready, [data-part="demo"] .demo-ready, .planner[data-part="team"]:has(.team-ready) .top, .planner[data-part="demo"]:has(.demo-ready) .top { background: var(--mint); }
+/* Show the last successful check, even when the next one failed. */
+.team-line { display: grid; grid-template-columns: auto minmax(0, auto) auto; gap: 0 .85rem; align-items: center; min-width: 0; margin-left: auto; color: var(--muted); font-size: .9rem; font-variant-numeric: tabular-nums; }
+#team-left { color: var(--ink); font-weight: 650; }
+#team-left:empty + #team-checked { grid-column: span 2; }
+#team-checked { line-height: 1.3; overflow-wrap: anywhere; text-wrap: balance; }
+.team-line.stale #team-checked { color: var(--bad); font-weight: 650; }
+#team-check { gap: .4rem; min-width: var(--control); padding-inline: .55rem; color: var(--accent); font-size: .9375rem; white-space: nowrap; background: transparent; }
+#team-check:hover { background: #eef1ff; }
+
+.band { overflow: clip; }
+[data-part="demo"] .demo-ready { background: #e8f7ee; }
 .band-in { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) clamp(9rem, 21vw, 19rem); column-gap: 2rem; align-items: center; padding: 1.75rem var(--side) 2.5rem; }
-/* The board comes in a moment. It gets its space now, so that nothing jumps then. */
-[data-part="team"] .band-in.is-loading { grid-template-rows: var(--control) 1fr; min-height: 18.5rem; }
-.now.for-team { align-self: start; } /* The sentence stays at the same place, with much or little text. */
+/* Leave the board hidden until the project and next step are known. */
 [data-part="team"]:has(.is-loading) .desk { visibility: hidden; }
 .band-top { display: flex; grid-column: 1 / -1; gap: 1.5rem; align-items: baseline; }
 .about { display: flex; flex: 1; flex-wrap: wrap; gap: .1rem .9rem; align-items: baseline; min-width: 0; font-weight: 600; }
@@ -144,20 +164,49 @@ input.project:is(:hover, :focus, :placeholder-shown) { border-color: var(--ink);
 .now .primary { min-height: 3.4rem; padding-inline: 1.7rem; font-size: 1.125rem; }
 .now .actions > :not(.primary) { min-height: 3.4rem; }
 #keep-runs { text-wrap: balance; } /* On a phone, each of its two sentences gets a line. */
-#team-copied:not(:empty) { margin-top: .8rem; font-weight: 700; }
 .lead { max-width: 40em; font-size: 1.125rem; overflow-wrap: anywhere; }
 
-/* The marble stands on the edge of the page below it. */
-.face { grid-column: 2; align-self: end; justify-self: end; margin-bottom: -2.5rem; }
-#team-unread { background: var(--cream); }
-.actions:has(#team-unread[hidden]) #team-act[data-act="stopped"] { margin-left: 0; }
-#team-act[data-act="stopped"] { padding-inline: 0; margin-left: .4rem; background: none; text-decoration: underline 2px; text-underline-offset: .2em; }
+/* Project name, actual completion and the next step share one compact space. */
+[data-part="team"] .band-in { grid-template-columns: minmax(0, 1fr); gap: .875rem; padding-block: 1.25rem 0; }
+[data-part="team"] .band-top { align-items: center; gap: .8rem 1.5rem; }
+.about.for-team { align-items: center; gap: .35rem 1.25rem; }
+#team-name { font-size: clamp(1.375rem, 2.4vw, 2rem); font-weight: 740; line-height: 1.16; }
+.completion { display: flex; flex-wrap: wrap; gap: .65rem; align-items: center; color: var(--muted); font-size: .9375rem; font-variant-numeric: tabular-nums; }
+.completion:has(#team-meter[hidden]) { display: none; }
+#team-meter { width: 5rem; height: .375rem; overflow: hidden; appearance: none; background: #dedfe4; border: 0; border-radius: 3px; }
+#team-meter::-webkit-progress-bar { background: none; }
+#team-meter::-webkit-progress-value { background: var(--accent); }
+#team-meter::-moz-progress-bar { background: var(--accent); }
+.team-ready #team-meter { --accent: var(--good); }
+#team-tools button { gap: .45rem; padding-inline: .85rem; background: var(--paper); border: 1px solid #cbd0d7; }
+#team-tools button:hover { border-color: var(--ink); }
+.now.for-team { display: flex; flex-wrap: wrap; gap: .65rem 1.25rem; align-items: center; padding: 1rem 1.25rem; background: var(--paper); border: 1px solid var(--rule); border-left: 4px solid var(--sun); border-radius: 12px; }
+.team-ready .now.for-team { border-left-color: var(--good); }
+.team-stale .now.for-team { background: #fff6f2; border-left-color: var(--bad); }
+.next-info { display: grid; flex: 1 1 22rem; grid-template-columns: auto minmax(0, 1fr); gap: .875rem; min-width: 0; }
+#team-face { align-self: start; padding-top: .2rem; }
+#team-face .marble { width: 2.25rem; }
+#team-context { margin-bottom: .18rem; color: var(--muted); font-size: .875rem; font-weight: 630; line-height: 1.35; overflow-wrap: anywhere; }
+#team-verdict { max-width: none; font-size: clamp(1.25rem, 1.65vw, 1.5rem); font-weight: 720; line-height: 1.21; letter-spacing: -.025em; text-wrap: pretty; }
+#team-hint { max-width: 65ch; margin-top: .25rem; color: var(--muted); font-size: 1rem; line-height: 1.42; }
+:is(#team-context, #team-hint):empty { display: none; }
+.now.for-team .actions { align-items: center; gap: .5rem; max-width: 100%; margin: 0; }
+.now.for-team .actions button { gap: .5rem; min-height: var(--control); font-size: 1rem; overflow-wrap: anywhere; }
+.now.for-team .primary { padding-inline: 1rem; }
+#team-act[data-act="stopped"] { color: var(--muted); background: transparent; border: 1px solid #cbd0d7; }
+#team-act[data-act="stopped"]:hover { color: var(--ink); border-color: currentColor; }
+#team-unread { color: var(--accent); background: #edf1ff; }
+#team-copied:not(:empty) { flex-basis: 100%; margin: 0; overflow-wrap: anywhere; }
+[data-part="team"] .desk { padding-top: 1.25rem; }
+
+/* Demo has its own progress marker. */
+#demo-face { grid-column: 2; align-self: end; justify-self: end; margin-bottom: -2.5rem; }
 /* Questions and Submission have a title of their own. */
 :is([data-view="questions"], [data-view="submission"]) .band-in > :is(.now, .face, .check-list) { display: none; }
 /* When the page offers a whole demo, that is the one thing to start with. A person can still write in the fields. */
 .planner:has(#team-demo:not([hidden]) #team-demo-keep[hidden]) :is(.for-demo .actions, .check-list, .starters), .band-in:has(#show-example:not([hidden])) .check-list { display: none; }
 .planner:has(#team-demo:not([hidden])) :is(#fix, #start-run) { color: var(--ink); background: var(--soft); }
-.face .marble { width: clamp(8.5rem, 16vw, 14rem); animation: roll-in .9s cubic-bezier(.2, .9, .3, 1.1); }
+#demo-face .marble { width: clamp(5rem, 10vw, 8rem); }
 .face .pupils { transition: transform .15s ease-out; } /* It starts fast, because each move of the mouse starts it again. */
 @keyframes roll-in { from { transform: translateX(var(--from, 60vw)) rotate(calc(var(--turn, 1) * 1.4turn)); } }
 
@@ -250,7 +299,6 @@ footer { display: flex; flex-wrap: wrap; gap: .5rem 2rem; align-items: baseline;
 #team-alone { margin-top: 1.5rem; }
 #team-alone:empty { display: none; }
 
-.team-line { display: flex; flex-wrap: wrap; gap: 0 .5rem; align-items: baseline; margin-top: -1.25rem; color: var(--muted); font-size: .9375rem; font-variant-numeric: tabular-nums; }
 .merge-list { display: grid; gap: .6rem; margin-top: 1rem; counter-reset: merge; }
 .merge-list li { display: flex; flex-wrap: wrap; gap: .5rem .9rem; align-items: center; padding: .75rem .9rem; background: #fff; border-radius: 1.9rem; counter-increment: merge; }
 .merge-list li::before { min-width: 1.2em; font-size: 1.375rem; font-weight: 900; text-align: center; content: counter(merge); }
@@ -283,7 +331,6 @@ footer { display: flex; flex-wrap: wrap; gap: .5rem 2rem; align-items: baseline;
 #due-conflict { padding: .875rem 1rem; border-radius: 1rem; background: var(--soft); }
 #due-current { font-weight: 700; }
 #due-problem { margin-block-start: .6rem; }
-.team-line > b { color: var(--ink); }
 summary { width: fit-content; min-height: var(--control); padding-block: calc((var(--control) - 1.5em) / 2); font-weight: 700; cursor: pointer; }
 
 .join { display: grid; grid-template-columns: 1fr 1fr auto; gap: .75rem; align-items: end; max-width: 46rem; margin-top: .9rem; }
@@ -600,7 +647,18 @@ dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after {
 
 /* ---------- Small screens ---------- */
 
+@media (max-width: 67rem) {
+  .top { gap: 1.25rem; }
+  .views a { padding-inline: .75rem; }
+  .team-line { gap: 0 .4rem; }
+  #team-check { padding-inline: .35rem; font-size: .875rem; }
+}
+
 @media (max-width: 60rem) {
+  .views .glyph { display: none; }
+  .team-line { font-size: .875rem; }
+  .completion { gap: .5rem; }
+  #team-meter { width: 3.25rem; }
   .check-list { margin-top: .6rem; }
   .tasks:has(> :nth-child(2)) { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); border-radius: 3.1rem 0 0 3.1rem; }
   /* The name is above its lane, so that it never breaks. */
@@ -613,15 +671,31 @@ dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after {
   .board { grid-template-columns: minmax(0, 1fr) 4.75rem; }
 }
 
+@media (max-width: 51rem) {
+  .top { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 1rem; min-height: 0; }
+  .wordmark { min-height: 3.5rem; }
+  .views { justify-self: end; }
+  .team-line { grid-column: 1 / -1; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0 .8rem; width: 100%; margin: 0; border-top: 1px solid var(--rule); }
+  .now.for-team { padding: .875rem 1rem; }
+}
 @media (max-width: 44rem) {
-  .top { padding-top: .75rem; }
+  [data-part="team"] .band-in { gap: .725rem; padding-block: .875rem 0; }
+  [data-part="team"] .band-top { display: flex; flex-wrap: wrap; gap: .35rem .75rem; }
+  .about.for-team { flex: 1 1 10rem; padding: 0; }
+  #team-tools { gap: .35rem; margin-top: 0; }
+  #team-tools button { gap: .35rem; padding-inline: .65rem; font-size: .9375rem; text-decoration: none; }
+  .now.for-team { padding: .8rem .9rem; }
+  .now.for-team .actions { flex-grow: 1; }
+  .next-info { gap: .7rem; }
+  #team-face .marble { width: 1.875rem; }
+  #team-hint { font-size: .9375rem; }
+  [data-part="team"] .desk { padding-top: .875rem; }
   :is(.views, .parts) a { padding-inline: 1rem; }
   .parts { width: 100%; }
   .parts a { flex: 1; justify-content: center; padding-inline: .7rem; font-size: .9375rem; }
   .count { display: none; }
 
   .band-in { grid-template-columns: minmax(0, 1fr); padding-block: 1.1rem 1.5rem; }
-  [data-part="team"] .band-in.is-loading { grid-template-rows: auto 1fr; min-height: 23.75rem; }
   .band-top { display: contents; }
   .tools { order: 5; flex-wrap: wrap; gap: 0 1.25rem; margin-top: .5rem; }
   .tools button { padding-inline: 0; background: none; text-decoration: underline 2px; text-underline-offset: .2em; }
@@ -629,8 +703,8 @@ dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after {
   .proof span { flex-basis: 100%; } /* The two times stay a pair. */
   .now h2 { font-size: clamp(2.1rem, 10.5vw, 2.9rem); }
   .now .actions button { flex: 1 1 auto; }
-  .face, #demo-face { position: absolute; top: .6rem; right: var(--side); grid-area: auto; margin: 0; }
-  .face .marble { width: 3.25rem; }
+  #demo-face { position: absolute; top: .6rem; right: var(--side); grid-area: auto; margin: 0; }
+  #demo-face .marble { width: 3.25rem; }
   .about { padding-right: 4rem; }
   .desk { padding-top: 1.25rem; }
 
@@ -681,7 +755,7 @@ dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after {
     .row > :is(.question-owner, .item-owner):not(:has(:placeholder-shown)) > label { position: absolute; width: 1px; height: 1px; padding: 0; clip-path: inset(50%); }
     .row > :is(.question-owner, .item-owner):not(:has(:placeholder-shown)) > input { padding-left: 1rem; }
   }
-  :is(.team-line, footer) .link { min-height: var(--control); margin-block: -.75rem; } /* Easy to press, and nothing moves. */
+  footer .link { min-height: var(--control); margin-block: -.75rem; } /* Easy to press, and nothing moves. */
   footer { padding-bottom: 5rem; } /* A message stands at the bottom. At the end of the page, it must not cover the button. */
   /* Below the number, so they do not make the step longer. */
   .step .row-buttons { flex-direction: column; grid-row: 2 / 5; grid-column: 1; }
@@ -779,6 +853,23 @@ dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after {
   .stage-next { margin-bottom: .4rem; font-size: 1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .stage-actions :is(button, .stage-primary, #full-screen) { flex: none; min-height: 2.75rem; min-width: 0; padding: .4rem .75rem; font-size: 1rem; }
   .keys { display: none; }
+}
+
+@media (max-width: 28rem) {
+  .views { justify-self: stretch; gap: 0; }
+  .views a { flex: 1; padding-inline: .25rem; }
+  .team-line { gap: 0 .5rem; }
+  #team-check { padding-inline: 0; }
+  .about.for-team { gap: .15rem .8rem; }
+  .completion { font-size: .875rem; }
+  #team-tools button { min-width: var(--control); padding-inline: .5rem; }
+  #team-tools .tool-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  #team-tools .glyph { width: 1.25rem; height: 1.25rem; }
+  .now.for-team .actions button { padding-inline: .55rem; font-size: .9375rem; }
+}
+
+@media (max-width: 22.5rem) {
+  #team-check .glyph { display: none; }
 }
 
 /* A very large zoom: nothing fits next to the buttons, so the whole run scrolls. */

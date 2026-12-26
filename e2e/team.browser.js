@@ -96,12 +96,15 @@ scenario("the public website opens on an example team, asks no server and shows 
   await p.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 800, deviceScaleFactor: 1, mobile: false }); // The task of Ana is in the left column.
   await p.go(p.url);
   await p.wait("#team-build");
-  assert.equal(await p.text("#team-verdict"), "This is Ana’s page");
-  assert.match(await p.text("#team-hint"), /^An example: three friends build a plant alarm\. Each lane is one person/);
+  assert.equal(await p.text("#team-context"), "Example · Ana’s view");
+  assert.equal(await p.text("#team-verdict"), "Ana is building the dry soil alert");
+  assert.match(await p.text("#team-hint"), /^Ben needs her alert before he can connect the sensor/);
   assert.equal(await p.evaluate("document.title"), "Build · Plant Pal (example) · Runthrough");
   assert.equal(await p.evaluate('document.querySelector("#wordmark a").href'), p.url); // One folder up. This test has the page at the top.
   assert.deepEqual(await people(p), ["Ana You", "Ben", "Chloe"]);
   assert.match(await p.text("#team-progress"), /1 of 5 tasks done/);
+  assert.equal(await p.evaluate('document.querySelector("#team-meter").position'), .2);
+  assert.equal(await p.visible("#team-check"), false);
   assert.match(await task(p, "T1"), /Done and merged/);
   assert.match(await task(p, "T2"), /Working for 1 h 10 min/);
   assert.match(await task(p, "T4"), /Waits for T2/);
@@ -144,6 +147,30 @@ scenario("the addresses of the other parts, and of the example demo, work as bef
   assert.equal(await p.visible("#view-demo"), true);
   assert.equal(await p.visible("#view-build"), false);
 });
+
+scenario("Back returns from the example demo to Build and the skip link keeps the address", async open => {
+  const p = controls(await open(watchFetch));
+  await p.go(p.url);
+  await p.wait("#team-build");
+  await p.key("Tab");
+  assert.equal(await p.evaluate("document.activeElement.id"), "skip");
+  const steps = await p.evaluate("history.length");
+  await p.key("Enter");
+  await until(() => p.evaluate('document.activeElement.id === "workspace"'), "The keyboard did not reach the workspace");
+  assert.deepEqual(await p.evaluate("[location.hash, history.length]"), ["", steps]);
+  await p.key("Tab");
+  assert.equal(await p.evaluate('document.activeElement.closest("main")?.id'), "workspace");
+
+  await p.evaluate('location.hash = "#example"');
+  await until(() => p.evaluate('location.hash === "#demo"'), "The demo did not replace its link");
+  await p.wait("#view-demo");
+  await p.evaluate("history.back()");
+  await p.wait("#view-build");
+  assert.deepEqual(await p.evaluate('[location.hash, document.querySelector(".views a[aria-current]").hash]'), ["", "#build"]);
+  await p.evaluate("history.forward()");
+  await p.wait("#view-demo");
+  assert.equal(await p.evaluate("window.requests"), 0);
+}, teamServer({ website: true }).serve);
 
 const starting = teamServer({ website: true });
 scenario("the address #start opens the setup on the website, and reload and Back behave well", async open => {
@@ -263,9 +290,10 @@ scenario("on a phone, the website explains the example before the task of Ana", 
   for (const width of [320, 390, 768, 1024, 1440]) {
     await p.send("Emulation.setDeviceMetricsOverride", { width, height: 800, deviceScaleFactor: 1, mobile: false });
     assert.equal(await p.evaluate("document.documentElement.scrollWidth"), width);
-    assert.match(await p.text("#team-hint"), /^An example: three friends/);
-    assert.ok(await p.evaluate('document.querySelector("#team-hint").getBoundingClientRect().top < 400'), width);
-    if (width < 960) assert.ok(await p.evaluate('document.querySelector("#wordmark a").getBoundingClientRect().height') >= 44, width);
+    assert.match(await p.text("#team-context"), /^Example · Ana/);
+    assert.match(await p.text("#team-hint"), /^Ben needs her alert/);
+    assert.ok(await p.evaluate('document.querySelector("#team-hint").getBoundingClientRect().top < 400'), `Example at ${width}px`);
+    if (width < 960) assert.ok(await p.evaluate('Math.min(...["height", "width"].map(dim => document.querySelector("#wordmark a").getBoundingClientRect()[dim]))') >= 44, `Home link at ${width}px`);
   }
 }, pocket.serve);
 
@@ -428,7 +456,7 @@ scenario("the board has your row first, and only a person can hand over or put b
   await p.wait("#team-build");
   assert.deepEqual(await people(p), ["Chloe You", "Ana", "Ben"]);
   assert.equal(await p.visible("#team-again"), false); // Work has started, so there is no new plan.
-  // The large marble looks at the mouse, but not for people who want less motion.
+  // The team marble looks at the mouse, but not for people who want less motion.
   const eyes = () => p.evaluate('getComputedStyle(document.querySelector("#team-face .pupils")).transform');
   await p.evaluate('dispatchEvent(new PointerEvent("pointermove", { pointerType: "mouse", clientX: 0, clientY: 0 }))');
   await until(async () => await eyes() !== "none", "The marble does not look");
@@ -585,6 +613,22 @@ scenario("a failed check keeps the last board and says so, and the page asks aga
   assert.equal(await p.visible("#team-problem"), false);
 }, weak.serve);
 
+scenario("the project and manual check fit on screen, with the exact time of the last check", async open => {
+  const p = controls(await open());
+  await p.go(p.url);
+  await p.wait("#team-build");
+  await see(p, "#team-checked", /Checked/);
+  for (const [width, height] of [[320, 568], [390, 844], [667, 375], [900, 650], [1100, 720], [1440, 900]]) {
+    await p.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+    const fits = await p.evaluate(`["#team-name", "#team-checked", "#team-check"].every(id => {
+      const { top, right, bottom, left, width, height } = document.querySelector(id).getBoundingClientRect();
+      return top >= 0 && left >= 0 && bottom <= innerHeight && right <= innerWidth && (id !== "#team-check" || (width >= 44 && height >= 44));
+    })`);
+    assert.equal(fits, true, `${width} by ${height}`);
+  }
+  assert.ok(await p.evaluate('document.querySelector("#team-checked").title.startsWith("Last successful check")'));
+}, teamServer({ team: exampleTeam(Date.now()), me: "Ana" }).serve);
+
 const stale = teamServer({ team: exampleTeam(Date.now()), me: "Ana" });
 scenario("a saved message with a failed refresh keeps the board and checks again without sending twice", async open => {
   stale.state.team.tasks.find(task => task.id === "T1").commit = "a".repeat(40);
@@ -601,6 +645,8 @@ scenario("a saved message with a failed refresh keeps the board and checks again
   await p.click(/^Send$/);
   await see(p, "#say-status", /^Sent/);
   await see(p, "#team-problem", /saved.*GitHub did not answer/i);
+  await see(p, "#team-checked", /^Refresh failed · Checked/);
+  assert.doesNotMatch(await p.text("#team-context"), /In progress|Ready to start/);
   assert.ok(stale.state.gets > before && stale.state.isNow);
   assert.equal(await p.value("#say-text"), "");
   assert.equal(await p.visible("#say-problem"), false);
@@ -610,6 +656,7 @@ scenario("a saved message with a failed refresh keeps the board and checks again
   stale.state.problem = "";
   await p.click("#team-check");
   await see(p, "#messages", /The demo is ready/);
+  await see(p, "#team-checked", /^Checked/);
   assert.equal(await p.visible("#team-problem"), false);
   assert.equal(await p.visible("#team-merge"), true);
   assert.equal(stale.state.posts.length, 1);

@@ -7,7 +7,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="description" content="Plan, build and practise a hackathon project with your team.">
   <meta name="color-scheme" content="light">
-  <meta name="theme-color" content="#ffc83a">
+  <meta name="theme-color" content="#fbfaf7">
   <title>Runthrough</title>
   <link rel="icon" href="assets/icon.svg">
   <link rel="manifest" href="assets/app.webmanifest">
@@ -20,22 +20,24 @@
   <div id="planner" class="planner" data-view="build" data-part="team">
     <p id="not-started" class="notice not-started">Runthrough is still loading. If nothing happens in a minute, reload the page.</p>
 
+    <a class="skip" href="#workspace" id="skip">Skip to workspace</a>
     <header class="top">
       <h1 id="wordmark" class="wordmark"><img src="assets/mark.svg" alt="" width="40" height="40"><span>Runthrough</span></h1>
       <nav class="views" aria-label="Parts of Runthrough">
-        <a href="#plan">Plan</a>
-        <a href="#build">Build</a>
-        <a href="#demo">Demo</a>
+        <a href="#plan"><svg class="glyph" aria-hidden="true" viewBox="0 0 20 20"><rect x="4" y="3.5" width="12" height="14" rx="2"/><path d="M7.5 2.5h5v2h-5zM7.5 9h5m-5 4H11"/></svg>Plan</a>
+        <a href="#build"><svg class="glyph" aria-hidden="true" viewBox="0 0 20 20"><path d="M3 3.5h3v13H3zM8.5 3.5h3v9h-3zM14 3.5h3v6h-3z"/></svg>Build</a>
+        <a href="#demo"><svg class="glyph" aria-hidden="true" viewBox="0 0 20 20"><rect x="2" y="3.5" width="16" height="11" rx="2"/><path d="m8.5 6.5 4 2.5-4 2.5zM10 15v2.5m-3 0h6"/></svg>Demo</a>
       </nav>
+      <p id="team-line" class="team-line for-team" hidden><b id="team-left"></b> <span id="team-checked"></span> <button type="button" id="team-check" title="Check now" aria-describedby="team-checked"><svg class="glyph" aria-hidden="true" viewBox="0 0 20 20"><path d="M17 3v5h-5M3 17v-5h5M4 7a6.5 6.5 0 0 1 11-1l2 2M3 12l2 2a6.5 6.5 0 0 0 11-1"/></svg><span>Check now</span></button></p>
     </header>
 
-    <!-- What to do next: one sentence and one button. It turns green when everything is in one project, or when the demo is ready. -->
+    <!-- The project and the next step for the person using this board. -->
     <section id="top" class="band" aria-label="What to do next">
       <div class="band-in">
         <div class="band-top">
           <div class="about for-team">
-            <p id="team-name" class="project"></p>
-            <p id="team-progress"></p>
+            <h2 id="team-name" class="project"></h2>
+            <div class="completion"><progress id="team-meter" aria-labelledby="team-progress" hidden></progress><p id="team-progress"></p></div>
           </div>
           <div class="about for-demo">
             <label class="visually-hidden" for="name">Project name</label>
@@ -49,8 +51,8 @@
             <a href="#submission">Submission <span id="submission-count" class="count"></span></a>
           </nav>
           <div id="team-tools" class="tools for-team" hidden>
-            <button type="button" id="team-invite">Invite</button>
-            <button type="button" id="team-connect">Connect your AI</button>
+            <button type="button" id="team-invite" title="Invite"><svg class="glyph" aria-hidden="true" viewBox="0 0 20 20"><circle cx="7.5" cy="6.5" r="3"/><path d="M2 16.5v-1a4 4 0 0 1 4-4h3a4 4 0 0 1 4 4v1m2.5-11v5M13 8h5"/></svg><span class="tool-text">Invite</span></button>
+            <button type="button" id="team-connect" title="Connect your AI"><svg class="glyph" aria-hidden="true" viewBox="0 0 20 20"><rect x="2" y="3" width="16" height="14" rx="2"/><path d="m5.5 7 3 3-3 3m5.5 0h3.5"/></svg><span class="tool-text">Connect your AI</span></button>
           </div>
           <div class="tools for-demo">
             <button type="button" id="ask-ai">Use your AI</button>
@@ -59,11 +61,17 @@
           </div>
         </div>
         <div class="now for-team">
-          <h2 id="team-verdict" tabindex="-1"></h2>
-          <p id="team-hint" class="lead"></p>
+          <div class="next-info">
+            <div id="team-face" class="face" aria-hidden="true"></div>
+            <div>
+              <p id="team-context"></p>
+              <h2 id="team-verdict" tabindex="-1"></h2>
+              <p id="team-hint" class="lead"></p>
+            </div>
+          </div>
           <div class="actions">
             <button type="button" id="team-act" hidden></button>
-            <button type="button" id="team-use" class="primary" hidden>Use it with your team</button>
+            <button type="button" id="team-use" class="primary" hidden>Start a team<svg class="glyph" aria-hidden="true" viewBox="0 0 20 20"><path d="M3 10h14m-6-6 6 6-6 6"/></svg></button>
             <button type="button" id="team-unread" hidden></button>
             <button type="button" id="team-bell" class="link" hidden>Tell me when I can start</button>
           </div>
@@ -82,7 +90,6 @@
             <button type="button" id="keep-runs" hidden>Only fixed the wording? Keep your earlier runs</button>
           </div>
         </div>
-        <div id="team-face" class="face for-team" aria-hidden="true"></div>
         <div id="demo-face" class="face for-demo" aria-hidden="true"></div>
         <details class="check-list for-demo">
           <summary id="next-count"></summary>
@@ -94,7 +101,7 @@
     <div class="desk">
       <noscript><p class="notice">Runthrough needs JavaScript. Turn it on and reload the page.</p></noscript>
 
-      <main>
+      <main id="workspace" tabindex="-1">
         <p id="team-problem" class="notice for-team" role="status" hidden></p>
         <p id="team-empty" class="notice for-team" role="status" hidden><b>The repository on GitHub has no files yet.</b> One person adds a README on GitHub, or pushes a first commit. Before that, nobody can start a task.</p>
 
@@ -215,8 +222,6 @@
             <p id="team-alone" class="hint"></p>
           </section>
         </div>
-
-        <p id="team-line" class="team-line for-team" hidden><b id="team-left"></b> <span id="team-checked"></span> <button type="button" id="team-check" class="link">Check now</button></p>
 
         <section id="team-messages" class="for-team" aria-labelledby="messages-heading" hidden>
           <h2 id="messages-heading" tabindex="-1">Messages</h2>

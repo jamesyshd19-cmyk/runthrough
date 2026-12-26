@@ -1130,7 +1130,7 @@ test("a task that takes much longer than planned gets other words, and never an 
   assert.deepEqual(taskState({ team }, one, at(40)), { kind: "doing", text: "Working for 40 min" });
   const next = (minutes) => nextThing({ team, me: "Ana", next: "T1" }, at(minutes));
   assert.equal(next(150).hint, "This takes longer than planned. Push what works. Then go on, or ask a teammate for help. Done when: It runs.");
-  assert.equal(next(40).hint, "Your AI has this task. Done when: It runs.");
+  assert.equal(next(40).hint, "Done when: It runs.");
   assert.equal(next(150).button, next(40).button);
 });
 
