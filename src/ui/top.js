@@ -4,7 +4,7 @@ import { checkReadiness, goodRunStreak, isFullRun, runsToKeep } from "../readine
 import { $, make, makeButton } from "./dom.js";
 import { examplePlan } from "../starters.js";
 import { app, decideWithUndo, onDraw } from "./state.js";
-import { isNewVisitor } from "./demo.js";
+import { isNewVisitor, timeLimitStep } from "./demo.js";
 import { marble } from "./marble.js";
 import { runsHeading } from "./practice.js";
 import { openView } from "./views.js";
@@ -26,7 +26,7 @@ function goToCheck(id) {
   const targets = {
     moment: ["demo", "moment"],
     steps: ["demo", untitled ? `title-${untitled.id}` : `owner-${(unowned ?? steps[0]).id}`],
-    time: ["demo", `seconds-${steps[0].id}`],
+    time: ["demo", `seconds-${steps[timeLimitStep(app.plan)].id}`],
     backup: ["demo", backup.trigger.trim() && !backup.action.trim() ? "backup-action" : "backup-trigger"],
     drill: ["practice", runsHeading()],
     runs: ["practice", runsHeading()],

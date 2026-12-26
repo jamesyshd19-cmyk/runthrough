@@ -355,6 +355,41 @@ scenario("times read as people write them, and a wrong time says why", async ope
   assert.match(await p.text("#message-text"), /“soon” is not a time/);
 });
 
+scenario("a demo over the limit goes to the first step that ends late", async open => {
+  const p = controls(await open());
+  await p.fill("#limit", "1");
+  await p.click("#add-step");
+  await p.click("#add-step");
+  const times = await p.evaluate('[...document.querySelectorAll(".step-seconds input")].map(input => input.id)');
+  assert.equal(await p.text("#review-time"), "Review step 3"); // Steps one and two fit exactly.
+  await p.click("#review-time");
+  assert.equal(await p.evaluate("document.activeElement.id"), times[2]);
+  await p.fill("#" + times[0], "45");
+  await p.evaluate("document.activeElement.blur()");
+  await p.click("#review-time");
+  assert.equal(await p.evaluate("document.activeElement.id"), times[1]);
+  await p.fill("#limit", "2");
+  await p.evaluate("document.activeElement.blur()");
+  assert.equal(await p.visible("#review-time"), false);
+});
+
+scenario("moving a step keeps it visible, then Delete offers Undo without editing another title", async open => {
+  const p = controls(await open());
+  await p.send("Emulation.setDeviceMetricsOverride", { width: 320, height: 568, deviceScaleFactor: 1, mobile: true });
+  await p.click(/example/i);
+  const titles = () => p.evaluate('[...document.querySelectorAll(".step-title textarea")].map(field => field.value)');
+  const before = await titles();
+  await p.click('[aria-label="Move step 1 down"]');
+  assert.equal(await p.evaluate("document.activeElement.closest('.step').getAttribute('aria-label')"), "Step 2");
+  assert.equal(await p.evaluate("((r) => r.top >= 0 && r.bottom <= innerHeight)(document.activeElement.getBoundingClientRect())"), true);
+  await p.click('[aria-label="Delete step 2"]');
+  assert.equal(await p.evaluate("document.activeElement.id"), "undo");
+  await p.key("x");
+  assert.equal(await p.visible("#undo"), true);
+  await p.key("Enter");
+  assert.deepEqual(await titles(), [before[1], before[0], ...before.slice(2)]);
+});
+
 scenario("speaker notes announce the limit once per crossing below 50 characters", async open => {
   const p = controls(await open());
   await p.click(".step-notes button");

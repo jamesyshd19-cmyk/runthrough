@@ -79,9 +79,14 @@
           <p id="team-news" class="visually-hidden" role="status"></p>
         </div>
         <div class="now for-demo">
-          <h2 id="verdict"></h2>
-          <p id="start-hint" class="lead"></p>
-          <p id="proof" class="proof" hidden></p>
+          <div class="next-info">
+            <div id="demo-face" class="face" aria-hidden="true"></div>
+            <div>
+              <h2 id="verdict"></h2>
+              <p id="start-hint" class="lead"></p>
+              <p id="proof" class="proof" hidden></p>
+            </div>
+          </div>
           <div class="actions">
             <button type="button" id="fix" class="primary"></button>
             <button type="button" id="show-example" class="primary" hidden>Show the Plant Pal demo</button>
@@ -90,7 +95,6 @@
             <button type="button" id="keep-runs" hidden>Only fixed the wording? Keep your earlier runs</button>
           </div>
         </div>
-        <div id="demo-face" class="face for-demo" aria-hidden="true"></div>
         <details class="check-list for-demo">
           <summary id="next-count"></summary>
           <ul id="checks" class="checks"></ul>
@@ -263,7 +267,7 @@
         <div id="view-demo" class="view" hidden>
           <section aria-labelledby="moment-label">
             <h2 class="part-title"><label id="moment-label" for="moment">What is the one thing judges must see?</label></h2>
-            <textarea id="moment" class="moment grow" rows="2" maxlength="400" aria-describedby="moment-hint"></textarea>
+            <textarea id="moment" class="moment grow" rows="1" maxlength="400" aria-describedby="moment-hint"></textarea>
             <p id="moment-hint" class="hint">Write something a judge can check with their own eyes. For example: “I reserve the last meal, and a second phone shows zero left.”</p>
             <div class="actions starters">
               <button type="button" id="example" class="link">See an example</button>
@@ -279,7 +283,10 @@
               </label>
             </div>
             <div id="timeline" class="timeline" aria-hidden="true"></div>
-            <p id="timeline-text" class="timeline-text"></p>
+            <div class="timeline-summary">
+              <p id="timeline-text" class="timeline-text"></p>
+              <button type="button" class="link" id="review-time" hidden></button>
+            </div>
             <div class="step-head" aria-hidden="true"><span>What the judges see</span><span>Who</span><span>Seconds</span></div>
             <ol id="steps" class="rows steps"></ol>
             <button type="button" id="add-step">Add a step</button>

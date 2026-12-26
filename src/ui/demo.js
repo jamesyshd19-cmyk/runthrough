@@ -126,6 +126,19 @@ function drawTimeline() {
   $("timeline-text").classList.toggle("over", over > 0);
   const spare = over > 0 ? `${formatTime(over)} too long` : `${formatTime(-over)} spare`;
   $("timeline-text").textContent = `${formatTime(total)} planned of ${formatTime(limitSeconds)}. ${spare}.`;
+  const review = $("review-time");
+  review.hidden = over <= 0;
+  if (over > 0) review.textContent = `Review step ${timeLimitStep(app.plan) + 1}`;
+}
+
+/** The first step that would finish after the limit, even when the previous one ends exactly on time. */
+export function timeLimitStep({ steps, limitSeconds }) {
+  let left = limitSeconds;
+  const index = steps.findIndex(step => {
+    left -= step.seconds;
+    return left < 0;
+  });
+  return Math.max(0, index);
 }
 
 /** A name that does not fit in its block becomes the step number. */
@@ -133,7 +146,7 @@ function fitNames() {
   const names = [...document.querySelectorAll("#timeline b")];
   names.forEach((name) => { name.textContent = name.title; });
   // Measure all of them before the first change, so that the browser does one layout and not one for each name.
-  const isLong = names.map((name) => name.scrollWidth > name.clientWidth);
+  const isLong = names.map((name) => !name.nextElementSibling.offsetWidth || name.scrollWidth > name.clientWidth);
   names.forEach((name, index) => { if (isLong[index]) name.textContent = index + 1; });
 }
 
@@ -147,13 +160,16 @@ function moveStep(index, by) {
   // At the end of the list the button is disabled, so use the other one.
   const [same, other] = by < 0 ? ["up", "down"] : ["down", "up"];
   const button = $(`${same}-${step.id}`);
-  (button.disabled ? $(`${other}-${step.id}`) : button).focus();
+  const next = button.disabled ? $(`${other}-${step.id}`) : button;
+  next.focus();
+  next.scrollIntoView({ block: "nearest" });
 }
 
 function deleteStep(index) {
   const steps = app.plan.steps.filter((_, other) => other !== index);
   replaceWithUndo({ ...app.plan, steps }, `Step ${index + 1} deleted.`);
-  $(`title-${steps[Math.min(index, steps.length - 1)].id}`).focus();
+  // Undo is many Tab presses away. Typing into the next title by mistake would also clear it.
+  $("undo").focus({ preventScroll: true });
 }
 
 function connectText(id, write) {
@@ -193,6 +209,11 @@ export function connectDemo() {
     const step = createStep();
     replacePlan({ ...app.plan, steps: [...app.plan.steps, step] });
     $(`title-${step.id}`).focus();
+  });
+  $("review-time").addEventListener("click", () => {
+    const seconds = $(`seconds-${app.plan.steps[timeLimitStep(app.plan)].id}`);
+    seconds.focus();
+    seconds.select();
   });
   new ResizeObserver(fitNames).observe($("timeline"));
   for (const id of ["example", "show-example"]) $(id).addEventListener("click", openExample);
