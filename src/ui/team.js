@@ -1009,15 +1009,17 @@ async function changeTask(event) {
 let setupVisit = 0, sendRequest = 0;
 
 /** A person can close and reopen a dialog, change projects or join under a different name before a copy finishes. */
-function sameSetup(status) {
+function copyContext(status) {
   sendRequest++; // A new copy takes priority over the fallback from an earlier share menu.
   const visit = setupVisit, dialog = status.closest("dialog"), me = view?.me, repository = view?.repository;
+  const task = taskVisit;
   return () => visit === setupVisit && (!dialog || dialog.open) && status.closest("dialog") === dialog &&
+    (dialog !== $("task-dialog") || task === taskVisit) &&
     view?.me === me && view?.repository === repository;
 }
 
 function copy(text, status, source, done = "Copied.") {
-  const here = sameSetup(status);
+  const here = copyContext(status);
   return copyText(text, status, source ? done : `Copied: “${text}”`, {
     current: () => here() && (!source || source.textContent === text),
     blocked() {
@@ -1034,7 +1036,7 @@ function copy(text, status, source, done = "Copied.") {
 }
 
 /** Show a text box for a manual copy only while the person is still here. */
-function copyHidden(text, status, box, next, current = sameSetup(status), changed) {
+function copyHidden(text, status, box, next, current = copyContext(status), changed) {
   return copyText(text, status, `Copied. ${next}`, {
     current, changed,
     blocked() {
@@ -1063,7 +1065,7 @@ async function copyPlan(event) {
     return;
   }
   const attempt = copyAttempt, number = view.team?.planned, place = currentView(), status = $("plan-status");
-  const here = sameSetup(status);
+  const here = copyContext(status);
   const current = () => attempt === copyAttempt && (isLive || here()) && place === currentView() && number === view.team?.planned && !$("copy-plan").disabled;
   await copyHidden(planWords(plan), status, $("plan-copy"), GIVE, current, copied => {
     if (attempt !== copyAttempt || !isLive) return;
@@ -1142,6 +1144,7 @@ function connectInvite() {
   $("setup-repository").addEventListener("input", () => {
     setupVisit++;
     $("setup-status").textContent = "";
+    if (!isLive) clearPlanStatus(); // Keep the draft, but the last paste instruction was for another project.
     showRepositoryProblem("");
     clearInvite(); // The text on the clipboard is old now.
     drawRepository();

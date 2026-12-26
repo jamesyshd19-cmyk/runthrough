@@ -258,6 +258,25 @@ page("a late invitation or command cannot speak for a new repository", async ope
   assert.equal(await p.text("#invite-status"), "");
 });
 
+page("changing projects clears a copied plan instruction but keeps the draft", async open => {
+  const p = controls(await open(delayedCopy, "about:blank"));
+  await p.go(`${p.url}app/#start`);
+  await p.fill("#setup-repository", "ana/first");
+  await p.click("#copy-join");
+  await p.click(/^Write the plan now$/);
+  await p.fill("#plan-text", "Measure soil moisture");
+  await p.click("#copy-plan");
+  await p.evaluate("window.writes[1](true)");
+  await until(async () => (await p.text("#plan-status")).startsWith("Copied"), "The plan was not copied");
+  await p.click(/^Write the plan now$/);
+  await p.fill("#setup-repository", "ben/second");
+  await p.evaluate("window.writes[0](true)");
+  await p.click(/^Write the plan now$/);
+  assert.match(await p.evaluate("window.copied"), /join ana\/first$/);
+  assert.equal(await p.text("#plan-status"), "");
+  assert.equal(await p.evaluate('document.getElementById("plan-text").value'), "Measure soil moisture");
+});
+
 page("the install command answers only for this visit, even on the same button", async open => {
   const p = controls(await open(delayedCopy, "about:blank"));
   await p.go(`${p.url}app/#install`);

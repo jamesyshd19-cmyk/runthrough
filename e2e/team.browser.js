@@ -1851,6 +1851,31 @@ scenario("the marble of each person shows if their AI has a task, and the finish
 const lines = ['cd "/home/ana/plant-pal"', "git add -A", 'git commit -m "Unfinished work on T2"', "git push -u origin t2-send-a-message-when-the-soil-is-dry"];
 const stopped = teamServer({ team: exampleTeam(Date.now()), me: "Ana", merged: ["T1"] });
 stopped.state.work = { isMine: true, isThere: false, isSafe: false, here: "", commands: lines };
+scenario("a task opened a second time ignores the earlier copy of its save commands", async open => {
+  const p = controls(await open(() => {
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: () => new Promise((resolve, reject) => {
+      window.finishCopy = ok => ok ? resolve() : reject(Error("Blocked"));
+    }) } });
+  }));
+  await p.go(p.url);
+  const show = async () => {
+    await p.click("#team-act");
+    await see(p, "#save-title", /^Save your work first$/);
+    await p.click(/^Show how$/);
+    await p.evaluate('document.getElementById("copy-save").focus()');
+  };
+  await show();
+  for (const ok of [false, true]) {
+    await p.click("#copy-save");
+    await p.key("Escape");
+    await until(async () => !await p.visible("#task-dialog"), "The dialog stayed open");
+    await show();
+    await p.evaluate(`window.finishCopy(${ok})`);
+    assert.equal(await text(p, "#save-status"), "");
+    assert.equal(await p.evaluate("getSelection().toString()"), "");
+  }
+}, stopped.serve);
+
 scenario("when an AI stops in the middle, the page shows how to save the work, then gives the task to a teammate", async open => {
   const p = controls(await open(goodClipboard));
   await p.go(p.url);

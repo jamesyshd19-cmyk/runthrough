@@ -41,11 +41,11 @@ export async function copyText(text, status, done, { current, blocked, replaced,
   if (copied) {
     status.textContent = done;
     request.warn = () => {
-      if (current() && status.textContent === done) {
-        status.textContent = "The clipboard may have changed. Copy this text again before you paste it.";
-        shown = status.textContent;
-        replaced?.();
-      }
+      if (status.textContent !== done) return;
+      if (!current()) return request.clear();
+      status.textContent = "The clipboard may have changed. Copy this text again before you paste it.";
+      shown = status.textContent;
+      replaced?.();
     };
   } else if (waiting()) {
     blocked();
