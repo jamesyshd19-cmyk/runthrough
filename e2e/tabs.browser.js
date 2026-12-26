@@ -168,24 +168,359 @@ scenario("clearing storage during a run leaves the demo available to save", asyn
   assert.match(await a.text("#message-text"), /deleted this plan/);
 });
 
-scenario("continuing and stopping a run leaves a deleted plan off the list until an edit", async open => {
-  const { a, b, plan } = await pair(open);
-  await a.start();
-  await a.go();
+async function stopWithoutSaving(a) {
+  await a.click(/^Stop$/);
+  await a.click(/^Stop without saving$/);
+  await until(async () => !await a.visible("#stage"), "Stop did not exit");
+}
+
+async function deleteDuringQuestion({ a, b, plan }) {
   await a.wait(/^Continue the run$/);
   await b.click("#plans");
   await b.click(/^Delete: /);
   await until(async () => await stored(a, plan.id) === null, "The other tab did not delete the plan");
+  await a.send("Page.bringToFront");
+}
+
+async function deleteDuringRecovery(tabs) {
+  const { a, plan } = tabs;
+  await deleteDuringQuestion(tabs);
   await a.click(/^Continue the run$/);
   await a.wait(/^Continue$/);
   assert.equal(await stored(a, plan.id), null);
-  await a.click(/^Stop$/);
-  await a.click(/^Stop without saving$/);
+  await stopWithoutSaving(a);
   await a.wait("#message");
   assert.match(await a.text("#message-text"), /deleted this plan/);
   assert.equal(await stored(a, plan.id), null);
+}
+
+scenario("continuing and stopping a run leaves a deleted plan off the list until an edit", async open => {
+  const tabs = await pair(open);
+  const { a, plan } = tabs;
+  await a.start();
+  await a.go();
+  await deleteDuringRecovery(tabs);
+  assert.equal(await a.evaluate('!dispatchEvent(new Event("beforeunload", { cancelable: true }))'), false);
   await a.fill("#name", "Keep this plan");
   assert.equal((await stored(a, plan.id)).name, "Keep this plan");
+});
+
+async function reloadAsOlderRun(a) {
+  await a.evaluate(`addEventListener("pagehide", () => {
+    const key = Object.keys(sessionStorage).find(key => key.startsWith("runthrough:run:"));
+    const { hadCopy, unsaved, ...older } = JSON.parse(sessionStorage.getItem(key));
+    sessionStorage.setItem("runthrough:run", JSON.stringify(older));
+    sessionStorage.removeItem(key);
+    const project = key.slice("runthrough:run:".length);
+    sessionStorage.removeItem("runthrough:tab:" + project);
+    localStorage.removeItem("runthrough:last:" + project);
+  })`);
+  await a.go();
+  assert.equal(await a.value("#name"), "");
+  assert.equal(await a.visible("#ask-dialog"), false);
+}
+
+scenario("an older run opened from Your plans respects a deletion during the question", async open => {
+  const tabs = await pair(open);
+  const { a, plan } = tabs;
+  await a.start();
+  await reloadAsOlderRun(a);
+  await a.click("#plans");
+  await a.click("#older-run");
+  await deleteDuringRecovery(tabs);
+  assert.equal(await a.value("#name"), plan.name);
+  assert.equal(await a.evaluate('!dispatchEvent(new Event("beforeunload", { cancelable: true }))'), false);
+});
+
+async function failNextPlanSave(a) {
+  await a.evaluate(`{
+    const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (this === localStorage && key.startsWith("runthrough:plan:")) {
+        Storage.prototype.setItem = set;
+        throw new DOMException("Full", "QuotaExceededError");
+      }
+      return set.call(this, key, value);
+    };
+  }`);
+}
+
+async function startWithFailedEdit({ a, plan }) {
+  await failNextPlanSave(a);
+  await a.fill("#name", "Only in the run");
+  assert.equal((await stored(a, plan.id)).name, plan.name);
+  await a.start();
+}
+
+scenario("a recovered edit that failed to save stays protected after another tab deletes the old copy", async open => {
+  const tabs = await pair(open);
+  const { a, plan } = tabs;
+  await startWithFailedEdit(tabs);
+  await a.go();
+  const run = await a.evaluate(`JSON.parse(sessionStorage.getItem(
+    Object.keys(sessionStorage).find(key => key.startsWith("runthrough:run:"))
+  ))`);
+  assert.equal(run.hadCopy, true);
+  assert.equal(run.unsaved, true);
+  await deleteDuringRecovery(tabs);
+  assert.equal(await a.evaluate('!dispatchEvent(new Event("beforeunload", { cancelable: true }))'), true);
+  await a.click("#plans");
+  await a.click("#new-plan");
+  await a.click(/^Stay here$/);
+  assert.equal(await a.value("#name"), "Only in the run");
+  assert.equal(await stored(a, plan.id), null);
+  await a.click("#plans");
+  await a.click("#new-plan");
+  await a.click(/^Leave without saving$/);
+  await until(async () => await a.value("#name") === "", "The new plan did not open");
+  assert.equal(await stored(a, plan.id), null);
+});
+
+const hasRun = page => page.evaluate('Object.keys(sessionStorage).some(key => key.startsWith("runthrough:run"))');
+
+scenario("Escape keeps an interrupted run until Start asks about it again", async open => {
+  const tabs = await pair(open);
+  const { a, plan } = tabs;
+  await startWithFailedEdit(tabs);
+  await a.go();
+  await a.wait(/^Continue the run$/);
+  await a.key("Escape");
+  await a.click("#start-run");
+  await until(async () => await a.visible("#ask-dialog") || await a.visible("#start-dialog"), "Start did not respond");
+  assert.equal(await a.visible("#start-dialog"), false);
+  await a.key("Escape");
+  assert.equal(await hasRun(a), true);
+  await a.click("#start-run");
+  await a.click(/^Continue the run$/);
+  await stopWithoutSaving(a);
+  assert.equal((await stored(a, plan.id)).name, "Only in the run");
+  assert.equal(await hasRun(a), false);
+});
+
+scenario("a new run leaves unlinked and other projects' runs alone", async open => {
+  const tabs = await pair(open);
+  const { a } = tabs;
+  await startWithFailedEdit(tabs);
+  await reloadAsOlderRun(a);
+  const older = await a.evaluate('sessionStorage.getItem("runthrough:run")');
+  assert.equal(JSON.parse(older).plan.name, "Only in the run");
+  await a.evaluate('sessionStorage.setItem("runthrough:run:other", sessionStorage.getItem("runthrough:run"))');
+  await a.click(/example/i);
+  await a.start();
+  await stopWithoutSaving(a);
+  assert.equal(await a.evaluate('sessionStorage.getItem("runthrough:run")'), older);
+  assert.equal(await a.evaluate('sessionStorage.getItem("runthrough:run:other")'), older);
+});
+
+scenario("a failed first save can retry when the interrupted run continues", async open => {
+  const a = controls(await open());
+  await failNextPlanSave(a);
+  await a.fill('[id^="title-"]', "Turn on the light");
+  await a.start();
+  await a.go();
+  await a.click(/^Continue the run$/);
+  await a.wait(/^Continue$/);
+  const id = await a.evaluate('localStorage.getItem("runthrough:last")');
+  assert.equal((await stored(a, id)).steps[0].title, "Turn on the light");
+  await stopWithoutSaving(a);
+  assert.equal(await a.evaluate('!dispatchEvent(new Event("beforeunload", { cancelable: true }))'), false);
+});
+
+scenario("an older run with a plan already missing waits for an edit to restore it", async open => {
+  const tabs = await pair(open);
+  const { a, b, plan } = tabs;
+  await startWithFailedEdit(tabs);
+  await reloadAsOlderRun(a);
+  await b.click("#plans");
+  await b.click(/^Delete: /);
+  await until(async () => !await stored(a, plan.id), "The other tab did not delete the plan");
+  await a.send("Page.bringToFront");
+  await a.click("#plans");
+  await a.click("#older-run");
+  await a.click(/^Continue the run$/);
+  await a.wait(/^Continue$/);
+  assert.equal(await stored(a, plan.id), null);
+  await stopWithoutSaving(a);
+  assert.equal(await stored(a, plan.id), null);
+  assert.equal(await a.value("#name"), "Only in the run");
+  assert.equal(await a.evaluate('!dispatchEvent(new Event("beforeunload", { cancelable: true }))'), true);
+  await a.fill("#name", "Keep this recovered plan");
+  assert.equal((await stored(a, plan.id)).name, "Keep this recovered plan");
+});
+
+for (const save of [false, true]) {
+  scenario(`${save ? "saving" : "stopping"} a recovered run keeps a conflicting failed edit in a separate plan`, async open => {
+    const tabs = await pair(open);
+    const { a, b, plan } = tabs;
+    await startWithFailedEdit(tabs);
+    await a.go();
+    await a.wait(/^Continue the run$/);
+    await b.fill("#name", "Newer text");
+    const newer = await stored(a, plan.id);
+    await a.send("Page.bringToFront");
+    await a.click(/^Continue the run$/);
+    if (save) {
+      await a.wait(/^Continue$/);
+      await a.go(); // A second interruption must still remember the failed edit.
+      await a.click(/^Continue the run$/);
+      await a.save("Keep this practice");
+    } else {
+      await stopWithoutSaving(a);
+    }
+    assert.equal(newer.name, "Newer text");
+    assert.deepEqual(await stored(a, plan.id), newer);
+    assert.equal(await a.value("#name"), "Only in the run");
+    const copy = await a.evaluate('localStorage.getItem("runthrough:last")');
+    assert.notEqual(copy, plan.id);
+    assert.deepEqual((await stored(a, copy)).runs.map(run => run.note), save ? ["Keep this practice"] : []);
+    assert.match(await a.text("#message-text"), /separate plan/);
+    await a.go();
+    assert.equal(await a.value("#name"), "Only in the run");
+    assert.deepEqual(await stored(a, plan.id), newer);
+  });
+}
+
+scenario("undoing a deletion after Stop keeps the recovered edit and the restored plan", async open => {
+  const tabs = await pair(open);
+  const { a, b, plan } = tabs;
+  await startWithFailedEdit(tabs);
+  await a.go();
+  await a.wait(/^Continue the run$/);
+  await b.fill("#name", "Newer text");
+  const newer = await stored(a, plan.id);
+  assert.equal(newer.name, "Newer text");
+  await deleteDuringRecovery(tabs);
+  assert.equal(await a.value("#name"), "Only in the run");
+  await b.send("Page.bringToFront");
+  await b.click(/^Undo$/i);
+  await until(async () => (await stored(a, plan.id))?.name === "Newer text", "Undo did not restore the other tab");
+  await a.send("Page.bringToFront");
+  await until(async () => await a.value("#name") !== "Only in the run" || /separate plan/.test(await a.text("#message-text")), "The restored plan did not reach the first tab");
+  assert.equal(await a.value("#name"), "Only in the run");
+  const copy = await a.evaluate('localStorage.getItem("runthrough:last")');
+  assert.notEqual(copy, plan.id);
+  assert.equal((await stored(a, copy)).name, "Only in the run");
+  assert.deepEqual(await stored(a, plan.id), newer);
+  await a.go();
+  assert.equal(await a.value("#name"), "Only in the run");
+});
+
+scenario("throwing away the run keeps a failed edit to the open plan", async open => {
+  const tabs = await pair(open);
+  const { a, plan } = tabs;
+  await startWithFailedEdit(tabs);
+  await a.go();
+  await a.click(/^Throw it away$/);
+  await until(async () => !await hasRun(a), "The run was not discarded");
+  assert.equal(await a.value("#name"), "Only in the run");
+  const saved = await stored(a, plan.id);
+  assert.equal(saved.name, "Only in the run");
+  assert.deepEqual(saved.runs, []);
+  await a.go();
+  assert.equal(await a.value("#name"), "Only in the run");
+  assert.equal(await a.visible("#ask-dialog"), false);
+});
+
+scenario("throwing away the run asks if the plan still cannot be saved", async open => {
+  const tabs = await pair(open);
+  const { a, plan } = tabs;
+  await startWithFailedEdit(tabs);
+  await a.go();
+  await failNextPlanSave(a);
+  await a.click(/^Throw it away$/);
+  await a.click(/^Cancel$/);
+  await a.wait(/^Continue the run$/);
+  assert.equal(await hasRun(a), true);
+  assert.equal((await stored(a, plan.id)).name, plan.name);
+  await a.click(/^Throw it away$/);
+  await until(async () => !await hasRun(a), "Discard did not retry the save");
+  assert.equal((await stored(a, plan.id)).name, "Only in the run");
+});
+
+scenario("throwing away the only copy asks first and never brings back a deleted plan", async open => {
+  const tabs = await pair(open);
+  const { a, plan } = tabs;
+  await startWithFailedEdit(tabs);
+  await a.go();
+  await deleteDuringQuestion(tabs);
+  await a.click(/^Throw it away$/);
+  await until(async () => await a.visible(/^Cancel$/) || !await hasRun(a), "No decision about the edit");
+  assert.equal(await hasRun(a), true);
+  assert.match(await a.text("#ask-text"), /plan changes/);
+  assert.equal(await a.evaluate("document.activeElement.id"), "ask-safe");
+  assert.equal(await a.text("#ask-safe"), "Cancel");
+  await a.click(/^Cancel$/);
+  await a.wait(/^Continue the run$/);
+  assert.equal(await hasRun(a), true);
+  assert.equal(await stored(a, plan.id), null);
+  await a.click(/^Throw it away$/);
+  await a.click(/^Discard run and changes$/);
+  await until(async () => !await hasRun(a), "The confirmed discard did not finish");
+  assert.equal(await stored(a, plan.id), null);
+});
+
+scenario("throwing away a run cannot replace newer text with a failed edit", async open => {
+  const tabs = await pair(open);
+  const { a, b, plan } = tabs;
+  await startWithFailedEdit(tabs);
+  await a.go();
+  await a.wait(/^Continue the run$/);
+  await b.fill("#name", "Newer text");
+  await a.send("Page.bringToFront");
+  await a.click(/^Throw it away$/);
+  await a.wait(/^Discard run and changes$/);
+  await a.key("Escape");
+  await a.wait(/^Continue the run$/);
+  assert.equal(await hasRun(a), true);
+  assert.equal((await stored(a, plan.id)).name, "Newer text");
+});
+
+scenario("throwing away an older run asks before discarding possible changes to another plan", async open => {
+  const tabs = await pair(open);
+  const { a, plan } = tabs;
+  await startWithFailedEdit(tabs);
+  await reloadAsOlderRun(a);
+  await a.fill("#name", "Other plan");
+  await a.click("#plans");
+  await a.click("#older-run");
+  await a.click(/^Throw it away$/);
+  await a.wait(/^Discard run and changes$/);
+  assert.match(await a.text("#ask-text"), /may hold the only copy/);
+  await a.click(/^Cancel$/);
+  await a.wait(/^Continue the run$/);
+  assert.equal(await hasRun(a), true);
+  assert.equal(await a.value("#name"), "Other plan");
+  assert.equal((await stored(a, plan.id)).name, plan.name);
+});
+
+scenario("Undo for a deleted plan asks before leaving an unsaved edit from an older run", async open => {
+  const tabs = await pair(open);
+  const { a, plan } = tabs;
+  await startWithFailedEdit(tabs);
+  await reloadAsOlderRun(a);
+  await a.fill("#name", "Plan A");
+  const id = await a.evaluate('localStorage.getItem("runthrough:last")');
+  assert.notEqual(id, plan.id);
+  await a.click("#plans");
+  await a.click(/^Delete: Plan A$/);
+  assert.equal(await stored(a, id), null);
+  await a.click("#plans");
+  await a.click("#older-run");
+  await deleteDuringRecovery(tabs);
+  assert.equal(await a.value("#name"), "Only in the run");
+  await a.click("#undo");
+  await until(async () => await a.visible(/^Stay here$/) || await a.value("#name") === "Plan A", "Undo did not respond");
+  assert.equal(await a.value("#name"), "Only in the run");
+  await a.click(/^Stay here$/);
+  await until(async () => !await a.visible("#ask-dialog"), "Stay here did not close the question");
+  assert.equal(await stored(a, id), null);
+  assert.equal(await stored(a, plan.id), null);
+  assert.equal(await a.evaluate('!dispatchEvent(new Event("beforeunload", { cancelable: true }))'), true);
+  await a.click("#undo");
+  await a.click(/^Leave without saving$/);
+  await until(async () => await a.value("#name") === "Plan A", "Undo did not reopen Plan A");
+  assert.equal((await stored(a, id)).name, "Plan A");
+  assert.equal(await stored(a, plan.id), null);
 });
 
 // Both tabs type at the same time, in different fields. Some are in the same part of the plan, such as one step. A simple list of what must survive is enough.

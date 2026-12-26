@@ -400,6 +400,23 @@ test("a run in progress comes back after a reload", () => {
   assert.equal(loadRunInProgress(storage, NOON), null);
 });
 
+test("a run remembers a failed edit separately from an earlier saved copy", () => {
+  for (const unsaved of [true, false]) {
+    const run = { ...SAVED_RUN, hadCopy: true, unsaved };
+    const storage = fakeStorage();
+    assert.equal(saveRunInProgress(storage, run, "garden"), true);
+    assert.deepEqual(loadRunInProgress(storage, NOON, "garden"), run);
+  }
+  assert.deepEqual(loadedRun({ unsaved: "yes" }), SAVED_RUN);
+  assert.deepEqual(loadedRun({}), SAVED_RUN);
+});
+
+test("a run distinguishes a failed first save from an unknown save history", () => {
+  assert.equal(loadedRun({ hadCopy: false }).hadCopy, false);
+  assert.equal(loadedRun({ hadCopy: "no" }).hadCopy, undefined);
+  assert.equal(loadedRun({}).hadCopy, undefined);
+});
+
 test("a run in progress is always paused", () => {
   const running = { ...SAVED_RUN.session, since: 1234 };
   const storage = fakeStorage();

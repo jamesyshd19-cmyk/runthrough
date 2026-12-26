@@ -4,7 +4,10 @@ import { cueFor, goTo, markBroken, pause, readTimes, resume, startSession } from
 import { checkReadiness, isFullRun } from "../readiness.js";
 import { clearRunInProgress, loadRunInProgress, loadSettings, saveRunInProgress, saveSettings } from "../storage.js";
 import { $, ask, make, project } from "./dom.js";
-import { app, catchUp, hadSavedCopy, linkedHere, newestPlan, planWithMarks, recoverSave, redrawAll, replacePlan, say, storage, switchTo, tabStorage, wasDeleted } from "./state.js";
+import {
+  app, catchUp, keepRunEdits, linkedHere, newestPlan, planForRun, readyToLeave, recoverSave, redrawAll,
+  replacePlan, runSaveState, say, separateRunEdits, storage, switchTo, tabStorage, wasDeleted,
+} from "./state.js";
 import { marble } from "./marble.js";
 import { colourOf, paint } from "./people.js";
 import { lateSteps, overPlan, whatItMeans } from "./practice.js";
@@ -37,7 +40,9 @@ const isPaused = () => session.since === null;
 
 // ---------- Start ----------
 
-function openStartForm() {
+async function openStartForm() {
+  // A new run uses this same slot, even if the user stops it before the first tick.
+  if (!await offerLastRun({ beforeStart: true })) return;
   const lastNote = app.plan.runs.at(-1)?.note;
   $("last-fix").textContent = lastNote ? `After the last run, you wanted to fix: ${lastNote}` : "";
   $("last-fix").hidden = !lastNote;
@@ -82,7 +87,7 @@ let fromEarlierVersion = false;
 function rememberRun() {
   if (!session) return;
   const saved = saveRunInProgress(tabStorage, {
-    planId: app.plan.id, plan: planWithMarks(), hadCopy: hadSavedCopy(), runId, presenter, session: pause(session, performance.now()), savedAt: new Date().toISOString(),
+    ...planForRun(), runId, presenter, session: pause(session, performance.now()), savedAt: new Date().toISOString(),
     outcome: outcomeChosen ? chosenOutcome() : null, note: $("note").value,
   }, project);
   if (saved && fromEarlierVersion) fromEarlierVersion = !clearRunInProgress(tabStorage);
@@ -94,26 +99,44 @@ export function hasOlderRun() {
   return project && !loadRunInProgress(tabStorage, now, project) && loadRunInProgress(tabStorage, now);
 }
 
-/** If the page closed during a run, asks what to do with it. */
-export async function offerLastRun({ showOlder = false } = {}) {
+// Escape hides the question before its close event. Finish handling it before Start asks again.
+let lastOffer = Promise.resolve();
+export function offerLastRun(options) {
+  lastOffer = lastOffer.then(() => askAboutRun(options));
+  return lastOffer;
+}
+
+/** Only return true when a new run can safely start. */
+async function askAboutRun({ showOlder = false, beforeStart = false } = {}) {
   const current = loadRunInProgress(tabStorage, Date.now(), project);
   const last = current || hasOlderRun();
-  if (!last) return;
-  if (!current && !showOlder && !linkedHere(last.planId)) return;
+  if (!last || (!current && !showOlder && !linkedHere(last.planId))) return true;
+  const saveState = runSaveState(last);
   const { total } = readTimes(last.session, 0);
-  const goOn = await ask({
+  const question = {
     title: "Continue the run?",
     text: `The page closed during a practice run of “${last.plan.name || "Untitled plan"}”, at step ${last.session.index + 1}, after ${formatTime(total / 1000)}.`,
     yes: "Continue the run",
     no: "Throw it away",
     safeYes: true,
-  });
-  if (goOn === false) clearRunInProgress(tabStorage, current ? project : "");
-  if (!goOn) return; // After Escape, the page asks again next time.
+  };
+  let goOn = await ask(question);
+  while (goOn === false && saveState.unsavedBefore && !keepRunEdits(last)) {
+    const discard = await ask({
+      title: "Discard the run and plan changes?",
+      text: "This run may hold the only copy of some plan changes. If you discard the run, you lose any changes saved only with it.",
+      yes: "Discard run and changes",
+      no: "Cancel",
+    });
+    if (discard) break;
+    goOn = await ask(question);
+  }
+  if (goOn === false) return clearRunInProgress(tabStorage, current ? project : "");
+  if (!goOn || (beforeStart && !await readyToLeave())) return false;
   fromEarlierVersion = !current;
   presenter = last.presenter;
   runId = last.runId || crypto.randomUUID();
-  switchTo({ ...last.plan, id: last.planId }, "", { savedBefore: last.hadCopy });
+  switchTo({ ...last.plan, id: last.planId }, "", saveState);
   soundOn = loadSettings(storage).sound;
   if (soundOn) wakeSound();
   openStage(last.session); // It is paused, so the team can get ready first.
@@ -124,6 +147,7 @@ export async function offerLastRun({ showOlder = false } = {}) {
     outcomeChosen = true;
   }
   $("pause").focus();
+  return false;
 }
 
 async function keepScreenOn() {
@@ -352,7 +376,9 @@ function saveRun() {
   const practised = app.plan;
   leaveStage();
   // Keep edits from another tab, but mark the run with the version the team really practised.
-  const message = wasDeleted() ? "Run saved. Another tab had deleted this plan, so the plan is saved again too." : "Run saved.";
+  let message = "Run saved.";
+  if (separateRunEdits()) message = "Run and changes saved in a separate plan. The other plan has newer edits.";
+  else if (wasDeleted()) message = "Run saved. Another tab may have deleted this plan, so the plan is saved again too.";
   replacePlan(addRun(newestPlan(), run, practised), message);
   afterRun();
 }

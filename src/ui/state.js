@@ -8,7 +8,7 @@ const TAB_KEY = tabKey(project);
 const MESSAGE_MS = 8000;
 const MAX_ANSWERS = 50;
 const CANNOT_SAVE = "This browser cannot save your plan. Use “Share or save” to save a file before you close the page.";
-const DELETED = "Another tab deleted this plan. It is still on this screen. Your next edit saves it again.";
+const DELETED = "Another tab may have deleted this plan. It is still on this screen. Your next edit saves it again.";
 
 const OLD_TAB = "Another tab with an older version of this page keeps changing this plan, so your last edits may not be saved. Reload that tab, and then edit the plan again.";
 const CANNOT_READ = "The saved copy of this plan cannot be read, so it was not replaced. Use “Share or save” to save your changes in a file.";
@@ -156,9 +156,35 @@ function readStored() {
 
 /** The plan on this screen, for a run that goes on after a reload. */
 export const planWithMarks = () => ({ ...app.plan, marks: seen.marks });
-export const hadSavedCopy = () => hadCopy;
+export const planForRun = () => ({ planId: app.plan.id, plan: planWithMarks(), hadCopy, unsaved });
 export const newInThisTab = () => createdHere && !hadCopy;
 export const wasDeleted = () => hadCopy && openCopy(storage, app.plan.id).problem === "missing";
+
+/** Check before asking to continue. Another tab can delete the saved copy while the question is open. */
+export function runSaveState(last) {
+  const { plan: stored, problem } = openCopy(storage, last.planId);
+  return {
+    // A missing flag can also mean that someone deleted the plan before this page opened.
+    savedBefore: last.hadCopy !== false || Boolean(stored) || problem === "unreadable",
+    // Older runs did not say whether the latest edit saved. Protect it if we cannot check.
+    unsavedBefore: last.unsaved ?? (!stored || mergePlans(stored, last.plan) !== stored
+      || changedParts(stored, last.plan).length > 0),
+  };
+}
+
+/** Keep the edits without opening another plan, restoring a deletion or replacing newer text. */
+export function keepRunEdits(last) {
+  if (app.plan.id !== last.planId || unsaved) return false;
+  const stored = readStored();
+  if (!stored) return false;
+  const joined = mergePlans(stored, last.plan);
+  // We do not know which fields failed to save. Check that the merge keeps them all.
+  if (changedParts(joined, last.plan).length) return false;
+  if (joined !== stored && !savePlan(storage, joined)) return false;
+  sync();
+  const saved = readStored();
+  return Boolean(saved) && changedParts(saved, last.plan).length === 0;
+}
 
 /** Finds the marks of a plan that opens now. A plan that is not saved here has none yet. */
 function withMarks(plan) {
@@ -198,7 +224,10 @@ function sync(other = null, isEdit = false) {
     return;
   }
   const ours = planWithMarks();
-  known = [stored, known, other].filter(Boolean).reduce(mergePlans, ours);
+  const joined = [stored, known, other].filter(Boolean).reduce(mergePlans, ours);
+  // A newer field could hide a failed edit. Keep the run intact until we can save it separately.
+  if (app.running && unsaved && changedParts(joined, ours).length) return;
+  known = joined;
   const { marks, ...plain } = known;
   const isSaved = stored && mergePlans(stored, stored.marks ? known : plain) === stored;
   // An older version cannot see which edit of a field is newer. Without a limit, all tabs could answer each other forever.
@@ -310,9 +339,9 @@ export function joinWithUndo(other, text) {
 }
 
 /** Shows another plan. The plan that was open does not change. */
-export function switchTo(plan, text, { saveNow = false, savedBefore = false, fresh = false } = {}) {
+export function switchTo(plan, text, { saveNow = false, savedBefore = false, unsavedBefore = false, fresh = false } = {}) {
   if (!undo?.deleted) undo = null; // It belongs to the plan we leave. A deleted plan can still come back.
-  unsaved = false;
+  unsaved = unsavedBefore;
   metOld = false;
   answers = 0;
   adopt(withMarks(plan));
@@ -361,7 +390,8 @@ function swapPlans({ plan: before, parts, focus }) {
   if (focus && document.activeElement === $("undo")) focusFirst(focus);
 }
 
-function restorePlan({ id, text, wasOpen }) {
+async function restorePlan({ id, text, wasOpen }) {
+  if (wasOpen && unsaved && !await readyToLeave()) return;
   try {
     // Another tab may have saved the plan again. Then join the two copies, so that no practice run is lost.
     if (storage.getItem(planKey(id)) !== null) {
@@ -390,9 +420,24 @@ function readOther(text) {
 
 /** Shows what another tab saved. `other` is what that tab wrote. A save at the same moment may have replaced it. */
 function showOtherTab(other = null) {
+  // Undo in the other tab can restore a newer plan after the run has stopped.
+  if (separateRunEdits(other)) return save();
   const before = app.plan;
   sync(other);
   if (app.plan !== before && !unsaved) say(undo ? $("message-text").textContent : "Updated from another tab.");
+}
+
+/** If a merge would drop an unsaved edit, keep the practised version under a new ID. */
+export function separateRunEdits(other = null) {
+  if (!unsaved) return false;
+  const stored = readStored();
+  if (!stored) return false;
+  const ours = planWithMarks();
+  const joined = [stored, known, other].filter(Boolean).reduce(mergePlans, ours);
+  if (!changedParts(joined, ours).length) return false;
+  switchTo({ ...ours, id: crypto.randomUUID() },
+    "Your changes are in a separate plan. The other plan has newer edits.", { unsavedBefore: true });
+  return true;
 }
 
 /** The newest copy of this plan, for a run that just ended. */
