@@ -418,6 +418,16 @@ ${plan}
   await see(p, "#plan-note", /Work has started/);
   assert.equal(await p.value("#plan-text"), plan);
   assert.equal(await p.evaluate('document.querySelector("#copy-plan").disabled'), true);
+  // Replacing a plan is possible once work stops, even with a finished task on the board.
+  const active = empty.state.team;
+  empty.state.team = finish(active, "Maya", "T1", { note: "Readings work", changed: ["sensor/read.py"] }, Date.now());
+  await p.click("#team-check");
+  await see(p, "#plan-note", /No tasks are in progress/);
+  assert.equal(await p.evaluate('document.querySelector("#copy-plan").disabled'), false);
+  assert.equal(await p.value("#plan-text"), plan);
+  empty.state.team = active;
+  await p.click("#team-check");
+  await see(p, "#plan-note", /Work has started/);
   await p.fill("#plan-text", "");
   await p.click("#team-check");
   assert.equal(await p.evaluate("document.activeElement.id"), "plan-text");

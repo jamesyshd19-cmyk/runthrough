@@ -48,7 +48,7 @@ There is no login, and Runthrough has no online server that stores anything. Dem
 
 ### Drafts on the Plan page
 
-The local app keeps a draft in this browser tab for the project and the name on the board. Copying the draft does not send it to the team. Review the text before you paste it into your AI. A new team plan does not erase the draft. If someone starts work, you can still read your draft.
+The local app keeps a draft in this browser tab for the project and the name on the board. Copying the draft does not send it to the team. Review the text before you paste it into your AI. A new team plan does not erase the draft. While a task is in progress, you can still read and edit your draft. Once everyone has finished or put back their active tasks, you can copy it again.
 
 Use **Discard draft** to remove your copy. This leaves the team plan alone. If the browser cannot read a draft, the app keeps new text in memory and leaves any saved copy alone. Discard then removes only the new text. If you see a storage warning, copy your text before you reload or close the tab.
 

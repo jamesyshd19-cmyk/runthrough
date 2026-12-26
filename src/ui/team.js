@@ -368,9 +368,9 @@ function drawPlanForm(team, isMember, hasTasks, isAlone) {
   const fold = $("plan-fold"), hasDraft = Boolean($("plan-text").value);
   const editing = $("plan-form").contains(document.activeElement);
   const storageWarning = unreadDrafts.has(planKey()) || memoryOnly(planKey());
-  const isStarted = hasTasks && team.tasks.some((task) => task.state !== "todo");
+  const inProgress = hasTasks && team.tasks.some((task) => task.state === "doing");
   // A copied draft can be out of date. Leave a manually selected copy and its selection in place.
-  if ($("plan-status").textContent && (lastPlan !== team?.planned || (isStarted && !$("copy-plan").disabled))) {
+  if ($("plan-status").textContent && (lastPlan !== team?.planned || (inProgress && !$("copy-plan").disabled))) {
     setText("plan-status", "The team plan changed. Check it before you use this draft.");
   }
   lastPlan = team?.planned;
@@ -381,19 +381,19 @@ function drawPlanForm(team, isMember, hasTasks, isAlone) {
     fold.dataset.mode = mode;
     if (onSummary && mode === "ready" && isMember) $("plan-text").focus();
   }
-  const showEditor = isMember && (!isStarted || hasDraft || editing || storageWarning);
+  const showEditor = isMember && (!inProgress || hasDraft || editing || storageWarning);
   $("plan-work").hidden = !view || (hasTasks && !showEditor);
   $("plan-work").classList.toggle("has-plan", hasTasks);
   $("step-plan").hidden = !isMember || (hasTasks && !showEditor);
   $("plan-intro").hidden = $("step-build").hidden = hasTasks;
   fold.hidden = !showEditor;
   drawDraftLabel();
-  const note = isStarted ? "Work has started. You can keep your draft here, but you cannot replace the team plan."
+  const note = inProgress ? "Work has started. You can copy a new plan when the team finishes or puts back all active tasks."
     : hasTasks && nobodyStarted(team) ? "Your team has a plan. A new one can replace it until someone starts work."
-    : hasTasks ? "A new plan can replace this one. Earlier work stays on its branches."
+    : hasTasks ? "No tasks are in progress. A new plan replaces the tasks on the board. Check that everyone has saved their work first."
     : isMember ? aloneNote(view) : "";
   if ($("plan-note").textContent !== note) $("plan-note").textContent = note; // A screen reader says it only when it changes.
-  $("copy-plan").disabled = isStarted;
+  $("copy-plan").disabled = inProgress;
 }
 
 /** The invitation moves too: from the first step to its own dialog, or to the setup of the website. */
