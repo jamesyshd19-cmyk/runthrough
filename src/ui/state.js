@@ -12,6 +12,7 @@ const DELETED = "Another tab may have deleted this plan. It is still on this scr
 
 const OLD_TAB = "Another tab with an older version of this page keeps changing this plan, so your last edits may not be saved. Reload that tab, and then edit the plan again.";
 const CANNOT_READ = "The saved copy of this plan cannot be read, so it was not replaced. Use “Share or save” to save your changes in a file.";
+const UNCHECKED_EDITS = "If you leave, you may lose edits from this tab or the other tab. A file saves only the changes you can see here.";
 
 /** Some privacy settings block storage. The page still works, but it cannot remember the plan. */
 function findStorage(name) {
@@ -169,7 +170,12 @@ function rememberDeletion(id) {
 
 /** A late event can be the only copy of an edit. Keep it until a save or a confirmed deletion. */
 function rememberOther(other) {
-  if (other) pendingOther = pendingOther ? mergePlans(pendingOther, other) : other;
+  if (!other) return;
+  // The next event can delete the original. Match it now, before only its ID remains.
+  // Keep unrelated runs out of the waiting copy in case the whole plan was deleted.
+  const matches = known.runs.filter(copy => copy.keptFrom && other.runs.some(run => sameResult(copy, run)));
+  const incoming = matches.length ? mergeRuns(other, { ...other, runs: matches }) : other;
+  pendingOther = pendingOther ? mergePlans(pendingOther, incoming) : incoming;
 }
 
 function readForMerge({ retry = false } = {}) {
@@ -210,7 +216,10 @@ function readStored() {
 /** The plan on this screen, for a run that goes on after a reload. */
 export const planWithMarks = () => ({ ...app.plan, marks: seen.marks });
 // Recovery keeps the words being practised, but must not bring back a deleted result.
-export const planForRun = () => ({ planId: app.plan.id, plan: mergeRuns(planWithMarks(), known), hadCopy, unsaved });
+export function planForRun() {
+  const plan = [known, pendingOther].filter(Boolean).reduce(mergeRuns, planWithMarks());
+  return { planId: app.plan.id, plan, hadCopy, unsaved };
+}
 export const newInThisTab = () => createdHere && !hadCopy;
 
 /** Check before asking to continue. Another tab can delete the saved copy while the question is open. */
@@ -361,8 +370,8 @@ export async function readyToLeave() {
   if (mayLoseEdits()) sync();
   if (!mayLoseEdits()) return true;
   return await ask({
-    title: pendingOther ? "Leave before checking the other tab’s changes?" : "Leave this plan? It is not saved",
-    text: pendingOther ? "This browser cannot read the saved plan. If you leave, changes from another tab may be lost."
+    title: pendingOther ? "Leave before checking all changes?" : "Leave this plan? It is not saved",
+    text: pendingOther ? UNCHECKED_EDITS
       : "This browser could not save your last changes. They are lost if you open another plan, unless you have them in a file. To save a file, stay here and use “Share or save”.",
     yes: "Leave without saving",
     no: "Stay here",
@@ -455,7 +464,8 @@ export function deletePlan(id, name) {
     sync();
     if (app.plan.id !== id) return; // The new copy and the original both stay.
     if (mayLoseEdits()) {
-      say("This browser could not save your changes. The plan was not deleted. Use “Share or save” to keep a file.", { stay: true });
+      say(pendingOther ? "The plan was not deleted. " + UNCHECKED_EDITS
+        : "This browser could not save your changes. The plan was not deleted. Use “Share or save” to keep a file.", { stay: true });
       return;
     }
   }

@@ -487,10 +487,17 @@ scenario("the last tab warns before discarding an edit it cannot check", async o
   await b.click("#new-plan");
   await b.click(/^Stay here$/);
   assert.equal(await b.value("#name"), plan.name);
+  await b.fill("#moment", "Only in this tab");
+  await b.click("#plans");
+  await b.click("#new-plan");
+  await b.wait(/^Stay here$/);
+  assert.match(await b.text("#ask-text"), /this tab or the other tab/);
+  assert.equal(await b.evaluate("document.activeElement.id"), "ask-safe");
+  await b.click(/^Stay here$/);
   await restore();
   await b.fill("#name", "After recovery");
   const saved = await stored(b, plan.id);
-  assert.deepEqual([saved.name, saved.steps[0].owner], ["After recovery", "Dee"]);
+  assert.deepEqual([saved.name, saved.moment, saved.steps[0].owner], ["After recovery", "Only in this tab", "Dee"]);
   assert.equal(await warns(), false);
 });
 
@@ -892,7 +899,7 @@ for (const editFirst of [false, true]) {
   });
 }
 
-async function deleteIdenticalCopy(open, { reload }) {
+async function deleteIdenticalCopy(open, { reload, blocked = false }) {
   const { a, b, plan, runId } = await pausedPair(open, { stayPaused: true });
   const [kept] = await keepAfterFailedSave(a, "Same graph");
   assert.equal(kept.keptFrom, runId);
@@ -905,23 +912,25 @@ async function deleteIdenticalCopy(open, { reload }) {
     if (runs.some(run => run.id === ${JSON.stringify(runId)})) window.sawSave = true;
     if (deletedRuns.includes(${JSON.stringify(runId)})) window.sawDeletion = true;
   })`);
-  if (reload) await failNextPlanSave(a);
+  const restore = blocked ? await blockReads(a, "plan") : null;
+  if (reload && !blocked) await failNextPlanSave(a);
   await b.save("Same graph");
   await until(() => a.evaluate("window.sawSave"), "The saved result did not reach the first tab");
-  const { runs } = await stored(a, plan.id);
+  const { runs } = await stored(b, plan.id);
   assert.deepEqual(runs.map(run => run.id), [runId]);
   assert.deepEqual(resultContent(runs[0]), resultContent(kept));
   await b.click('.parts a[href="#practice"]');
   await b.click(/^Delete the run from /);
-  if (reload) await failNextPlanSave(a);
+  if (reload && !blocked) await failNextPlanSave(a);
   await b.click(/^Delete the run$/);
   await until(() => a.evaluate("window.sawDeletion"), "The deletion did not reach the first tab");
   assert.equal(await a.visible("#stage"), true);
-  const saved = await stored(a, plan.id);
+  const saved = await stored(b, plan.id);
   assert.deepEqual(saved.runs, []);
-  assert.equal(saved.deletedRuns.includes(kept.id), !reload);
+  assert.equal(saved.deletedRuns.includes(kept.id), !reload && !blocked);
 
   await a.send("Page.bringToFront");
+  if (restore) await restore();
   if (reload) {
     await a.go();
     await a.click(/^Continue the run$/);
@@ -942,6 +951,8 @@ scenario("a deleted rehearsal stays gone when the first tab still shows an ident
   open => deleteIdenticalCopy(open, { reload: false }));
 scenario("a deleted rehearsal stays gone after a reload when only the recovery copy can save",
   open => deleteIdenticalCopy(open, { reload: true }));
+scenario("a deleted rehearsal stays gone after a reload when reads failed for the save and deletion",
+  open => deleteIdenticalCopy(open, { reload: true, blocked: true }));
 
 for (const deleted of [false, true]) {
   scenario(`keeping a failed save asks before adding a run after another tab ${deleted ? "deleted it" : "saved different notes"}`, async open => {

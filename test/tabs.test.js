@@ -389,6 +389,34 @@ for (const finish of [false, true]) {
   });
 }
 
+for (const action of ["Stop", "Finish", "reload"]) {
+  test(`${action} remembers a deleted duplicate when reads failed during both events`, async () => {
+    for (const different of [false, true]) {
+      const { all, result, restore } = await keepWithoutStorage();
+      const [a, b] = all.tabs;
+      run(a, ({ beginRun }) => beginRun());
+      const allowReads = blockPlanRead(a, all.id);
+      if (different) result.note = "Other notes";
+      assert.equal(run(b, ({ saveFinishedRun }) => saveFinishedRun(result)), "");
+      wait(100);
+      replace(b, plan => deleteRun(plan, "first"));
+      wait(100);
+      const expected = different ? ["first"] : [];
+      const notes = plan => plan.runs.map(run => run.note);
+      if (action === "reload") assert.deepEqual(notes(a.state.planForRun().plan), expected);
+      allowReads();
+      restore();
+      if (action === "Finish") {
+        assert.equal(run(a, ({ saveFinishedRun }) => saveFinishedRun(practice("second"))), "");
+        expected.push("second");
+      }
+      a.state.app.running = false;
+      run(a, ({ catchUp }) => catchUp());
+      assert.deepEqual(notes(settle(all)), expected);
+    }
+  });
+}
+
 test("a duplicate never clears the warning for a separate edit or a real deletion", async () => {
   for (const action of ["rename", "delete", "different notes"]) {
     const { all, result, restore } = await keepWithoutStorage();
@@ -430,6 +458,7 @@ test("a late edit cannot restore a plan deleted while reads were blocked", async
   const key = planKey(all.id);
   const restore = blockPlanRead(b, all.id);
   edit(a, plan => { plan.steps[0].owner = "Dee"; });
+  replace(a, plan => addRun(plan, practice("other")));
   wait(100);
   a.storage.removeItem(key);
   a.isClosed = true;
@@ -443,6 +472,7 @@ test("a late edit cannot restore a plan deleted while reads were blocked", async
   const plan = JSON.parse(all.browser.saved.get(key));
   assert.equal(plan.name, "Save what I can see");
   assert.equal(plan.steps[0].owner, "");
+  assert.deepEqual(plan.runs, []);
 });
 
 test("an edit waiting for storage survives finishing a run or leaving the plan", async () => {
