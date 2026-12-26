@@ -203,6 +203,8 @@ function recoverMessage() {
   $("say-problem").hidden = false;
 }
 
+const noticeId = (id, body) => id === "task-problem" ? `task-problem-notice-${[body.task].flat()[0]}` : id + "-notice";
+
 /** A person can close the task, fold the deadline or change pages before the answer comes. */
 function showRefusal(id, body, words) {
   const task = id === "task-problem" ? [body.task].flat()[0] : "";
@@ -213,7 +215,7 @@ function showRefusal(id, body, words) {
     if (place.checkVisibility()) return;
   }
   const label = task || { due: "Deadline", say: "Message", join: "Join" }[body.do];
-  const note = make("div", { id: id + "-notice", className: "notice for-team", role: "alert", "data-task": task }, [
+  const note = make("div", { id: noticeId(id, body), className: "notice for-team", role: "alert" }, [
     make("p", {}, [make("b", { text: label + ". " }), make("span", { text: words })]),
     makeButton("Dismiss", () => { note.remove(); $("team-verdict").focus({ preventScroll: true }); }),
   ]);
@@ -224,7 +226,8 @@ function showRefusal(id, body, words) {
 async function send(form, problemId, body) {
   if (sending.has(form)) return { ok: false };
   const previous = unanswered.get(form);
-  const again = previous && JSON.stringify(previous.body) === JSON.stringify(body);
+  // A task mentioned in a message can disappear. The person still sees the same words and receiver.
+  const again = previous && (body.do === "say" ? sameDraft(previous.body) : JSON.stringify(previous.body) === JSON.stringify(body));
   const sameServer = again && previous.server && previous.server === view.serverId && previous.me === view.me;
   const retry = sameServer && !previous.ask;
   if (again && !retry) {
@@ -233,11 +236,12 @@ async function send(form, problemId, body) {
   }
   // A lost request can still arrive late. Keep its number unless Git itself gave an uncertain answer.
   const id = sameServer && !previous.uncertain ? previous.id : crypto.randomUUID();
+  if (retry) body = previous.body; // The server recognizes the exact request, including the old task number.
   const action = { id, server: view.serverId, me: view.me, body, retry: Boolean(retry) };
   remember(form, action); // Also if the person reloads while a save is still on its way.
   const buttons = form.querySelectorAll("button"), place = document.activeElement;
   buttons.forEach((button) => { button.disabled = true; });
-  $(problemId + "-notice")?.remove();
+  $(noticeId(problemId, body))?.remove();
   $(problemId).hidden = true;
   turn++;
   const mine = turn;
@@ -615,8 +619,8 @@ function openTaskDialog(id, wantsChange = false) {
   looked = {};
   $("task-note").value = "";
   $("task-all").checked = false;
-  const note = $("task-problem-notice");
-  const refused = note?.dataset.task === id;
+  const note = $(noticeId("task-problem", { task: id }));
+  const refused = Boolean(note);
   $("task-problem").hidden = !refused;
   if (refused) {
     $("task-problem").textContent = note.querySelector("span").textContent;

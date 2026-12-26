@@ -5,7 +5,7 @@ import { TeamError } from "../../src/team.js";
 
 const KEEP_MS = 10 * 60_000;
 const ID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
-const unknown = () => new TeamError("Runthrough cannot confirm this change. Check the board before you send it again.", "UNKNOWN_ACTION");
+const unknown = (code = "UNKNOWN_ACTION") => new TeamError("Runthrough cannot confirm this change. Check the board before you send it again.", code);
 
 export function pageActions({ limit = 128, now = Date.now } = {}) {
   const serverId = randomUUID(), recent = new Map();
@@ -45,8 +45,8 @@ export function pageActions({ limit = 128, now = Date.now } = {}) {
       return await receipt.pending;
     } catch (error) {
       // No Git output, command, stack or team data from the original error needs to stay here.
-      receipt.error = error instanceof TeamError ? new TeamError(error.message, error.code) : unknown();
-      throw error;
+      receipt.error = error instanceof TeamError ? new TeamError(error.message, error.code) : unknown("MAYBE_SAVED");
+      throw receipt.error;
     } finally {
       receipt.pending = null;
       receipt.until = now() + KEEP_MS;

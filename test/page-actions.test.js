@@ -44,3 +44,11 @@ test("a repeat gets the same refusal or uncertainty while an older page can stil
   assert.equal(await run({}, message, () => "older page"), "older page");
   await assert.rejects(run({ id: "invalid" }, message, assert.fail), TeamError);
 });
+
+test("an unexpected failure is uncertain on the first send as well as on a repeat", async () => {
+  const { run, check } = pageActions();
+  const id = randomUUID();
+  await assert.rejects(run({ id }, message, () => { throw Error("No answer"); }), { code: "MAYBE_SAVED" });
+  await assert.rejects(run({ id }, message, assert.fail), { code: "MAYBE_SAVED" });
+  assert.deepEqual(check(id), {});
+});

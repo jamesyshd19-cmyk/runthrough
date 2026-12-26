@@ -46,6 +46,14 @@ There is no login, and Runthrough has no online server that stores anything. Dem
 - **The page** may read the team only from the address of this computer. It refuses requests with another host name and changes without its own header. A window that was opened for another project gets no answer, and a change must always name its project. The public website never asks for a team and shows an example.
 - **Public or private.** The server asks GitHub for the repository without a login, at most once a minute. An answer means public. When GitHub asks for a login, the page says that GitHub did not show the repository, and it does not promise that the repository is private: it can be missing too, and it can change. In all other cases the page says nothing new. The board never waits for it.
 
+### When a reply does not arrive
+
+The local page gives each click a number. If the browser repeats the request, the same server recognizes that number and the contents of the request. It saves the change once. A second click after a confirmed send can send the same words again.
+
+The server keeps up to 128 records in memory. It keeps a finished record for up to 10 minutes. It never drops a change that is still in progress to make room. A restart clears the records. Older pages that send no number do not have this protection.
+
+If Git accepted a change but the next read failed, the page says the change is saved and keeps the last board. If the page lost the answer, it checks again without sending the change. For a message, a matching receipt can clear the unchanged draft in that tab. Matching words alone cannot. If Runthrough cannot confirm the save, check the board before you decide to send again. A new send can make a second copy.
+
 ## The app for a computer (`scripts/app.mjs`)
 
 `runthrough app` makes a launcher on the computer itself, for one project. It has its own copy of the files, because npm can empty its cache.

@@ -678,24 +678,60 @@ scenario("after a restart an uncertain message needs a decision before it goes o
   unknown.state.serverId = "first";
   await p.go(p.url);
   await p.wait("#say-text");
-  await p.fill("#say-text", "Are we ready?");
-  unknown.state.afterSave = () => { unknown.state.serverId = "second"; return null; };
+  await p.fill("#say-text", "Is T5 ready?");
+  unknown.state.afterSave = () => {
+    unknown.state.afterSave = null;
+    unknown.state.serverId = "second";
+    unknown.state.team = removeTask(unknown.state.team, "T5"); // The words stay, but the automatic link to the task changes.
+    return null;
+  };
   await p.click(/^Send$/);
   await see(p, "#say-problem", /may already|might already/i);
-  await see(p, "#messages", /Are we ready/);
+  await see(p, "#messages", /Is T5 ready/);
+  assert.equal(unknown.state.posts[0].body.task, "T5");
+  assert.equal(await p.visible("#open-T5"), false);
   await p.click(/^Send$/);
-  await p.wait("#ask-dialog");
+  await until(async () => p.visible("#ask-dialog"), "The task was removed, but the draft is still the same", 2500);
   assert.equal(await p.evaluate("document.activeElement.id"), "ask-safe");
   await p.click("#ask-safe");
   assert.equal(unknown.state.posts.length, 1);
-  assert.equal(await p.value("#say-text"), "Are we ready?");
-  unknown.state.afterSave = null;
+  assert.equal(await p.value("#say-text"), "Is T5 ready?");
   await p.click(/^Send$/);
   await p.click("#ask-other");
   await see(p, "#say-status", /^Sent/);
   assert.equal(unknown.state.posts.length, 2);
+  assert.equal(unknown.state.posts[1].body.task, undefined);
   assert.notEqual(unknown.state.ids[0], unknown.state.ids[1]);
 }, unknown.serve);
+
+const relink = teamServer({ team: exampleTeam(Date.now()), me: "Ana" });
+scenario("a retry checks the original message number and task even if the plan has changed", async open => {
+  relink.state.serverId = "same";
+  const p = controls(await open(() => {
+    const real = window.fetch;
+    window.fetch = (path, options) => {
+      if (options.headers["X-Runthrough-Retry"]) {
+        window.retry = [options.headers["X-Runthrough-Action"], JSON.parse(options.body).task];
+        return real(path); // A receipt gives the latest board without another write.
+      }
+      return real(path, options);
+    };
+  }));
+  await p.go(p.url);
+  await p.wait("#say-text");
+  await p.fill("#say-text", "Is T5 ready?");
+  relink.state.afterSave = () => {
+    relink.state.afterSave = null;
+    relink.state.team = removeTask(relink.state.team, "T5");
+    return null;
+  };
+  await p.click(/^Send$/);
+  await see(p, "#messages", /Is T5 ready/);
+  await p.click(/^Send$/);
+  await until(async () => p.evaluate("!!window.retry"), "The page lost the original request", 2500);
+  assert.deepEqual(await p.evaluate("window.retry"), [relink.state.ids[0], "T5"]);
+  assert.equal(relink.state.posts.length, 1);
+}, relink.serve);
 
 const missed = teamServer({ team: exampleTeam(Date.now()), me: "Ana" });
 scenario("a missing send can be confirmed on the first retry, and its warning belongs to the old draft", async open => {
@@ -774,9 +810,15 @@ scenario("a refused handoff still reaches a person who closed the task while it 
   await until(() => closed.state.gets > before && closed.state.isNow, "The page forgot to check on return", 3000);
   assert.equal(await p.value("#say-text"), "Keep typing");
   assert.equal(await p.evaluate("document.activeElement.id"), "say-text");
+  // Handing over a different task must not clear the first refusal.
+  await p.click("#open-T4");
+  await p.fill("#task-to", "Chloe");
+  await p.click("#task-give");
+  await until(async () => !await p.visible("#task-dialog"), "The other task did not move");
+  assert.equal(await p.evaluate('document.body.innerText.includes("T5 changed")'), true);
   await p.click("#open-T5");
   await see(p, "#task-problem", /T5 changed/);
-  assert.equal(closed.state.posts.length, 1);
+  assert.equal(closed.state.posts.length, 2);
 }, closed.serve);
 
 const slow = teamServer();
