@@ -1,6 +1,6 @@
 // The top of the demo (team.js draws the one of the team): the next thing to do, all the checks, and the way to start a run.
-import { formatTime, keepRuns, totalSeconds, versionsFor } from "../plan.js";
-import { checkReadiness, goodRunStreak, isFullRun, runsToKeep } from "../readiness.js";
+import { comparedRuns, fingerprint, formatTime, keepRuns, totalSeconds } from "../plan.js";
+import { checkReadiness, goodRunStreak, runsToKeep } from "../readiness.js";
 import { $, make, makeButton } from "./dom.js";
 import { examplePlan } from "../starters.js";
 import { app, decideWithUndo, onDraw } from "./state.js";
@@ -158,12 +158,16 @@ function drawProof(ready) {
   $("proof").hidden = !ready;
   if (!ready) return;
   const { plan } = app;
-  const versions = versionsFor(plan);
-  const good = plan.runs.filter((run) => run.outcome === "worked" && isFullRun(plan, run) && versions.has(run.fingerprint));
+  // When the demo is ready, both full runs in the comparison fit the limit.
+  const good = comparedRuns(plan);
+  const now = fingerprint(plan);
+  const [firstKept, secondKept] = good.map(run => run.fingerprint !== now);
+  const kept = firstKept && secondKept ? "Both runs kept" : firstKept ? "First run kept" : secondKept ? "Second run kept" : "";
+  const limit = formatTime(plan.limitSeconds);
   $("proof").replaceChildren(
-    make("span", { text: "Your last two runs" }),
-    ...good.slice(-2).map((run) => make("b", { text: formatTime(run.seconds) })),
-    make("span", { text: `Both worked, inside the ${formatTime(plan.limitSeconds)} limit.` }),
+    make("span", { text: "Last two good runs" }),
+    ...good.map((run) => make("b", { text: formatTime(run.seconds) })),
+    make("span", { text: kept ? `${kept}. Limit ${limit}.` : `Both fit the ${limit} limit.` }),
   );
 }
 

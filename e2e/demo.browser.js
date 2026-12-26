@@ -103,7 +103,7 @@ scenario("after a corrected word, the team can keep its runs by keyboard, and un
   await openWindow();
   await p.click(/^Keep my runs$/);
   await until(async () => /^Ready/.test(await p.text("#verdict")), "The runs did not count");
-  assert.match(await p.text("#proof"), /0:3\d\s+0:3\d/);
+  assert.match(await p.text("#proof"), /^Last two good runs\s+0:3\d\s+0:3\d\s+Both runs kept\. Limit 3:00\.$/);
   assert.equal(await p.text("#message-text"), "Runs kept. You said that only the words changed.");
   assert.equal(await p.visible(KEEP), false);
   assert.equal(await focus(), "start-run");
@@ -138,6 +138,11 @@ scenario("the offer to keep the runs follows another tab, and its window closes"
   await b.click(KEEP);
   await b.click(/^Keep my runs$/);
   await until(async () => /^Ready/.test(await a.text("#verdict")), "The decision did not reach the other tab");
+  await b.click('.parts a[href="#practice"]');
+  await b.wait("#compare-text");
+  const source = await b.text("#compare-text");
+  assert.match(source, /^The average uses the last 2 full runs that worked for this plan \(0:3\d and 0:3\d\)\./);
+  assert.doesNotMatch(source, /since the last change/);
 });
 
 scenario("a run that broke after a few seconds is too short, and still ends the row of good runs", async open => {
@@ -549,28 +554,49 @@ scenario("the advice after a run looks at the whole time too", async open => {
   const p = controls(await open());
   await p.click(/^See an example$/);
   await p.click('.parts a[href="#practice"]');
-  const advice = (planned, ...runs) => p.evaluate(`(async () => {
+  const compare = (limit, planned, ...runs) => p.evaluate(`(async () => {
     const [{ app, replacePlan }, { addRun, createStep }] = await Promise.all([import("./src/ui/state.js"), import("./src/plan.js")]);
-    const runs = ${JSON.stringify(runs)};
-    let plan = { ...app.plan, limitSeconds: 180, runs: [], steps: runs[0].map((_, index) => createStep({ title: runs.join() + " part " + index, seconds: ${planned} })) }; // New words, so that the runs before do not count.
-    for (const actual of runs) {
+    const runs = ${JSON.stringify(runs)}.map(run => Array.isArray(run) ? { actual: run } : run);
+    const title = runs.map(run => run.actual).join(); // New words, so that the runs before do not count.
+    let plan = { ...app.plan, limitSeconds: ${limit}, runs: [], steps: runs[0].actual.map((_, index) => createStep({ title: title + " part " + index, owner: "Ana", seconds: ${planned} })) };
+    for (const { actual, outcome = "worked" } of runs) {
       const steps = plan.steps.map(({ id, title, seconds }, index) => ({ id, title, planned: seconds, actual: actual[index] }));
-      plan = addRun(plan, { at: new Date().toISOString(), seconds: actual.reduce((sum, seconds) => sum + seconds), steps, outcome: "worked", note: "" });
+      plan = addRun(plan, { at: new Date().toISOString(), seconds: actual.reduce((sum, seconds) => sum + seconds), steps, outcome, note: "" });
     }
     replacePlan(plan);
     return document.querySelector("#lesson").textContent;
   })()`);
+  const advice = (planned, ...runs) => compare(180, planned, ...runs);
   // Each step is only a little late, and together they are too long.
   assert.equal(await advice(35, [39, 39, 38, 39, 39]), "The demo is 0:14 over the limit. Shorten the demo.");
   assert.equal(await advice(40, [30, 42, 43, 43, 43]), "The demo is 0:21 over the limit. Shorten the demo.");
   assert.equal(await advice(35, [36, 36, 36, 36, 36]), "Every step is close to its planned time."); // Exactly the limit.
   assert.equal(await advice(36, [35, 36, 35, 36, 38], [36, 35, 36, 35, 38]), "Every step is close to its planned time."); // Both runs too, although the rounded averages of the steps are 182 seconds.
-  assert.equal(await advice(36, [38, 38, 38, 38, 38], [36, 36, 36, 36, 36]), "The average is 0:05 over the limit. Your latest run fit the limit.");
+  assert.equal(await advice(36, [38, 38, 38, 38, 38], [36, 36, 36, 36, 36]), "The average is 0:05 over the limit. The last full run that worked took 3:00, within the limit.");
   assert.equal(await advice(35, [50, 35, 35, 35, 35]), "The demo is 0:10 over the limit. Step 1 took 0:15 longer than planned. Try shortening step 1 first.");
   assert.equal(await advice(35, [47, 30, 30, 30, 30]), "Step 1 took 0:12 longer than planned. The demo fits the limit.");
   assert.equal(await advice(35, [36, 36, 36, 36, 36]), "Every step is close to its planned time.");
   assert.equal(await p.visible("#use-actual-box"), false); // Rounding all five up to 40 would exceed the limit.
-  assert.match(await advice(35, [30, 30, 30, 30, 30], [38, 38, 38, 38, 38]), /latest run went 0:10 over the limit/);
+  assert.match(await advice(35, [30, 30, 30, 30, 30], [38, 38, 38, 38, 38]), /The last full run that worked took 3:10, 0:10 over the limit/);
+
+  // The newest run in history can tell the opposite story from the newest run in the average.
+  assert.equal(await compare(60, 50, [85], [45], { actual: [70], outcome: "broke" }),
+    "The average is 0:05 over the limit. Step 1 took 0:15 longer than planned. The last full run that worked took 0:45, within the limit.");
+  assert.match(await p.text("#compare-text"), /^The average uses the last 2 full runs that worked for this plan \(1:25 and 0:45\)\./);
+  assert.equal(await p.text("#runs .run-time"), "1:10");
+  assert.equal(await p.text("#runs .run-outcome"), "It broke, backup used, 0:10 over the limit");
+  // Only the last two full runs count. Ignore a short run, a skipped step and a backup drill.
+  assert.match(await compare(60, 25, [50, 50], [20, 25], [35, 35], [10, 10], [25, 2], { actual: [25, 25], outcome: "drill" }),
+    /The last full run that worked took 1:10, 0:10 over the limit/);
+  assert.match(await p.text("#compare-text"), /\(0:45 and 1:10\)/);
+  await compare(60, 50, [45], [20]);
+  assert.match(await p.text("#compare-text"), /^From the only full run that worked for this plan \(0:45\)\./);
+
+  // The backup drill is the latest run in history, but it is not one of the two good runs.
+  await compare(60, 50, [40], [45], { actual: [70], outcome: "drill" });
+  assert.match(await p.text("#proof"), /^Last two good runs\s+0:40\s+0:45\s+Both fit the 1:00 limit\.$/);
+  assert.equal(await p.text("#runs .run-time"), "1:10");
+  assert.equal(await p.text("#runs .run-outcome"), "Backup practice, 0:10 over the limit");
 });
 
 scenario("a long link in the backup makes the page no wider", async open => {

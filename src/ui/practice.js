@@ -55,25 +55,28 @@ export function whatItMeans(plan, run) {
 // ---------- Planned and actual times ----------
 
 function drawCompare() {
-  const times = stepTimes(app.plan);
-  const runs = Math.max(...times.map((time) => time.runs));
+  const compared = comparedRuns(app.plan);
+  const runs = compared.length;
   $("compare").hidden = runs === 0;
   if (runs === 0) return;
 
-  const source = runs === 1 ? "From the one run that worked" : `The average of the last ${runs} runs that worked`;
-  $("compare-text").textContent = `${source} since the last change. The outline is the plan. The solid bar is the actual time.`;
+  const source = runs === 1 ? "From the only full run" : `The average uses the last ${runs} full runs`;
+  const totals = compared.map(run => formatTime(run.seconds)).join(" and ");
+  $("compare-text").textContent = `${source} that worked for this plan (${totals}). The outline is the plan. The solid bar is the actual time.`;
 
+  const times = stepTimes(app.plan);
   const late = times.map(({ planned, actual }) => (actual ?? planned) - planned);
   const most = Math.max(...late);
   const early = -late.reduce((sum, seconds) => sum + seconds, 0);
-  const compared = comparedRuns(app.plan);
   const over = Math.round(compared.reduce((sum, run) => sum + run.seconds, 0) / compared.length) - app.plan.limitSeconds; // Not from the steps, because each of them is rounded.
-  const lastFits = compared.at(-1).seconds <= app.plan.limitSeconds;
+  const last = compared.at(-1).seconds;
+  const lastFits = last <= app.plan.limitSeconds;
+  const lastRun = `The last full run that worked took ${formatTime(last)}`;
   const step = late.indexOf(most) + 1;
   const subject = runs > 1 ? "The average" : "The demo";
   let lesson;
   if (over > 0) {
-    const next = lastFits ? "Your latest run fit the limit."
+    const next = lastFits ? `${lastRun}, within the limit.`
       : most >= CLOSE ? `Try shortening step ${step} first.` : "Shorten the demo.";
     const reason = most >= CLOSE ? ` Step ${step} took ${formatTime(most)} longer than planned.` : "";
     lesson = `${subject} is ${formatTime(over)} over the limit.${reason} ${next}`;
@@ -84,7 +87,7 @@ function drawCompare() {
   } else {
     lesson = `No step takes too long.${early >= CLOSE ? ` You finish ${formatTime(early)} earlier than planned.` : ""}`;
   }
-  if (over <= 0 && !lastFits) lesson += ` Your latest run went ${formatTime(compared.at(-1).seconds - app.plan.limitSeconds)} over the limit.`;
+  if (over <= 0 && !lastFits) lesson += ` ${lastRun}, ${formatTime(last - app.plan.limitSeconds)} over the limit.`;
   $("lesson").textContent = lesson;
 
   const longest = Math.max(...times.map(({ planned, actual }) => Math.max(planned, actual ?? 0)));
