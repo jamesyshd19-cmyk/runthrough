@@ -625,7 +625,7 @@ scenario("a failed check keeps the last board and says so, and the page asks aga
   weak.state.problem = "GitHub does not answer.";
   await see(p, "#team-problem", /last check failed.*GitHub does not answer/);
   assert.equal((await people(p)).length, 3);
-  assert.match(await p.text("#team-checked"), /Checked|Checking/);
+  await see(p, "#team-checked", /^Refresh failed · Last update \d+ s ago/);
   weak.state.problem = "";
   weak.state.team = say(weak.state.team, { from: "Ben", text: "I am back" }, Date.now());
   await see(p, ".message-words", /I am back/);
