@@ -252,6 +252,25 @@ async function startWithFailedEdit({ a, plan }) {
   await a.start();
 }
 
+async function blockReads(page, kind) {
+  await page.evaluate(kind === "run"
+    ? 'window.blockedKey = Object.keys(sessionStorage).find(key => key.startsWith("runthrough:run:"))'
+    : 'window.blockedKey = "runthrough:plan:" + localStorage.getItem("runthrough:last")');
+  await page.evaluate(`{
+    const get = Storage.prototype.getItem;
+    let blocked = false;
+    window.restoreReads = () => { Storage.prototype.getItem = get; return blocked; };
+    Storage.prototype.getItem = function (name) {
+      if (name === window.blockedKey) {
+        blocked = true;
+        throw new DOMException("Blocked", "SecurityError");
+      }
+      return get.call(this, name);
+    };
+  }`);
+  return async () => assert.equal(await page.evaluate("window.restoreReads()"), true, "No read was blocked for " + kind);
+}
+
 scenario("a recovered edit that failed to save stays protected after another tab deletes the old copy", async open => {
   const tabs = await pair(open);
   const { a, plan } = tabs;
@@ -295,6 +314,43 @@ scenario("Escape keeps an interrupted run until Start asks about it again", asyn
   await stopWithoutSaving(a);
   assert.equal((await stored(a, plan.id)).name, "Only in the run");
   assert.equal(await hasRun(a), false);
+});
+
+scenario("practising without recovery leaves an unreadable interrupted run intact", async open => {
+  const tabs = await pair(open);
+  const { a, plan } = tabs;
+  await startWithFailedEdit(tabs);
+  await a.go();
+  await a.wait(/^Continue the run$/);
+  await a.key("Escape");
+  // Read the raw value without getItem. Writes and removals still work.
+  const raw = () => a.evaluate('Object.entries(sessionStorage).find(([key]) => key.startsWith("runthrough:run:"))?.[1]');
+  const original = await raw();
+  assert.equal(JSON.parse(original).plan.name, "Only in the run");
+  const restore = await blockReads(a, "run");
+  await a.click("#start-run");
+  await a.wait(/^Go back$/);
+  assert.equal(await a.evaluate("document.activeElement.id"), "ask-safe");
+  assert.equal(await a.text("#ask-safe"), "Go back");
+  await a.click(/^Go back$/);
+  assert.equal(await a.visible("#start-dialog"), false);
+  assert.equal(await a.value("#name"), plan.name);
+  assert.equal(await raw(), original);
+  await a.click("#start-run");
+  await a.click(/^Practise without recovery$/);
+  await a.wait("#presenter");
+  await a.key("Enter");
+  await a.click(/^Pause$/);
+  await a.wait(/^Continue$/);
+  assert.equal(await raw(), original);
+  await a.evaluate('dispatchEvent(new Event("pagehide"))');
+  assert.equal(await raw(), original);
+  await stopWithoutSaving(a);
+  assert.equal(await raw(), original);
+  await restore();
+  await a.click("#start-run");
+  await a.wait(/^Continue the run$/);
+  assert.match(await a.text("#ask-text"), /Only in the run/);
 });
 
 scenario("a new run leaves unlinked and other projects' runs alone", async open => {
@@ -383,6 +439,35 @@ for (const reload of [false, true]) for (const save of [false, true]) {
     await a.go();
     assert.equal(await a.value("#name"), "Only in the run");
     assert.deepEqual(await stored(a, plan.id), newer);
+  });
+}
+
+for (const edit of [false, true]) {
+  scenario(`${edit ? "editing a step" : "opening a new plan"} after a blocked read at Stop keeps both plans`, async open => {
+    const tabs = await pair(open);
+    const { a, b, plan } = tabs;
+    await startWithFailedEdit(tabs);
+    await b.fill("#name", "Newer text");
+    const newer = await stored(b, plan.id);
+    assert.equal(newer.name, "Newer text");
+    await a.send("Page.bringToFront");
+    const restore = await blockReads(a, "plan");
+    await stopWithoutSaving(a);
+    assert.equal(await a.value("#name"), "Only in the run");
+    await restore();
+    if (edit) {
+      await a.fill('[id^="title-"]', "Edited after Stop");
+    } else {
+      await a.click("#plans");
+      await a.click("#new-plan");
+      await until(async () => await a.value("#name") === "", "The new plan did not open");
+    }
+    assert.deepEqual(await stored(b, plan.id), newer);
+    const copy = await a.evaluate('localStorage.getItem("runthrough:last")');
+    assert.notEqual(copy, plan.id);
+    const saved = await stored(a, copy);
+    assert.equal(saved.name, "Only in the run");
+    assert.equal(saved.steps[0].title, edit ? "Edited after Stop" : plan.steps[0].title);
   });
 }
 

@@ -390,6 +390,16 @@ test("saving or stopping a practice run in one project leaves the others alone",
   assert.deepEqual(loadRunInProgress(storage, NOON), SAVED_RUN);
 });
 
+test("a caller can tell a blocked run read from an absent run without changing the original", () => {
+  const storage = fakeStorage(), unread = Symbol("unread");
+  saveRunInProgress(storage, SAVED_RUN, "garden");
+  const blocked = cannotRead(storage, "runthrough:run:garden");
+  assert.equal(loadRunInProgress(blocked, NOON, "garden"), null);
+  assert.equal(loadRunInProgress(blocked, NOON, "garden", unread), unread);
+  assert.equal(loadRunInProgress(blocked, NOON, "another", unread), null);
+  assert.deepEqual(loadRunInProgress(storage, NOON, "garden"), SAVED_RUN);
+});
+
 test("a run in progress comes back after a reload", () => {
   const storage = fakeStorage();
   assert.equal(loadRunInProgress(storage, NOON), null);

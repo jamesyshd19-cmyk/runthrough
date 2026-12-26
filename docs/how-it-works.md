@@ -248,10 +248,12 @@ The value is `{ planId, plan, hadCopy, unsaved, runId, presenter, outcome, note,
 
 **Throw it away** keeps the edits if the app can save them in the open plan without replacing newer text. If the run might hold the only copy of an edit, the app asks before discarding both. **Cancel** returns to the first question.
 
+If the tab cannot read a paused run, **Go back** leaves it alone. **Practise without recovery** lets you run the demo without replacing or removing the previous run. The new run cannot resume after a reload. You can still save the result when you finish.
+
 `plan` is the version the team is practising, with its `marks`, so the page still knows after a reload which edits it has seen. `runId` becomes the `id` of the saved run. `outcome` and `note` are the answers in the finish form. `outcome` is `null` until the user picks one. `savedAt` is an ISO date string; milliseconds also work.
 
 - `saveRunInProgress(tabStorage, value, project = "")` returns `true` or `false`. It always saves the session as paused (`since: null`). The caller must first use `pause`, or the time since the last start is lost.
-- `loadRunInProgress(tabStorage, now, project = "")` returns the cleaned value, or `null`. It returns `null` if the data is broken, if the session does not have one time for each step, if the index is not a step, if a time is negative or not a finite number, or if the data is more than 12 hours old. It never throws.
+- `loadRunInProgress(tabStorage, now, project = "", unavailable = null)` returns the cleaned value, or `null`. If the browser blocks the read, it returns `unavailable`. It returns `null` if the data is broken, if the session does not have one time for each step, if the index is not a step, if a time is negative or not a finite number, or if the data is more than 12 hours old. It never throws.
 - `clearRunInProgress(tabStorage, project = "")` returns `true` or `false`.
 
 ## The screen (`src/app.js` and `src/ui/`)

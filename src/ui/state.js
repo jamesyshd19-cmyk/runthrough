@@ -223,10 +223,16 @@ function sync(other = null, isEdit = false) {
     if (!app.running) say(DELETED, { stay: true });
     return;
   }
+  if (unsavedRunEdits && (problem === "blocked" || problem === "unreadable")) {
+    if (!app.running) say(problem === "blocked" ? CANNOT_SAVE : CANNOT_READ, { stay: true });
+    return;
+  }
   const ours = planWithMarks();
   const joined = [stored, known, other].filter(Boolean).reduce(mergePlans, ours);
   // A newer field could hide a failed edit. Keep the run intact until we can save it separately.
   if (app.running && unsaved && changedParts(joined, ours).length) return;
+  // The first readable copy after Stop might arrive on a new edit, a retry or Undo in another tab.
+  if (!app.running && stored && separateRunEdits(ours, joined)) return save();
   known = joined;
   const { marks, ...plain } = known;
   const isSaved = stored && mergePlans(stored, stored.marks ? known : plain) === stored;
@@ -426,21 +432,14 @@ function readOther(text) {
 
 /** Shows what another tab saved. `other` is what that tab wrote. A save at the same moment may have replaced it. */
 function showOtherTab(other = null) {
-  // Undo in the other tab can restore a newer plan after the run has stopped.
-  if (separateRunEdits(other)) return save();
   const before = app.plan;
   sync(other);
-  if (app.plan !== before && !unsaved) say(undo ? $("message-text").textContent : "Updated from another tab.");
+  if (app.plan !== before && app.plan.id === before.id && !unsaved) say(undo ? $("message-text").textContent : "Updated from another tab.");
 }
 
 /** If a merge would drop an unsaved edit, keep the practised version under a new ID. */
-export function separateRunEdits(other = null) {
-  if (!unsavedRunEdits) return false;
-  const stored = readStored();
-  if (!stored) return false;
-  const ours = planWithMarks();
-  const joined = [stored, known, other].filter(Boolean).reduce(mergePlans, ours);
-  if (!changedParts(joined, ours).length) return false;
+function separateRunEdits(ours, joined) {
+  if (!unsavedRunEdits || !changedParts(joined, ours).length) return false;
   switchTo({ ...ours, id: crypto.randomUUID() },
     "Your changes are in a separate plan. The other plan has newer edits.", { unsavedBefore: true });
   return true;
@@ -449,7 +448,10 @@ export function separateRunEdits(other = null) {
 /** The newest copy of this plan, for a run that just ended. */
 export function newestPlan() {
   const stored = readStored();
-  adopt([stored, known].filter(Boolean).reduce(mergePlans, planWithMarks()));
+  if (!stored && unsavedRunEdits) return app.plan;
+  const ours = planWithMarks();
+  const joined = [stored, known].filter(Boolean).reduce(mergePlans, ours);
+  if (!separateRunEdits(ours, joined)) adopt(joined);
   return app.plan;
 }
 

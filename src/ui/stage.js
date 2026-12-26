@@ -4,7 +4,7 @@ import { cueFor, goTo, markBroken, pause, readTimes, resume, startSession } from
 import { checkReadiness, isFullRun } from "../readiness.js";
 import { clearRunInProgress, loadRunInProgress, loadSettings, saveRunInProgress, saveSettings } from "../storage.js";
 import { $, ask, make, project } from "./dom.js";
-import { app, beginRun, catchUp, keepRunEdits, linkedHere, newestPlan, planForRun, readyToLeave, redrawAll, replacePlan, runSaveState, say, separateRunEdits, storage, switchTo, tabStorage, wasDeleted } from "./state.js";
+import { app, beginRun, catchUp, keepRunEdits, linkedHere, newestPlan, planForRun, readyToLeave, redrawAll, replacePlan, runSaveState, say, storage, switchTo, tabStorage, wasDeleted } from "./state.js";
 import { marble } from "./marble.js";
 import { colourOf, paint } from "./people.js";
 import { lateSteps, overPlan, whatItMeans } from "./practice.js";
@@ -80,9 +80,11 @@ function runClock() {
 // ---------- A reload during a run ----------
 
 let fromEarlierVersion = false;
+let withoutRecovery = false;
+const UNREAD_RUN = Symbol("paused run unavailable");
 
 function rememberRun() {
-  if (!session) return;
+  if (!session || withoutRecovery) return;
   const saved = saveRunInProgress(tabStorage, {
     ...planForRun(), runId, presenter, session: pause(session, performance.now()), savedAt: new Date().toISOString(),
     outcome: outcomeChosen ? chosenOutcome() : null, note: $("note").value,
@@ -93,7 +95,7 @@ function rememberRun() {
 /** An older page did not record the folder. Let the user look for that run in Your plans. */
 export function hasOlderRun() {
   const now = Date.now();
-  return project && !loadRunInProgress(tabStorage, now, project) && loadRunInProgress(tabStorage, now);
+  return project && !loadRunInProgress(tabStorage, now, project, UNREAD_RUN) && loadRunInProgress(tabStorage, now);
 }
 
 // Escape hides the question before its close event. Finish handling it before Start asks again.
@@ -105,8 +107,21 @@ export function offerLastRun(options) {
 
 /** Only return true when a new run can safely start. */
 async function askAboutRun({ showOlder = false, beforeStart = false } = {}) {
-  const current = loadRunInProgress(tabStorage, Date.now(), project);
-  const last = current || hasOlderRun();
+  if (session) return false;
+  const now = Date.now();
+  const current = loadRunInProgress(tabStorage, now, project, UNREAD_RUN);
+  withoutRecovery = false;
+  if (current === UNREAD_RUN) {
+    if (!beforeStart) return false;
+    withoutRecovery = await ask({
+      title: "Practise without recovery?",
+      text: "This tab cannot check for a paused run. It will leave any saved run alone. If you reload or close the page, you cannot resume the new run.",
+      yes: "Practise without recovery",
+      no: "Go back",
+    }) === true;
+    return withoutRecovery;
+  }
+  const last = current || (project && loadRunInProgress(tabStorage, now));
   if (!last || (!current && !showOlder && !linkedHere(last.planId))) return true;
   const saveState = runSaveState(last);
   const { total } = readTimes(last.session, 0);
@@ -372,10 +387,11 @@ function saveRun() {
   const practised = app.plan;
   leaveStage();
   // Keep edits from another tab, but mark the run with the version the team really practised.
+  const newest = newestPlan();
   let message = "Run saved.";
-  if (separateRunEdits()) message = "Run and changes saved in a separate plan. The other plan has newer edits.";
+  if (newest.id !== practised.id) message = "Run and changes saved in a separate plan. The other plan has newer edits.";
   else if (wasDeleted()) message = "Run saved. Another tab may have deleted this plan, so the plan is saved again too.";
-  replacePlan(addRun(newestPlan(), run, practised), message);
+  replacePlan(addRun(newest, run, practised), message);
   afterRun();
 }
 
@@ -392,7 +408,8 @@ function leaveStage() {
   wakeLock?.release();
   wakeLock = null;
   session = null;
-  clearRunInProgress(tabStorage, project);
+  if (!withoutRecovery) clearRunInProgress(tabStorage, project);
+  withoutRecovery = false;
   if (fromEarlierVersion) clearRunInProgress(tabStorage);
   fromEarlierVersion = false;
   app.running = false;

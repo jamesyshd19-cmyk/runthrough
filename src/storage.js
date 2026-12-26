@@ -204,9 +204,16 @@ function cleanSession(session, stepCount) {
   return fits ? { index, spent, since: null, broke: broke === true } : null;
 }
 
-export function loadRunInProgress(tabStorage, now, project = "") {
+export function loadRunInProgress(tabStorage, now, project = "", unavailable = null) {
+  let raw;
   try {
-    const value = JSON.parse(tabStorage.getItem(scoped(RUN_KEY, project)));
+    raw = tabStorage.getItem(scoped(RUN_KEY, project));
+  } catch {
+    return unavailable; // A blocked read does not mean it is safe to overwrite the slot.
+  }
+  if (raw === null) return null;
+  try {
+    const value = JSON.parse(raw);
     // With the marks, the page still knows after a reload which edits it has seen.
     const plan = addMarks(normalizePlan(value.plan), value.plan.marks);
     const session = cleanSession(value.session, plan.steps.length);
@@ -228,7 +235,7 @@ export function loadRunInProgress(tabStorage, now, project = "") {
       savedAt: savedAt.toISOString(),
     };
   } catch {
-    return null; // blocked storage, no saved run, or data that is not a run
+    return null; // Data that is not a run.
   }
 }
 
