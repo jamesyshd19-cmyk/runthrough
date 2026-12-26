@@ -179,12 +179,17 @@
               <details id="due-fold">
                 <summary id="due-title">Set a deadline</summary>
                 <div class="due-row">
-                  <label for="team-due">Your project is due</label>
-                  <input type="datetime-local" id="team-due" aria-describedby="due-problem" required>
+                  <label for="team-due">Project deadline in your local time</label>
+                  <input type="datetime-local" id="team-due" aria-describedby="due-current due-problem" required>
                   <button type="submit" class="primary">Save</button>
                   <button type="button" id="due-remove">No deadline</button>
                 </div>
                 <p id="due-problem" class="form-problem" role="alert" hidden></p>
+                <div id="due-conflict" class="due-row" hidden>
+                  <p id="due-current" role="status"></p>
+                  <button type="button" id="due-reload">Use team deadline</button>
+                  <button type="button" id="due-keep">Keep my edit</button>
+                </div>
               </details>
             </form>
             <ol id="plan-people" class="plan-people"></ol>

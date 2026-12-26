@@ -261,7 +261,7 @@ async function send(form, problemId, body) {
   if (document.activeElement === document.body && form.contains(place)) place.focus({ preventScroll: true }); // A button that is off loses the keyboard.
   if (!answer.ok) {
     showRefusal(problemId, body, answer.problem);
-    asksAgain ||= returned;
+    asksAgain ||= returned || answer.code === "DEADLINE_CHANGED";
   } else if (answer.stale) {
     // The answer confirms the change only. Keep the last real board and ask for a new one without repeating the change.
     savedSinceCheck = true;
@@ -542,23 +542,85 @@ function drawChecked() {
   drawDue();
 }
 
-/** The one deadline of the team. The field keeps what a person writes while it is open. */
+// Keep the exact time that filled the editor. The field itself shows minutes only.
+let dueEditor;
+const dueValue = at => at ? toLocalInput(new Date(at).toISOString()) : "";
+const dueKey = () => draftKey("due:" + view.me);
+
+function keepDue() {
+  const value = $("team-due").value;
+  const changed = $("due-fold").open && value && value !== dueValue(dueEditor.seen);
+  writeText(tabStorage, dueKey(), changed ? JSON.stringify({ seen: dueEditor.seen, value }) : "");
+}
+
+function readDueEditor(at) {
+  dueEditor = { me: view.me, seen: at };
+  $("due-problem").hidden = true;
+  $("due-problem").textContent = "";
+  $("team-due").value = dueValue(at);
+}
+
+function restoreDue(at) {
+  readDueEditor(at);
+  $("due-fold").open = false;
+  let draft;
+  try { draft = JSON.parse(readText(tabStorage, dueKey())); } catch { return; }
+  if (!Number.isSafeInteger(draft?.seen) || draft.seen < 0 || !Number.isFinite(+new Date(draft.seen)) || typeof draft.value !== "string") return;
+  $("team-due").value = draft.value;
+  if (!$("team-due").value) return;
+  dueEditor.seen = draft.seen;
+  $("due-fold").open = true;
+}
+
+/** A check can change the team's time. Only the person at the keyboard can replace an open draft. */
 function drawDue() {
   const dueAt = view?.team?.dueAt ?? 0, left = dueWords(view?.team ?? {}, Date.now());
-  $("due-form").hidden = !view?.me || (view.team.tasks.length === 0);
+  $("due-form").hidden = !isLive || !view?.me || view.team.tasks.length === 0;
   for (const id of ["due-left", "team-left"]) if ($(id).textContent !== left) $(id).textContent = left;
   $("due-title").textContent = dueAt ? "Change the deadline" : "Set a deadline";
-  $("due-remove").hidden = !dueAt;
   const mine = Date.parse(app.plan.submission.dueAt) || 0;
   $("due-team").hidden = !isLive || !dueAt || !ourDemos().includes(app.plan.id) || Math.abs(mine - dueAt) < 60_000;
-  if (!$("due-fold").open) $("team-due").value = dueAt ? toLocalInput(new Date(dueAt).toISOString()) : "";
+  if ($("due-form").hidden) return;
+  if (dueEditor?.me !== view.me) restoreDue(dueAt);
+  if (!$("due-fold").open && dueEditor.seen !== dueAt) readDueEditor(dueAt);
+  $("due-remove").hidden = !dueEditor.seen;
+  const conflict = dueEditor.seen !== dueAt && !savedSinceCheck ? dueAt : null;
+  if (dueEditor.shown === conflict) return;
+  dueEditor.shown = conflict;
+  $("due-conflict").hidden = conflict === null;
+  if (conflict === null) {
+    $("due-current").textContent = "";
+    return;
+  }
+  const time = dueAt ? "The team deadline is now " + new Date(dueAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "long" }) + "." : "The team now has no deadline.";
+  $("due-current").textContent = time + " Your edit is still here. Choose a time to review.";
+}
+
+function chooseDue(keep) {
+  const draft = $("team-due").value;
+  readDueEditor(view.team.dueAt);
+  if (keep) $("team-due").value = draft;
+  keepDue();
+  drawDue();
+  $("team-due").focus();
+}
+
+function closeDue() {
+  const inside = $("due-form").contains(document.activeElement) || document.activeElement === document.body;
+  $("due-fold").open = false;
+  keepDue();
+  if (inside) $("due-title").focus({ preventScroll: true });
 }
 
 async function saveDue(at) {
-  if (!(await send($("due-form"), "due-problem", { do: "due", at })).ok) return;
-  $("due-fold").open = false;
+  const editor = dueEditor, value = $("team-due").value;
+  const answer = await send($("due-form"), "due-problem", { do: "due", at, seenDue: editor.seen });
+  if (!answer.ok || editor !== dueEditor || !$("due-fold").open) return;
+  if ($("team-due").value === value) return closeDue();
+  // Another time was typed while we waited. Its starting point is our successful save.
+  editor.seen = at;
+  keepDue();
   drawDue();
-  $("due-title").focus({ preventScroll: true });
 }
 
 /**
@@ -1017,10 +1079,29 @@ function connectForms() {
     const body = { do: "say", text, task: about, ...(isDecision ? { decision: true } : { to }) };
     if ((await send($("say-form"), "say-problem", body)).ok) sent(body);
   });
+  $("due-fold").addEventListener("toggle", () => {
+    if (!$("due-fold").open && view?.me) {
+      readDueEditor(view.team.dueAt);
+      keepDue();
+      drawDue();
+    }
+  });
+  $("team-due").addEventListener("input", () => {
+    $("due-problem").hidden = true;
+    $("due-problem").textContent = "";
+    keepDue();
+  });
+  $("due-reload").addEventListener("click", () => chooseDue(false));
+  $("due-keep").addEventListener("click", () => chooseDue(true));
   $("due-form").addEventListener("submit", (event) => {
     event.preventDefault();
-    const { value } = $("team-due"), at = new Date(value), dueAt = view.team.dueAt;
-    if (dueAt && value === toLocalInput(new Date(dueAt).toISOString())) return void ($("due-fold").open = false); // Not changed. In the night when the clocks go back, one time is there twice.
+    const { value } = $("team-due"), at = new Date(value);
+    if (value === dueValue(dueEditor.seen)) { // When clocks go back, this time can occur twice.
+      if (dueEditor.seen === view.team.dueAt) closeDue();
+      else showRefusal("due-problem", { do: "due" }, "The deadline changed. Check the current deadline before you save.");
+      return;
+    }
+    if (!Number.isFinite(+at)) return void showRefusal("due-problem", { do: "due" }, "Check the year and time.");
     if (toLocalInput(at.toISOString()) !== value) return void ($("due-problem").textContent = "This time does not exist on that day, because the clocks change. Choose another one.", $("due-problem").hidden = false);
     saveDue(at.getTime());
   });

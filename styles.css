@@ -278,8 +278,11 @@ footer { display: flex; flex-wrap: wrap; gap: .5rem 2rem; align-items: baseline;
 .due { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; align-items: baseline; margin-top: .75rem; font-variant-numeric: tabular-nums; }
 .due > b:empty, .team-line > b:empty { display: none; }
 .due-row { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; margin-top: .5rem; }
-.due-row label { flex: 0 0 100%; }
-.due-row input { width: auto; }
+.due-row :is(label, p) { flex: 0 0 100%; }
+.due-row input { width: auto; min-width: 0; max-width: 100%; }
+#due-conflict { padding: .875rem 1rem; border-radius: 1rem; background: var(--soft); }
+#due-current { font-weight: 700; }
+#due-problem { margin-block-start: .6rem; }
 .team-line > b { color: var(--ink); }
 summary { width: fit-content; min-height: var(--control); padding-block: calc((var(--control) - 1.5em) / 2); font-weight: 700; cursor: pointer; }
 

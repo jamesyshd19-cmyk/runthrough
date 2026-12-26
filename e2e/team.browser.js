@@ -21,7 +21,7 @@ function teamServer({ team = null, me = "", merged = [], pushed, empty = false, 
     release: ({ task, note }) => { state.team = release(state.team, task, note); },
     reopen: ({ task, note }) => { state.team = reopen(state.team, task, note); },
     remove: ({ task }) => { state.team = removeTask(state.team, task); },
-    due: ({ at }) => { state.team = setDue(state.team, at, Date.now()); },
+    due: ({ at, seenDue }) => { state.team = setDue(state.team, at, Date.now(), seenDue); },
   };
   const answer = () => state.problem ? { ok: false, problem: state.problem } : {
     ok: true, me: state.me, repository: state.repository, folder: state.folder, team: state.team, merged: state.merged, pushed: state.pushed, empty: state.empty, isPublic: state.isPublic, checkedAt: Date.now(),
@@ -1258,6 +1258,77 @@ scenario("the team has one deadline, and each page shows the time that is left",
   await see(p, "#due-left", /^$/);
   assert.equal(timed.state.team.dueAt, 0);
 }, timed.serve);
+
+const timeEdit = teamServer({ team: timed.state.team, me: "Maya" });
+scenario("a deadline draft survives a competing edit and a reload until the person chooses a time", async open => {
+  const p = controls(await open(undefined, "about:blank"));
+  const { state } = timeEdit, hour = 3_600_000;
+  const first = Date.now() + 3 * hour, other = first + hour;
+  state.team = setDue(state.team, first, Date.now());
+  await p.go(p.url + "#plan");
+  await p.click("#due-title");
+  const draft = await p.evaluate('new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 11) + "14:00"');
+  await p.fill("#team-due", draft);
+  state.team = setDue(state.team, other, Date.now());
+  await p.click("#due-form button[type=submit]");
+  await see(p, "#due-problem", /deadline changed/i);
+  assert.equal(state.posts[0].body.seenDue, first); // Include the seconds that were not shown.
+  assert.equal(state.team.dueAt, other);
+  await p.wait("#due-conflict");
+  assert.equal(await p.value("#team-due"), draft);
+  await p.go(p.url + "?again#plan");
+  await p.wait("#due-conflict");
+  assert.equal(await p.value("#team-due"), draft);
+  await p.click("#due-keep");
+  assert.equal(await p.visible("#due-conflict"), false);
+  assert.equal(await p.value("#team-due"), draft);
+  assert.equal(state.posts.length, 1);
+  state.team = setDue(state.team, 0, Date.now());
+  await p.evaluate('document.querySelector("#team-check").click()');
+  await p.wait("#due-conflict");
+  await see(p, "#due-current", /no deadline/i);
+  await p.click("#due-remove");
+  await until(async () => !(await p.visible("#team-due")), "Repeated removal still open");
+  assert.equal(state.posts[1].body.seenDue, other);
+  await p.go(p.url + "?done#plan");
+  await p.wait("#due-title");
+  assert.equal(await p.visible("#team-due"), false);
+  await p.click("#due-title");
+  await p.fill("#team-due", draft);
+  state.team = setDue(state.team, other, Date.now());
+  await p.evaluate('document.querySelector("#team-check").click()');
+  await p.wait("#due-reload");
+  await p.click("#due-reload");
+  assert.equal(await p.evaluate("document.activeElement.id"), "team-due");
+  assert.equal(await p.evaluate('new Date(document.querySelector("#team-due").value).getTime()'), Math.floor(other / 60_000) * 60_000);
+  assert.equal(await p.visible("#due-conflict"), false);
+  assert.equal(state.posts.length, 2);
+}, timeEdit.serve);
+
+const slowDue = teamServer({ team: timed.state.team, me: "Maya" });
+scenario("a slow deadline save leaves a newer draft in place and keeps focus where the person put it", async open => {
+  const p = controls(await open(undefined, "about:blank"));
+  const { state } = slowDue;
+  await p.go(p.url + "#plan");
+  await p.click("#due-title");
+  const day = await p.evaluate('new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 11)');
+  let release;
+  state.hold = new Promise(done => { release = done; });
+  await p.fill("#team-due", day + "12:00");
+  await p.click("#due-form button[type=submit]");
+  await until(() => state.posts.length === 1, "No deadline sent");
+  await p.fill("#team-due", day + "14:00");
+  await p.evaluate('document.querySelector(\'.views a[href="#build"]\').focus()');
+  release();
+  await until(() => p.evaluate('!document.querySelector("#due-form button[type=submit]").disabled'), "Deadline still sending");
+  assert.equal(await p.value("#team-due"), day + "14:00");
+  assert.equal(await p.evaluate('document.activeElement.hash'), "#build");
+  assert.equal(await p.visible("#due-conflict"), false);
+  assert.equal(state.posts[0].body.seenDue, 0);
+  await p.click("#due-form button[type=submit]");
+  await until(() => state.posts.length === 2, "No new deadline sent");
+  assert.equal(state.posts[1].body.seenDue, state.posts[0].body.at);
+}, slowDue.serve);
 
 const blocked = teamServer({ team: join(emptyTeam("Garden"), { name: "Maya", agent: "Codex" }), me: "Maya" });
 scenario("a blocked copy shows the invitation with its text selected", async open => {
