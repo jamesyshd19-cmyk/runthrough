@@ -566,7 +566,7 @@ scenario("the board has your row first, and only a person can hand over or put b
   await p.click(/^My AI stopped, or change the task$/);
   await p.fill("#task-note", "Lunch");
   await p.click(/^Put it back$/);
-  await until(async () => /Ready/.test(await task(p, "T3")), "The task was not put back");
+  await until(async () => /No task blockers/.test(await task(p, "T3")), "The task was not put back");
   await p.click("#open-T3");
   assert.match(await p.text("#task-facts"), /Note\s*Lunch/);
   await p.key("Escape");
@@ -584,7 +584,7 @@ scenario("the board has your row first, and only a person can hand over or put b
   assert.equal(await p.visible("#task-dialog"), true);
   assert.equal(busy.state.posts.length, postCount); // A hidden first button must never reopen finished work.
   await p.click(/^Open it again$/);
-  await until(async () => /Ready/.test(await task(p, "T1")), "The merged task did not open again");
+  await until(async () => /No task blockers/.test(await task(p, "T1")), "The merged task did not open again");
 
   // The end: the page says how to get the finished project.
   busy.state.team.tasks = busy.state.team.tasks.map((item) => ({ ...item, state: "done", finishedAt: 1, commit: "abc1234", branch: item.branch || "t4-connect-the-sensor-to-the-server" }));
@@ -2559,7 +2559,7 @@ scenario("when an AI stops in the middle, the page shows how to save the work, t
   await until(() => stopped.state.team.tasks[1].owner === "Ben", "The task was not given");
   assert.deepEqual(stopped.state.posts.at(-1).body, { do: "hand", task: "T2", to: "Ben", reviewedBy: "Ana", seen: stopped.state.posts.at(-1).body.seen, stopped: true, note: "No usage left" });
   await until(async () => !await p.visible("#task-dialog"), "The dialog stayed open");
-  await until(async () => /Ready/.test(await task(p, "T2")), "The board did not change");
+  await until(async () => /No task blockers/.test(await task(p, "T2")), "The board did not change");
 }, stopped.serve);
 
 const talk = (team, count) => Array.from({ length: count }).reduce((now, _, i) => say(now, { from: "Ben", text: `Look at ${i}` }, Date.now()), team);
