@@ -221,6 +221,7 @@ export function normalizePlan(value) {
   const submission = isObject(value.submission) ? value.submission : {};
   const steps = cleanList(value.steps, LIMITS.steps, cleanStep);
   const deleted = new Set(Array.isArray(value.deletedRuns) ? value.deletedRuns.filter(isUsableId) : []);
+  const deletedRuns = [...deleted].slice(-LIMITS.deletedRuns);
   const keptRuns = objectsIn(value.runs).filter((run) => isUsableRun(run) && !deleted.has(run.id));
   const runs = withoutCopies(keptRuns)
     .slice(-LIMITS.runs)
@@ -238,7 +239,8 @@ export function normalizePlan(value) {
     },
     steps: steps.length > 0 ? steps : [createStep()],
     runs: withUniqueIds(runs),
-    deletedRuns: [...deleted].slice(-LIMITS.deletedRuns),
+    deletedRuns,
+    ...deletedCopies(deletedRuns, value.deletedCopies),
     keptRuns: cleanKept(value.keptRuns),
     submission: {
       dueAt: cleanDate(submission.dueAt),
@@ -253,11 +255,12 @@ export function normalizePlan(value) {
 
 /** Makes another project with the same content. The team has not practised it yet. */
 export function duplicatePlan(plan) {
+  const { deletedCopies: ignored, ...content } = plan;
   const ending = " copy";
   const name = cleanText(plan.name, LIMITS.shortText - ending.length);
   const withNewId = (entry) => ({ ...entry, id: newId() });
   return {
-    ...plan,
+    ...content,
     id: newId(),
     name: name && name + ending,
     backup: { ...plan.backup },
@@ -336,11 +339,25 @@ export function addRun(plan, run, practised = plan) {
   return { ...plan, runs: [...plan.runs, saved].slice(-LIMITS.runs) };
 }
 
+// A kept copy and its original may contain different notes. Remember which
+// rehearsal needs a question without deleting the other tab's actual result.
+function deletedCopies(ids, ...sources) {
+  const pairs = [];
+  for (const id of ids) {
+    const source = sources.find(map => isObject(map) && Object.hasOwn(map, id) && isUsableId(map[id]));
+    if (source) pairs.push([id, source[id]]);
+  }
+  return pairs.length ? { deletedCopies: Object.fromEntries(pairs) } : {};
+}
+
 /** Remembers the id too. Without it, another tab that still has the run would bring it back. */
 export function deleteRun(plan, runId) {
   const runs = plan.runs.filter((run) => run.id !== runId);
   if (runs.length === plan.runs.length) return plan;
-  return { ...plan, runs, deletedRuns: [...plan.deletedRuns, runId].slice(-LIMITS.deletedRuns) };
+  const { deletedCopies: previous, ...rest } = plan;
+  const deletedRuns = [...plan.deletedRuns, runId].slice(-LIMITS.deletedRuns);
+  const from = plan.runs.find(run => run.id === runId).keptFrom;
+  return { ...rest, runs, deletedRuns, ...deletedCopies(deletedRuns, previous, { [runId]: from }) };
 }
 
 /** Joins the deleted ids of two copies. */
@@ -379,8 +396,12 @@ export function mergeRuns(plan, other) {
 
   const keptRuns = newestDecisions([...plan.keptRuns, ...other.keptRuns]);
 
-  const nothingChanged = isSameList(runs, plan.runs) && isSameList(deletedRuns, plan.deletedRuns) && isEqual(keptRuns, plan.keptRuns);
-  return nothingChanged ? plan : { ...plan, runs, deletedRuns, keptRuns };
+  const copies = deletedCopies(deletedRuns, plan.deletedCopies, other.deletedCopies);
+  const nothingChanged = isSameList(runs, plan.runs) && isSameList(deletedRuns, plan.deletedRuns)
+    && isEqual(keptRuns, plan.keptRuns) && isEqual(copies.deletedCopies, plan.deletedCopies);
+  if (nothingChanged) return plan;
+  const { deletedCopies: previous, ...rest } = plan;
+  return { ...rest, runs, deletedRuns, keptRuns, ...copies };
 }
 
 // ---------- Runs that stay after a change of the words ----------

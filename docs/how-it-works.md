@@ -93,6 +93,7 @@ The tab remembers up to two unconfirmed message numbers, including after a reloa
   steps: [{ id, title, owner, seconds, notes }], // notes: what to say
   runs: [run],         // practice runs, oldest first
   deletedRuns: [id],   // so a deleted run does not come back from another tab
+  deletedCopies: { [id]: rehearsalId },  // optional, for deleted local copies only
   keptRuns: [{ from, to, at, kept }], // decisions: the runs of version `from` also count for version `to`
   submission: { dueAt: "", items: [{ id, text, owner, done }] },
   questions: [{ id, text, answer, owner }], // questions judges may ask

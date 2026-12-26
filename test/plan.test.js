@@ -653,6 +653,18 @@ test("addRun counts the original only once if its result was kept locally", () =
   assert.equal(addRun(read, sampleRun()), read);
 });
 
+test("deleting a kept result remembers the rehearsal without deleting a different result", () => {
+  const local = { ...runAt("local", 1), keptFrom: "original" };
+  const original = copyWith([{ ...runAt("original", 2), note: "A different note" }]);
+  const deleted = normalizePlan(deleteRun(copyWith([local]), local.id));
+  for (const merged of [mergeRuns(original, deleted), mergeRuns(deleted, original)]) {
+    assert.deepEqual(merged.deletedCopies, { local: "original" });
+    assert.deepEqual(merged.runs, original.runs);
+    assert.equal(duplicatePlan(merged).deletedCopies, undefined);
+    assert.equal(normalizePlan({ ...merged, deletedRuns: [] }).deletedCopies, undefined);
+  }
+});
+
 test("mergeRuns removes a run that either copy deleted", () => {
   const withRun = copyWith([runAt("a", 1), runAt("b", 2)]);
   const withoutRun = deleteRun(withRun, "a");

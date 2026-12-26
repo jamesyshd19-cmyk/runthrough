@@ -854,26 +854,47 @@ scenario("simultaneous saves of a duplicated rehearsal keep one result and ask a
   await checkRuns(tabs, ["Show the graph", "Explain the scale"]);
 });
 
-scenario("a duplicate tab asks before saving a rehearsal deleted in the other tab", async open => {
-  const { a, b, plan, runId } = await pausedPair(open);
-  await a.save("Check the graph");
-  await a.click('.parts a[href="#practice"]');
-  await a.click(/^Delete the run from /);
-  await a.click(/^Delete the run$/);
-  await until(async () => (await stored(a, plan.id)).deletedRuns.includes(runId), "The run was not deleted");
-  await b.finish();
-  await b.fill("#note", "Check the graph");
-  await b.click(/^Save this run$/);
-  await b.wait(/^Back to notes$/);
-  assert.match(await b.text("#ask-title"), /deleted/);
-  assert.deepEqual((await stored(b, plan.id)).runs, []);
-  await b.click(/^Save as another run$/);
-  await until(async () => !await b.visible("#stage"), "The second save did not finish");
-  const { runs, deletedRuns } = await stored(b, plan.id);
-  assert.deepEqual(runs.map(run => run.note), ["Check the graph"]);
-  assert.notEqual(runs[0].id, runId);
-  assert.ok(deletedRuns.includes(runId));
-});
+for (const kept of [false, true]) {
+  scenario("a duplicate tab asks before saving a rehearsal deleted in the other tab" +
+    (kept ? " after keeping a failed save" : ""), async open => {
+    const { a, b, plan, runId } = await pausedPair(open, { stayPaused: kept });
+    const note = "Check the graph";
+    if (kept) {
+      await a.finish();
+      await a.fill("#note", note);
+      await failNextPlanSave(a);
+      await a.click(/^Save this run$/);
+      await a.wait(/^Keep in this tab$/);
+      await a.click(/^Keep in this tab$/);
+      await until(async () => !await a.visible("#stage"), "The kept result stayed in the form");
+      assert.deepEqual((await stored(b, plan.id)).runs, []);
+      await a.fill("#name", "Saved before deleting the kept result");
+    } else {
+      await a.save(note);
+    }
+    const saved = await stored(a, plan.id);
+    assert.deepEqual(saved.runs.map(run => run.note), [note]);
+    const deletedId = saved.runs[0].id;
+    assert.ok(deletedId);
+    if (!kept) assert.equal(deletedId, runId);
+    await a.click('.parts a[href="#practice"]');
+    await a.click(/^Delete the run from /);
+    await a.click(/^Delete the run$/);
+    await until(async () => (await stored(a, plan.id)).deletedRuns.includes(deletedId), "The run was not deleted");
+    await b.finish();
+    await b.fill("#note", note);
+    await b.click(/^Save this run$/);
+    await b.wait(/^Back to notes$/);
+    assert.match(await b.text("#ask-title"), /deleted/);
+    assert.deepEqual((await stored(b, plan.id)).runs, []);
+    await b.click(/^Save as another run$/);
+    await until(async () => !await b.visible("#stage"), "The second save did not finish");
+    const { runs, deletedRuns } = await stored(b, plan.id);
+    assert.deepEqual(runs.map(run => run.note), [note]);
+    assert.notEqual(runs[0].id, deletedId);
+    assert.ok(deletedRuns.includes(deletedId));
+  });
+}
 
 scenario("a blocked check of a resumed run keeps the notes until a retry", async open => {
   const { a, plan } = await pair(open);

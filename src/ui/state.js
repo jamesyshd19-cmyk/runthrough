@@ -482,7 +482,8 @@ function separateRunEdits(ours, joined) {
 /** Compare before leaving the stage. A duplicate tab can finish the same paused run. */
 function runConflict(run, stored) {
   const copies = [app.plan, known, stored].filter(Boolean);
-  if (copies.some((plan) => plan.deletedRuns.includes(run.id))) return "deleted";
+  if (copies.some(plan => plan.deletedRuns.includes(run.id)
+    || Object.values(plan.deletedCopies ?? {}).includes(run.id))) return "deleted";
   const result = { ...run, fingerprint: fingerprint(app.plan) };
   const matches = copies.flatMap(plan => plan.runs.filter(item => item.id === run.id || item.keptFrom === run.id));
   if (matches.length && !matches.some(item => sameResult(item, result))) return "different";
