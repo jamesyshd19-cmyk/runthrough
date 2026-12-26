@@ -308,12 +308,20 @@ if (words[1] === "add") { if (names.includes(name)) stop("MCP server " + name + 
     for (const [entry, person] of [[`${place}${sep}`], [join(place, "tools", "bin")], [join(".", "places")], [join("places", "bin")], ["~/places/bin", home], ...isWindows ? [] : [[join(root, "linked-home", "places")], [join(root, "gone")], [join(root, "near", "gone")]]]) {
       const { code, text } = await at(entry, person);
       assert.deepEqual([code, existsSync(place)], [1, false], `${entry}\n${text}`);
-      assert.match(text, /A terminal can start programs from the folder \S*places\. So Runthrough copies no project to it\. Nothing changed\. Run the same command in a different folder/);
+      assert.match(text, /Programs can start from the folder \S*places without a question\. So Runthrough copies no project to it\. Nothing changed\. Run the same command in a different folder/);
     }
-    // Linux and Git Bash add "bin" at home when it is there.
-    project("Bin");
-    const bin = await run("home", ["join", "ana/Bin"], ["Ben", "1", "y", "n"], { HOME: home, USERPROFILE: home });
-    assert.deepEqual([bin.code, existsSync(join(home, "Bin"))], [1, false], bin.text);
+    // Linux and Git Bash add "bin" at home when it is there. On a Mac, the app of Runthrough looks for a browser in "Applications" there.
+    for (const name of ["Bin", "Applications"]) {
+      project(name);
+      const { code, text } = await run("home", ["join", `ana/${name}`], ["Ben", "1", "y", "n"], { HOME: home, USERPROFILE: home });
+      assert.deepEqual([code, existsSync(join(home, name))], [1, false], text);
+    }
+    // An app of a Mac is a folder too. In every other place, its name is a normal one.
+    project("Chromium.app");
+    for (const [folder, isRefused] of [[join("home", "Applications"), true], ["home", false]]) {
+      const { code, text } = await run(folder, ["join", "ana/Chromium.app"], ["Ben", "1", "y", "n"], { HOME: home, USERPROFILE: home });
+      assert.deepEqual([code, existsSync(join(root, folder, "Chromium.app"))], isRefused ? [1, false] : [0, true], text);
+    }
     const good = await at(join(home, "places-of-tools", "bin")); // The beginning of the name is not enough.
     assert.deepEqual([good.code, existsSync(place)], [0, true], good.text);
   });

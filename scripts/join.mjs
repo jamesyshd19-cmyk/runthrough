@@ -66,7 +66,7 @@ async function findCopy(repository, folder) {
   if (here && isSame(here.address, repository)) return { path: here.top, isNew: false, name: here.name };
   const path = resolve(folder, repository.name);
   if (!existsSync(path)) {
-    if (isProgramPlace(path)) throw new TeamError(`A terminal can start programs from the folder ${path}. So Runthrough copies no project to it. Nothing changed. Run the same command in a different folder, for example on your desktop.`);
+    if (isProgramPlace(path)) throw new TeamError(`Programs can start from the folder ${path} without a question. So Runthrough copies no project to it. Nothing changed. Run the same command in a different folder, for example on your desktop.`);
     return { path, isNew: true };
   }
   const there = await addressOf(path);
