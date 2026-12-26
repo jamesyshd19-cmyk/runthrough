@@ -443,7 +443,7 @@ for (const change of [false, true]) page("a late failure leaves the successful r
   assert.equal(await p.evaluate('document.querySelector("#copy").classList.contains("plain")'), true);
 });
 
-page("a late write cannot leave two different texts marked copied", async (open) => {
+for (const hide of [false, true]) page("a late write invalidates the latest paste instruction" + (hide ? " even in a closed step" : ""), async (open) => {
   const p = await visit(open, "#ana/plant-pal", { init: delayedClipboard });
   await goTo(p, 3);
   await p.click("#copy");
@@ -451,10 +451,30 @@ page("a late write cannot leave two different texts marked copied", async (open)
   await p.click("#copy-say");
   await p.evaluate("window.writes[1].copy()");
   await see(p, "#say-status", /^Copied/);
+  if (hide) await goTo(p, 3);
   await p.evaluate("window.writes[0].copy()");
+  if (hide) await goTo(p, 4);
   assert.equal(await p.evaluate("window.copied"), joinCommand("ana/plant-pal"));
   assert.match(await text(p, "#say-status"), /Copy this text again/);
   assert.equal(await text(p, "#copy-status"), "");
+});
+
+page("a command from another project cancels the paste instruction when step 3 reopens", async open => {
+  const p = await visit(open, "#ana/first", { init: delayedClipboard });
+  await goTo(p, 3);
+  await p.click("#copy");
+  await p.evaluate('location.hash = "#ben/second"');
+  await title(p, "Join second");
+  await goTo(p, 3);
+  await p.click("#copy");
+  await p.evaluate("window.writes[1].copy()");
+  await see(p, "#copy-status", /^Copied/);
+  await goTo(p, 4);
+  await p.evaluate("window.writes[0].copy()");
+  await goTo(p, 3);
+  assert.equal(await p.evaluate("window.copied"), joinCommand("ana/first"));
+  assert.match(await text(p, "#copy-status"), /Copy this text again/);
+  assert.equal(await p.evaluate('document.querySelector("#copy").classList.contains("plain")'), false);
 });
 
 page("a later visit to the same project does not inherit a pending copy", async open => {

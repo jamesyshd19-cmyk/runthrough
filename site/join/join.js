@@ -125,7 +125,8 @@ async function copy(source, status, done) {
   clearStatuses();
   const here = visit, project = location.hash, focus = document.activeElement;
   const copied = await copyText(source.textContent, status, done, {
-    current: () => here === visit && project === location.hash && !status.closest(".card").hidden,
+    current: () => here === visit && project === location.hash,
+    visible: () => !status.closest(".card").hidden,
     changed(written) {
       if (written && project !== location.hash) status.textContent = "The project changed in the meantime. Copy it again.";
     },

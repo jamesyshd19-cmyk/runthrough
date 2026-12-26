@@ -15,7 +15,7 @@ function stillWaiting() {
 }
 
 /** Report only the latest request in the same window and project. Never write a second time on our own. */
-export async function copyText(text, status, done, { current, blocked, replaced, changed }) {
+export async function copyText(text, status, done, { current, blocked, replaced, changed, visible }) {
   latest?.clear?.();
   status.textContent = "";
   const waiting = stillWaiting(), request = { text };
@@ -34,6 +34,9 @@ export async function copyText(text, status, done, { current, blocked, replaced,
     changed?.(copied);
     return;
   }
+  // A closed step gets no new confirmation or selection. An existing paste instruction
+  // still needs a warning if a late write makes it wrong before the step reopens.
+  if (visible && !visible()) return;
   let shown;
   if (copied) {
     status.textContent = done;
