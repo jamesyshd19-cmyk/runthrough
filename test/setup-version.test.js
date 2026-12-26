@@ -61,6 +61,22 @@ test("files from 0.4.0-alpha.1 get the new command and the new version in one st
   assert.deepEqual(readProjectFiles(folder), { claude: "connected", codex: "connected", addresses: [own, own], old: [] });
 });
 
+test("setup changes the entry itself, and not an example of it before", () => {
+  const { folder } = project("example", old, old), toml = join(folder, files[1]);
+  const entry = (...words) => `[mcp_servers.runthrough]\ncommand = "npx"\nargs = [${words.map((word) => `"${word}"`).join(", ")}]\nstartup_timeout_sec = 60\n`;
+  const example = entry("-y", old), allow = "--allow-git=root";
+  for (const start of [`notes = """\n${example}"""\n`, `notes = '''\n${example}'''\n`, `# It's an example: """\n# ${example.replaceAll("\n", "\n# ")}\n`]) for (const end of ["\n", "\r\n"]) {
+    const text = (...words) => `${start}\n${entry(...words)}\n[other]\nx = 1\n`.replaceAll("\n", end);
+    // A new version, and the old command that gets only its new word.
+    for (const [before, after, options] of [[[allow, "-y", old], [allow, "-y", own], { isUpdate: true }], [["-y", old], [allow, "-y", own], { isUpdate: true }], [["-y", old], [allow, "-y", old], {}]]) {
+      writeFileSync(toml, text(...before));
+      writeProjectFiles(folder, own, options);
+      assert.equal(readFileSync(toml, "utf8"), text(...after));
+      assert.equal(readProjectFiles(folder).codex, "connected");
+    }
+  }
+});
+
 test("setup offers nothing if the files name no version, and brings two different ones together", async () => {
   assert.match(await project("newest", RUNTHROUGH, RUNTHROUGH).setup(), /connects Claude Code and Codex already\. Nothing changed/);
   const { folder, setup } = project("different", old, own);

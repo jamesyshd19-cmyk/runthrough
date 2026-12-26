@@ -64,17 +64,20 @@ export function readSmall(path) {
 }
 
 /**
- * The text of a TOML file without the places where something can hide. It reads from left to right, so a quote in a comment starts no text. Long texts
- * and the words of comments go away. A name with an escape, such as "\u005f", gets its real letters, in the quotes that we never write.
+ * The places in a TOML file where something can hide: long texts, texts and comments. It reads from left to right, so a quote in a comment starts no text.
  * A text without an end goes to the end of the line or the file. No AI reads such a file, and no search starts again and again.
  */
-const openToml = (text) => text.replace(/"""(?:\\[^]?|(?!""")[^\\])*(?:"{3,5}|$)|'''(?:(?!''')[^])*(?:'{3,5}|$)|"(?:\\.|[^"\\\n])*"?|'[^'\n]*'|#[^\n]*/g, (part) => {
+const HIDDEN = /"""(?:\\[^]?|(?!""")[^\\])*(?:"{3,5}|$)|'''(?:(?!''')[^])*(?:'{3,5}|$)|"(?:\\.|[^"\\\n])*"?|'[^'\n]*'|#[^\n]*/g;
+/** Long texts and the words of comments go away. A name with an escape, such as "\u005f", gets its real letters, in the quotes that we never write. */
+const openToml = (text) => text.replace(HIDDEN, (part) => {
   if (part[0] === "#") return "#";
   if (/^(?:"""|''')/.test(part)) return '""';
   if (part[0] === "'" || !part.includes("\\")) return part;
   const name = part.slice(1, -1).replace(/\\(?:u([\da-fA-F]{4})|U0{0,3}([\da-fA-F]{5})|x([\da-fA-F]{2})|.)/g, (_, four, eight, two) => String.fromCodePoint(parseInt(four ?? eight ?? two ?? "0", 16)));
   return /^[\w-]+$/.test(name) ? `'${name}'` : "''";
 });
+/** Changes the arguments of our entry, and nothing else. A long text can have an example of the same entry before the real one. */
+const changeEntry = (text, change) => text.replace(new RegExp(`^(\\[mcp_servers\\.runthrough\\]\\r?\\ncommand = "npx"\\r?\\nargs = \\[)([^\\]\\r\\n]*)|${HIDDEN.source}`, "gm"), (all, start, words) => (start ? start + change(words) : all));
 
 /**
  * Which AIs the files in this repository connect. Another person wrote the files, so an entry with
@@ -183,12 +186,9 @@ export function writeProjectFiles(folder, wanted = RELEASE, { isUpdate = false }
     const [command, ...args] = startWords(now.claude && !isUpdate ? old.mcpServers.runthrough.args.at(-1) : address);
     save(PROJECT_FILES.claude, `${JSON.stringify({ ...old, mcpServers: { ...old.mcpServers, runthrough: { command, args } } }, null, 2)}\n`);
   }
-  if (now.codex && isUpdate) {
+  if (now.codex && (isUpdate || now.old.includes("codex"))) {
     const old = readFileSync(join(folder, PROJECT_FILES.codex), "utf8"), words = startWords(address).slice(1).map((word) => `"${word}"`).join(", ");
-    save(PROJECT_FILES.codex, old.replace(/^(\[mcp_servers\.runthrough\]\r?\ncommand = "npx"\r?\nargs = \[)[^\]\r\n]*/m, (_, start) => `${start}${words}`));
-  } else if (now.old.includes("codex")) {
-    const old = readFileSync(join(folder, PROJECT_FILES.codex), "utf8");
-    save(PROJECT_FILES.codex, old.replace(/^\[mcp_servers\.runthrough\]\r?\ncommand = "npx"\r?\nargs = \[(?="-y", )/m, (start) => `${start}"${ALLOW}", `));
+    save(PROJECT_FILES.codex, changeEntry(old, (before) => (isUpdate ? words : `"${ALLOW}", ${before}`)));
   } else if (!now.codex) {
     const path = join(folder, PROJECT_FILES.codex);
     const old = isThere(path) ? readFileSync(path, "utf8").trimEnd() : "";
