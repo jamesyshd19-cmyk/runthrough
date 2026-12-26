@@ -337,7 +337,7 @@ scenario("a new team: join, see the steps, then the plan arrives", async open =>
   assert.equal(await p.visible("#join-form"), false);
   assert.equal(await p.text("#step-join-title"), "You are in the team as Maya");
   for (const [id, isThere] of [["#start-connect", true], ["#plan-fold", true], ["#plan-text", false], ["#copy-invite", false]]) assert.equal(await p.visible(id), isThere, id);
-  const filled = () => p.evaluate('[...document.querySelectorAll("#team-start .primary")].filter(button => button.checkVisibility()).map(button => button.id)');
+  const filled = () => p.evaluate('[...document.querySelectorAll("#plan-work .primary")].filter(button => button.checkVisibility()).map(button => button.id)');
   assert.deepEqual(await filled(), []); // One main button at the top: first the friends, then the plan.
   assert.deepEqual(empty.state.posts.at(-1), { body: { do: "join", name: "Maya", agent: "Codex" }, header: "1", type: "application/json" });
 
@@ -384,7 +384,7 @@ Look at the team first. Give each person one or two tasks and about the same tim
 ${plan}
 --- Our plan ends here ---`);
   assert.equal(empty.state.posts.length, 3); // The two tries to join, and the message. The plan is not sent.
-  assert.equal(await p.evaluate('JSON.stringify({ ...localStorage }).includes("Garden")'), false); // Only this tab keeps the draft, until the team has its tasks.
+  assert.equal(await p.evaluate('JSON.stringify({ ...localStorage }).includes("Garden")'), false); // Only this tab keeps the draft.
   assert.equal(await p.visible("#plan-fold summary"), false); // With friends the field stays open, so the button at the top always finds it.
   await p.click("#team-act");
   assert.equal(await p.evaluate("document.activeElement.id"), "plan-text");
@@ -392,8 +392,11 @@ ${plan}
 
   empty.state.team = setPlan(empty.state.team, { goal: "Water the plant", tasks: [{ title: "Read the sensor", files: ["sensor/"], done: "A value prints." }] });
   await p.click("#team-check");
+  await p.wait("#team-plan");
+  assert.equal(await p.value("#plan-text"), plan);
+  assert.equal(await p.evaluate('JSON.stringify({ ...sessionStorage }).includes("Garden")'), true);
+  await p.click('.views a[href="#build"]');
   await p.wait("#team-build");
-  assert.equal(await p.evaluate('JSON.stringify({ ...sessionStorage }).includes("Garden")'), false);
   await see(p, "#messages", /I can bring a sensor\./); // The plan keeps the messages.
   assert.match(await task(p, "T1"), /Ready to start/);
   await p.click("#open-T1"); // The lane has the title and the state. The rest is one step away.
@@ -405,8 +408,7 @@ ${plan}
 
   // Before the start, another plan is possible. The text is still there.
   await p.click('.views a[href="#plan"]');
-  assert.equal(await p.visible("#plan-text"), false);
-  await p.click("#team-again summary");
+  await p.wait("#plan-text");
   assert.equal(await p.value("#plan-text"), plan);
   assert.equal(await p.evaluate('Boolean(window.ran || document.querySelector(".desk img"))'), false);
   // A teammate starts: the person who is writing keeps the text, but cannot copy it.
@@ -418,10 +420,13 @@ ${plan}
   assert.equal(await p.evaluate('document.querySelector("#copy-plan").disabled'), true);
   await p.fill("#plan-text", "");
   await p.click("#team-check");
-  await until(async () => !await p.visible("#team-again"), "A new plan was still offered");
+  assert.equal(await p.evaluate("document.activeElement.id"), "plan-text");
+  await p.evaluate('document.querySelector("#team-check").focus()');
+  await p.click("#team-check");
+  await until(async () => !await p.visible("#plan-fold"), "A new plan was still offered");
   empty.state.team = planned;
   await p.click("#team-check");
-  await p.wait("#team-again");
+  await p.wait("#plan-fold");
 
   // The address of the website's setup shows only the board here, and the demo has no bar of the website.
   await p.evaluate('location.hash = "#start"');
@@ -474,7 +479,7 @@ scenario("the board has your row first, and only a person can hand over or put b
   await p.go(p.url);
   await p.wait("#team-build");
   assert.deepEqual(await people(p), ["Chloe You", "Ana", "Ben"]);
-  assert.equal(await p.visible("#team-again"), false); // Work has started, so there is no new plan.
+  assert.equal(await p.visible("#plan-fold"), false); // Work has started, so there is no new plan.
   // The team marble looks at the mouse, but not for people who want less motion.
   const eyes = () => p.evaluate('getComputedStyle(document.querySelector("#team-face .pupils")).transform');
   await p.evaluate('dispatchEvent(new PointerEvent("pointermove", { pointerType: "mouse", clientX: 0, clientY: 0 }))');
@@ -1038,8 +1043,7 @@ scenario("a teammate's plan arrives while a person writes one, and a blocked cop
   await p.wait("#plan-text");
   assert.equal(await p.value("#plan-text"), "My plan");
 
-  // A plan that takes the place of the old one stays after the copy, until the team has it.
-  await p.evaluate('document.querySelector("#team-again").open = true');
+  // A teammate can give a different plan even after we copied ours.
   await p.fill("#plan-text", "Another plan");
   await p.evaluate("navigator.clipboard.writeText = async words => { window.copied = words; }");
   await p.click("#copy-plan");
@@ -1053,7 +1057,19 @@ scenario("a teammate's plan arrives while a person writes one, and a blocked cop
   assert.equal(await draft(), true);
   alone.state.team = setPlan(alone.state.team, { tasks: [{ title: "Read two sensors", files: ["sensor/"], done: "Two values print." }] });
   await p.click("#team-check");
-  await until(async () => !await draft(), "The draft stayed after the new plan");
+  await see(p, "#plan-people", /Read two sensors/);
+  assert.equal(await draft(), true);
+  await p.go(`${p.url}?restored#plan`);
+  await p.wait("#plan-text");
+  assert.equal(await p.value("#plan-text"), "Another plan");
+  await p.click("#discard-plan");
+  await p.click("#ask-safe");
+  assert.equal(await p.value("#plan-text"), "Another plan");
+  await p.click("#discard-plan");
+  await p.click("#ask-other");
+  await until(async () => await p.value("#plan-text") === "", "The draft stayed");
+  assert.equal(await draft(), false);
+  assert.equal(alone.state.team.tasks[0].title, "Read two sensors");
 }, alone.serve);
 
 const late = teamServer({ team: exampleTeam(Date.now()) });
@@ -1070,15 +1086,15 @@ scenario("a friend who comes after the start joins on Build, and a text for a ne
   late.state.team = { ...late.state.team, tasks: late.state.team.tasks.map((task) => ({ ...task, state: "todo", startedAt: 0, finishedAt: 0 })) };
   await p.click("#team-check");
   await p.click('.views a[href="#plan"]');
-  await p.wait("#team-again");
-  await p.click("#team-again summary");
+  await p.wait("#plan-fold");
+  await p.click("#plan-fold summary");
   await p.fill("#plan-text", "A better plan");
-  await p.click("#team-again summary"); // Closed, and the keyboard is somewhere else.
+  await p.click("#plan-fold summary"); // Closed, and the keyboard is somewhere else.
   late.state.team = start(late.state.team, "Ana", "T2", Date.now());
   await p.click("#team-check");
   await until(() => p.evaluate('document.querySelector("#copy-plan").disabled'), "The page did not see the start");
-  assert.equal(await p.visible("#team-again"), true);
-  await p.click("#team-again summary");
+  assert.equal(await p.visible("#plan-fold"), true);
+  await p.click("#plan-fold summary");
   assert.equal(await p.value("#plan-text"), "A better plan");
 }, late.serve);
 

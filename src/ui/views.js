@@ -69,7 +69,7 @@ function show(name) {
 function showFromAddress() {
   const address = location.hash.slice(1);
   // Back to the bare address must work even after opening a shared demo or #example.
-  const name = ["", "start", "install"].includes(address) ? "build" : address;
+  const name = ["", "workspace", "start", "install"].includes(address) ? "build" : address;
   show(VIEWS.includes(name) ? name : "demo");
 }
 

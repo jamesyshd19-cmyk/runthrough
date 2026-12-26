@@ -288,8 +288,14 @@ function draw() {
   const team = view?.team;
   const hasTasks = Boolean(team?.tasks.length);
   const isMember = Boolean(view?.me);
-
-  if (hasTasks && document.activeElement === $("plan-text")) stayOnPlan(); // Somebody else gave a plan while this person was writing.
+  const field = document.activeElement;
+  const editing = field?.closest("#plan-form, #join-form, #say-form, #due-form");
+  const box = editing && field.getBoundingClientRect();
+  const wasVisible = box && box.bottom > 0 && box.top < innerHeight;
+  const chatOpen = currentView() === "plan" && !$("team-messages").hidden && (editing === $("say-form") || $("say-text").value);
+  if (isLive && view) selectDraft(view.me || "");
+  // A plan can arrive between typing and Copy. Don't close the editor when focus moves to a button.
+  if (hasTasks && currentView() === "plan" && isMember && (editing === $("plan-form") || ($("plan-fold").open && $("plan-text").value))) stayOnPlan();
   setTasks(hasTasks || !view); // Until the first answer, the address decides.
   $("team-tools").hidden = !isLive || !hasTasks; // The first steps have the same buttons.
   $("team-problem").hidden = !problem && !savedSinceCheck;
@@ -306,11 +312,8 @@ function draw() {
   $("plan-public").textContent = view?.isPublic ? "Your repository is public, so everyone can read the plan. Leave out passwords and private data." : "";
   $("plan-public").hidden = !view?.isPublic;
 
-  // The form keeps its text, because it only moves between the first step and its own place.
-  const hasLanes = hasTasks || currentView() === "build";
-  const place = hasLanes ? $("team-join") : $("join-place");
-  $("team-join").hidden = !view || isMember || !hasLanes;
-  if ($("join-form").parentElement !== place) keepFocus(() => place.append($("join-form")));
+  // Both editors stay mounted. Moving a focused field can commit a partially typed word.
+  $("team-join").hidden = !view || isMember;
   $("join-form").hidden = isMember;
   $("team-start").hidden = !view || hasTasks;
   $("team-joined").hidden = !isLive || !team?.people.length;
@@ -318,68 +321,69 @@ function draw() {
   $("team-build").hidden = !team?.people.length;
   $("team-alone").textContent = !hasTasks ? "Each person has a lane. The tasks come with the plan." : isLive ? aloneNote(view) : "";
   $("team-invite").hidden = !isMember;
-  $("team-messages").hidden = !(currentView() === "build" && (hasTasks || isMember)) && (hasTasks || !team?.messages.length);
+  $("team-messages").hidden = !chatOpen && !(currentView() === "build" && (hasTasks || isMember)) && (hasTasks || !team?.messages.length);
   $("team-line").hidden = !isLive || !view;
   $("say-form").hidden = !isLive || !isMember;
   drawDemoLink();
-  drawSteps(team);
-  drawPlanForm(team, isMember);
+  drawSteps(team, hasTasks, isMember);
   drawInvite(hasTasks, isMember);
 
-  const copied = readText(tabStorage, draftKey("copied"));
-  if (hasTasks && copied && copied !== planNumber()) forgetDraft("plan-text"); // The AI had it, and the team has new tasks since then.
   if (team) drawTeam(team, hasTasks);
   // Keep the old board for reference, but do not suggest merges from it.
   $("team-merge").hidden = !team || Boolean(problem) || savedSinceCheck || !$("merge-list").childElementCount;
   drawNow();
   drawChecked();
   drawTaskDialog();
+  if (wasVisible && (document.activeElement === field || document.activeElement === document.body)) {
+    const after = field.getBoundingClientRect();
+    if (!after.height || field.disabled) $("team-verdict").focus({ preventScroll: true });
+    else if (after.bottom <= 0 || after.top >= innerHeight) field.scrollIntoView({ block: "nearest" });
+  }
 }
 
 /** The steps before there is a plan. A step that must wait shows only what it is for. */
-function drawSteps(team) {
+function drawSteps(team, hasTasks, isMember) {
   const me = view?.me ?? "";
   // Without an address on GitHub there is no invitation, so the next step is the plan.
   const isAlone = (team?.people.length ?? 0) < 2 && (!isLive || Boolean(repositoryName(view?.repository)));
   setText("step-join-title", me ? `You are in the team as ${me}` : "Join the team");
-  $("step-join").classList.toggle("is-finished", Boolean(me));
-  for (const id of ["step-connect", "step-invite"]) $(id).classList.toggle("is-later", !me);
-  $("step-plan").classList.toggle("is-later", !me || isAlone);
-  $("step-build").classList.add("is-later"); // With a plan, the board replaces these steps.
-  for (const id of ["start-connect", "invite-place", "plan-fold"]) $(id).hidden = !me;
-  // Alone, the invitation comes first, and its button is at the top. The plan stays closed until somebody wants it.
-  const fold = $("plan-fold"), isEarly = String(isAlone);
-  if (fold.dataset.early !== isEarly) fold.open = !isAlone || Boolean($("plan-text").value);
-  fold.dataset.early = isEarly;
-  // One filled button at a time: first the friends, then the plan.
-  const hasTasks = Boolean(team?.tasks.length);
+  $("step-join").hidden = !isMember;
+  $("start-heading").textContent = isMember ? "Team setup" : "After you join";
+  for (const id of ["start-connect", "invite-place"]) $(id).hidden = !isMember;
+  $("team-start").classList.toggle("before-join", !isMember);
   $("copy-invite").classList.toggle("primary", !isLive || hasTasks);
   $("copy-invite").hidden = isLive && !hasTasks && isAlone; // The large button at the top does the same.
   $("copy-plan").classList.toggle("primary", isLive && !hasTasks && !isAlone);
+  drawPlanForm(team, isMember, hasTasks, isAlone);
 }
 
-/** One field for the plan. It moves with its text: to the first steps, under the board, or to the setup of the website. */
-function drawPlanForm(team, isMember) {
-  const again = $("team-again");
-  const hasTasks = Boolean(team?.tasks.length);
-  const isStarted = hasTasks && team.tasks.some((task) => task.state !== "todo");
-  const place = !isLive ? $("setup-plan") : hasTasks ? again : $("plan-place");
-  if ($("plan-form").parentElement !== place) {
-    keepFocus(() => {
-      if (document.activeElement === $("plan-text")) again.open = true; // Somebody else gave a plan while this person was writing.
-      place.append($("plan-form"));
-    });
-    clearPlanStatus();
+/** The draft is private to this tab. A new team plan is not a receipt for it. */
+function drawPlanForm(team, isMember, hasTasks, isAlone) {
+  if (!isLive) {
+    if ($("plan-form").parentElement !== $("setup-plan")) $("setup-plan").append($("plan-form"));
+    return;
   }
-  // The tool refuses a new plan after the start. Only a person who is writing one still sees the field, so that their text does not disappear.
-  again.hidden = !isLive || !isMember || (isStarted && !$("plan-text").value);
-  const isLate = isLive && isStarted;
-  const note = isLate ? "Work has started, so this team cannot get a new plan now. Your text is still here."
-    : isLive && hasTasks && nobodyStarted(team) ? "Nobody has started yet, so a new plan can still replace this one."
-    : isLive && hasTasks ? "Nobody works on a task now, so a new plan can still replace this one. The started work stays on its branches, and no new task begins with it."
-    : isLive && isMember ? aloneNote(view) : "";
+  const fold = $("plan-fold"), hasDraft = Boolean($("plan-text").value);
+  const editing = $("plan-form").contains(document.activeElement);
+  const isStarted = hasTasks && team.tasks.some((task) => task.state !== "todo");
+  const mode = hasTasks ? "shared" : isAlone ? "early" : "ready";
+  if (fold.dataset.mode !== mode) {
+    fold.open = mode === "ready" || editing || hasDraft;
+    fold.dataset.mode = mode;
+  }
+  const showEditor = isMember && (!isStarted || hasDraft || editing);
+  $("plan-work").hidden = !view || (hasTasks && !showEditor);
+  $("plan-work").classList.toggle("has-plan", hasTasks);
+  $("step-plan").hidden = !isMember || (hasTasks && !showEditor);
+  $("plan-intro").hidden = $("step-build").hidden = hasTasks;
+  fold.hidden = !showEditor;
+  drawDraftLabel();
+  const note = isStarted ? "Work has started. You can keep your draft here, but you cannot replace the team plan."
+    : hasTasks && nobodyStarted(team) ? "Your team has a plan. A new one can replace it until someone starts work."
+    : hasTasks ? "A new plan can replace this one. Earlier work stays on its branches."
+    : isMember ? aloneNote(view) : "";
   if ($("plan-note").textContent !== note) $("plan-note").textContent = note; // A screen reader says it only when it changes.
-  $("copy-plan").disabled = isLate;
+  $("copy-plan").disabled = isStarted;
 }
 
 /** The invitation moves too: from the first step to its own dialog, or to the setup of the website. */
@@ -411,9 +415,11 @@ function clearInvite() {
 }
 
 function clearPlanStatus() {
+  copyAttempt++;
   $("plan-problem").textContent = "";
   $("plan-status").textContent = "";
   $("plan-copy").hidden = true;
+  $("plan-copy").value = "";
 }
 
 function drawTeam(team, hasTasks) {
@@ -478,13 +484,46 @@ function watchMessages() {
   $("messages").querySelectorAll("[data-message]").forEach((end) => watch.observe(end));
 }
 
-// A plan or a message that is only half written stays after a reload, but only in this tab.
-const planNumber = () => `plan ${view.team?.planned ?? 0}`;
+// Keep drafts in this tab. Wait until the board tells us which person's plan to open.
 const draftKey = (id) => `runthrough:draft:${project}:${id}`;
 const saveDraft = (id) => { if (isLive) writeText(tabStorage, draftKey(id), $(id).value); };
-function forgetDraft(id) {
-  writeText(tabStorage, draftKey(id), "");
-  if (id === "plan-text") writeText(tabStorage, draftKey("copied"), "");
+let draftAuthor, copyAttempt = 0;
+const planKey = () => draftKey("plan-text:" + draftAuthor);
+
+function selectDraft(name) {
+  if (draftAuthor === name) return;
+  draftAuthor = name;
+  clearPlanStatus();
+  // A draft from an earlier version has no owner. Don't attach it to the next person who joins.
+  $("plan-text").value = name && readText(tabStorage, planKey()) || "";
+  $("plan-storage").textContent = "";
+  delete $("plan-fold").dataset.mode;
+}
+
+function drawDraftLabel() {
+  const written = Boolean($("plan-text").value);
+  $("discard-plan").hidden = !written;
+  setText("plan-summary", written ? "Your local draft" : $("plan-fold").dataset.mode === "shared" ? "Give another plan" : "Write it now");
+}
+
+function editPlanDraft() {
+  clearPlanStatus();
+  if (!isLive || !draftAuthor) return;
+  const value = $("plan-text").value;
+  const saved = writeText(tabStorage, planKey(), value);
+  setText("plan-storage", saved ? (value ? "Draft saved in this tab. Nothing was sent." : "")
+    : value ? "This browser could not save your draft. A reload will lose your latest changes."
+    : "This browser could not clear its saved copy. It may return after a reload.");
+  drawDraftLabel();
+}
+
+async function discardPlanDraft() {
+  const author = draftAuthor, text = $("plan-text").value;
+  if (!text || !await ask({ title: "Discard your local draft?", text: "This removes your draft from this tab. The team plan stays the same.", yes: "Discard draft", no: "Keep draft" })) return;
+  if (author !== draftAuthor || text !== $("plan-text").value) return;
+  $("plan-text").value = "";
+  editPlanDraft();
+  $("plan-text").focus();
 }
 
 const sameDraft = (body, to = $("say-to").value) => $("say-text").value === body.text && to === (body.decision ? DECISION : body.to);
@@ -884,25 +923,31 @@ async function copy(text, status, source, done = "Copied.") {
   }
 }
 
-/** The same for a text that is not on the page: `box` shows it when the browser blocks the copy. `next` is what to do with it. True when it is on the clipboard. */
-async function copyHidden(text, status, box, next) {
+/** If the browser blocks a copy, select the text only if the person is still waiting here. */
+async function copyHidden(text, status, box, next, current = () => true) {
+  const focus = document.activeElement;
   try {
     await navigator.clipboard.writeText(text);
-    status.textContent = `Copied. ${next}`;
+    if (current()) status.textContent = `Copied. ${next}`;
     return true;
   } catch {
+    if (!current()) return false;
+    if (document.activeElement !== focus || !status.getClientRects().length) {
+      status.textContent = "The browser blocked the copy. Try again to select the text.";
+      return;
+    }
     box.value = text;
     box.hidden = false;
     box.select();
     box.scrollIntoView({ block: "nearest" });
     status.textContent = `${BLOCKED} ${next}`;
-    return false;
   }
 }
 
 /** The page has no AI, so it gives the plan to the person as one text. It sends nothing, and keeps only the draft of this tab. */
 async function copyPlan(event) {
   event.preventDefault();
+  if ($("copy-plan").disabled || (isLive && !draftAuthor)) return;
   clearPlanStatus();
   const plan = $("plan-text").value.trim();
   if (!plan || plan.length > PLAN_LETTERS) {
@@ -913,9 +958,13 @@ async function copyPlan(event) {
     $("plan-text").focus();
     return;
   }
-  const words = planWords(plan);
-  const isCopied = await copyHidden(words, $("plan-status"), $("plan-copy"), GIVE);
-  if (isLive && isCopied && $("plan-text").value.trim() === plan) writeText(tabStorage, draftKey("copied"), planNumber());
+  const attempt = copyAttempt, number = view.team?.planned, place = currentView();
+  const current = () => attempt === copyAttempt && place === currentView() && number === view.team?.planned && !$("copy-plan").disabled;
+  const copied = await copyHidden(planWords(plan), $("plan-status"), $("plan-copy"), GIVE, current);
+  if (attempt === copyAttempt && !current()) {
+    $("plan-status").textContent = copied ? "Copied your earlier draft. Check the current team plan before you use it."
+      : "The browser blocked the copy. Check the current team plan before you try again.";
+  }
 }
 
 // ---------- The invitation ----------
@@ -1163,11 +1212,8 @@ function connectForms() {
     $("due").focus({ preventScroll: true });
   });
   $("plan-form").addEventListener("submit", copyPlan);
-  $("plan-text").addEventListener("input", () => {
-    clearPlanStatus(); // The text on the clipboard is old now.
-    forgetDraft("plan-text");
-    saveDraft("plan-text");
-  });
+  $("plan-text").addEventListener("input", editPlanDraft);
+  $("discard-plan").addEventListener("click", discardPlanDraft);
   for (const event of ["input", "change"]) $("say-form").addEventListener(event, ({ target }) => {
     if (target === $("say-text") && event === "change") return; // Leaving the box is not a new edit.
     $("say-status").textContent = "";
@@ -1237,10 +1283,9 @@ export function connectTeam() {
     const waits = Object.fromEntries(team.tasks.map((task) => [task.id, waitsFor(team, task)]));
     view = { ok: true, me: "Ana", repository: "", team, merged: ["T1"], waits, next: "T2", checkedAt: now };
   } else {
-    for (const id of ["plan-text", "say-text"]) $(id).value ||= readText(tabStorage, draftKey(id)) ?? "";
+    $("say-text").value ||= readText(tabStorage, draftKey("say-text")) ?? "";
     draftTo = readText(tabStorage, draftKey("say-to")) ?? "";
     recoverMessage();
-    $("team-again").open = Boolean($("plan-text").value); // A draft that nobody sees is a lost one.
   }
   draw();
   onDraw({ results: () => { drawDemoLink(); drawDue(); } });

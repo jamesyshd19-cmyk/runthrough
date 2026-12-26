@@ -125,85 +125,89 @@
 
         <!-- Plan: the steps to start, and then all the tasks to read -->
         <div id="view-plan" class="view" hidden>
-          <section id="team-start" aria-labelledby="start-heading" hidden>
-            <h2 id="start-heading" class="visually-hidden">The first steps</h2>
-            <ol class="ai-steps team-steps">
-              <li id="step-join">
-                <h3 id="step-join-title">Join the team</h3>
-                <div id="join-place"></div>
-              </li>
-              <li id="step-connect">
-                <h3>Connect your AI</h3>
-                <p class="hint">One time for each computer. Did the join command do it already? Then go on.</p>
-                <button type="button" id="start-connect">Connect your AI</button>
-              </li>
-              <li id="step-invite">
-                <h3>Invite your friends</h3>
-                <div id="invite-place">
-                  <div id="invite" class="invite">
-                    <ul id="team-joined" class="team-joined" aria-label="In the team"></ul>
-                    <div id="invite-actions" class="invite-actions">
-                      <button type="button" id="copy-invite" class="primary">Copy the invitation</button>
-                      <button type="button" id="copy-invite-link">Copy only the link</button>
-                      <a id="invite-access" class="outside" target="_blank" rel="noopener">Give friends access on GitHub (owner only)<span class="visually-hidden"> (opens a new tab)</span></a>
+          <div id="plan-work" hidden>
+            <section id="team-start" aria-labelledby="start-heading" hidden>
+              <h2 id="start-heading">Team setup</h2>
+              <ol class="team-steps">
+                <li id="step-join">
+                  <h3 id="step-join-title">Join the team</h3>
+                </li>
+                <li id="step-connect">
+                  <h3>Connect your AI</h3>
+                  <p class="hint">If the join command connected your AI, you can skip this step.</p>
+                  <button type="button" id="start-connect">Connect your AI</button>
+                </li>
+                <li id="step-invite">
+                  <h3>Invite teammates</h3>
+                  <div id="invite-place">
+                    <div id="invite" class="invite">
+                      <ul id="team-joined" class="team-joined" aria-label="In the team"></ul>
+                      <div id="invite-actions" class="invite-actions">
+                        <button type="button" id="copy-invite" class="primary">Copy the invitation</button>
+                        <button type="button" id="copy-invite-link">Copy only the link</button>
+                        <a id="invite-access" class="outside" target="_blank" rel="noopener">Give friends access on GitHub (owner only)<span class="visually-hidden"> (opens a new tab)</span></a>
+                      </div>
+                      <p id="invite-status" class="plan-status" role="status"></p>
+                      <textarea id="invite-copy" rows="6" readonly aria-label="The invitation" hidden></textarea>
+                      <p id="invite-note" class="hint"></p>
                     </div>
-                    <p id="invite-status" class="plan-status" role="status"></p>
-                    <textarea id="invite-copy" rows="6" readonly aria-label="The invitation" hidden></textarea>
-                    <p id="invite-note" class="hint"></p>
                   </div>
-                </div>
-              </li>
-              <li id="step-plan">
-                <h3>One person gives the plan to their AI</h3>
-                <p class="hint">When everyone is here, the AI divides the work. Look at the time of each person before you say yes. No two people change the same files at the same time.</p>
-                <details id="plan-fold">
-                  <summary>Write it now</summary>
-                  <div id="plan-place">
-                    <form id="plan-form" class="give-plan">
-                      <label for="plan-text">Paste your plan</label>
-                      <p id="plan-public" class="hint" hidden></p>
-                      <textarea id="plan-text" class="grow" rows="4" autocomplete="off" placeholder="Our app tells you when your plant is dry. A sensor reads the soil. A server sends a message to your phone. A page shows the last value." aria-describedby="plan-public plan-note plan-problem" required></textarea>
-                      <p id="plan-note" class="hint" role="status"></p>
-                      <p id="plan-problem" class="form-problem" role="alert"></p>
-                      <button type="submit" id="copy-plan">Copy it for your AI</button>
-                      <p id="plan-status" class="plan-status" role="status"></p>
-                      <textarea id="plan-copy" rows="4" readonly aria-label="The text for your AI" hidden></textarea>
-                    </form>
+                </li>
+              </ol>
+            </section>
+            <div id="step-plan" hidden>
+              <div id="plan-intro">
+                <h2>Divide the work</h2>
+                <p class="hint">When everyone has joined, one person gives the plan to their AI. Check the time and files for each person before you accept the split.</p>
+              </div>
+              <details id="plan-fold" hidden>
+                <summary id="plan-summary">Write it now</summary>
+                <form id="plan-form" class="give-plan">
+                  <label for="plan-text">Your draft</label>
+                  <p id="plan-public" class="hint" hidden></p>
+                  <textarea id="plan-text" class="grow" rows="4" autocomplete="off" placeholder="Describe what you want to build, what each part does and how to test it." aria-describedby="plan-public plan-note plan-problem plan-storage" required></textarea>
+                  <p id="plan-note" class="hint" role="status"></p>
+                  <p id="plan-problem" class="form-problem" role="alert"></p>
+                  <p id="plan-storage" class="hint" role="status"></p>
+                  <div class="plan-actions">
+                    <button type="submit" id="copy-plan">Copy it for your AI</button>
+                    <button type="button" id="discard-plan" class="link" hidden>Discard draft</button>
                   </div>
-                </details>
-              </li>
-              <li id="step-build">
-                <h3>Each person asks for their next task</h3>
-                <p class="hint">Your AI does one task and puts the work on GitHub.</p>
-              </li>
-            </ol>
-          </section>
+                  <p id="plan-status" class="plan-status" role="status"></p>
+                  <textarea id="plan-copy" rows="4" readonly aria-label="The text for your AI" hidden></textarea>
+                </form>
+              </details>
+              <p id="step-build" class="hint">Once the team has a plan, open Build to start your first task.</p>
+            </div>
+          </div>
 
           <section id="team-plan" aria-labelledby="plan-goal" hidden>
-            <h2 id="plan-goal" class="big"></h2>
-            <form id="due-form" class="due" hidden>
-              <b id="due-left"></b>
-              <details id="due-fold">
-                <summary id="due-title">Set a deadline</summary>
-                <div class="due-row">
-                  <label for="team-due">Project deadline in your local time</label>
-                  <input type="datetime-local" id="team-due" aria-describedby="due-zone due-current due-problem" required>
-                  <button type="submit" class="primary">Save</button>
-                  <button type="button" id="due-remove">No deadline</button>
-                </div>
-                <p id="due-zone" class="hint" role="status"></p>
-                <p id="due-problem" class="form-problem" role="alert" hidden></p>
-                <div id="due-conflict" class="due-row" hidden>
-                  <p id="due-current" role="status"></p>
-                  <button type="button" id="due-reload">Use team deadline</button>
-                  <button type="button" id="due-keep">Keep my edit</button>
-                </div>
-              </details>
-            </form>
+            <div class="plan-overview">
+              <div>
+                <p class="plan-label">Project goal</p>
+                <h2 id="plan-goal" class="big"></h2>
+              </div>
+              <form id="due-form" class="due" hidden>
+                <b id="due-left"></b>
+                <details id="due-fold">
+                  <summary id="due-title">Set a deadline</summary>
+                  <div class="due-row">
+                    <label for="team-due">Project deadline in your local time</label>
+                    <input type="datetime-local" id="team-due" aria-describedby="due-zone due-current due-problem" required>
+                    <button type="submit" class="primary">Save</button>
+                    <button type="button" id="due-remove">No deadline</button>
+                  </div>
+                  <p id="due-zone" class="hint" role="status"></p>
+                  <p id="due-problem" class="form-problem" role="alert" hidden></p>
+                  <div id="due-conflict" class="due-row" hidden>
+                    <p id="due-current" role="status"></p>
+                    <button type="button" id="due-reload">Use team deadline</button>
+                    <button type="button" id="due-keep">Keep my edit</button>
+                  </div>
+                </details>
+              </form>
+            </div>
             <ol id="plan-people" class="plan-people"></ol>
-            <details id="team-again" class="team-again" hidden>
-              <summary>Give another plan</summary>
-            </details>
           </section>
         </div>
 

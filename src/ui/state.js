@@ -35,14 +35,16 @@ export function readText(store, key) {
   }
 }
 
-/** An empty text removes the entry. If the browser blocks this, the page forgets it only after a reload. */
+/** False means the change only reached memory. An empty text removes the entry. */
 export function writeText(store, key, text) {
   try {
     if (text) store.setItem(key, text);
     else store.removeItem(key);
     memory.delete(key);
+    return true;
   } catch {
     memory.set(key, text);
+    return false;
   }
 }
 
