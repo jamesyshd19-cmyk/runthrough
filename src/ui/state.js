@@ -98,6 +98,7 @@ let seen = withMarks(app.plan); // The plan at the last save. It shows what the 
 let known = seen;    // Everything that this tab knows. It has more than the screen while the user types or practises.
 let pendingOther = null; // Edits received before we could check that the plan still exists.
 const mayLoseEdits = () => unsaved || pendingOther !== null;
+const localCopies = new Set(); // IDs given to copies in this tab that we have not written yet.
 
 // ---------- Drawing ----------
 
@@ -185,6 +186,15 @@ function keepOriginal(stored) {
   if (merged !== stored && !savePlan(storage, merged)) return false;
   pendingOther = null;
   return true;
+}
+
+/** Retiring a copy that never left this tab does not put the saved result at risk. */
+function hasAllEdits(stored, plan) {
+  if (!localCopies.size) return mergePlans(stored, plan) === stored;
+  // Keep actual deletions, including a user deleting a local copy before it could save.
+  const deletedRuns = plan.deletedRuns.filter(id => !localCopies.has(id) || plan.deletedCopies?.[id]
+    || stored.runs.some(run => run.id === id));
+  return mergePlans(stored, { ...plan, deletedRuns }) === stored;
 }
 
 /** The saved copy of the plan on the screen, or null if there is nothing we can read. */
@@ -285,12 +295,13 @@ function sync(other = null, isEdit = false) {
   }
   known = joined;
   const { marks, ...plain } = known;
-  const isSaved = stored && mergePlans(stored, stored.marks ? known : plain) === stored;
+  const isSaved = stored && hasAllEdits(stored, stored.marks ? known : plain);
   // An older version cannot see which edit of a field is newer. Without a limit, all tabs could answer each other forever.
   if (metOld && !isSaved) answers += 1;
   const isTooMuch = answers > MAX_ANSWERS;
   unsaved = !isSaved && (isTooMuch || !savePlan(storage, known));
   if (!unsaved) {
+    if (!isSaved) localCopies.clear();
     pendingOther = null;
     // A recovered first save also has to open in a new tab for this project.
     if (project && (isEdit || unsavedRunEdits || !hadCopy)) writeText(storage, lastKey(project), app.plan.id);
@@ -405,6 +416,7 @@ export function joinWithUndo(other, text) {
 /** Shows another plan. The plan that was open does not change. */
 export function switchTo(plan, text, { saveNow = false, savedBefore = false, unsavedBefore = false, fresh = false } = {}) {
   if (!undo?.deleted) undo = null; // It belongs to the plan we leave. A deleted plan can still come back.
+  if (plan.id !== app.plan.id) localCopies.clear();
   unsaved = unsavedBefore;
   unsavedRunEdits = false;
   metOld = false;
@@ -532,8 +544,9 @@ export function saveFinishedRun(run, { another = false } = {}) {
   const next = addRun(plan, run, app.plan);
   // A duplicate can already have saved this result. A redundant write could fail
   // and offer to keep the same rehearsal under a second ID.
-  const alreadySaved = !separate && stored && next === plan && mergePlans(stored, next) === stored;
+  const alreadySaved = !separate && stored && next === plan && hasAllEdits(stored, next);
   if (!alreadySaved && !savePlan(storage, next)) return "failed";
+  if (!alreadySaved) localCopies.clear();
 
   let message = "Run saved.";
   if (separate) message = "Run and changes saved in a separate plan. The other plan has newer edits.";
@@ -561,9 +574,15 @@ export function keepFinishedRun(run, { another = false } = {}) {
   const rehearsals = [stored, known, pendingOther].filter(Boolean).reduce(mergeRuns, planWithMarks());
   const next = addRun(rehearsals, saved || local);
   known = mergePlans(next, known);
-  if (saved && stored && !pendingOther && mergePlans(stored, known) === stored && !changedParts(stored, next).length) {
+  if (saved && stored && !pendingOther && hasAllEdits(stored, known) && !changedParts(stored, next).length) {
     switchTo(stored, "Another tab saved this run.", { savedBefore: true });
     return;
+  }
+  if (!saved && !another) {
+    for (const id of localCopies) {
+      if (!next.deletedRuns.includes(id) && !next.runs.some(item => item.id === id)) localCopies.delete(id);
+    }
+    localCopies.add(local.id);
   }
   adopt(next);
   unsaved = true;

@@ -300,6 +300,58 @@ test("late edits wait for a readable plan and survive the next save", async () =
   }
 });
 
+async function keepWithoutStorage() {
+  const all = await openTabs(2);
+  const [a] = all.tabs;
+  const put = a.storage.setItem;
+  a.storage.setItem = (key, value) => {
+    if (key === planKey(all.id)) throw new Error("Full");
+    put(key, value);
+  };
+  const result = practice("first");
+  run(a, ({ keepFinishedRun }) => keepFinishedRun(result));
+  assert.equal(a.state.planForRun().unsaved, true);
+  return { all, result, restore: () => { a.storage.setItem = put; } };
+}
+
+test("a saved duplicate clears the warning even if the first tab still cannot write", async () => {
+  const { all, result } = await keepWithoutStorage();
+  const [a, b] = all.tabs;
+  assert.equal(run(b, ({ saveFinishedRun }) => saveFinishedRun(result)), "");
+  assert.deepEqual(ids(settle(all).runs), ["first"]);
+  assert.equal(a.state.planForRun().unsaved, false);
+  run(a, ({ catchUp }) => catchUp());
+  assert.equal(a.state.planForRun().unsaved, false);
+  assert.equal(await run(a, ({ readyToLeave }) => readyToLeave()), true);
+  assert.equal(run(a, ({ saveFinishedRun }) => saveFinishedRun(result)), "");
+
+  // The same storage failure must still warn about a real deletion.
+  replace(a, (plan) => deleteRun(plan, "first"));
+  assert.equal(a.state.planForRun().unsaved, true);
+  assert.deepEqual(ids(JSON.parse(all.browser.saved.get(planKey(all.id))).runs), ["first"]);
+});
+
+test("a duplicate never clears the warning for a separate edit or a real deletion", async () => {
+  for (const action of ["rename", "delete", "different notes"]) {
+    const { all, result, restore } = await keepWithoutStorage();
+    const [a, b] = all.tabs;
+    const localId = a.state.app.plan.runs[0].id;
+    if (action === "rename") edit(a, plan => { plan.name = "Only here"; });
+    if (action === "delete") replace(a, plan => deleteRun(plan, localId));
+    if (action === "different notes") result.note = "New notes";
+    assert.equal(run(b, ({ saveFinishedRun }) => saveFinishedRun(result)), "");
+    wait(100);
+    assert.equal(a.state.planForRun().unsaved, true, action);
+    restore();
+    run(a, ({ catchUp }) => catchUp());
+    const saved = settle(all);
+    assert.equal(a.state.planForRun().unsaved, false);
+    if (action === "rename") assert.equal(saved.name, "Only here");
+    if (action === "delete") assert.equal(saved.deletedCopies[localId], "first");
+    if (action === "different notes") assert.deepEqual(saved.runs.map(run => run.note).sort(), ["New notes", "first"]);
+  }
+});
+
 test("a blocked read still reports a different result sent by another tab", async () => {
   const all = await openTabs(2);
   const [a, b] = all.tabs;
