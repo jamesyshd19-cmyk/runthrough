@@ -323,7 +323,7 @@ function draw() {
   $("team-alone").textContent = !hasTasks ? "Each person has a lane. The tasks come with the plan." : isLive ? aloneNote(view) : "";
   $("team-invite").hidden = !isMember;
   $("team-messages").hidden = !chatOpen && !(currentView() === "build" && (hasTasks || isMember)) && (hasTasks || !team?.messages.length);
-  $("team-line").hidden = !isLive || !view;
+  $("team-line").hidden = !isLive || (!view && Boolean(problem));
   $("say-form").hidden = !isLive || !isMember;
   drawDemoLink();
   drawSteps(team, hasTasks, isMember);

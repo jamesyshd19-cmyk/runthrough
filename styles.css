@@ -716,6 +716,8 @@ dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after {
   .before-join .team-steps { flex-direction: column; gap: .45rem; }
   [data-part="team"] .band-in { gap: .725rem; padding-block: .875rem 0; }
   [data-part="team"] .band-top { display: flex; flex-wrap: wrap; gap: .35rem .75rem; }
+  /* Reserve room for the project name and the team controls while the first check runs. */
+  .band-in.is-loading .band-top { align-content: start; min-height: 5.5rem; }
   .about.for-team { flex: 1 1 10rem; padding: 0; }
   #team-tools { gap: .35rem; margin-top: 0; }
   #team-tools button { gap: .35rem; padding-inline: .65rem; font-size: .9375rem; text-decoration: none; }
@@ -896,11 +898,12 @@ dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after {
   .team-line { gap: 0 .5rem; }
   #team-check { padding-inline: 0; }
   .about.for-team { gap: .15rem .8rem; }
-  .completion { font-size: .875rem; }
+  .completion { flex-wrap: nowrap; min-width: 0; font-size: .875rem; }
+  #team-meter { min-width: 2rem; }
   #team-tools button { min-width: var(--control); padding-inline: .5rem; }
   #team-tools .glyph { display: none; }
   #team-tools button { font-size: .875rem; }
-  .about.for-team:has(.completion) { flex-basis: 9rem; }
+  .about.for-team:has(.completion) { flex-basis: 8.5rem; }
   .plan-people ul li { gap: .25rem .5rem; }
   .plan-people li h4 { text-wrap: pretty; }
   .now.for-team .actions button { padding-inline: .55rem; font-size: .9375rem; }
@@ -912,6 +915,7 @@ dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after {
 
 /* Large browser text can leave less space than a narrow phone. */
 @media (max-width: 21rem) {
+  .band-in.is-loading .band-top { min-height: 5.75rem; }
   .parts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .parts a { min-width: 0; overflow-wrap: anywhere; }
 }

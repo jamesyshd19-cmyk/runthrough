@@ -301,10 +301,10 @@ const countJumps = () => {
   new PerformanceObserver((list) => list.getEntries().forEach(({ value }) => { window.jumps += value; })).observe({ type: "layout-shift", buffered: true });
 };
 
-async function staysStill(open, places, ready) {
+async function staysStill(open, places, ready, widths = [1440, 390]) {
   const p = controls(await open(countJumps, "about:blank"));
   await p.send("Page.bringToFront");
-  for (const width of [1440, 390]) {
+  for (const width of widths) {
     await p.send("Emulation.setDeviceMetricsOverride", { width, height: 844, deviceScaleFactor: 1, mobile: false });
     for (const place of places) {
       await p.go("about:blank"); // Only another "#" does not load the page again.
@@ -321,7 +321,7 @@ scenario("the app does not jump when its scripts come late", (open) =>
   staysStill(open, ["app/", "app/#demo", "app/#questions", "app/#submission"], '!document.getElementById("not-started")'), late(website));
 
 scenario("the page of a team does not jump when its board comes late", (open) =>
-  staysStill(open, [""], 'document.querySelectorAll(".task").length > 0'), late(serve));
+  staysStill(open, [""], 'document.querySelectorAll(".task").length > 0', [1440, 390, 375, 320]), late(serve));
 
 page("without JavaScript the app says what it needs", async (open) => {
   const p = controls(await open(undefined, "about:blank"));
