@@ -805,6 +805,53 @@ for (const editFirst of [false, true]) {
   });
 }
 
+for (const deleted of [false, true]) {
+  scenario(`keeping a failed save asks before adding a run after another tab ${deleted ? "deleted it" : "saved different notes"}`, async open => {
+    const tabs = await pausedPair(open, { stayPaused: true });
+    const { a, b, plan, runId } = tabs;
+    await a.finish();
+    await a.fill("#note", "Graph A");
+    await failNextPlanSave(a);
+    await a.click(/^Save this run$/);
+    await a.wait(/^Keep in this tab$/);
+
+    const note = deleted ? "Graph A" : "Graph B";
+    await b.save(note);
+    const { runs } = await stored(b, plan.id);
+    assert.deepEqual(runs.map(run => [run.id, run.note]), [[runId, note]]);
+    if (deleted) {
+      await b.click('.parts a[href="#practice"]');
+      await b.click(/^Delete the run from /);
+      await b.click(/^Delete the run$/);
+      await until(async () => (await stored(b, plan.id)).deletedRuns.includes(runId), "The run was not deleted");
+    }
+
+    await a.send("Page.bringToFront");
+    await a.click(/^Keep in this tab$/);
+    await until(async () => await a.visible(/^Back to notes$/) || !await a.visible("#stage"), "Keep did not respond");
+    assert.equal(await a.visible(/^Keep as another run$/), true);
+    assert.match(await a.text("#ask-title"), deleted ? /deleted/i : /different/i);
+    await a.click(/^Back to notes$/);
+    await a.wait("#note");
+    assert.equal(await a.value("#note"), "Graph A");
+    await a.wait(/^Keep in this tab$/);
+    assert.deepEqual((await stored(b, plan.id)).runs, deleted ? [] : runs);
+
+    await a.click(/^Keep in this tab$/);
+    await a.click(/^Keep as another run$/);
+    await until(async () => !await a.visible("#stage"), "The separate result stayed in the form");
+    await a.fill("#name", "Edited after keeping a separate run");
+    await checkRuns(tabs, deleted ? ["Graph A"] : ["Graph B", "Graph A"]);
+    const saved = await stored(b, plan.id);
+    assert.equal(saved.name, "Edited after keeping a separate run");
+    const kept = saved.runs.find(run => run.note === "Graph A");
+    assert.ok(kept.id);
+    assert.notEqual(kept.id, runId);
+    if (deleted) assert.ok(saved.deletedRuns.includes(runId));
+    else assert.deepEqual(saved.runs.find(run => run.id === runId), runs[0]);
+  });
+}
+
 scenario("a matching result from another tab during a failed save still counts once", async open => {
   const tabs = await pausedPair(open, { stayPaused: true });
   const { a, b, plan, runId } = tabs;

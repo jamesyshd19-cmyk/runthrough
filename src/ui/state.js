@@ -522,14 +522,16 @@ export function saveFinishedRun(run, { another = false } = {}) {
 }
 
 /** Another tab can save while the failed finish form is open. Reuse an identical result. */
-export function keepFinishedRun(run) {
-  undo = null;
-  const stored = readStored();
-  const result = { ...run, fingerprint: fingerprint(app.plan) };
+export function keepFinishedRun(run, { another = false } = {}) {
+  const { plan: stored, problem } = openCopy(storage, app.plan.id);
   const conflict = runConflict(run, stored);
-  const saved = !conflict && [stored, known, app.plan]
+  if (conflict) return conflict;
+  if (!another && (problem === "blocked" || problem === "unreadable")) return "unknown";
+  undo = null;
+  const result = { ...run, fingerprint: fingerprint(app.plan) };
+  const saved = [stored, known, app.plan]
     .map(plan => plan?.runs.find(item => sameResult(item, result))).find(Boolean);
-  const local = { ...run, id: crypto.randomUUID(), ...(!conflict && { keptFrom: run.id }) };
+  const local = another ? run : { ...run, id: crypto.randomUUID(), keptFrom: run.id };
   const next = addRun(planWithMarks(), saved || local);
   known = mergePlans(next, known);
   if (saved && stored && mergePlans(stored, known) === stored && !changedParts(stored, next).length) {

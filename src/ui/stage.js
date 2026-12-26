@@ -398,9 +398,7 @@ async function finishFormClosed() {
   if (choice === "save") {
     await saveRun();
   } else if (choice === "local" && !$("finish-local").hidden) {
-    keepFinishedRun(describeRun());
-    leaveStage();
-    afterRun();
+    await saveRun(true);
   } else if (choice === "discard") {
     // A full run takes minutes to do again, so ask before it goes.
     const sure = !isFullRun(app.plan, describeRun()) || await ask({
@@ -447,12 +445,13 @@ async function withPlanLock(action) {
   return action(); // Web Locks may be unavailable even when local storage works.
 }
 
-async function saveRun() {
+async function saveRun(keepHere = false) {
   const run = describeRun();
   rememberRun();
   $("stage").inert = true;
   try {
-    let result = await withPlanLock(() => saveFinishedRun(run));
+    const finish = keepHere ? keepFinishedRun : saveFinishedRun;
+    let result = await withPlanLock(() => finish(run));
     const title = {
       different: "Another tab saved a different result",
       deleted: "This run was deleted",
@@ -460,18 +459,19 @@ async function saveRun() {
     }[result];
     if (title) {
       const saveAnother = await ask({
-        title, text: "Save these times and notes as a separate run? It will count as another rehearsal.",
-        yes: "Save as another run", no: "Back to notes",
+        title, text: "Keep these times and notes as a separate run? It will count as another rehearsal.",
+        yes: keepHere ? "Keep as another run" : "Save as another run", no: "Back to notes",
       });
       if (!saveAnother) {
-        openFinishForm();
+        openFinishForm(keepHere);
         $("note").focus();
         return;
       }
-      result = await withPlanLock(() => saveFinishedRun({ ...run, id: crypto.randomUUID() }, { another: true }));
+      const separate = { ...run, id: crypto.randomUUID() };
+      result = await withPlanLock(() => finish(separate, { another: true }));
+      if (result === "local") result = keepFinishedRun(separate, { another: true });
     }
-    if (result === "local") keepFinishedRun(run);
-    else if (result) {
+    if (result) {
       openFinishForm(true);
       $("note").focus();
       return;
