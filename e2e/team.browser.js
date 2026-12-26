@@ -664,7 +664,7 @@ scenario("a saved message with a failed refresh keeps the board and checks again
   await p.click(/^Send$/);
   await see(p, "#say-status", /^Sent/);
   await see(p, "#team-problem", /saved.*GitHub did not answer/i);
-  await see(p, "#team-checked", /^Refresh failed · Checked/);
+  await see(p, "#team-checked", /^Refresh failed · Last update \d+ s ago/);
   assert.doesNotMatch(await p.text("#team-context"), /In progress|Ready to start/);
   assert.ok(stale.state.gets > before && stale.state.isNow);
   assert.equal(await p.value("#say-text"), "");

@@ -19,9 +19,10 @@ export function ago(at, now) {
   return `${Math.floor(minutes / 1440)} days ago`;
 }
 
-export function checked(at, now) {
-  const seconds = Math.max(0, Math.round((now - at) / 1000));
-  return seconds < 60 ? `Checked ${seconds} s ago` : `Checked ${ago(at, now)}`;
+export function checked(at, now, stale = false) {
+  const seconds = Math.max(0, Math.floor((now - at) / 1000));
+  const age = seconds < 60 ? `${seconds} s ago` : ago(at, now);
+  return stale ? `Refresh failed · Last update ${age}` : `Checked ${age}`;
 }
 
 /** The time until the project must be ready, for example "15 h 35 min left". Empty without a deadline. */

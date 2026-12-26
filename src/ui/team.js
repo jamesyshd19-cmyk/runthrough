@@ -570,8 +570,7 @@ function drawChecked() {
   $("team-check").disabled = sending.size > 0;
   const stale = problem || savedSinceCheck;
   $("team-line").classList.toggle("stale", Boolean(stale));
-  const last = view ? checked(view.checkedAt, Date.now()) : "";
-  $("team-checked").textContent = isChecking ? "Checking…" : stale ? `Refresh failed · ${last}` : last;
+  $("team-checked").textContent = isChecking ? "Checking…" : view ? checked(view.checkedAt, Date.now(), stale) : "";
   $("team-checked").title = view ? `Last successful check at ${new Date(view.checkedAt).toLocaleTimeString()}` : "";
   drawDue();
 }

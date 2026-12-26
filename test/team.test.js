@@ -9,7 +9,7 @@ import {
   join, leave, markSeen, minutesOf, nextTask, openToMerge, packagesOfOthers, placesMeet, quietFor, readPlace, readTeam, release, removeTask, reopen, say, seenTask, setDue, setPlan,
   isAllMerged, nobodyStarted, shortestTime, spareTasks, start, strayFiles, under, waitsFor, weakPoints, worthWaiting,
 } from "../src/team.js";
-import { aloneNote, dueWords, nextThing, stateOf as taskState, taskIn } from "../src/ui/team-words.js";
+import { aloneNote, checked, dueWords, nextThing, stateOf as taskState, taskIn } from "../src/ui/team-words.js";
 
 const NOW = 1_000_000;
 
@@ -982,6 +982,13 @@ test("the last push shows on the board, and a quiet task gives other words to th
   assert.match(next({ T1: at(10) }, 60).hint, /^“Server” must be done first\. No new work on GitHub for 50 min\. Ask Ana if the AI stopped\./);
   assert.equal(next({ T1: at(10) }, 60).to, "Ana");
   assert.match(next({ T1: at(10) }, 30).hint, /Then you can start “Page”\./);
+});
+
+test("a failed refresh gives the age of the last successful update", () => {
+  assert.equal(checked(NOW, NOW + 59_900), "Checked 59 s ago");
+  assert.equal(checked(NOW, NOW + 60_000), "Checked 1 min ago");
+  assert.equal(checked(NOW, NOW - 500, true), "Refresh failed · Last update 0 s ago");
+  assert.equal(checked(NOW, NOW + 120_000, true), "Refresh failed · Last update 2 min ago");
 });
 
 test("a deadline belongs to the whole team, and an older version only loses it", async (t) => {
