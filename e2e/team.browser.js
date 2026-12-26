@@ -1022,6 +1022,39 @@ scenario("the work changed during a question, so the old answer cannot stop it",
   assert.equal(state.posts.length, 0);
 }, changing.serve);
 
+for (const [view, prefix] of [["build", "open"], ["plan", "plan"]]) {
+  const moving = teamServer({ team: exampleTeam(Date.now()), me: "Ben" });
+  scenario(`in ${view}, the keyboard follows the task after a save and its neighbour after removal`, async open => {
+    const p = controls(await open(undefined, "about:blank"));
+    const { state } = moving;
+    await p.go(p.url + "#" + view);
+    const openTask = async id => {
+      await p.wait(`#${prefix}-${id}`);
+      await p.evaluate(`document.querySelector("#${prefix}-${id}").focus()`);
+      await p.key("Enter");
+      await p.wait("#task-dialog");
+    };
+    const back = id => until(() => p.evaluate(`document.activeElement.id === "${prefix}-${id}"`), `No keyboard on ${prefix}-${id}`);
+    await openTask("T5");
+    await p.fill("#task-to", "Chloe");
+    await p.click("#task-give");
+    await until(() => state.team.tasks[4].owner === "Chloe", "No transfer");
+    await back("T5");
+
+    await openTask("T5");
+    state.team = removeTask(state.team, "T5");
+    await p.evaluate('document.querySelector("#team-check").click()');
+    await see(p, "#task-title", /T5 was removed/);
+    await p.key("Escape");
+    await back("T3"); // The other task of Chloe.
+
+    await p.evaluate(`document.querySelector("#${prefix}-T4").focus()`);
+    state.team = removeTask(state.team, "T4");
+    await p.evaluate('document.querySelector("#team-check").click()');
+    await back("T1"); // A change without the task window.
+  }, moving.serve);
+}
+
 for (const reopen of [false, true]) {
   const late = teamServer({ team: exampleTeam(Date.now()), me: "Ben" });
   scenario(`a slow handoff keeps later edits ${reopen ? "in a new visit to the same task" : "in the open window"}`, async open => {

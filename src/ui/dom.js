@@ -90,15 +90,36 @@ for (const event of ["pagehide", "beforeprint"]) {
   window.addEventListener(event, () => document.activeElement?.dispatchEvent(new Event("change", { bubbles: true })));
 }
 
-/** Runs `draw`, then puts the cursor back where it was if the same field is still on the page. */
-export function keepFocus(draw) {
+/** When a task disappears, try the next task in its list, then the previous one. */
+export function placesNear(element) {
+  const list = element?.closest("ul, ol");
+  if (!list) return [];
+  const ids = [...list.querySelectorAll(":is(a, button)[id]")].map(item => item.id);
+  const here = ids.indexOf(element.id);
+  return here < 0 ? [] : [...ids.slice(here + 1), ...ids.slice(0, here).reverse()];
+}
+
+/** Gives the keyboard to the first of these places that takes it. A hidden, disabled or removed one does not. */
+export const focusFirst = (ids) => ids.some((id) => {
+  const place = $(id);
+  place?.focus();
+  return Boolean(place) && document.activeElement === place;
+});
+
+/** Restore the same field and selection after a draw. A task list also has a fallback if the item went away. */
+export function keepFocus(draw, instead = []) {
   const { id, selectionStart, selectionEnd } = document.activeElement ?? {};
+  const near = instead.length ? placesNear(document.activeElement) : [];
   draw();
   if (!id || document.activeElement?.id === id) return;
   const again = $(id);
-  again?.focus({ preventScroll: true });
+  if (!again) {
+    focusFirst([...near, ...instead]);
+    return;
+  }
+  again.focus({ preventScroll: true });
   // Number and date inputs have no cursor position.
-  if (typeof selectionStart === "number") again?.setSelectionRange?.(selectionStart, selectionEnd);
+  if (typeof selectionStart === "number") again.setSelectionRange?.(selectionStart, selectionEnd);
 }
 
 let lastQuestion;

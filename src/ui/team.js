@@ -8,7 +8,7 @@ import { LIMITS, createStep, isUntouched } from "../plan.js";
 import { exampleTeam } from "../team-example.js";
 import { NAME_TAKEN, isAllMerged, list, nobodyStarted, waitsFor } from "../team.js";
 import { connectChoice } from "./connect.js";
-import { $, BLOCKED, ask, commandWords, isLive, keepFocus, make, makeButton, project } from "./dom.js";
+import { $, BLOCKED, ask, commandWords, focusFirst, isLive, keepFocus, make, makeButton, placesNear, project } from "./dom.js";
 import { app, memoryOnly, newPlan, onDraw, readText, readyToLeave, replacePlan, storage, tabStorage, writeText } from "./state.js";
 import { fitFields } from "./grow.js";
 import { marble } from "./marble.js";
@@ -795,7 +795,10 @@ function fillDemo() {
 function openTaskDialog(id, wantsChange = false) {
   const review = reviewTask(view, id);
   if (!review.task) return;
-  taskVisit = { id, review, changed: "", missing: "", edits: 0 };
+  // A check or our own save can replace the original button while the task is open.
+  const from = document.activeElement, build = `open-${id}`, plan = `plan-${id}`;
+  const back = [from.id, build, plan, ...placesNear($(build)), ...placesNear($(plan))];
+  taskVisit = { id, review, back, changed: "", missing: "", edits: 0 };
   $("task-to").replaceChildren();
   $("task-saved").textContent = "";
   work = null;
@@ -1339,7 +1342,16 @@ function connectForms() {
     if (!$("save-more").hidden) $("save-about").focus(); // A screen reader reads it, and the next Tab goes to “Copy”.
   });
   $("copy-save").addEventListener("click", () => copy($("save-lines").textContent, $("save-status"), $("save-lines")));
-  $("task-dialog").addEventListener("close", () => { if (!$("task-dialog").open) taskVisit = null; });
+  $("task-dialog").addEventListener("close", () => {
+    if ($("task-dialog").open || !taskVisit) return;
+    const { back } = taskVisit;
+    taskVisit = null;
+    // The browser may have restored focus already, or the person may have moved on.
+    const now = document.activeElement;
+    if (now === document.body || $("task-dialog").contains(now)) {
+      focusFirst([...back, "team-build", "plan-goal", "team-verdict", "workspace"]);
+    }
+  });
 }
 
 export function connectTeam() {

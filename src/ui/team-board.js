@@ -96,7 +96,7 @@ export function drawBoard(view, onOpen) {
       drawName(view, person, colours.get(person.name), moodOf(view, person.name)),
       tasks.length ? make("ul", { className: "tasks" }, tasks.map((task) => drawTask(view, task, onOpen))) : make("p", { className: "tasks no-tasks", text: `No task yet.${view.me && view.me !== person.name && team.tasks.some(({ state }) => state === "todo") ? ` To give ${person.name} one, open a task that nobody started.` : ""}` }),
     ]), person.name, colours.get(person.name));
-  })));
+  })), ["team-build", "team-verdict"]);
   // One place for each task. It gets its marble when the work is in the main branch.
   const isIn = (task) => merged.includes(task.id) || (task.state === "done" && !task.commit);
   $("team-tube").replaceChildren(...[...team.tasks].sort((a, b) => isIn(b) - isIn(a)).map((task) => {
@@ -112,7 +112,7 @@ export function drawBoard(view, onOpen) {
 export function drawMerge(view) {
   const { team, merged = [], inside = [], repository } = view, { colours } = everyone(view);
   const open = openToMerge(team, merged, inside);
-  if (!open.length) return $("merge-list").replaceChildren();
+  if (!open.length) return keepFocus(() => $("merge-list").replaceChildren(), ["team-build", "team-verdict"]);
   const place = repositoryName(repository);
   keepFocus(() => $("merge-list").replaceChildren(...open.map((task) => make("li", {}, [
     marble(colours.get(task.owner)),
@@ -120,7 +120,7 @@ export function drawMerge(view) {
     ...(place && task.branch ? [make("a", { id: `merge-${task.id}`, className: "button", target: "_blank", rel: "noopener", href: `https://github.com/${place}/compare/${task.branch.split("/").map(encodeURIComponent).join("/")}?expand=1` }, [
       "Open on GitHub", make("span", { className: "visually-hidden", text: `: ${task.id}, ${task.title} (opens a new tab)` }),
     ])] : []),
-  ]))));
+  ]))), ["team-build", "team-verdict"]);
 }
 
 // ---------- The plan to read ----------
@@ -154,7 +154,7 @@ export function drawPlan(view, onOpen) {
         return make("li", isDone ? { className: "is-over" } : {}, [make("h4", {}, [more]), make("span", { text: isDone ? "Done" : duration(task.minutes) }), make("p", {}, [make("b", { className: "task-number", text: task.id }), " ", task.done])]);
       })),
     ]), person.name, colours.get(person.name));
-  })));
+  })), ["plan-goal", "team-verdict"]);
 }
 
 // ---------- Messages ----------
