@@ -493,7 +493,7 @@ describe("runthrough setup", () => {
     if (!isWindows) { // There, the join command makes an entry of its own.
       const friend = await run("dan", ["join", "ana/old"], ["Dan", "1", "y", "n"]);
       assert.ok(friend.text.includes(`with this command:\n  npx -y ${address}\n`), friend.text);
-      assert.match(friend.text, /npm 12 does not start it, and shows the error EALLOWGIT\.\n[^\n]*go to the main branch, run "git pull", and then the join command again\.\n[^]*npx --allow-git=root -y \S+ setup "old"/);
+      assert.match(friend.text, /npm 12 does not start it, and shows the error EALLOWGIT\.\n[^]*git fetch origin && git -c checkout\.defaultRemote=origin switch --no-overwrite-ignore main && git merge --ff-only --no-overwrite-ignore origin\/main\n[^\n]*Stop on any error\.[^]*npx --allow-git=root -y \S+ setup "old"/);
       assert.deepEqual(friend.calls, [["npx", root, "-y", address, "help"]]); // npm 10 and 11 go on with it.
     }
     // Both in one step: the new command, and one version for everyone.

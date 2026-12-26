@@ -1,5 +1,5 @@
 // How the board says things: times, states, the next thing for one person, and the words for an AI. No page and no clock here.
-import { repositoryName } from "../invite.js";
+import { repositoryName, updateLine } from "../invite.js";
 import { fileName, helpTasks, inbox, isAllMerged, isLate, list, nobodyStarted, openToMerge, quietFor, spareTasks } from "../team.js";
 
 export const count = (number, one, many = `${one}s`) => `${number} ${number === 1 ? one : many}`;
@@ -73,7 +73,7 @@ export function nextThing(view, now) {
   const task = team.tasks.find((item) => item.id === next);
   if (task?.state === "doing") return { title: task.title, hint: `${isLate(task, now) ? "This takes longer than planned. Push what works. Then go on, or ask a teammate for help." : "Your AI has this task."} Done when: ${task.done}`, act: "stopped", button: "My AI stopped" };
   if (task) return { title: `Next: ${task.title}`, hint: "You can start it now. Copy the words, and paste them into your AI.", act: "next", button: "Copy “Do my next task”" };
-  if (isAllMerged(team, view.merged)) return { title: "Everything is in the main branch", hint: `Get it with “git switch ${view.main || "main"}” and “git pull”. If you have work that is not committed, save it first. Try the whole project. Then one person writes the demo.`, act: "demo", button: "Go to the demo" };
+  if (isAllMerged(team, view.merged)) return { title: "Everything is in the main branch", hint: `Save your work first. Replace origin if your remote has another name. Run “${updateLine(view.main || "main")}”. Stop on any error. Try the whole project. Then one person writes the demo.`, act: "demo", button: "Go to the demo" };
   if (team.tasks.every((item) => item.state === "done")) {
     const { newer = [], inside = [] } = view, branches = openToMerge(team, view.merged, inside);
     const more = [

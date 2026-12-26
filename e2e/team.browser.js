@@ -475,7 +475,7 @@ scenario("the board has your row first, and only a person can hand over or put b
   await p.click("#team-check");
   await see(p, "#team-verdict", /Everything is in the main branch/);
   assert.equal(await rolling(), 1); // Only the new one.
-  assert.match(await p.text("#team-hint"), /git switch main.*git pull/);
+  assert.match(await p.text("#team-hint"), /git fetch origin && git -c checkout\.defaultRemote=origin switch --no-overwrite-ignore main && git merge --ff-only --no-overwrite-ignore origin\/main/);
   // The demo was never planned, so it starts with the goal and one step for each person.
   await p.click(/^Go to the demo$/);
   await until(async () => (await p.evaluate("[...document.querySelectorAll('[id^=title-]')].length")) === busy.state.team.people.length, "The demo has no steps for the team");

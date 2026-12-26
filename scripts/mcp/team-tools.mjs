@@ -1,5 +1,6 @@
 // The tools that a person's own assistant uses to work in a team. Each answer is short text:
 // what happened, what to do now, and what the teammates said.
+import { updateLine } from "../../src/invite.js";
 import { PlanError } from "../../src/plan.js";
 import { NAME_TAKEN, TEAM_LIMITS, TeamError, decisions, fileName, findTask, helpTasks, inbox, isAllMerged, isFileOf, isLate, isPackageFile, list, markSeen, minutesOf, nextTask, nobodyStarted, openToMerge, quietFor, shortestTime, spareTasks, waitsFor, weakPoints, worthWaiting } from "../../src/team.js";
 import { duration, pushWords } from "../../src/ui/team-words.js";
@@ -216,7 +217,7 @@ function headline(team, me, { merged = [], main = "", inside = [], pushed = {} }
   const next = nextTask(team, me);
   const mine = team.tasks.filter((task) => task.owner === me);
   const done = team.tasks.filter((task) => task.state === "done").length;
-  if (main && isAllMerged(team, merged)) return `All ${done} tasks are done, and the main branch has all the code. Tell the user to get it with: git switch ${main} and then git pull. If there is work that is not committed, ask the user what to do with it first. Then try the whole project, ${DEMO}`;
+  if (main && isAllMerged(team, merged)) return `All ${done} tasks are done, and the main branch has all the code. Ask the user about any work that is not committed first. Use the team's remote in place of origin if needed. Tell the user to run this in the project:\n${updateLine(main)}\nStop on any error. Then try the whole project, ${DEMO}`;
   if (done === team.tasks.length && !merged) return `All ${done} tasks are done. GitHub did not say if the branches are merged. Call team_status in a minute to see it.`;
   if (done === team.tasks.length) return `All ${done} tasks are done. The people merge these branches on GitHub in this order: ${branchesOf(openToMerge(team, merged, inside))}.${insideOf(inside)} If GitHub shows a conflict, ask the user first. Then switch to that branch, merge the main branch of GitHub into it, keep the work of both sides, test, commit and push. This needs no open_again. When all is merged, they try the whole project. Then ${DEMO}`;
   const early = merged ? mergeEarly(openToMerge(team, merged, inside), inside) : ""; // Without an answer of GitHub, nobody knows.

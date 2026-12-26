@@ -40,6 +40,14 @@ export const joinPage = (repository) => encodeURI(`${JOIN}#${readRepository(repo
 /** Where the owner lets friends push. Each friend must accept on GitHub. */
 export const accessPage = (repository) => encodeURI(`https://github.com/${readRepository(repository).full}/settings/access`);
 
+/** Bring in the shared settings without replacing a private file that Git ignores. */
+export function updateLine(main = "main", remote = "origin", switchBranch = true) {
+  const commands = [`git fetch ${remote}`];
+  if (switchBranch) commands.push(`git -c checkout.defaultRemote=${remote} switch --no-overwrite-ignore ${main}`);
+  commands.push(`git merge --ff-only --no-overwrite-ignore ${remote}/${main}`);
+  return commands.join(" && ");
+}
+
 /** One short message for the team chat. It gives no access: only GitHub does that. */
 export function invitation({ repository, from = "" }) {
   const { full } = readRepository(repository);

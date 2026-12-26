@@ -125,7 +125,7 @@ test("two assistants join, divide a plan, work and hear from each other", async 
   assert.match((await ben.call("finish_task", { note: "On paper", checked: "It runs", withoutCode: true })).text, /Include arguments\.task/);
   assert.match((await ben.call("finish_task", { task: "", note: "On paper", checked: "It runs", withoutCode: true })).text, /Say which task is done, for example T2/);
   assert.match((await ben.call("finish_task", { task: "T2", note: "On paper", checked: "It runs", withoutCode: true })).text, /All 2 tasks are done/);
-  assert.match((await ana.call("team_status")).text, /the main branch has all the code\. Tell the user to get it with: git switch main and then git pull/);
+  assert.match((await ana.call("team_status")).text, /the main branch has all the code\.[^]*git fetch origin && git -c checkout\.defaultRemote=origin switch --no-overwrite-ignore main && git merge --ff-only --no-overwrite-ignore origin\/main/);
 });
 
 test("a name in use is refused in the assistant and on the page, until the person says that it is them", async (t) => {
@@ -593,7 +593,7 @@ test("a person who joins a finished project hears the real name of the main bran
   await ana.call("plan_work", { ...one, division });
   await ana.call("start_task");
   await ana.call("finish_task", { task: "T1", note: "Nothing to build", checked: "It runs", withoutCode: true });
-  assert.match((await ben.call("join_team", { name: "Ben", agent: "Codex" })).text, /git switch trunk and then git pull/);
+  assert.match((await ben.call("join_team", { name: "Ben", agent: "Codex" })).text, /switch --no-overwrite-ignore trunk && git merge --ff-only --no-overwrite-ignore origin\/trunk/);
 });
 
 test("the assistant offers work to a person who waits or is finished, and moves or removes tasks with clear words", async (t) => {

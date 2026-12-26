@@ -43,7 +43,7 @@ test("setup brings its own release into the files of the team, after a yes", asy
   const { folder, read, setup } = project("update", old, old), before = read();
   assert.match(await setup("\n"), /with a different version of Runthrough than this one\.[^]*- Claude Code: \S+#v0\.1\.0\n- Codex: \S+#v0\.1\.0\n[^]*for both: \S+#v[\w.-]+\n[^]*\[y\/N\] Stopped\. Nothing changed\./);
   assert.deepEqual(read(), before); // Enter alone changes nothing.
-  assert.match(await setup("y\n"), /Written: \.mcp\.json and \.codex\/config\.toml[^]*git commit -m "Update Runthrough"[^]*switches to main and runs "git pull --ff-only"[^]*parent folder, run the new join command/);
+  assert.match(await setup("y\n"), /Written: \.mcp\.json and \.codex\/config\.toml[^]*git commit -m "Update Runthrough"[^]*git fetch origin && git -c checkout\.defaultRemote=origin switch --no-overwrite-ignore main && git merge --ff-only --no-overwrite-ignore origin\/main\nStop on any error\.[^]*parent folder, run the new join command/);
   assert.deepEqual(readProjectFiles(folder), { claude: "connected", codex: "connected", addresses: [own, own], old: [] });
   const [json, toml] = read();
   assert.equal(json.replace(/\s/g, ""), before[0].replace(old, own)); // Also a number with more digits than JavaScript can count.

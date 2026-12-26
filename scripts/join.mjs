@@ -6,7 +6,7 @@ import { homedir, tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { AIS } from "../src/ais.js";
-import { ALLOW, OTHER_AIS, RUNTHROUGH, joinPage, readRepository, repositoryName, startLine, startWords } from "../src/invite.js";
+import { ALLOW, OTHER_AIS, RUNTHROUGH, joinPage, readRepository, repositoryName, startLine, startWords, updateLine } from "../src/invite.js";
 import { NAME_TAKEN, TEAM_LIMITS, TeamError, nextTask } from "../src/team.js";
 import { RELEASE, boardLines, connectWords, filesFor, findProgram, isKnown, isNewer, linesIn, linesTo, needsNewerNpm, ownAddress, ownWords, packageAddress, readProjectFiles, runProgram, writeProjectFiles } from "./team/connect.mjs";
 import { open } from "./serve.mjs";
@@ -216,7 +216,7 @@ async function connect(talk, { ai, name, program }, { path, isNew }) {
       if (ok) await removeOwnEntry(talk, { name, program }, path, address);
       else if (!isSafe) talk.say(`  If you joined before the project had this file, your own entry comes first and keeps its old version. This removes it, in the folder ${path}:\n  ${AIS.claude.program} ${remove.join(" ")}`);
     }
-    if (isOld) talk.say(`! This command is old${isTooNew ? ", and your npm does not start it" : ". npm 12 does not start it, and shows the error EALLOWGIT"}.\n  Your team can have the new one already: go to the main branch, run "git pull", and then the join command again.\n  If this comes again, one person of the team gets the new command ${boardLines(path, "setup")}`);
+    if (isOld) talk.say(`! This command is old${isTooNew ? ", and your npm does not start it" : ". npm 12 does not start it, and shows the error EALLOWGIT"}.\n  Your team may have updated already. Save your work first. Replace main and origin with your default branch and remote. In the project, run:\n  ${updateLine()}\n  Stop on any error. Otherwise, run the join command again from the parent folder.\n  If this comes again, one person of the team gets the new command ${boardLines(path, "setup")}`);
     else if (isTooNew) talk.say(`! Your npm does not start this command, because it names a commit. npm 11 and newer can do that.\n  One person of the team writes a release into the files, which each npm starts, ${boardLines(path, "setup")}\n  Or get a newer npm for yourself: npm install -g npm@11`);
     else if (isSafe && !ok) talk.say(`! But ${problem}\n  ${help} Then run the join command again.`);
     return ok;
@@ -350,8 +350,8 @@ async function checkMain(folder) {
   if (/^[a-zS] /m.test(flags)) throw new TeamError("Git does not check all changes in .mcp.json or .codex/config.toml. Nothing changed. Use a clean copy of the project for setup.");
   if (changes) throw new TeamError("You have local changes in .mcp.json or .codex/config.toml. Nothing changed. Check both files with git status. Keep personal settings out of the team commit, then run setup again.");
   if (branch !== main || commit !== tip) {
-    const update = [`git fetch ${remote}`, ...(branch !== main ? [`git -c checkout.defaultRemote=${remote} switch --no-overwrite-ignore ${main}`] : []), `git merge --ff-only --no-overwrite-ignore ${remote}/${main}`];
-    throw new TeamError(`Run setup on an up-to-date copy of ${main}. Nothing changed. Save your work on its own branch first.\nIn the project folder, run:\n  ${update.join(" && ")}\nIf Git stops or you have local commits on ${main}, ask your team for help. Otherwise, go back to the parent folder and run setup again.`);
+    const update = updateLine(main, remote, branch !== main);
+    throw new TeamError(`Run setup on an up-to-date copy of ${main}. Nothing changed. Save your work on its own branch first.\nIn the project folder, run:\n  ${update}\nIf Git stops or you have local commits on ${main}, ask your team for help. Otherwise, go back to the parent folder and run setup again.`);
   }
   return { main, remote };
 }
@@ -407,7 +407,7 @@ export async function setupCommand({ folder = process.cwd(), input, output, own 
     const branch = await checkMain(here.top);
     if (JSON.stringify(readProjectFiles(here.top)) !== JSON.stringify(now)) throw new TeamError("The project settings changed while setup was running. Check them and run setup again.");
     const changed = writeProjectFiles(here.top, target, { isUpdate });
-    const next = isUpdate ? `\n\nAfter the push, each person finishes their current task, switches to ${branch.main} and runs "git pull --ff-only". Then go to the parent folder, run the new join command and restart your AI.` : invite;
+    const next = isUpdate ? `\n\nAfter the push, each person saves their work and runs this in the project. If your remote has a different name, replace ${branch.remote} first.\n  ${updateLine(branch.main, branch.remote)}\nStop on any error. Otherwise, go to the parent folder, run the new join command and restart your AI.` : invite;
     talk.say(`✓ Written: ${changed.join(" and ")}\n\n${sendFiles(here.top, changed, branch, isUpdate)}${next}`);
   } finally {
     talk.close();
