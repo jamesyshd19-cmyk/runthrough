@@ -719,6 +719,32 @@ scenario("reconnecting and returning to a stale board check the team without wai
   assert.equal(back.state.posts.length, 0);
 }, back.serve);
 
+const closed = teamServer({ team: exampleTeam(Date.now()), me: "Ana" });
+scenario("a refused handoff still reaches a person who closed the task while it was saving", async open => {
+  const p = controls(await open());
+  await p.go(p.url);
+  await p.wait("#open-T5");
+  await p.click("#open-T5");
+  await p.fill("#task-to", "Chloe");
+  let release;
+  closed.state.hold = new Promise(done => { release = done; });
+  await p.click("#task-give");
+  await until(() => closed.state.posts.length === 1, "No handoff");
+  await p.key("Escape");
+  const before = closed.state.gets;
+  await p.evaluate('document.dispatchEvent(new Event("visibilitychange"))');
+  await p.fill("#say-text", "Keep typing");
+  closed.state.team = hand(closed.state.team, "T5", "Ben");
+  release();
+  await until(async () => p.evaluate('document.body.innerText.includes("T5 changed")'), "The refusal disappeared with the dialog", 3000);
+  await until(() => closed.state.gets > before && closed.state.isNow, "The page forgot to check on return", 3000);
+  assert.equal(await p.value("#say-text"), "Keep typing");
+  assert.equal(await p.evaluate("document.activeElement.id"), "say-text");
+  await p.click("#open-T5");
+  await see(p, "#task-problem", /T5 changed/);
+  assert.equal(closed.state.posts.length, 1);
+}, closed.serve);
+
 const slow = teamServer();
 scenario("a check during a slow save does not hide the answer of the save", async open => {
   const p = controls(await open());

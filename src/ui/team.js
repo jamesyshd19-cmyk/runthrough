@@ -8,7 +8,7 @@ import { LIMITS, createStep, isUntouched } from "../plan.js";
 import { exampleTeam } from "../team-example.js";
 import { NAME_TAKEN, isAllMerged, list, nobodyStarted, seenTask, waitsFor } from "../team.js";
 import { connectChoice } from "./connect.js";
-import { $, BLOCKED, ask, commandWords, isLive, keepFocus, make, project } from "./dom.js";
+import { $, BLOCKED, ask, commandWords, isLive, keepFocus, make, makeButton, project } from "./dom.js";
 import { app, newPlan, onDraw, readText, readyToLeave, replacePlan, storage, tabStorage, writeText } from "./state.js";
 import { fitFields } from "./grow.js";
 import { marble } from "./marble.js";
@@ -32,6 +32,7 @@ let problem = "";     // Why the last check failed. The board stays as it was.
 let savedSinceCheck = false; // A change reached Git, but a fresh board did not reach the page.
 let isChecking = false;
 let asksAgain = false; // A person asked while a check was on its way. Its answer can be too old for them.
+let returned = false; // A successful save can also answer a check on return. A refusal cannot.
 const sending = new Set(); // Forms that wait for an answer. A check then could show the team without their changes.
 const unanswered = new Map(); // The last uncertain action of each form. A check never sends it again.
 const UNSURE = "This change may already be saved. Check the board before you send it again.";
@@ -84,6 +85,7 @@ async function request(body, path = "/api/team", action = {}) {
 async function check(now = false) {
   clearTimeout(timer);
   if (isChecking) asksAgain ||= now;
+  if (sending.size) returned ||= now;
   if (isChecking || sending.size || !isLive) return;
   isChecking = true;
   asksAgain = false;
@@ -97,6 +99,7 @@ async function check(now = false) {
     use(answer);
     if (answer.ok && message && answer.confirmed === message.id && message.me === answer.me) {
       remember($("say-form"), null);
+      $("say-problem-notice")?.remove();
       $("say-problem").hidden = true;
       sent(message.body);
     }
@@ -197,6 +200,23 @@ function recoverMessage() {
   $("say-problem").hidden = false;
 }
 
+/** A person can close the task, fold the deadline or change pages before the answer comes. */
+function showRefusal(id, body, words) {
+  const task = id === "task-problem" ? [body.task].flat()[0] : "";
+  const place = $(id);
+  if (!task || task === openTask) {
+    place.textContent = words;
+    place.hidden = false;
+    if (place.checkVisibility()) return;
+  }
+  const label = task || { due: "Deadline", say: "Message", join: "Join" }[body.do];
+  const note = make("div", { id: id + "-notice", className: "notice for-team", role: "alert", "data-task": task }, [
+    make("p", {}, [make("b", { text: label + ". " }), make("span", { text: words })]),
+    makeButton("Dismiss", () => { note.remove(); $("team-verdict").focus({ preventScroll: true }); }),
+  ]);
+  $("team-problem").after(note);
+}
+
 /** Sends one action for a form, and shows a problem next to it. `ok` is true when it worked. */
 async function send(form, problemId, body) {
   if (sending.has(form)) return { ok: false };
@@ -211,6 +231,7 @@ async function send(form, problemId, body) {
   remember(form, action); // Also if the person reloads while a save is still on its way.
   const buttons = form.querySelectorAll("button"), place = document.activeElement;
   buttons.forEach((button) => { button.disabled = true; });
+  $(problemId + "-notice")?.remove();
   $(problemId).hidden = true;
   turn++;
   const mine = turn;
@@ -228,8 +249,8 @@ async function send(form, problemId, body) {
   buttons.forEach((button) => { button.disabled = false; });
   if (document.activeElement === document.body && form.contains(place)) place.focus({ preventScroll: true }); // A button that is off loses the keyboard.
   if (!answer.ok) {
-    $(problemId).textContent = answer.problem;
-    $(problemId).hidden = false;
+    showRefusal(problemId, body, answer.problem);
+    asksAgain ||= returned;
   } else if (answer.stale) {
     // The answer confirms the change only. Keep the last real board and ask for a new one without repeating the change.
     savedSinceCheck = true;
@@ -237,6 +258,7 @@ async function send(form, problemId, body) {
     asksAgain = true;
     draw();
   } else if (mine === turn) use(answer);
+  if (!sending.size) returned = false;
   plan(); // Last, because a new check would make this answer an old one.
   return answer;
 }
@@ -586,10 +608,16 @@ function openTaskDialog(id, wantsChange = false) {
   looked = {};
   $("task-note").value = "";
   $("task-all").checked = false;
-  $("task-problem").hidden = true;
+  const note = $("task-problem-notice");
+  const refused = note?.dataset.task === id;
+  $("task-problem").hidden = !refused;
+  if (refused) {
+    $("task-problem").textContent = note.querySelector("span").textContent;
+    note.remove();
+  }
   $("save-status").textContent = "";
   showSave(false);
-  $("task-change").open = wantsChange;
+  $("task-change").open = wantsChange || refused;
   drawTaskDialog();
   $("task-dialog").showModal();
 }
