@@ -46,6 +46,14 @@ There is no login, and Runthrough has no online server that stores anything. Dem
 - **The page** may read the team only from the address of this computer. It refuses requests with another host name and changes without its own header. A window that was opened for another project gets no answer, and a change must always name its project. The public website never asks for a team and shows an example.
 - **Public or private.** The server asks GitHub for the repository without a login, at most once a minute. An answer means public. When GitHub asks for a login, the page says that GitHub did not show the repository, and it does not promise that the repository is private: it can be missing too, and it can change. In all other cases the page says nothing new. The board never waits for it.
 
+### Drafts on the Plan page
+
+The local app keeps a draft in this browser tab for the project and the name on the board. Copying the draft does not send it to the team. Review the text before you paste it into your AI. A new team plan does not erase the draft. If someone starts work, you can still read your draft.
+
+Use **Discard draft** to remove your copy. This leaves the team plan alone. If the browser cannot save or clear a draft, the page warns you. Save your own copy before you reload or close the tab.
+
+A name on the board is not a login. People who share the browser can still read its storage. Older drafts without a name stay in that tab's storage. The app does not assign them to the next person who joins.
+
 ### When a reply does not arrive
 
 The local page gives each click a number. If the browser repeats the request, the same server recognizes that number and the contents of the request. It saves the change once. A second click after a confirmed send can send the same words again.

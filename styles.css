@@ -350,7 +350,8 @@ summary { width: fit-content; min-height: var(--control); padding-block: calc((v
 #plan-work { display: grid; grid-template-columns: minmax(16rem, 2fr) minmax(0, 3fr); gap: clamp(1.5rem, 5vw, 5rem); align-items: start; }
 #plan-work.has-plan, #plan-work:has(.before-join) { display: block; }
 #team-join { padding: clamp(1rem, 2vw, 1.5rem); background: var(--paper); border: 1px solid var(--rule); border-radius: 12px; }
-#team-join .join { max-width: 52rem; margin-top: 0; }
+#team-join .join { max-width: none; margin-top: 0; }
+#join-form label .hint { font-weight: 450; font-size: .9375rem; }
 #team-start, #step-plan { min-width: 0; }
 #team-start h2, #plan-intro h2 { font-size: 1.35rem; }
 .team-steps { display: grid; gap: 1rem; margin-top: 1rem; }
@@ -358,8 +359,9 @@ summary { width: fit-content; min-height: var(--control); padding-block: calc((v
 .team-steps h3 { font-size: 1.075rem; }
 #step-join { display: flex; gap: .6rem; align-items: center; }
 #step-join::before { flex: none; width: 1.1rem; height: 1.1rem; content: ""; background: var(--good); mask: var(--check) center / contain no-repeat; }
-.before-join .team-steps { display: flex; flex-wrap: wrap; margin-top: .75rem; }
-.before-join .team-steps li { width: fit-content; padding-top: 0; border-top: 0; }
+.before-join .team-steps { display: flex; gap: .65rem 1.5rem; flex-wrap: wrap; margin-top: .75rem; counter-reset: next; }
+.before-join .team-steps li { display: flex; align-items: baseline; gap: .5rem; padding-top: 0; border-top: 0; counter-increment: next; }
+.before-join .team-steps li::before { content: counter(next) "."; font-weight: 700; }
 .before-join .team-steps h3 { color: var(--muted); font-weight: 550; }
 .before-join .hint { display: none; }
 #invite-place { width: 100%; }
@@ -388,6 +390,8 @@ summary { width: fit-content; min-height: var(--control); padding-block: calc((v
 .team-joined li { display: flex; gap: .5rem; align-items: center; min-width: 0; padding: .4rem .65rem; background: #fff; border: 1px solid var(--rule); border-radius: 10px; overflow-wrap: anywhere; }
 .team-joined li > div { display: grid; min-width: 0; line-height: 1.25; }
 .team-joined span { color: var(--muted); font-size: .9375rem; }
+#invite-place .team-joined { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr)); }
+#invite-place .team-joined li { padding: .25rem 0; background: none; border: 0; }
 .invite > * + *:not(:empty) { margin-top: .75rem; }
 .invite-actions { display: flex; flex-wrap: wrap; gap: .5rem .75rem; align-items: center; }
 .outside { display: inline-flex; align-items: center; min-height: var(--control); font-weight: 700; text-wrap: balance; }
@@ -709,6 +713,7 @@ dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after {
   .now.for-team { padding: .875rem 1rem; }
 }
 @media (max-width: 44rem) {
+  .before-join .team-steps { flex-direction: column; gap: .45rem; }
   [data-part="team"] .band-in { gap: .725rem; padding-block: .875rem 0; }
   [data-part="team"] .band-top { display: flex; flex-wrap: wrap; gap: .35rem .75rem; }
   .about.for-team { flex: 1 1 10rem; padding: 0; }

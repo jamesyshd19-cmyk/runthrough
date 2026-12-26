@@ -1072,6 +1072,84 @@ scenario("a teammate's plan arrives while a person writes one, and a blocked cop
   assert.equal(alone.state.team.tasks[0].title, "Read two sensors");
 }, alone.serve);
 
+const planning = () => join(join(emptyTeam("Garden"), { name: "Maya" }), { name: "Ben" });
+const writers = teamServer({ team: planning(), me: "Maya" });
+scenario("a plan draft stays with its writer and a change of name stops typing in that field", async open => {
+  const p = controls(await open(() => {
+    sessionStorage.setItem("runthrough:draft:on:plan-text", "A draft without a name");
+  }));
+  await p.go(p.url + "?draft#plan");
+  await p.wait("#plan-text");
+  assert.equal(await p.value("#plan-text"), "");
+  await p.fill("#plan-text", "My hand sketch");
+  await see(p, "#plan-storage", /saved in this tab/i);
+  writers.state.me = "Ben";
+  await p.click("#team-check");
+  await see(p, "#step-join-title", /as Ben/);
+  assert.equal(await p.value("#plan-text"), "");
+  assert.equal(await p.evaluate("document.activeElement.id"), "team-verdict");
+  assert.equal(await p.visible("#discard-plan"), false);
+  await p.fill("#plan-text", "A circuit");
+  writers.state.me = "Maya";
+  await p.click("#team-check");
+  await see(p, "#step-join-title", /as Maya/);
+  assert.equal(await p.value("#plan-text"), "My hand sketch");
+  assert.equal(await p.evaluate('sessionStorage.getItem("runthrough:draft:on:plan-text")'), "A draft without a name");
+  assert.equal(writers.state.posts.length, 0);
+}, writers.serve);
+
+const quota = teamServer({ team: planning(), me: "Maya" });
+scenario("a plan draft in memory still warns its writer after a change of name", async open => {
+  const p = controls(await open(() => {
+    const save = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key.includes(":plan-text:")) throw Error("Storage is full");
+      save.call(this, key, value);
+    };
+  }));
+  await p.go(p.url + "?draft#plan");
+  await p.fill("#plan-text", "Leave the leaves alone");
+  await see(p, "#plan-storage", /reload will lose/);
+  quota.state.me = "Ben";
+  await p.click("#team-check");
+  await see(p, "#step-join-title", /as Ben/);
+  assert.equal(await p.value("#plan-text"), "");
+  assert.equal(await text(p, "#plan-storage"), "");
+  quota.state.me = "Maya";
+  await p.click("#team-check");
+  await see(p, "#plan-storage", /reload will lose/);
+  assert.equal(await p.value("#plan-text"), "Leave the leaves alone");
+  assert.equal(quota.state.posts.length, 0);
+}, quota.serve);
+
+const delayedPlan = teamServer({ team: planning(), me: "Maya" });
+scenario("a delayed copy respects new typing, a backward selection and a teammate's new plan", async open => {
+  const p = controls(await open(() => {
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: () => new Promise((resolve, reject) => {
+      window.endCopy = (ok) => { delete window.endCopy; ok ? resolve() : reject(Error("Blocked")); };
+    }) } });
+  }));
+  await p.go(p.url + "?draft#plan");
+  await p.fill("#plan-text", "My first sketch");
+  await p.click("#copy-plan");
+  await p.fill("#plan-text", "Use two sensors");
+  await p.evaluate('document.querySelector("#plan-text").setSelectionRange(4, 7, "backward")');
+  const selection = () => p.evaluate("[document.activeElement.id, document.activeElement.selectionStart, document.activeElement.selectionEnd, document.activeElement.selectionDirection]");
+  await p.evaluate("window.endCopy(false)");
+  assert.equal(await p.visible("#plan-copy"), false);
+  assert.equal(await text(p, "#plan-status"), "");
+  assert.deepEqual(await selection(), ["plan-text", 4, 7, "backward"]);
+  await p.click("#copy-plan");
+  delayedPlan.state.team = setPlan(delayedPlan.state.team, { tasks: [{ title: "Read one sensor", files: ["soil/"], done: "One value prints." }] });
+  await p.click("#team-check");
+  await p.wait("#team-plan");
+  await p.evaluate("window.endCopy(true)");
+  await see(p, "#plan-status", /Copied your earlier draft.*current team plan/);
+  assert.deepEqual(await selection(), ["plan-text", 4, 7, "backward"]);
+  assert.equal(await p.value("#plan-text"), "Use two sensors");
+  assert.equal(delayedPlan.state.posts.length, 0);
+}, delayedPlan.serve);
+
 const late = teamServer({ team: exampleTeam(Date.now()) });
 scenario("a friend who comes after the start joins on Build, and a text for a new plan never disappears", async open => {
   const p = controls(await open());

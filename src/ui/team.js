@@ -9,7 +9,7 @@ import { exampleTeam } from "../team-example.js";
 import { NAME_TAKEN, isAllMerged, list, nobodyStarted, seenTask, waitsFor } from "../team.js";
 import { connectChoice } from "./connect.js";
 import { $, BLOCKED, ask, commandWords, isLive, keepFocus, make, makeButton, project } from "./dom.js";
-import { app, newPlan, onDraw, readText, readyToLeave, replacePlan, storage, tabStorage, writeText } from "./state.js";
+import { app, memoryOnly, newPlan, onDraw, readText, readyToLeave, replacePlan, storage, tabStorage, writeText } from "./state.js";
 import { fitFields } from "./grow.js";
 import { marble } from "./marble.js";
 import { toLocalInput } from "./submission.js";
@@ -292,6 +292,7 @@ function draw() {
   const editing = field?.closest("#plan-form, #join-form, #say-form, #due-form");
   const box = editing && field.getBoundingClientRect();
   const wasVisible = box && box.bottom > 0 && box.top < innerHeight;
+  const writerChanged = isLive && view && editing === $("plan-form") && draftAuthor !== (view.me || "");
   const chatOpen = currentView() === "plan" && !$("team-messages").hidden && (editing === $("say-form") || $("say-text").value);
   if (isLive && view) selectDraft(view.me || "");
   // A plan can arrive between typing and Copy. Don't close the editor when focus moves to a button.
@@ -334,9 +335,9 @@ function draw() {
   drawNow();
   drawChecked();
   drawTaskDialog();
-  if (wasVisible && (document.activeElement === field || document.activeElement === document.body)) {
+  if ((writerChanged || wasVisible) && (document.activeElement === field || document.activeElement === document.body)) {
     const after = field.getBoundingClientRect();
-    if (!after.height || field.disabled) $("team-verdict").focus({ preventScroll: true });
+    if (writerChanged || !after.height || field.disabled) $("team-verdict").focus();
     else if (after.bottom <= 0 || after.top >= innerHeight) field.scrollIntoView({ block: "nearest" });
   }
 }
@@ -348,6 +349,7 @@ function drawSteps(team, hasTasks, isMember) {
   const isAlone = (team?.people.length ?? 0) < 2 && (!isLive || Boolean(repositoryName(view?.repository)));
   setText("step-join-title", me ? `You are in the team as ${me}` : "Join the team");
   $("step-join").hidden = !isMember;
+  $("step-outline").hidden = isMember;
   $("start-heading").textContent = isMember ? "Team setup" : "After you join";
   for (const id of ["start-connect", "invite-place"]) $(id).hidden = !isMember;
   $("team-start").classList.toggle("before-join", !isMember);
@@ -366,6 +368,11 @@ function drawPlanForm(team, isMember, hasTasks, isAlone) {
   const fold = $("plan-fold"), hasDraft = Boolean($("plan-text").value);
   const editing = $("plan-form").contains(document.activeElement);
   const isStarted = hasTasks && team.tasks.some((task) => task.state !== "todo");
+  // A copied draft can be out of date. Leave a manually selected copy and its selection in place.
+  if ($("plan-status").textContent && (lastPlan !== team?.planned || (isStarted && !$("copy-plan").disabled))) {
+    setText("plan-status", "The team plan changed. Check it before you use this draft.");
+  }
+  lastPlan = team?.planned;
   const mode = hasTasks ? "shared" : isAlone ? "early" : "ready";
   if (fold.dataset.mode !== mode) {
     fold.open = mode === "ready" || editing || hasDraft;
@@ -404,7 +411,7 @@ function drawInvite(hasTasks, isMember) {
   $("invite-note").hidden = !isMember;
   $("invite-note").textContent = !isLive ? "Your friends open the link in it. The page shows them each step."
     : canInvite
-    ? "The invitation gives no access by itself: the owner of the repository does that on GitHub."
+    ? "The invitation gives no access by itself. The repository owner gives each teammate access on GitHub."
     : "Runthrough cannot make an invitation, because this project has no address on GitHub.";
 }
 
@@ -487,7 +494,7 @@ function watchMessages() {
 // Keep drafts in this tab. Wait until the board tells us which person's plan to open.
 const draftKey = (id) => `runthrough:draft:${project}:${id}`;
 const saveDraft = (id) => { if (isLive) writeText(tabStorage, draftKey(id), $(id).value); };
-let draftAuthor, copyAttempt = 0;
+let draftAuthor, lastPlan, copyAttempt = 0;
 const planKey = () => draftKey("plan-text:" + draftAuthor);
 
 function selectDraft(name) {
@@ -496,7 +503,7 @@ function selectDraft(name) {
   clearPlanStatus();
   // A draft from an earlier version has no owner. Don't attach it to the next person who joins.
   $("plan-text").value = name && readText(tabStorage, planKey()) || "";
-  $("plan-storage").textContent = "";
+  drawDraftStorage();
   delete $("plan-fold").dataset.mode;
 }
 
@@ -506,14 +513,18 @@ function drawDraftLabel() {
   setText("plan-summary", written ? "Your local draft" : $("plan-fold").dataset.mode === "shared" ? "Give another plan" : "Write it now");
 }
 
-function editPlanDraft() {
-  clearPlanStatus();
-  if (!isLive || !draftAuthor) return;
-  const value = $("plan-text").value;
-  const saved = writeText(tabStorage, planKey(), value);
+function drawDraftStorage() {
+  const value = $("plan-text").value, saved = !memoryOnly(planKey());
   setText("plan-storage", saved ? (value ? "Draft saved in this tab. Nothing was sent." : "")
     : value ? "This browser could not save your draft. A reload will lose your latest changes."
     : "This browser could not clear its saved copy. It may return after a reload.");
+}
+
+function editPlanDraft() {
+  clearPlanStatus();
+  if (!isLive || !draftAuthor) return;
+  writeText(tabStorage, planKey(), $("plan-text").value);
+  drawDraftStorage();
   drawDraftLabel();
 }
 

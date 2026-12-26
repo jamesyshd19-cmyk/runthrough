@@ -113,7 +113,7 @@
               <input id="join-name" maxlength="40" autocomplete="off" placeholder="Maya" aria-describedby="join-problem" required>
             </div>
             <div>
-              <label for="join-agent">Your AI</label>
+              <label for="join-agent">Your AI <span class="hint">(optional)</span></label>
               <input id="join-agent" maxlength="40" autocomplete="off" list="agents" placeholder="Claude Code">
             </div>
             <button type="submit" class="primary">Join the team</button>
@@ -134,8 +134,8 @@
                 </li>
                 <li id="step-connect">
                   <h3>Connect your AI</h3>
-                  <p class="hint">If the join command connected your AI, you can skip this step.</p>
-                  <button type="button" id="start-connect">Connect your AI</button>
+                  <p class="hint">Skip this step if the join command already connected your AI.</p>
+                  <button type="button" id="start-connect">Show setup steps</button>
                 </li>
                 <li id="step-invite">
                   <h3>Invite teammates</h3>
@@ -145,7 +145,7 @@
                       <div id="invite-actions" class="invite-actions">
                         <button type="button" id="copy-invite" class="primary">Copy the invitation</button>
                         <button type="button" id="copy-invite-link">Copy only the link</button>
-                        <a id="invite-access" class="outside" target="_blank" rel="noopener">Give friends access on GitHub (owner only)<span class="visually-hidden"> (opens a new tab)</span></a>
+                        <a id="invite-access" class="outside" target="_blank" rel="noopener">Manage access on GitHub (owner only)<span class="visually-hidden"> (opens a new tab)</span></a>
                       </div>
                       <p id="invite-status" class="plan-status" role="status"></p>
                       <textarea id="invite-copy" rows="6" readonly aria-label="The invitation" hidden></textarea>
@@ -153,12 +153,13 @@
                     </div>
                   </div>
                 </li>
+                <li id="step-outline"><h3>Draft the plan</h3></li>
               </ol>
             </section>
             <div id="step-plan" hidden>
               <div id="plan-intro">
                 <h2>Divide the work</h2>
-                <p class="hint">When everyone has joined, one person gives the plan to their AI. Check the time and files for each person before you accept the split.</p>
+                <p class="hint">Your AI suggests tasks for each person. Check who owns each file and how much time each task needs before you approve the plan.</p>
               </div>
               <details id="plan-fold" hidden>
                 <summary id="plan-summary">Write it now</summary>

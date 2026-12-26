@@ -25,6 +25,7 @@ export const storage = findStorage("localStorage");
 export const tabStorage = findStorage("sessionStorage");
 
 const memory = new Map(); // What the browser did not take. It is here until the page closes.
+export const memoryOnly = (key) => memory.has(key);
 
 export function readText(store, key) {
   if (memory.has(key)) return memory.get(key);
@@ -35,16 +36,14 @@ export function readText(store, key) {
   }
 }
 
-/** False means the change only reached memory. An empty text removes the entry. */
+/** An empty text removes the entry. If the browser blocks this, the page forgets it only after a reload. */
 export function writeText(store, key, text) {
   try {
     if (text) store.setItem(key, text);
     else store.removeItem(key);
     memory.delete(key);
-    return true;
   } catch {
     memory.set(key, text);
-    return false;
   }
 }
 
