@@ -207,7 +207,10 @@ const PATH_AT_START = process.env.PATH ?? ""; // Later, cli.mjs takes some place
 export function isProgramPlace(path, folder = process.cwd()) {
   const real = (place, links = 9) => {
     try { return realpathSync.native(place); } catch { /* It is not there yet, or it is a link to a place that is gone. */ }
-    try { if (links) return real(resolve(dirname(place), readlinkSync(place)), links - 1); } catch { /* It is no link. */ }
+    try {
+      const to = links && readlinkSync(place); // Its ".." counts from the real folder of the link.
+      if (to) return real(resolve(real(dirname(place), links - 1), to), links - 1);
+    } catch { /* It is no link. */ }
     return dirname(place) === place ? place : join(real(dirname(place), links), basename(place));
   };
   const places = PATH_AT_START.split(delimiter).filter(Boolean).map((place) => place.replaceAll('"', "").replace(/^~(?=[\\/])/, () => homedir())), top = `${real(path)}${sep}`.toLowerCase();

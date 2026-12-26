@@ -5,7 +5,7 @@
 - If the join command could not connect your AI, it does not say any more that you can start it at any time.
 - In a project of pnpm 12, the join command and `setup` name the exact words to change in `package.json`, and they know the older forms of that part too. If a teammate repaired the file already, the join command shows the line that gets the repair. It does not show words of the project there any more, because somebody could write a false command into them.
 - The join command reads the Codex file of a project from the first letter to the last. Before, a person who can write to your project could put a hidden entry next to ours, and the join command showed only ours.
-- The join command copies no project with the name `node_modules`, and no project to a folder from which a terminal can start programs. Before, a project of a stranger could start its own program in place of Runthrough or of another command.
+- The join command copies no project with the name `node_modules` or `PowerShell`, and no project to a folder from which a terminal can start programs. Before, a project of a stranger could start its own program in place of Runthrough or of another command.
 - The join command does not show the words of Git directly any more. The name of a file could paint a false screen.
 - A project file that is too large, or a link to a place without an end, does not fill the memory of your computer any more.
 - The app command does not wait almost a minute any more if another program on your computer does not answer.

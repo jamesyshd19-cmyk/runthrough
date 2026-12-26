@@ -21,9 +21,11 @@ test("only the name of a repository on GitHub is accepted", () => {
   for (const text of [undefined, "", "ana", "../x", "ana/..", "ana/.git", "ana/-b", "-a/b", "ana/b;ls", "ana/b c", "ana/$(ls)", "https://evil.example/ana/b", "http://github.com/ana/b", "git@evil.example:ana/b", "evil.example/github.com/ana/b", "ana/b/c", "ana/b\nx/y", "ana/b.git.git", "ana/b.GIT"]) {
     assert.throws(() => readRepository(text), /Write the repository as owner\/name/, String(text));
   }
-  // npx would start a program of such a project in place of Runthrough.
-  for (const text of ["ana/node_modules", "ana/Node_Modules", "https://github.com/ana/node_modules.git", "ana/node_modules.", "ana/node_modules.."]) assert.throws(() => readRepository(text), /a folder with the name node_modules\. So Runthrough copies no project with this name/, text);
-  assert.deepEqual(["ana/node_modules", "ana/node_modules-demo"].map(repositoryName), ["", "ana/node_modules-demo"]);
+  // npx would start a program of such a project in place of Runthrough, and PowerShell its "profile.ps1".
+  for (const text of ["ana/node_modules", "ana/Node_Modules", "https://github.com/ana/node_modules.git", "ana/node_modules.", "ana/node_modules..", "ana/PowerShell", "ana/WindowsPowerShell", "ana/windowspowershell."]) {
+    assert.throws(() => readRepository(text), /^Error: Programs can start from a folder with the name (?:node_modules|(?:Windows)?PowerShell)\.* without a question\. So Runthrough copies no project with this name/i, text);
+  }
+  assert.deepEqual(["ana/node_modules", "ana/node_modules-demo", "ana/powershell-tips"].map(repositoryName), ["", "ana/node_modules-demo", "ana/powershell-tips"]);
 });
 
 test("the link of an invitation has the project after the #, and nothing else", () => {
@@ -300,9 +302,10 @@ if (words[1] === "add") { if (names.includes(name)) stop("MCP server " + name + 
     const home = join(root, "home"), place = join(home, "places");
     mkdirSync(home);
     const at = (entry, person = root) => run("home", ["join", "ana/places"], ["Ben", "1", "y", "n"], { HOME: person, USERPROFILE: person, PATH: [entry, env.PATH].join(delimiter) });
-    if (!isWindows) for (const [to, name] of [[home, "linked-home"], [join("home", "places", "bin"), "gone"]]) symlinkSync(to, join(root, name)); // A link needs special rights there.
+    mkdirSync(join(root, "far", "tools"), { recursive: true });
+    if (!isWindows) for (const [to, name] of [[home, "linked-home"], [join("home", "places", "bin"), "gone"], [join("far", "tools"), "near"], [join("..", "..", "home", "places", "bin"), join("far", "tools", "gone")]]) symlinkSync(to, join(root, name)); // A link needs special rights there.
     // The folder itself, and a folder in it: a PATH keeps places that are gone, for example "~/go/bin". Then relative ones, "~" as in bash, and ways through a link.
-    for (const [entry, person] of [[`${place}${sep}`], [join(place, "tools", "bin")], [join(".", "places")], [join("places", "bin")], ["~/places/bin", home], ...isWindows ? [] : [[join(root, "linked-home", "places")], [join(root, "gone")]]]) {
+    for (const [entry, person] of [[`${place}${sep}`], [join(place, "tools", "bin")], [join(".", "places")], [join("places", "bin")], ["~/places/bin", home], ...isWindows ? [] : [[join(root, "linked-home", "places")], [join(root, "gone")], [join(root, "near", "gone")]]]) {
       const { code, text } = await at(entry, person);
       assert.deepEqual([code, existsSync(place)], [1, false], `${entry}\n${text}`);
       assert.match(text, /A terminal can start programs from the folder \S*places\. So Runthrough copies no project to it\. Nothing changed\. Run the same command in a different folder/);
