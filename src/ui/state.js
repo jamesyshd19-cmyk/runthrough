@@ -86,8 +86,8 @@ export const app = { plan: started.plan, running: false };
 let undo = null;     // { plan, parts } to put back what an edit changed, { decide, isYes } for a decision, or { deleted } to restore a whole plan.
 let unsaved = false; // The last save failed, so the edits are only on this screen.
 let unsavedRunEdits = false; // Failed edits in a live or resumed run stay protected after Stop until saved.
-let hadCopy = Boolean(readStored()); // A plan with no first save is different from one that another tab deleted.
-let createdHere = !hadCopy;
+let hadCopy = started.savedBefore; // Do not rely on reading the same plan successfully twice.
+let createdHere = !started.savedBefore;
 let cameFrom = [];   // Where to return the keyboard when the message closes.
 let hiding = null;   // The timer that hides a message.
 let isLate = false;  // Another tab saved while the user was typing here, so this screen is not up to date.
@@ -365,7 +365,7 @@ export function switchTo(plan, text, { saveNow = false, savedBefore = false, uns
   answers = 0;
   adopt(withMarks(plan));
   known = seen;
-  hadCopy = savedBefore || Boolean(readStored());
+  hadCopy = savedBefore;
   createdHere = fresh; // Even an empty file or shared link is an existing plan.
   isLate = false;
   rememberInTab();
@@ -396,8 +396,10 @@ export function deletePlan(id, name) {
   }
   undo = { deleted: { id, text, wasOpen } };
   const message = `“${name}” deleted.`;
-  if (wasOpen) switchTo(startPlan(storage, null, { project }).plan, message);
-  else say(message);
+  if (wasOpen) {
+    const { plan, savedBefore } = startPlan(storage, null, { project });
+    switchTo(plan, message, { savedBefore, fresh: !savedBefore });
+  } else say(message);
 }
 
 export function undoLast() {
@@ -430,7 +432,7 @@ async function restorePlan({ id, text, wasOpen }) {
   }
   undo = null;
   const { plan } = wasOpen ? openPlan(storage, id) : { plan: null };
-  if (plan) switchTo(plan, "The plan is back.");
+  if (plan) switchTo(plan, "The plan is back.", { savedBefore: true });
   else say("The plan is back.");
 }
 
@@ -487,6 +489,7 @@ export function listenForOtherTabs() {
     // The key is null when another tab clears everything.
     if (event.storageArea !== storage || (event.key !== null && event.key !== planKey(app.plan.id))) return;
     if (event.newValue === null) {
+      if (event.key !== null && event.oldValue !== null) hadCopy = true;
       if (!app.running && hadCopy) say(DELETED, { stay: true });
       return;
     }

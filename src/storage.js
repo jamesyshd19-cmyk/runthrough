@@ -51,12 +51,14 @@ function writePlan(storage, plan, now) {
  * It does not write over a copy that it cannot read.
  */
 export function savePlan(storage, plan, now = Date.now()) {
-  return worked(() => {
+  const written = worked(() => {
     const saved = openCopy(storage, plan.id);
     if (saved.problem !== null && saved.problem !== "missing") throw new Error(`The saved copy is ${saved.problem}`);
     writePlan(storage, saved.plan ? mergePlans(plan, saved.plan) : plan, now);
-    storage.setItem(LAST_KEY, plan.id);
   });
+  // Losing the shortcut to this plan does not undo the save.
+  if (written) worked(() => storage.setItem(LAST_KEY, plan.id));
+  return written;
 }
 
 /** Reads saved text. Throws a PlanError if the text is not a plan. */
@@ -172,7 +174,7 @@ export function startPlan(storage, wantedId = null, { project = "", oldTab = nul
     if (!id || tried.has(id)) continue;
     tried.add(id);
     const opened = openPlan(storage, id);
-    if (opened.plan) return { plan: opened.plan, problem };
+    if (opened.plan) return { plan: opened.plan, savedBefore: true, problem };
     if (opened.problem !== "missing") problem ??= opened.problem;
   }
 
@@ -180,7 +182,7 @@ export function startPlan(storage, wantedId = null, { project = "", oldTab = nul
   const newest = plans.find(entry => entry.readable && (!project || linked.has(entry.id)));
   const plan = newest ? openPlan(storage, newest.id).plan : null;
   const others = project && !plan && plans.some(entry => entry.readable);
-  return { plan: plan ?? createPlan(), problem, ...(others && { otherPlans: true }) };
+  return { plan: plan ?? createPlan(), savedBefore: Boolean(plan), problem, ...(others && { otherPlans: true }) };
 }
 
 // ---------- A run in progress ----------

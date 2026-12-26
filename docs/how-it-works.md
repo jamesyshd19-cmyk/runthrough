@@ -227,15 +227,15 @@ A draft always opens as a new plan, after a preview. New questions go into the o
 Each plan has its own key, `runthrough:plan:<id>`, so two projects can never overwrite each other. Saved text is the plan plus `savedAt`, an ISO date string, and `marks`, the times of the edits. A plan that an older version saved has no `marks` and still opens.
 
 - `planKey(id)` returns the key for a plan.
-- `savePlan(storage, plan, now = Date.now())` returns `true` or `false`. It never throws. It also remembers the plan as the last one opened, in `runthrough:last`.
+- `savePlan(storage, plan, now = Date.now())` returns `true` if it saved the plan. It also tries to remember the plan in `runthrough:last`. If only that last step fails, the plan is still in **Your plans**.
   - It first reads the copy that is saved now, and writes `mergePlans(plan, copy)`. So two tabs that save one after the other keep the newest text and the runs of both, and a deleted run stays deleted. The `plan` of the caller does not change.
-  - It returns `false` if the storage throws. It also returns `false`, and leaves the saved text as it is, if it cannot read that text.
+  - It returns `false` if it cannot read or write the plan. It never replaces text it cannot read.
 - `readSaved(text)` returns the plan in saved text, or throws `PlanError`.
 - `openPlan(storage, id)` returns `{ plan, problem }`. `problem` is `null`, or `plan` is `null` and `problem` is `"missing"`, `"unreadable"` or `"blocked"` (the storage throws). The plan always gets the `id` from its key, even if the saved text says something else. The plan has no `marks`, so a file or a link never carries them.
 - `readCopy(text)` and `openCopy(storage, id)` are the same as `readSaved` and `openPlan`, but with `marks`, if the saved text has them. The page uses them to join the copies of two tabs.
 - `listPlans(storage)` returns `[{ id, name, moment, savedAt, readable }]`, newest first. Text we cannot read has `readable: false`, an empty name and moment, and `savedAt: null`, and comes last. It never throws. Blocked storage returns `[]`.
 - `removePlan(storage, id)` returns `true`, or `false` if the storage throws.
-- `startPlan(storage, wantedId = null, { project, oldTab } = {})` returns `{ plan, problem }` for a page that opens. It never returns a `null` plan.
+- `startPlan(storage, wantedId = null, { project, oldTab } = {})` returns `{ plan, savedBefore, problem }` for a page that opens. It never returns a `null` plan. `savedBefore` is true when it opened a saved copy. This still counts if a later read fails.
   1. The website opens the tab’s plan, the last saved plan, the newest readable plan or a new plan, in that order. The local app uses the project key from the folder before the first board update. It checks `runthrough:tab:<project>` for this tab, then `runthrough:last:<project>` for the last save. Older choices and the newest readable plan must be linked to this project in `runthrough:demos:<project>`. If only other plans exist, the app starts fresh and returns `otherPlans: true`. **Your plans** still lists all plans at this address. Opening one deliberately remembers the choice in this tab. It does not link the plan to the team. A project key helps select a plan. It does not control access to this browser.
   2. `problem` is `"blocked"` if the storage throws, `"unreadable"` if the wanted or last plan could not be read, or `null`. Nothing unreadable is ever changed or removed.
 - `loadSettings(storage)` returns `{ sound: boolean }`. The default is `false`. `saveSettings(storage, settings)` returns `true` or `false`. The key is `runthrough:settings`.

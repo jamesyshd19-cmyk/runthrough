@@ -83,6 +83,21 @@ test("each plan is saved under its own key, with the time", () => {
   assert.equal(storage.getItem("runthrough:last"), "p1");
 });
 
+test("a failed last-plan shortcut does not undo the first save", () => {
+  const storage = fakeStorage();
+  const write = storage.setItem;
+  storage.setItem = (key, value) => {
+    if (key === "runthrough:last") throw new Error("Cannot remember the last plan");
+    write(key, value);
+  };
+  assert.equal(startPlan(storage).savedBefore, false);
+  assert.equal(savePlan(storage, planNamed("Garden", "p1")), true);
+  assert.equal(storage.getItem("runthrough:last"), null);
+  assert.equal(startPlan(storage).savedBefore, true);
+  assert.equal(startPlan(storage, "p1").savedBefore, true);
+  assert.equal(startPlan(storage).plan.name, "Garden");
+});
+
 test("savePlan uses the current time if no time is given", () => {
   const storage = fakeStorage();
   const before = Date.now();

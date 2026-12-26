@@ -205,6 +205,61 @@ scenario("continuing and stopping a run leaves a deleted plan off the list until
   assert.equal((await stored(a, plan.id)).name, "Keep this plan");
 });
 
+scenario("a second read failure cannot make an opened plan look new on Continue", async open => {
+  const { a, b, plan } = await pair(open);
+  await a.send("Page.addScriptToEvaluateOnNewDocument", { source: `{
+    if (location.search === "?second") {
+      const get = Storage.prototype.getItem;
+      let count = 0;
+      Storage.prototype.getItem = function (name) {
+        if (name.startsWith("runthrough:plan:") && ++count === 2) {
+          Storage.prototype.getItem = get;
+          throw new DOMException("Blocked", "SecurityError");
+        }
+        return get.call(this, name);
+      };
+    }
+  }` });
+  await a.go(a.url + "?second#demo");
+  assert.equal(await a.value("#name"), plan.name);
+  await a.start();
+  await b.click("#plans");
+  await b.click(/^Delete: /);
+  assert.equal(await stored(b, plan.id), null);
+  await a.go();
+  await a.click(/^Continue the run$/);
+  await a.wait(/^Continue$/);
+  assert.equal(await stored(a, plan.id), null);
+  await stopWithoutSaving(a);
+  assert.equal(await stored(a, plan.id), null);
+});
+
+scenario("a failed last-plan pointer cannot make Stop restore a deleted first save", async open => {
+  const a = controls(await open());
+  await a.evaluate(`{
+    const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key === "runthrough:last") {
+        Storage.prototype.setItem = set;
+        throw new DOMException("Full", "QuotaExceededError");
+      }
+      return set.call(this, key, value);
+    };
+  }`);
+  await a.fill('[id^="title-"]', "Open the garden");
+  assert.equal(await a.evaluate('localStorage.getItem("runthrough:last")'), null);
+  const id = await a.evaluate('Object.keys(localStorage).find(key => key.startsWith("runthrough:plan:")).slice("runthrough:plan:".length)');
+  assert.equal((await stored(a, id)).steps[0].title, "Open the garden");
+  await a.start();
+  const b = controls(await open());
+  await b.click("#plans");
+  await b.click(/^Delete: /);
+  assert.equal(await stored(b, id), null);
+  await a.send("Page.bringToFront");
+  await stopWithoutSaving(a);
+  assert.equal(await stored(a, id), null);
+});
+
 async function reloadAsOlderRun(a) {
   await a.evaluate(`addEventListener("pagehide", () => {
     const key = Object.keys(sessionStorage).find(key => key.startsWith("runthrough:run:"));
@@ -272,6 +327,32 @@ async function blockReads(page, kind, once = false) {
   }`);
   return async () => assert.equal(await page.evaluate("window.restoreReads()"), true, "No read was blocked for " + kind);
 }
+
+scenario("a blocked read when importing a file leaves the existing plan alone", async open => {
+  const { a, b, path, plan } = await pair(open);
+  await b.fill("#name", "A different version");
+  const newer = await stored(b, plan.id);
+  await a.click("#plans");
+  await a.click("#new-plan");
+  await until(async () => await a.value("#name") === "", "New plan did not open");
+  await a.evaluate(`document.querySelector('input[type="file"]').addEventListener("change", () => {
+    const get = Storage.prototype.getItem;
+    Storage.prototype.getItem = function (key) {
+      if (key.startsWith("runthrough:plan:")) {
+        Storage.prototype.getItem = get;
+        window.missedRead = true;
+        throw new DOMException("Blocked", "SecurityError");
+      }
+      return get.call(this, key);
+    };
+  }, { once: true, capture: true })`);
+  await a.upload(path);
+  assert.equal(await a.evaluate("window.missedRead"), true);
+  assert.deepEqual(await stored(b, plan.id), newer);
+  const id = await a.evaluate('localStorage.getItem("runthrough:last")');
+  assert.notEqual(id, plan.id);
+  assert.equal((await stored(a, id)).name, plan.name);
+});
 
 scenario("a blocked first read before leaving cannot restore a deleted plan", async open => {
   const tabs = await pair(open);

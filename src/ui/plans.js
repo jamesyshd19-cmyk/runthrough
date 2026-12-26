@@ -54,7 +54,7 @@ function drawEntry(entry) {
 async function openSaved(id) {
   if (!await readyToLeave()) return;
   const { plan } = openPlan(storage, id);
-  if (plan) switchTo(plan, `“${nameOf(plan)}” is open.`);
+  if (plan) switchTo(plan, `“${nameOf(plan)}” is open.`, { savedBefore: true });
   else say(CANNOT_OPEN);
 }
 
@@ -95,13 +95,14 @@ async function openFile(file) {
   if (saved.plan) {
     const how = await chooseHow(plan, saved.plan);
     if (!how) return;
-    if (plan.id !== app.plan.id) switchTo(saved.plan, "");
+    if (plan.id !== app.plan.id) switchTo(saved.plan, "", { savedBefore: true });
     if (how === "join") joinWithUndo(plan, "The two copies are joined.");
     else replaceWithUndo(mergeRuns(plan, app.plan), "Opened the file.");
   } else {
     // Never write over saved data that we could not read.
-    if (saved.problem === "unreadable") plan = { ...plan, id: createPlan().id };
-    switchTo(plan, "Opened the file.", { saveNow: true });
+    const separate = saved.problem !== "missing";
+    if (separate) plan = { ...plan, id: createPlan().id };
+    switchTo(plan, separate ? "Opened the file as a separate plan. This browser could not check for a saved copy." : "Opened the file.", { saveNow: true });
   }
 }
 
