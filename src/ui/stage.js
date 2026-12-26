@@ -7,7 +7,7 @@ import { $, ask, make } from "./dom.js";
 import { app, catchUp, newestPlan, planWithMarks, redrawAll, replacePlan, say, storage, switchTo, tabStorage } from "./state.js";
 import { marble } from "./marble.js";
 import { colourOf, paint } from "./people.js";
-import { overPlan, whatItMeans } from "./practice.js";
+import { lateSteps, overPlan, whatItMeans } from "./practice.js";
 import { playCue, wakeSound } from "./sound.js";
 
 let session = null;
@@ -146,12 +146,14 @@ function drawClock() {
   const step = steps[session.index];
   // Round up, so the clock shows 0:00 only when the time is really used up.
   const left = Math.ceil(step.seconds - times.step / 1000);
-  const totalLeft = Math.ceil(limitSeconds - times.total / 1000);
+  // Show the same overrun as the saved run, even in the first second past the limit.
+  const leftMs = limitSeconds * 1000 - Math.round(times.total);
+  const totalLeft = Math.sign(leftMs) * wholeSeconds(Math.abs(leftMs));
   $("fill").style.transform = `scaleY(${Math.max(0, 1 - times.step / 1000 / step.seconds)})`;
   $("stage-time").textContent = formatTime(left);
   $("stage-total").textContent = totalLeft < 0 ? `${formatTime(-totalLeft)} over the limit` : `${formatTime(totalLeft)} left in total`;
   $("stage-total").classList.toggle("over", totalLeft < 0);
-  // Over time, the whole screen turns white. A paused run stays dark, so nobody mixes them up.
+  // Only the running clock changes colour at the end of a step.
   const isOver = left <= 0 && !isPaused();
   const isLast = session.index === steps.length - 1;
   $("stage").classList.toggle("is-over", isOver);
@@ -198,7 +200,7 @@ function showStep() {
   drawStage();
   toTop();
   const step = app.plan.steps[session.index];
-  $("stage-announce").textContent = `Step ${session.index + 1}. ${step.owner || "No owner"}. ${step.title}. ${step.seconds} seconds.`;
+  $("stage-announce").textContent = `${isPaused() ? "Paused. " : ""}Step ${session.index + 1}. ${step.owner || "No owner"}. ${step.title}. ${step.seconds} seconds.`;
 }
 
 // ---------- Controls ----------
@@ -220,6 +222,8 @@ function togglePause() {
   const now = performance.now();
   session = isPaused() ? resume(session, now) : pause(session, now);
   drawStage();
+  $("stage-announce").textContent = isPaused() ? "Paused. The clock is stopped." : "The clock is running.";
+  rememberRun();
 }
 
 function useBackup() {
@@ -262,7 +266,7 @@ function askWhatHappened() {
   $("finish-steps").replaceChildren(...steps.map((step, index) => {
     const actual = Math.round(times.steps[index] / 1000);
     return make("tr", {}, [
-      make("td", { text: step.title }),
+      make("th", { scope: "row", text: `${index + 1}. ${step.title}` }),
       make("td", { text: formatTime(step.seconds) }),
       make("td", { text: formatTime(actual), className: overPlan(step.seconds, actual) }),
     ]);
@@ -280,9 +284,13 @@ function askWhatHappened() {
 
 /** It depends on the answer, so this also runs when the answer changes. */
 function drawResult() {
-  const { text, colour } = whatItMeans(app.plan, describeRun());
+  const run = describeRun();
+  const { text, colour } = whatItMeans(app.plan, run);
   $("finish-result").textContent = text;
   $("finish-result").className = `finish-result ${colour}`;
+  const late = lateSteps(run.steps);
+  $("finish-late").hidden = !late;
+  $("finish-late").textContent = late;
 }
 
 function openFinishForm() {
@@ -389,8 +397,10 @@ export function connectStage({ onEnd }) {
   });
   $("finish-dialog").addEventListener("close", finishFormClosed);
   document.querySelectorAll('[name="outcome"]').forEach((option) => {
-    option.addEventListener("change", () => { outcomeChosen = true; drawResult(); });
+    option.addEventListener("change", () => { outcomeChosen = true; drawResult(); rememberRun(); });
   });
+  $("note").addEventListener("change", rememberRun);
+  $("note").addEventListener("focus", event => event.target.scrollIntoView({ block: "nearest" }));
 
   $("next").addEventListener("click", () => changeStep(1));
   $("back").addEventListener("click", goBack);

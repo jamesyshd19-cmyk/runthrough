@@ -20,7 +20,9 @@ scenario("plan, rehearse the backup by keyboard, get ready and change the demo",
   await p.start();
   await p.key("p");
   await p.wait(/^Continue/i);
+  assert.match(await p.evaluate('document.getElementById("stage-announce").textContent'), /Paused/);
   await p.key("p");
+  assert.match(await p.evaluate('document.getElementById("stage-announce").textContent'), /clock is running/);
   assert.match(await p.text("#stage-trigger"), /when: No alert/);
   await p.key("b");
   assert.match(await p.text("body"), /Play the recording/);
@@ -319,6 +321,25 @@ scenario("with a very large zoom, each step still starts with its words, and the
   }
 });
 
+scenario("the scroll hint leaves the backup clear and the finish note scrolls fully into view", async open => {
+  const p = controls(await open());
+  const size = (width, height) => p.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+  await p.click(/example/i);
+  await p.fill("#backup-action", "Show the photo of the reading. ".repeat(10));
+  await size(512, 288);
+  await p.start();
+  await p.key("b");
+  await p.key("p");
+  await p.wait("#stage-more");
+  const box = id => p.evaluate(`document.getElementById("${id}").getBoundingClientRect().toJSON()`);
+  assert.ok((await box("stage-main")).bottom <= (await box("stage-more")).top, "The hint covers the backup");
+  await size(320, 568);
+  await p.finish();
+  await p.evaluate('document.querySelector("#note").focus()');
+  const [note, dialog] = await Promise.all([box("note"), box("finish-dialog")]);
+  assert.ok(note.top >= dialog.top && note.bottom <= dialog.bottom, "The note is partly outside the dialog");
+});
+
 scenario("a reload during practice offers to continue on the same step", async open => {
   const p = controls(await open());
   await p.click(/example/i);
@@ -491,6 +512,39 @@ scenario("a screen reader hears the limit of the speaker notes one time, and not
   assert.equal(await p.evaluate('document.querySelector(".step-notes textarea").hasAttribute("aria-describedby")'), false);
 });
 
+scenario("the clock and backup result agree just over the limit, even after editing the plan", async open => {
+  const p = controls(await open(() => {
+    window.elapsed = 0;
+    performance.now = () => window.elapsed;
+  }));
+  await p.fill("#name", "Dry soil");
+  await p.fill("#moment", "Turn on a lamp");
+  await p.fill('[id^="title-"]', "Disconnect the sensor");
+  await p.fill('[id^="owner-"]', "Sam");
+  await p.fill("#backup-trigger", "No signal");
+  await p.fill("#backup-action", "Open the photo");
+  await p.fill("#limit", "1");
+  await p.evaluate("document.activeElement.blur()");
+  await p.start();
+  await p.key("b");
+  await p.evaluate("window.elapsed = 60500");
+  await until(async () => await p.text("#stage-total") === "0:01 over the limit", "The live clock missed the first second over");
+  await p.finish();
+  await p.click('[name="outcome"][value="drill"]');
+  assert.match(await p.text("#finish-result"), /backup practice.*0:01 over the limit/);
+  assert.equal(await p.visible("#finish-result.good"), false);
+  assert.equal(await p.text("#finish-late"), "Step 1 ran over by 0:31.");
+  await p.click('[name="outcome"][value="broke"]');
+  assert.match(await p.text("#finish-result"), /start again.*0:01 over the limit/);
+  await p.save("Try the switch earlier.");
+  await p.fill("#limit", "3");
+  await p.evaluate("document.activeElement.blur()");
+  await p.click('.parts a[href="#practice"]');
+  await p.wait("#runs");
+  assert.match(await p.text("#runs"), /0:01 over the limit/);
+  assert.match(await p.text("#runs"), /Step 1 ran over by 0:31/);
+});
+
 scenario("the advice after a run looks at the whole time too", async open => {
   const p = controls(await open());
   await p.click(/^See an example$/);
@@ -507,12 +561,16 @@ scenario("the advice after a run looks at the whole time too", async open => {
     return document.querySelector("#lesson").textContent;
   })()`);
   // Each step is only a little late, and together they are too long.
-  assert.equal(await advice(35, [39, 39, 38, 39, 39]), "No step alone takes too long, but together they are 0:14 over the limit. Cut something.");
-  assert.equal(await advice(40, [30, 42, 43, 43, 43]), "No step alone takes too long, but together they are 0:21 over the limit. Cut something.");
+  assert.equal(await advice(35, [39, 39, 38, 39, 39]), "The demo is 0:14 over the limit. Shorten the demo.");
+  assert.equal(await advice(40, [30, 42, 43, 43, 43]), "The demo is 0:21 over the limit. Shorten the demo.");
   assert.equal(await advice(35, [36, 36, 36, 36, 36]), "Every step is close to its planned time."); // Exactly the limit.
   assert.equal(await advice(36, [35, 36, 35, 36, 38], [36, 35, 36, 35, 38]), "Every step is close to its planned time."); // Both runs too, although the rounded averages of the steps are 182 seconds.
-  assert.equal(await advice(36, [38, 38, 38, 38, 38], [36, 36, 36, 36, 36]), "No step alone takes too long, but together they are 0:05 over the limit. Cut something.");
-  assert.equal(await advice(35, [50, 35, 35, 35, 35]), "Step 1 takes 0:15 too long. Cut it, or give it more time.");
+  assert.equal(await advice(36, [38, 38, 38, 38, 38], [36, 36, 36, 36, 36]), "The average is 0:05 over the limit. Your latest run fit the limit.");
+  assert.equal(await advice(35, [50, 35, 35, 35, 35]), "The demo is 0:10 over the limit. Step 1 took 0:15 longer than planned. Try shortening step 1 first.");
+  assert.equal(await advice(35, [47, 30, 30, 30, 30]), "Step 1 took 0:12 longer than planned. The demo fits the limit.");
+  assert.equal(await advice(35, [36, 36, 36, 36, 36]), "Every step is close to its planned time.");
+  assert.equal(await p.visible("#use-actual-box"), false); // Rounding all five up to 40 would exceed the limit.
+  assert.match(await advice(35, [30, 30, 30, 30, 30], [38, 38, 38, 38, 38]), /latest run went 0:10 over the limit/);
 });
 
 scenario("a long link in the backup makes the page no wider", async open => {

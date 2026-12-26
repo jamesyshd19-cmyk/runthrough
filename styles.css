@@ -507,24 +507,28 @@ th, td { padding: .6rem .6rem .6rem 0; text-align: left; vertical-align: top; bo
 :is(.compare, dialog) thead th { color: var(--muted); font-size: .9375rem; }
 .compare :is(td, th):last-child { width: 7.5rem; padding-right: 0; }
 .bars { display: grid; gap: 4px; margin: .4rem 1rem .4rem 0; }
-.bars span { display: block; height: .65rem; border-radius: 99px; }
+.bars span { display: block; height: .55rem; border-radius: 3px; }
 .bar-planned { box-shadow: inset 0 0 0 2px var(--edge); }
 .bar-actual { background: var(--owner); }
 #use-actual-box { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; }
 #use-actual-box .hint { flex: 1 1 18rem; }
 #use-actual-box #use-actual-over { flex-basis: 100%; color: var(--bad); font-weight: 700; }
 .runs { margin-top: 1rem; }
-.run { display: grid; grid-template-columns: 6rem minmax(0, 1fr) var(--control); gap: 1rem; align-items: start; padding: 1rem 1rem 1rem 1.4rem; background: #fff; border-radius: 26px; }
-.run-time { font-size: 2.25rem; font-weight: 900; line-height: 1.1; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+.run { display: grid; grid-template-columns: 7rem minmax(0, 1fr) var(--control); gap: .875rem; align-items: start; padding: 1rem; background: var(--paper); border: 1px solid var(--rule); border-left: 4px solid var(--edge); border-radius: 11px; }
+.run-time { font-size: 1.875rem; font-weight: 720; overflow-wrap: anywhere; line-height: 1.1; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
 .run-text { overflow-wrap: anywhere; }
 .run-outcome { font-weight: 800; }
-.run.good { background: var(--mint); }
+.run.good { border-left-color: var(--good); }
+.run.good .run-outcome { color: var(--good); }
+.run-late { margin-top: .35rem; color: var(--ink); font-size: 1rem; font-weight: 620; font-variant-numeric: tabular-nums; }
+.run-text summary { width: fit-content; min-height: var(--control); line-height: var(--control); color: var(--accent); }
 .run.old :is(.run-time, .run-outcome) { color: var(--muted); }
-.run-steps { padding-bottom: .5rem; font-variant-numeric: tabular-nums; }
+.run-steps { padding: 0 0 .5rem 1.65rem; font-variant-numeric: tabular-nums; }
 .too-short, .over-plan { color: var(--bad); font-weight: 700; }
 .good .hint { color: inherit; }
-.finish-result { font-weight: 800; }
+.finish-result { font-weight: 700; font-variant-numeric: tabular-nums; }
 .finish-result.good { color: var(--good); }
+#note { scroll-margin-block: .5rem; }
 
 /* The number of the row, the line of headings and the words in an empty field already say what these are. A screen reader still reads the labels. */
 .row > :not(.step-seconds) > label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -546,6 +550,16 @@ dialog { --pad: 1.75rem; width: min(37rem, calc(100vw - 1.5rem)); max-height: ca
 dialog[open] { animation: rise .3s cubic-bezier(.2, .9, .3, 1.15); }
 @keyframes rise { from { opacity: 0; transform: translateY(1.5rem); } }
 dialog::backdrop { background: rgb(27 20 48 / .55); }
+#finish-dialog { border-radius: 16px; }
+#finish-title { font-size: clamp(1.4rem, 4vw, 1.85rem); font-variant-numeric: tabular-nums; }
+#finish-late { margin: 0; padding: .6rem .75rem; border-left: 3px solid var(--sun); background: var(--paper); }
+#finish-steps th { font-weight: 600; }
+#finish-dialog .actions { padding-top: .8rem; }
+@media (max-height: 35rem), (max-width: 22rem) {
+  #finish-dialog { --pad: 1rem; scroll-padding-bottom: 1.5rem; }
+  #finish-dialog .actions { position: static; margin: 0; padding: 0; }
+  #finish-dialog .actions button { flex: 1 1 auto; }
+}
 #finish-dialog::backdrop { background: var(--ink); } /* The run is over, so the clock goes away. */
 dialog form { display: grid; gap: .75rem; }
 dialog form label:has(+ :is(input, textarea)) { margin-bottom: -.45rem; }
@@ -672,19 +686,19 @@ dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after {
 .stage-who { display: flex; gap: 1.1rem; align-items: center; }
 #stage-face { flex: none; padding: 4px; background: var(--cream); border-radius: 50%; }
 .stage-who .marble { width: clamp(3.5rem, min(8vw, 12vh), 6.5rem); }
-.stage-owner { font-size: clamp(2rem, min(5.5vw, 9vh), 4.25rem); font-weight: 900; line-height: 1.05; letter-spacing: -.045em; }
+.stage-owner { font-size: clamp(2rem, min(5.5vw, 9vh), 4.25rem); font-weight: 740; line-height: 1.05; letter-spacing: -.045em; }
 .stage-title { max-width: 32ch; margin-top: .3rem; font-size: clamp(1.25rem, min(2.6vw, 4.5vh), 2.25rem); font-weight: 700; line-height: 1.2; }
-.stage-time { font-size: clamp(4.5rem, min(20vw, 30vh), 16rem); font-weight: 900; line-height: 1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.stage-time { font-size: clamp(4.5rem, min(20vw, 30vh), 16rem); font-weight: 760; line-height: 1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
 .stage-state { min-height: 1.1em; margin-top: .5rem; font-size: clamp(1.5rem, min(4vw, 6.5vh), 3.5rem); font-weight: 900; line-height: 1.1; letter-spacing: -.03em; }
 .stage-side { display: grid; gap: 1.5rem; }
 .stage-side h2 { margin-bottom: .4rem; font-size: 1.125rem; letter-spacing: 0; }
 .stage-side p { white-space: pre-line; }
 .stage-notes { font-size: clamp(1.25rem, 2.2vw, 2rem); font-weight: 600; line-height: 1.35; }
-.stage-backup { padding: 1.5rem; color: #fff; background: var(--ink); border-radius: 28px; font-size: clamp(1.25rem, 2vw, 1.75rem); font-weight: 600; line-height: 1.35; }
+.stage-backup { padding: 1.5rem; color: #fff; background: var(--ink); border-radius: 14px; font-size: clamp(1.25rem, 2vw, 1.75rem); font-weight: 600; line-height: 1.35; }
 .is-over .stage-backup { color: var(--ink); background: #fff; }
 .stage-bottom { position: relative; grid-area: 3 / 1; }
-/* In the gap below the text, with a line where the text is cut. */
-.stage-more { position: absolute; right: 0; bottom: 100%; left: 0; font-size: .9375rem; font-weight: 800; line-height: 1rem; text-align: right; border-top: 2px solid; }
+/* Give the hint its own line, even when a short screen leaves no gap under the backup. */
+.stage-more { font-size: .9375rem; font-weight: 800; line-height: 1rem; text-align: right; border-top: 2px solid; }
 .stage-next { margin-bottom: .75rem; font-size: 1.125rem; font-weight: 600; overflow-wrap: anywhere; }
 .stage-trigger { margin-bottom: .25rem; }
 .stage-actions { display: flex; flex-wrap: wrap; gap: .6rem; }

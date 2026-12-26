@@ -6,9 +6,9 @@ This part needs only a browser. It works without an AI and without GitHub. Look 
 
 Open **Demo** at the top of the page. It has four parts: **Steps**, **Practice**, **Questions** and **Submission**. If your demo is still empty and the page has your team’s plan, the first visit fills in the goal and one step for each person. To start with an empty demo, choose **Your plans** and then **New plan**.
 
-1. **Plan.** In **Steps**, write the one thing judges must see. Give each step an owner, a time and notes on what to say.
+1. **Plan.** In **Steps**, write the one thing judges must see. Give each step an owner, a time and notes on what to say. If the plan is too long, choose **Review step** to go to the first step that ends after the limit.
 2. **Decide on a backup.** Write when you switch to it and what you show then.
-3. **Practise.** Press **Start a run** at the top, and then **Start the clock**. Press **It broke** to practise the backup. After a full run that worked, **Practice** shows the planned times next to the real times.
+3. **Practise.** Press **Start a run** at the top, and then **Start the clock**. Press **It broke** to practise the backup. When you finish, check which steps took at least five seconds longer than planned. After a full run that worked, **Practice** shows the planned times next to the real times.
 4. **Get ready.** The top of **Demo** says what to do next. Under it, a line such as **0 of 6 done** opens the six checks. When all six pass, the top turns green and says **Ready to show**:
 
 | Check | It passes when |
