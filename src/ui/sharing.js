@@ -25,11 +25,23 @@ function clearCopy() {
 
 function copy(text, message) {
   clearCopy();
-  const visit = shareVisit, dialog = $("share-dialog");
+  const visit = shareVisit, dialog = $("share-dialog"), warning = $("copy-warning");
+  const clearNotice = () => {
+    if ($("message-text").textContent === message) say("");
+    warning.hidden = true;
+  };
   copyText(text, $("share-status"), message, {
     current: () => visit === shareVisit,
     visible: () => dialog.open,
-    notice: { element: $("message-text"), close: () => dialog.close(), show: say },
+    notice: {
+      show(words) { dialog.close(); say(words); },
+      clear: clearNotice,
+      warn() {
+        clearNotice();
+        warning.hidden = false;
+        if (dialog.open) $("share-status").textContent = $("copy-warning-text").textContent;
+      },
+    },
     blocked() {
       $("copy-fallback").hidden = false;
       $("copy-text").value = text;
@@ -171,6 +183,10 @@ export function connectSharing() {
     $("share-dialog").showModal();
   });
   $("link-all").addEventListener("change", clearCopy);
+  $("close-copy-warning").addEventListener("click", () => {
+    $("copy-warning").hidden = true;
+    if ($("share").checkVisibility()) $("share").focus({ preventScroll: true });
+  });
   onDraw({ results: () => { if ($("share-dialog").open) clearCopy(); } });
   $("copy").addEventListener("click", () => copy(toText(app.plan), "Copied. Paste it into your team chat."));
   $("copy-link").addEventListener("click", copyLink);

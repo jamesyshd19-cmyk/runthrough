@@ -37,24 +37,27 @@ export async function copyText(text, status, done, { current, blocked, replaced,
   // A closed step gets no new confirmation or selection. An existing paste instruction
   // still needs a warning if a late write makes it wrong before the step reopens.
   if (visible && !visible()) return;
-  // Sharing closes its dialog on success. Keep the notice on the page tied to this write.
-  const target = copied && notice ? notice.element : status;
-  const show = copied && notice ? notice.show : (words) => { target.textContent = words; };
+  // Sharing closes its dialog on success. Its warning must outlive the brief confirmation.
+  if (copied && notice) {
+    notice.show(done);
+    request.clear = notice.clear;
+    request.warn = notice.warn;
+    return true;
+  }
   if (copied) {
-    notice?.close();
-    show(done);
+    status.textContent = done;
   } else if (waiting()) {
     blocked();
   } else {
     status.textContent = "This browser blocked the copy. Try again to select the text.";
   }
-  let shown = target.textContent;
-  request.clear = () => { if (shown && target.textContent === shown) show(""); };
+  let shown = status.textContent;
+  request.clear = () => { if (shown && status.textContent === shown) status.textContent = ""; };
   request.warn = () => {
-    if (!shown || target.textContent !== shown) return;
+    if (!shown || status.textContent !== shown) return;
     if (!current()) return request.clear();
-    show("The clipboard may have changed. Copy this text again before you paste it.");
-    shown = target.textContent;
+    status.textContent = "The clipboard may have changed. Copy this text again before you paste it.";
+    shown = status.textContent;
     replaced?.();
   };
   return copied;

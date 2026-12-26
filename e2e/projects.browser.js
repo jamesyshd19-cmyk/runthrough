@@ -56,8 +56,47 @@ scenario("a late share link with notes cannot silently replace the link without 
   assert.match(await p.text("#message-text"), /Link copied/);
   assert.ok(fromLink(new URL(await p.evaluate("window.copied")).hash).steps.every(step => !step.notes));
   await p.evaluate("window.writes[0](true)");
-  assert.match(await p.text("#message-text"), /clipboard may have changed/);
+  assert.match(await p.text("#copy-warning"), /clipboard may have changed/);
+  assert.equal(await p.visible("#message"), false);
   assert.ok(fromLink(new URL(await p.evaluate("window.copied")).hash).steps.some(step => step.notes));
+  await p.click("#close-copy-warning");
+  assert.equal(await p.visible("#copy-warning"), false);
+});
+
+scenario("a late share link still warns after the notice expires and preserves a newer message", async open => {
+  const p = controls(await open(delayedCopy));
+  await p.click(/example/i);
+  await p.click(/^Share or save$/i);
+  await p.click("#link-all");
+  await p.click("#copy-link");
+  await p.click("#link-all");
+  await p.click("#copy-link");
+  await p.evaluate(`{
+    const timeout = window.setTimeout;
+    window.setTimeout = (fn, ms, ...args) => {
+      if (ms !== 8000) return timeout(fn, ms, ...args);
+      window.expire = () => fn(...args);
+      window.setTimeout = timeout;
+    };
+    window.writes[1](true);
+  }`);
+  assert.match(await p.text("#message-text"), /Link copied/);
+  await p.evaluate("window.expire()");
+  assert.equal(await p.visible("#message"), false);
+  await p.evaluate('window.writes[0](true)');
+  assert.match(await p.text("#copy-warning"), /clipboard may have changed/);
+  await p.click(/^Share or save$/i);
+  await p.click("#link-all");
+  await p.click("#copy-link");
+  await p.click("#link-all");
+  await p.click("#copy-link");
+  await p.evaluate("window.writes[3](true)");
+  assert.equal(await p.visible("#copy-warning"), false);
+  await p.evaluate('document.getElementById("message-text").textContent = "The plan could not be saved."');
+  await p.evaluate("window.writes[2](true)");
+  assert.equal(await p.text("#message-text"), "The plan could not be saved.");
+  assert.match(await p.text("#copy-warning"), /clipboard may have changed/);
+  assert.equal(await p.evaluate("window.writes.length"), 4);
 });
 
 scenario("a late share fallback never exposes a previous link in a reopened dialog", async open => {
