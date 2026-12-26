@@ -533,7 +533,8 @@ scenario("text of the team stays text, a message arrives, and a typed one is not
   hostile.state.hold = null;
   release();
   await see(p, "#say-status", /Each AI sees this decision/);
-  assert.match(await p.text("#say-status"), /earlier decision.*draft has not been sent/i);
+  await p.evaluate('document.querySelector("#say-text").dispatchEvent(new Event("change", { bubbles: true }))');
+  assert.match(await p.text("#say-status"), /earlier decision.*Each AI sees this decision.*draft has not been sent\.$/i);
   assert.deepEqual([await p.value("#say-to"), await p.value("#say-text")], [markup, "Only for you"]);
   // And the other way: a decision that the person writes while a slow message goes out stays a decision.
   hostile.state.hold = new Promise((done) => { release = done; });

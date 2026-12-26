@@ -489,7 +489,7 @@ function sent(body) {
   const earlier = body.decision ? "Sent the earlier decision." : "Sent the earlier message.";
   const done = current ? (body.task ? `Sent, about ${body.task}.` : "Sent.") : earlier;
   const next = !current && $("say-text").value ? " This draft has not been sent." : "";
-  $("say-status").textContent = done + next + (body.decision ? " Each AI sees this decision when it starts a task." : "");
+  $("say-status").textContent = done + (body.decision ? " Each AI sees this decision when it starts a task." : "") + next;
 }
 
 /** Keeps the choice of the user, if it is still there. */
@@ -1139,7 +1139,8 @@ function connectForms() {
     forgetDraft("plan-text");
     saveDraft("plan-text");
   });
-  for (const event of ["input", "change"]) $("say-form").addEventListener(event, () => {
+  for (const event of ["input", "change"]) $("say-form").addEventListener(event, ({ target }) => {
+    if (target === $("say-text") && event === "change") return; // Leaving the box is not a new edit.
     $("say-status").textContent = "";
     ["say-text", "say-to"].forEach(saveDraft);
     const action = unanswered.get($("say-form"));
