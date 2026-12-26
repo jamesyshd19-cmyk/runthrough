@@ -308,7 +308,7 @@ if (words[1] === "add") { if (names.includes(name)) stop("MCP server " + name + 
     for (const [entry, person] of [[`${place}${sep}`], [join(place, "tools", "bin")], [join(".", "places")], [join("places", "bin")], ["~/places/bin", home], ...isWindows ? [] : [[join(root, "linked-home", "places")], [join(root, "gone")], [join(root, "near", "gone")]]]) {
       const { code, text } = await at(entry, person);
       assert.deepEqual([code, existsSync(place)], [1, false], `${entry}\n${text}`);
-      assert.match(text, /Programs can start from the folder \S*places without a question\. So Runthrough copies no project to it\. Nothing changed\. Run the same command in a different folder/);
+      assert.ok(text.includes(`Programs can start from the folder ${place} without a question. So Runthrough copies no project to it. Nothing changed. Run the same command in a different folder`), text);
     }
     // Linux and Git Bash add "bin" at home when it is there. On a Mac, the app of Runthrough looks for a browser in "Applications" there.
     for (const name of ["Bin", "Applications"]) {
