@@ -1,6 +1,6 @@
 // Connects a person's own AI to Runthrough: with two small files in the team's repository,
 // or with the command of the AI itself. Runthrough never sees a login.
-import { accessSync, chmodSync, constants, copyFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { accessSync, chmodSync, constants, copyFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { homedir } from "node:os";
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
@@ -205,7 +205,11 @@ const PATH_AT_START = process.env.PATH ?? ""; // Later, cli.mjs takes some place
  * Linux and Git Bash add "bin" at home when it is there. In such a place, a project could replace any program.
  */
 export function isProgramPlace(path, folder = process.cwd()) {
-  const real = (place) => { try { return realpathSync.native(place); } catch { return dirname(place) === place ? place : join(real(dirname(place)), basename(place)); } };
+  const real = (place, links = 9) => {
+    try { return realpathSync.native(place); } catch { /* It is not there yet, or it is a link to a place that is gone. */ }
+    try { if (links) return real(resolve(dirname(place), readlinkSync(place)), links - 1); } catch { /* It is no link. */ }
+    return dirname(place) === place ? place : join(real(dirname(place), links), basename(place));
+  };
   const places = PATH_AT_START.split(delimiter).filter(Boolean).map((place) => place.replaceAll('"', "").replace(/^~(?=[\\/])/, () => homedir())), top = `${real(path)}${sep}`.toLowerCase();
   return [...places, join(homedir(), "bin")].some((place) => `${real(resolve(folder, place))}${sep}`.toLowerCase().startsWith(top));
 }

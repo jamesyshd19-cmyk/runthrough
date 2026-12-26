@@ -300,9 +300,9 @@ if (words[1] === "add") { if (names.includes(name)) stop("MCP server " + name + 
     const home = join(root, "home"), place = join(home, "places");
     mkdirSync(home);
     const at = (entry, person = root) => run("home", ["join", "ana/places"], ["Ben", "1", "y", "n"], { HOME: person, USERPROFILE: person, PATH: [entry, env.PATH].join(delimiter) });
-    if (!isWindows) symlinkSync(home, join(root, "linked-home")); // A link needs special rights there.
-    // The folder itself, and a folder in it: a PATH keeps places that are gone, for example "~/go/bin". Then relative ones, "~" as in bash, and a way through a link.
-    for (const [entry, person] of [[`${place}${sep}`], [join(place, "tools", "bin")], [join(".", "places")], [join("places", "bin")], ["~/places/bin", home], ...isWindows ? [] : [[join(root, "linked-home", "places")]]]) {
+    if (!isWindows) for (const [to, name] of [[home, "linked-home"], [join("home", "places", "bin"), "gone"]]) symlinkSync(to, join(root, name)); // A link needs special rights there.
+    // The folder itself, and a folder in it: a PATH keeps places that are gone, for example "~/go/bin". Then relative ones, "~" as in bash, and ways through a link.
+    for (const [entry, person] of [[`${place}${sep}`], [join(place, "tools", "bin")], [join(".", "places")], [join("places", "bin")], ["~/places/bin", home], ...isWindows ? [] : [[join(root, "linked-home", "places")], [join(root, "gone")]]]) {
       const { code, text } = await at(entry, person);
       assert.deepEqual([code, existsSync(place)], [1, false], `${entry}\n${text}`);
       assert.match(text, /A terminal can start programs from the folder \S*places\. So Runthrough copies no project to it\. Nothing changed\. Run the same command in a different folder/);
