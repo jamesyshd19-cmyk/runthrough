@@ -241,6 +241,7 @@ export function runProgram(path, args, { cwd, show = false, env = process.env, t
     const end = (answer) => { clearTimeout(timer); resolve(answer); };
     if (timeout) timer = setTimeout(() => {
       child.kill();
+      setTimeout(() => child.kill(), 500); // npm can stay after the first one, and then the next npm waits for it.
       for (const pipe of child.stdio) pipe?.destroy();
       child.unref();
       end({ ok: false, text });

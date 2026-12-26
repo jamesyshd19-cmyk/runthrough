@@ -146,12 +146,13 @@ test("the join command finds an older entry of the person in Claude Code", { ski
   npx(1);
   claude(other);
   const broken = await joinAs([]);
-  assert.match(broken.text, /! But the tools did not start on this computer\.\n {2}Check your internet connection, and run the join command again\./);
+  assert.match(broken.text, /! But the tools did not start on this computer\.\n {2}Check your internet connection\. Then run the join command again\./);
+  assert.doesNotMatch(broken.text, /✓ Claude Code connects|Start Claude Code here now/);
   assert.deepEqual(broken.calls, [""]);
   npx(0);
   claude(other);
   const yes = await joinAs(["y"]);
-  assert.match(yes.text, /also has an entry of your own for this project, with a different version\.[^]*✓ Your own entry is gone/);
+  assert.match(yes.text, /also has an entry of your own for this project, and it comes first\. It keeps its version[^]*✓ Your own entry is gone/);
   assert.deepEqual(yes.calls, ["mcp get runthrough", "mcp remove --scope local runthrough"]);
   claude(other);
   const no = await joinAs(["n"]);

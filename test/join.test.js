@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, readFileSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
+import { setTimeout as delay } from "node:timers/promises";
 import { delimiter, dirname, join } from "node:path";
 import { AIS, connectLine } from "../src/ais.js";
 import { OTHER_AIS, accessPage, folderCommand, invitation, joinCommand, joinPage, readRepository, repositoryName } from "../src/invite.js";
@@ -447,7 +448,7 @@ describe("runthrough setup", () => {
     assert.match(friend.text, /\nClaude Code connects through the team's repository[^]*this command has not run it\. If you do not know who chose it, ask your team before you say yes in Claude Code\./);
     assert.doesNotMatch(friend.text, /✓ Claude Code/);
     assert.deepEqual(["copilot", "muse", "grok"].map((ai) => filesFor(ai, join(root, "dan", "fork"))), [[".mcp.json"], [".mcp.json"], [".mcp.json"]]);
-    for (const [other, safe] of [[address, true], [`${address}#v0.4.0-alpha.1`, true], [strange, false]]) assert.equal(isKnown(other), safe);
+    for (const [other, safe] of [[address, true], [`${address}#v0.4.0-alpha.1`, true], [`${address}#v1.0.0`, true], [strange, false]]) assert.equal(isKnown(other), safe);
     assert.equal(isKnown(strange, strange), true); // The version that runs now.
   });
 
@@ -525,6 +526,12 @@ describe("runthrough setup", () => {
     assert.doesNotMatch(old.text, /✓ Claude Code|Start Claude Code here now/);
     assert.deepEqual(old.calls, []);
     assert.doesNotMatch((await joinWith("npm/11.20.0 node/v24.9.0 darwin arm64 workspaces/false")).text, /names a commit/);
+    // The old command of 0.4.0-alpha.1 with a commit: npm 11 starts it, npm 10 and 12 do not.
+    writeFileSync(join(root, "dan/commit/.mcp.json"), JSON.stringify({ mcpServers: { runthrough: { command: "npx", args: ["-y", pinned] } } }));
+    const without = (await joinWith("npm/10.9.9 node/v22.24.0 darwin arm64 workspaces/false")).text;
+    assert.match(without, /! This command is old, and your npm does not start it\.\n {2}Your team can have the new one already/);
+    assert.doesNotMatch(without, /start Claude Code again|EALLOWGIT/);
+    assert.match((await joinWith("npm/12.2.3 node/v24.9.0 darwin arm64 workspaces/false")).text, /! This command is old\. npm 12 does not start it, and shows the error EALLOWGIT\.\n/);
   });
 
   test("“connected” comes only after a real start", async () => {
@@ -533,15 +540,35 @@ describe("runthrough setup", () => {
     says("code EUNKNOWN", "GitFetcher requires an Arborist\u001b[2J constructor", "A complete log of this run can be found in: x"); // Like npm 10 with a full commit.
     const { text, code } = await run("ben", ["join", "ana/broken"], ["Ben", "1", "y", "y"]);
     assert.equal(code, 0, text);
-    assert.match(text, /! Claude Code has the entry, but the tools did not start on this computer: GitFetcher requires an Arborist\[2J constructor\.\n {2}Check your internet connection, and run the join command again\./);
+    assert.match(text, /! Claude Code has the entry, but the tools did not start on this computer: GitFetcher requires an Arborist\[2J constructor\.\n {2}Check your internet connection\. Then run the join command again\./);
     assert.doesNotMatch(text, /✓ Claude Code is connected|Start Claude Code here now/);
     // The same in setup, without internet: the files of the team stay as they are.
     says("code ENOTFOUND", "syscall getaddrinfo", "errno ENOTFOUND", "network request to https://codeload.github.com/x failed, reason: getaddrinfo ENOTFOUND codeload.github.com", "network This is a problem related to network connectivity.");
     git("made/broken", "remote", "set-url", "origin", "https://github.com/ana/broken.git");
     const setup = await run("made/broken", ["setup"], ["y"]);
     assert.equal(setup.code, 1);
-    assert.match(setup.text, /\nNothing changed, because the tools did not start on this computer: request to https:\/\/codeload\.github\.com\/x failed, reason: getaddrinfo ENOTFOUND codeload\.github\.com\.\nCheck your internet connection/);
+    assert.match(setup.text, /\nNothing changed, because the tools did not start on this computer: request to https:\/\/codeload\.github\.com\/x failed, reason: getaddrinfo ENOTFOUND codeload\.github\.com\.\nCheck your internet connection\. Then run the same command again\./);
     assert.equal(git("made/broken", "status", "--short"), "");
+    // An AI starts the tools without the permission that the npx of this command gives to its children.
+    writeFileSync(join(bin, "npx.mjs"), "process.exitCode = process.env.npm_config_allow_git ? 1 : 0;");
+    assert.match((await run("ben", ["join", "ana/broken"], ["Ben", "1", "y", "y"], { npm_config_allow_git: "root" })).text, /✓ Claude Code is connected\n/);
+    program("npx");
+  });
+
+  test("a project of pnpm 12 hears why npm starts nothing in it", async () => {
+    const devEngines = { packageManager: { name: "pnpm", version: "^12.30.1", onFail: "download" } };
+    project("pnpm", { "package.json": JSON.stringify({ name: "plants", scripts: { preinstall: "x" }, devEngines }), ".npmrc": "git=x\n" });
+    git("made/pnpm", "remote", "set-url", "origin", "https://github.com/ana/pnpm.git");
+    // Like npm, it looks at the package.json of its folder. The trial has only this part of the project there.
+    const file = join(root, "trial.txt"), says = ["code EBADDEVENGINES", "EBADDEVENGINES The developer of this package has specified the following through devEngines", "EBADDEVENGINES Invalid devEngines.packageManager", 'EBADDEVENGINES Invalid name "pnpm" does not match "npm" for "packageManager"', "EBADDEVENGINES {"];
+    writeFileSync(join(bin, "npx.mjs"), `import { readFileSync, readdirSync, writeFileSync } from "node:fs"; writeFileSync(${JSON.stringify(file)}, readdirSync(".") + readFileSync("package.json", "utf8")); console.error(${JSON.stringify(says.map((line) => `npm error ${line}`).join("\n"))}); process.exitCode = 1;`);
+    const reason = 'npm starts no tools in this project\\. The reason is "devEngines" in its file package\\.json: Invalid name "pnpm" does not match "npm" for "packageManager"\\.\n *Write "onFail": "warn" in that part of the file, and push it to your main branch\\. Then run the ';
+    const ben = await run("ben", ["join", "ana/pnpm"], ["Ben", "1", "y", "y"]);
+    assert.match(ben.text, new RegExp(`! Claude Code has the entry, but ${reason}join command again\\.`));
+    assert.equal(readFileSync(file, "utf8"), `package.json${JSON.stringify({ devEngines })}`);
+    const setup = await run("made/pnpm", ["setup"], ["y"]);
+    assert.match(setup.text, new RegExp(`Nothing changed, because ${reason}same command again\\.`));
+    assert.deepEqual([setup.code, git("made/pnpm", "status", "--short")], [1, ""]);
     program("npx");
   });
 
@@ -594,6 +621,14 @@ test("a program that starts another one cannot hold the join command after its t
   assert.equal((await runProgram(process.execPath, ["-e", child], { timeout: 700 })).ok, false);
   assert.ok(Date.now() - start < 3000);
   assert.deepEqual(await runProgram(process.execPath, ["-e", "console.log('ok')"], { timeout: 20_000 }), { ok: true, text: "ok\n" });
+});
+
+test("a program that stays after the first signal, as npm does, ends a moment later", { skip: isWindows && "Windows ends it at once" }, async () => {
+  const file = join(root, "stays.txt"), stays = `process.once("SIGTERM", () => {}); require("fs").writeFileSync(${JSON.stringify(file)}, String(process.pid)); setInterval(() => {}, 1000);`;
+  assert.equal((await runProgram(process.execPath, ["-e", stays], { timeout: 2500 })).ok, false);
+  const pid = Number(readFileSync(file, "utf8")), lives = () => { try { return process.kill(pid, 0); } catch { return false; } };
+  for (const end = Date.now() + 5000; lives() && Date.now() < end;) await delay(50);
+  assert.equal(lives(), false);
 });
 
 test("an own entry starts the version that npx took from GitHub, if the npm of the person can do that", () => {

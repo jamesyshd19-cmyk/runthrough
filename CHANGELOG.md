@@ -13,7 +13,8 @@ The commands work with npm 12:
 The tools of your AI start with npm 10 too:
 
 - npm 10, which comes with Node.js 22, did not start the entries of the join command and of `setup`, because they had a long number for the version. Now they name a release. With npm 11 or newer, your own entry keeps the long number, because it also starts without internet.
-- The join command says “connected” only after the tools started one time on your computer. If they do not start, it shows the reason of npm.
+- The join command says “connected” only after the tools started one time on your computer. If they do not start, it says so, and shows the reason if npm gives one.
+- A project of pnpm 12 can stop each tool that starts with npm. The join command and `setup` say so now, and what to change in `package.json`.
 - `setup` first looks if GitHub has the release and if it starts. If not, it changes nothing. It does not put an older release into the files.
 
 More AIs with one choice:

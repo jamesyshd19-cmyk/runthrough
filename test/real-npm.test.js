@@ -61,6 +61,14 @@ describe("with the real npm", { concurrency: 1, skip: !hasNpx && "There is no np
     await startAsAi([command, ...args]);
   });
 
+  test("in a project of pnpm 12, npm starts nothing, and setup says why", async () => {
+    project("pnpm", { "package.json": JSON.stringify({ devEngines: { packageManager: { name: "pnpm", version: "^12.30.1", onFail: "download" } } }) });
+    git(".", "clone", "-q", "https://github.com/ana/pnpm.git", "pnpm");
+    const { code, text } = await run(["npx", allow, "-y", address, "setup", "pnpm"], { input: "y\n" });
+    assert.match(text, /\nNothing changed, because npm starts no tools in this project\. The reason is "devEngines" in its file package\.json: Invalid name "pnpm" does not match "npm" for "packageManager"\.\n/);
+    assert.equal(code, 1);
+  });
+
   test("the own entry of a person starts the tools", async () => {
     program("claude", { folder: join(root, "tools") });
     mkdirSync(join(root, "ben"));

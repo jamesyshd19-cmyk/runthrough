@@ -1,9 +1,9 @@
 // "runthrough join owner/repository": the one command in an invitation. It copies the project,
 // adds the person to the team and connects their own AI, or shows how. "runthrough setup" does the part for the whole team.
 // It says what it will do and asks first, never overwrites a folder, and looks for Git and the AI outside of the repository.
-import { existsSync } from "node:fs";
-import { homedir } from "node:os";
-import { basename, resolve } from "node:path";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { basename, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { AIS } from "../src/ais.js";
 import { ALLOW, OTHER_AIS, RUNTHROUGH, joinPage, readRepository, repositoryName, startLine, startWords } from "../src/invite.js";
@@ -145,19 +145,38 @@ async function hasFiles(path) {
 }
 
 /**
- * Starts the tools one time, as an AI will do it. An AI waits only some seconds, and on slow Wi-Fi the first download takes longer, so it comes now.
- * It also shows if they start at all on this computer. `why` is the reason of npm, if it gives one.
+ * npm starts nothing in a project whose package.json wants a different program in "devEngines", as pnpm 12 writes it. So the trial has this part of
+ * the project, in a folder of its own. No other setting of the project counts before the person agrees in the AI.
  */
-async function prepare(talk, words) {
-  const npx = findProgram("npx");
-  if (!npx) return { ok: false, why: "there is no npx. It comes with Node.js" };
-  talk.say("Getting the tools for your AI. On slow Wi-Fi this takes a minute.");
-  const { ok, text } = await runProgram(npx, [...words, "help"], { cwd: homedir(), timeout: 120_000 });
-  return { ok, why: ok ? "" : reasonOf(text) };
+function trialFolder(project) {
+  try {
+    const { devEngines } = JSON.parse(readFileSync(join(project, "package.json"), "utf8"));
+    if (!devEngines) return "";
+    const folder = mkdtempSync(join(tmpdir(), "runthrough-"));
+    writeFileSync(join(folder, "package.json"), JSON.stringify({ devEngines }));
+    return folder;
+  } catch { return ""; } // There is no package.json, or nobody can read it.
 }
-/** The first line of npm with a sentence. The lines before it have only codes. */
-const reasonOf = (text) => /^npm (?:error|ERR!) (?!(?:code|errno|syscall|address|port|path|A complete log)\b|\s)(?:network )?(.{1,200})/m.exec(text)?.[1].replace(/[\p{Cc}\p{Cf}]/gu, "") ?? "";
-const notStarted = (why) => `the tools did not start on this computer${why ? `: ${why}` : ""}.`;
+
+/**
+ * Starts the tools one time, as an AI will do it. An AI waits only some seconds, and on slow Wi-Fi the first download takes longer, so it comes now.
+ * It also shows if they start at all, on this computer and in this project. If not, `problem` says why, and `help` what to do before the next try.
+ */
+async function prepare(talk, words, project) {
+  const npx = findProgram("npx");
+  if (!npx) return { ok: false, problem: "the tools did not start on this computer: there is no npx.", help: "It comes with Node.js, so install that again." };
+  talk.say("Getting the tools for your AI. On slow Wi-Fi this takes a minute.");
+  const { npm_config_allow_git: _, ...env } = process.env; // The npx that started this command gives its permission to each npx in it. An AI has no such help.
+  const folder = trialFolder(project), { ok, text } = await runProgram(npx, [...words, "help"], { cwd: folder || homedir(), env, timeout: 120_000 });
+  if (folder) rmSync(folder, { recursive: true, force: true });
+  if (ok) return { ok };
+  const engines = /^npm (?:error|ERR!) EBADDEVENGINES (Invalid .* does not match .*)$/m.exec(text)?.[1];
+  if (engines) return { ok, problem: `npm starts no tools in this project. The reason is "devEngines" in its file package.json: ${plain(engines)}.`, help: 'Write "onFail": "warn" in that part of the file, and push it to your main branch.' };
+  // The first line of npm with a sentence. The lines before it have only codes. Without internet, npm can say nothing at all.
+  const why = /^npm (?:error|ERR!) (?!(?:code|errno|syscall|address|port|path|A complete log)\b|\s)(?:network )?(.*)/m.exec(text)?.[1];
+  return { ok, problem: `the tools did not start on this computer${why ? `: ${plain(why)}` : ""}.`, help: "Check your internet connection." };
+}
+const plain = (text) => text.replace(/[\p{Cc}\p{Cf}]/gu, "").slice(0, 200);
 
 const TRIAL = "runthrough-new";
 /**
@@ -167,7 +186,7 @@ const TRIAL = "runthrough-new";
 async function removeOwnEntry(talk, { name, program }, path, address) {
   const { text } = await runProgram(program, ["mcp", "get", "runthrough"], { cwd: path, timeout: 30_000 });
   if (!/^\s*Scope: Local/m.test(text) || text.split(/\s+/).includes(address)) return;
-  const { remove } = AIS.claude, isYes = await talk.agree(`${name} also has an entry of your own for this project, with a different version. It comes first, so you would not get the version of the team. Remove your own entry?`);
+  const { remove } = AIS.claude, isYes = await talk.agree(`${name} also has an entry of your own for this project, and it comes first. It keeps its version, so you would not get a new version of the team. Remove your own entry?`);
   if (isYes && (await runProgram(program, remove, { cwd: path })).ok) talk.say("✓ Your own entry is gone, and the one of the team counts");
   else talk.say(`Your own entry is still there. To remove it, run this in ${path}: ${AIS.claude.program} ${remove.join(" ")}`);
 }
@@ -188,17 +207,17 @@ async function connect(talk, { ai, name, program }, { path, isNew }) {
     const address = ai === "claude" ? files.addresses[0] : files.addresses.at(-1);
     const isOld = files.old.includes(ai), [npx, ...rest] = startWords(address).filter((word) => !isOld || word !== ALLOW);
     const isSafe = isKnown(address), isTooNew = needsNewerNpm(address); // Nothing of a teammate runs before the person agrees in the AI.
-    const { ok = false, why } = isSafe && !isTooNew ? await prepare(talk, rest) : {};
+    const { ok = false, problem, help } = isSafe && !isTooNew ? await prepare(talk, rest, path) : {};
     talk.say(`${ok ? "✓ " : ""}${name} connects through the team's repository, with this command:\n  ${[npx, ...rest].join(" ")}\n  At the first start, it asks if you trust the folder and what it starts.`);
-    if (!isSafe) talk.say(`  The project names this version, and this command has not run it. If you do not know who chose it, ask your team before you say yes in ${name}.\n  The first start gets it from GitHub, which can be slow. If the tools are not there, start ${name} again.`);
+    if (!isSafe) talk.say(`  The project names this version, and this command has not run it. If you do not know who chose it, ask your team before you say yes in ${name}.${isOld || isTooNew ? "" : `\n  The first start gets it from GitHub, which can be slow. If the tools are not there, start ${name} again.`}`);
     if (ai === "claude" && !isNew) {
       if (ok) await removeOwnEntry(talk, { name, program }, path, address);
       else if (!isSafe) talk.say(`  If you joined before the project had this file, your own entry comes first and keeps its old version. This removes it, in the folder ${path}:\n  ${AIS.claude.program} ${remove.join(" ")}`);
     }
-    if (isOld) talk.say(`! This command is old. npm 12 does not start it, and shows the error EALLOWGIT.\n  Your team can have the new one already: go to the main branch, run "git pull", and then the join command again.\n  If this comes again, one person of the team gets the new command ${boardLines(path, "setup")}`);
+    if (isOld) talk.say(`! This command is old${isTooNew ? ", and your npm does not start it" : ". npm 12 does not start it, and shows the error EALLOWGIT"}.\n  Your team can have the new one already: go to the main branch, run "git pull", and then the join command again.\n  If this comes again, one person of the team gets the new command ${boardLines(path, "setup")}`);
     else if (isTooNew) talk.say(`! Your npm does not start this command, because it names a commit. npm 11 and newer can do that.\n  One person of the team writes a release into the files, which each npm starts, ${boardLines(path, "setup")}\n  Or get a newer npm for yourself: npm install -g npm@11`);
-    else if (isSafe && !ok) talk.say(`! But ${notStarted(why)}\n  Check your internet connection, and run the join command again.`);
-    return isSafe && !isTooNew ? ok : !isOld && !isTooNew; // The old command still works with npm 10 and 11.
+    else if (isSafe && !ok) talk.say(`! But ${problem}\n  ${help} Then run the join command again.`);
+    return isSafe && !isTooNew ? ok : !isOld && !isTooNew; // The old command still works with npm 11, and with npm 10 if it names no commit.
   }
   const words = connectWords(ai);
   let how = "";
@@ -221,9 +240,9 @@ async function connect(talk, { ai, name, program }, { path, isNew }) {
       } else talk.say(`Nothing has changed. The old entry of ${name} is still there. To replace it yourself, first run: ${AIS[ai].program} ${remove.join(" ")}\nThen run: ${AIS[ai].program} ${words.join(" ")}`);
     } else if (isThere) { talk.say(`✓ ${name} keeps its entry with the name "runthrough". To see what it starts: ${look}`); return true; }
     if (ok) {
-      const start = await prepare(talk, ownWords().slice(1));
-      talk.say(start.ok ? `✓ ${name} is connected${how}` : `! ${name} has the entry${how}, but ${notStarted(start.why)}\n  Check your internet connection, and run the join command again. You stay in the team, and the copy of the project stays too.`);
-      return start.ok;
+      const { ok, problem, help } = await prepare(talk, ownWords().slice(1), path);
+      talk.say(ok ? `✓ ${name} is connected${how}` : `! ${name} has the entry${how}, but ${problem}\n  ${help} Then run the join command again. You stay in the team, and the copy of the project stays too.`);
+      return ok;
     }
     talk.say(`! ${name} did not take it: ${text.trim().split("\n").at(-1).slice(0, 200)}`);
   }
@@ -349,8 +368,8 @@ export async function setupCommand({ folder = process.cwd(), input, output, own 
       ...first === second ? [`Both start: ${startLine(first)}`] : ["They start different versions:", `- Claude Code: ${startLine(first)}`, `- Codex: ${startLine(second)}`],
       [first, second].every((address) => address.includes("#")) ? `That is one release. It stays the same until somebody runs this command again.${isBehind ? ` ${BEHIND}` : ""}` : "This is not a fixed version. Each teammate gets the newest one.", ""]).join("\n"));
     if (!await (isUpdate ? talk.agree("Write this version into the files?", false) : talk.agree("Write the files?"))) return talk.say("Stopped. Nothing changed.");
-    const start = await prepare(talk, startWords(target).slice(1)); // The AI of each teammate will start exactly this.
-    if (!start.ok) throw new TeamError(`Nothing changed, because ${notStarted(start.why)}\nCheck your internet connection, and run the same command again.`);
+    const { ok, problem, help } = await prepare(talk, startWords(target).slice(1), here.top); // The AI of each teammate will start exactly this.
+    if (!ok) throw new TeamError(`Nothing changed, because ${problem}\n${help} Then run the same command again.`);
     const changed = writeProjectFiles(here.top, target, { isUpdate });
     const { hint, lines, push } = await wayToMain(here.top);
     talk.say(`✓ Written: ${changed.join(" and ")}\n\nLook at the files.${hint} Then send them to your team's main branch ${linesIn(here.top, ...lines, `git add ${changed.join(" ")}`, `git commit -m "${isUpdate ? "Update" : "Connect"} Runthrough" -- ${changed.join(" ")}`, push)}${isUpdate ? "\n\nAfter that, each person finishes the task of now, goes to the main branch, runs \"git pull\" and then the join command again, as on the first day. Then they start their AI again, and say yes to the new command." : invite}`);
