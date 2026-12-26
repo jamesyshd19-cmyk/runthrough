@@ -899,6 +899,59 @@ for (const editFirst of [false, true]) {
   });
 }
 
+async function watchSavedRun(a, plan, runId) {
+  await a.evaluate(`addEventListener("storage", event => {
+    if (event.key !== ${JSON.stringify("runthrough:plan:" + plan.id)} || !event.newValue) return;
+    const { runs, deletedRuns } = JSON.parse(event.newValue);
+    if (runs.some(run => run.id === ${JSON.stringify(runId)})) window.sawSave = true;
+    if (deletedRuns.includes(${JSON.stringify(runId)})) window.sawDeletion = true;
+  })`);
+}
+
+scenario("confirming a deletion still removes the same result if another tab saved it during the question", async open => {
+  const { a, b, plan, runId } = await pausedPair(open, { stayPaused: true });
+  const [kept] = await keepAfterFailedSave(a, "Same graph");
+  await watchSavedRun(a, plan, runId);
+  await a.click('.parts a[href="#practice"]');
+  await a.click(/^Delete the run from /);
+  await a.wait(/^Delete the run$/);
+  await b.save("Same graph");
+  await until(() => a.evaluate("window.sawSave"), "The result did not arrive during the question");
+  const saved = await stored(a, plan.id);
+  assert.deepEqual(saved.runs.map(run => run.id), [runId]);
+  assert.deepEqual(resultContent(saved.runs[0]), resultContent(kept));
+  await a.send("Page.bringToFront");
+  await a.click(/^Delete the run$/);
+  await until(async () => !await a.visible("#ask-dialog"), "The question stayed open");
+  await until(async () => await a.text("#message-text") === "Run deleted.", "The deletion was not confirmed");
+  assert.deepEqual((await stored(a, plan.id)).runs, []);
+});
+
+scenario("deleting the only saved copy after both tabs kept the run clears both plans", async open => {
+  const { a, b, plan } = await pausedPair(open, { stayPaused: true });
+  const [first] = await keepAfterFailedSave(a, "Same graph");
+  const [second] = await keepAfterFailedSave(b, "Same graph");
+  assert.notEqual(first.id, second.id);
+  assert.deepEqual(resultContent(first), resultContent(second));
+  await a.start();
+  await watchSavedRun(a, plan, second.id);
+  await b.send("Page.bringToFront");
+  await b.fill("#name", "Newer plan");
+  await until(() => a.evaluate("window.sawSave"), "The saved copy did not arrive");
+  await b.click('.parts a[href="#practice"]');
+  await b.click(/^Delete the run from /);
+  await b.click(/^Delete the run$/);
+  await until(() => a.evaluate("window.sawDeletion"), "The deletion did not arrive");
+  await a.send("Page.bringToFront");
+  await stopWithoutSaving(a);
+  const id = await a.evaluate('localStorage.getItem("runthrough:last")');
+  assert.notEqual(id, plan.id);
+  const original = await stored(a, plan.id);
+  const separate = await stored(a, id);
+  assert.deepEqual([original.name, original.runs], ["Newer plan", []]);
+  assert.deepEqual([separate.name, separate.runs], [plan.name, []]);
+});
+
 async function deleteIdenticalCopy(open, { reload, blocked = false }) {
   const { a, b, plan, runId } = await pausedPair(open, { stayPaused: true });
   const [kept] = await keepAfterFailedSave(a, "Same graph");
@@ -906,12 +959,7 @@ async function deleteIdenticalCopy(open, { reload, blocked = false }) {
   assert.notEqual(kept.id, runId);
   assert.deepEqual((await stored(b, plan.id)).runs, []);
   await a.start(); // The practising tab defers drawing the saved result.
-  await a.evaluate(`addEventListener("storage", event => {
-    if (event.key !== ${JSON.stringify("runthrough:plan:" + plan.id)} || !event.newValue) return;
-    const { runs, deletedRuns } = JSON.parse(event.newValue);
-    if (runs.some(run => run.id === ${JSON.stringify(runId)})) window.sawSave = true;
-    if (deletedRuns.includes(${JSON.stringify(runId)})) window.sawDeletion = true;
-  })`);
+  await watchSavedRun(a, plan, runId);
   const restore = blocked ? await blockReads(a, "plan") : null;
   if (reload && !blocked) await failNextPlanSave(a);
   await b.save("Same graph");

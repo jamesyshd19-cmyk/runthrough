@@ -18,6 +18,7 @@ import {
   formatTime,
   isUntouched,
   keepRuns,
+  matchDeletedCopies,
   mergePlans,
   mergeRuns,
   normalizePlan,
@@ -702,6 +703,24 @@ test("deleting a kept result remembers the rehearsal without deleting a differen
     assert.equal(duplicatePlan(merged).deletedCopies, undefined);
     assert.equal(normalizePlan({ ...merged, deletedRuns: [] }).deletedCopies, undefined);
   }
+});
+
+test("only a confirmed deletion of the same kept result retires a local copy", () => {
+  const result = { ...runAt("saved", 3), keptFrom: "first" };
+  const local = copyWith([
+    { ...result, id: "mine" },
+    { ...result, id: "different", note: "Other" },
+    runAt("another", 3),
+  ]);
+  const before = copyWith([result]);
+  const dropped = copyWith([], ["saved"]);
+  assert.equal(matchDeletedCopies(dropped, before, local), dropped); // Automatic deduplication.
+  const deleted = deleteRun(before, "saved");
+  assert.equal(matchDeletedCopies(deleted, copyWith([]), local), deleted); // No matching evidence.
+  const after = matchDeletedCopies(deleted, before, local);
+  assert.deepEqual(after.deletedRuns, ["saved", "mine"]);
+  assert.deepEqual(after.deletedCopies, { saved: "first" });
+  assert.deepEqual(idsOf(mergeRuns(after, local)), ["another", "different"]);
 });
 
 test("mergeRuns removes a run that either copy deleted", () => {

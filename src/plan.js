@@ -358,14 +358,29 @@ function deletedCopies(ids, ...sources) {
   return pairs.length ? { deletedCopies: Object.fromEntries(pairs) } : {};
 }
 
-/** Remembers the id too. Without it, another tab that still has the run would bring it back. */
-export function deleteRun(plan, runId) {
-  const runs = plan.runs.filter((run) => run.id !== runId);
-  if (runs.length === plan.runs.length) return plan;
+/** Remembers the IDs too. Without them, another tab that still has the runs would bring them back. */
+function recordDeletions(plan, ids, from) {
+  if (!ids.length) return plan;
   const { deletedCopies: previous, ...rest } = plan;
-  const deletedRuns = [...plan.deletedRuns, runId].slice(-LIMITS.deletedRuns);
-  const from = plan.runs.find(run => run.id === runId).keptFrom;
-  return { ...rest, runs, deletedRuns, ...deletedCopies(deletedRuns, previous, { [runId]: from }) };
+  const runs = plan.runs.filter(run => !ids.includes(run.id));
+  const deletedRuns = [...plan.deletedRuns, ...ids].slice(-LIMITS.deletedRuns);
+  return { ...rest, runs, deletedRuns, ...deletedCopies(deletedRuns, previous, from) };
+}
+
+export function deleteRun(plan, runId) {
+  const run = plan.runs.find(item => item.id === runId);
+  return run ? recordDeletions(plan, [runId], { [runId]: run.keptFrom }) : plan;
+}
+
+/** Both tabs may have kept the same result under different IDs. An ID alone cannot prove the notes match. */
+export function matchDeletedCopies(plan, before, local) {
+  const removed = before.runs.filter(run => run.keptFrom && plan.deletedRuns.includes(run.id)
+    && plan.deletedCopies?.[run.id] === run.keptFrom);
+  if (!removed.length) return plan;
+  const copies = local.runs.filter(copy => copy.keptFrom && !plan.deletedRuns.includes(copy.id)
+    && removed.some(run => sameResult(copy, run)));
+  // The explicit deletion already names the rehearsal. The other IDs are duplicates only.
+  return recordDeletions(plan, copies.map(copy => copy.id));
 }
 
 /** Joins the deleted ids of two copies. */

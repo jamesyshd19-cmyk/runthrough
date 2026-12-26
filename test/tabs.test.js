@@ -417,6 +417,42 @@ for (const action of ["Stop", "Finish", "reload"]) {
   });
 }
 
+for (const action of ["idle", "Stop", "Finish"]) {
+  test(`deleting one of two identical kept results stays effective at ${action}`, async () => {
+    for (const first of [true, false]) for (const blocked of [false, true]) {
+      for (const change of [{}, { note: "Different" }, { seconds: 61 }]) {
+        const { all, result, restore } = await keepWithoutStorage();
+        const [a, b] = all.tabs;
+        const at = new Date(Date.parse(result.at) + (first ? 100 : -100)).toISOString();
+        run(b, ({ keepFinishedRun }) => keepFinishedRun({ ...result, at, ...change }));
+        const id = b.state.app.plan.runs[0].id;
+        if (action !== "idle") run(a, ({ beginRun }) => beginRun());
+        const read = blocked ? blockPlanRead(a, all.id) : null;
+        edit(b, plan => { plan.name = "New name"; });
+        wait(100);
+        replace(b, plan => deleteRun(plan, id));
+        wait(100);
+        if (!blocked && action === "idle" && !Object.keys(change).length) {
+          assert.equal(a.state.planForRun().unsaved, false, "The other tab already saved the deletion");
+        }
+        if (read) read();
+        restore();
+        if (action === "Finish") assert.equal(run(a, ({ saveFinishedRun }) => saveFinishedRun(practice("second"))), "");
+        a.state.app.running = false;
+        run(a, ({ catchUp }) => catchUp());
+        wait(100);
+        const active = a.state.app.plan.id;
+        const saved = id => JSON.parse(all.browser.saved.get(planKey(id)));
+        const local = Object.keys(change).length ? ["first"] : [];
+        const note = run => run.note;
+        const context = JSON.stringify({ first, blocked, change });
+        if (active !== all.id) assert.deepEqual(saved(all.id).runs, [], context);
+        assert.deepEqual(saved(active).runs.map(note), action === "Finish" ? [...local, "second"] : local, context);
+      }
+    }
+  });
+}
+
 test("a duplicate never clears the warning for a separate edit or a real deletion", async () => {
   for (const action of ["rename", "delete", "different notes"]) {
     const { all, result, restore } = await keepWithoutStorage();

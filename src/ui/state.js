@@ -1,6 +1,6 @@
 // The plan on the screen, and the only code that changes which plan that is.
 // It saves, keeps one Undo, and stays in step with other tabs.
-import { addRun, changedParts, createPlan, fingerprint, markEdits, mergePlans, mergeRuns, sameResult, stampEdits, takeParts } from "../plan.js";
+import { addRun, changedParts, createPlan, fingerprint, markEdits, matchDeletedCopies, mergePlans, mergeRuns, sameResult, stampEdits, takeParts } from "../plan.js";
 import { demoIds, demoKey, lastKey, noteDeletedPlan, openCopy, openPlan, planKey, readCopy, removePlan, savePlan, startPlan, tabKey, writeDemoIds } from "../storage.js";
 import { $, ask, focusFirst, keepFocus, project } from "./dom.js";
 
@@ -173,7 +173,7 @@ function rememberOther(other) {
   if (!other) return;
   // The next event can delete the original. Match it now, before only its ID remains.
   // Keep unrelated runs out of the waiting copy in case the whole plan was deleted.
-  const matches = known.runs.filter(copy => copy.keptFrom && other.runs.some(run => sameResult(copy, run)));
+  const matches = known.runs.filter(copy => copy.keptFrom && other.runs.some(run => !run.keptFrom && sameResult(copy, run)));
   const incoming = matches.length ? mergeRuns(other, { ...other, runs: matches }) : other;
   pendingOther = pendingOther ? mergePlans(pendingOther, incoming) : incoming;
 }
@@ -645,8 +645,11 @@ export function listenForOtherTabs() {
       return;
     }
     // During a run, the screen waits until it ends. But an edit that got lost goes back at once.
-    if (app.running) sync(readOther(event.newValue));
-    else showOtherTab(readOther(event.newValue));
+    const saved = readOther(event.newValue);
+    const before = saved?.deletedCopies && event.oldValue && readOther(event.oldValue);
+    const other = before ? matchDeletedCopies(saved, before, known) : saved;
+    if (app.running) sync(other);
+    else showOtherTab(other);
   });
   window.addEventListener("beforeunload", (event) => {
     if (mayLoseEdits()) event.preventDefault();

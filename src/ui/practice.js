@@ -1,8 +1,8 @@
 // The Practice part: planned times against actual times, and every run so far.
-import { MIN_STEP_PRACTICE, comparedRuns, deleteRun, formatTime, stepTimes, totalSeconds, useActualTimes, versionsFor } from "../plan.js";
+import { MIN_STEP_PRACTICE, comparedRuns, deleteRun, formatTime, sameResult, stepTimes, totalSeconds, useActualTimes, versionsFor } from "../plan.js";
 import { MIN_BACKUP_SECONDS, isFullRun } from "../readiness.js";
 import { $, ask, make, makeButton } from "./dom.js";
-import { app, onDraw, replacePlan, replaceWithUndo } from "./state.js";
+import { app, onDraw, replacePlan, replaceWithUndo, say } from "./state.js";
 import { paint } from "./people.js";
 
 const OUTCOME_TEXT = { worked: "The live demo worked", broke: "It broke, backup used", drill: "Backup practice" };
@@ -182,14 +182,18 @@ function drawRun(run, old, open) {
 }
 
 async function askToDelete(run, when) {
+  const planId = app.plan.id;
   const sure = await ask({
     title: "Delete this run?",
     text: `${formatTime(run.seconds)}, ${when}. You cannot undo this.`,
     yes: "Delete the run",
     no: "Keep it",
   });
-  if (!sure) return;
-  replacePlan(deleteRun(app.plan, run.id), "Run deleted.");
+  if (!sure || app.plan.id !== planId) return;
+  // An identical saved result can replace the copy while this question is open.
+  const current = app.plan.runs.find(item => sameResult(item, run));
+  if (current) replacePlan(deleteRun(app.plan, current.id), "Run deleted.");
+  else say("This run is no longer in the plan.");
   $(runsHeading()).focus();
 }
 
