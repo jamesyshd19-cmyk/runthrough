@@ -8,6 +8,7 @@ import { hasNoKeys, sendLink } from "../app/src/phone.js";
 const $ = (id) => document.getElementById(id);
 const LEAD = $("lead").textContent;
 const steps = [...document.querySelectorAll(".step")];
+const STATUSES = ["copy-status", "say-status", "open-status", "send-status"];
 const heading = (step) => step.querySelector("h2 button");
 const BLOCKED = "This browser blocked the copy. The text is selected. Copy it with Ctrl+C or ⌘C.";
 const BLOCKED_PHONE = "This browser blocked the copy. Hold your finger on the text and choose Copy.";
@@ -25,8 +26,8 @@ function draw() {
   $("incomplete").hidden = Boolean(repository);
   writeTitle(repository && readRepository(repository).name);
   const example = Object.assign(document.createElement("span"), { className: "whole", textContent: "ana/plant-pal." });
-  $("lead").replaceChildren(...repository ? [LEAD] : ["A good link ends with the owner and the name of a project on GitHub, for example ", example, " Ask your friend to send the link again, or write the name here."]);
-  for (const id of ["copy-status", "say-status", "open-status", "send-status"]) $(id).textContent = "";
+  $("lead").replaceChildren(...repository ? [LEAD] : ["A good link ends with the owner and the name of a project on GitHub, for example ", example, " Ask your teammate to send the link again, or write the name here."]);
+  clearStatuses();
   $("send-link").hidden = true;
   clearProblem();
   writeCommand($("command"), repository ? joinCommand(repository) : "");
@@ -73,7 +74,8 @@ function openStep(now, done = history.state?.done ?? []) {
 function goToStep(now, done) {
   openStep(now, done);
   heading(steps[now]).focus({ preventScroll: true });
-  steps[now].scrollIntoView({ block: "nearest" });
+  // "nearest" goes to the end of a step that is higher than the window, and then its name is above the window.
+  steps[now].scrollIntoView({ block: steps[now].offsetHeight > innerHeight ? "start" : "nearest" });
 }
 
 /** The next thing to do has the dark button. */
@@ -108,24 +110,59 @@ function chooseAi() {
   $("ai-note").textContent = ai?.note ?? "";
 }
 
-/** Copies the text of an element. If the browser does not let it, the text is selected instead. */
+function clearStatuses() {
+  for (const id of STATUSES) $(id).textContent = "";
+}
+
+let latestCopy;
+
+/** All four buttons write to one clipboard. A slow reply can arrive after a different copy. */
 async function copy(source, status, done) {
-  status.textContent = "";
-  const text = source.textContent;
-  const isOld = () => source.textContent !== text; // The link in the address changed while the browser copied.
+  clearStatuses(); // The clipboard has only the newest text.
+  const text = source.textContent, project = location.hash, focus = document.activeElement;
+  const request = { text, status, done, project };
+  latestCopy = request;
+  const changed = () => project !== location.hash || source.textContent !== text;
   try {
     await navigator.clipboard.writeText(text);
-    status.textContent = isOld() ? "The project changed in the meantime. Copy it again." : done;
   } catch {
-    if (isOld()) return;
+    if (request !== latestCopy || changed() || !status.parentElement.getClientRects().length) return;
+    if (focus !== document.activeElement) {
+      status.textContent = "This browser blocked the copy. Try again to select the text.";
+      return false;
+    }
     source.hidden = false;
     getSelection().selectAllChildren(source);
     status.textContent = hasNoKeys ? BLOCKED_PHONE : BLOCKED;
+    // The person needs both the text and these words, which are under it.
+    if (source.getBoundingClientRect().top < 0 || status.getBoundingClientRect().bottom > innerHeight) status.scrollIntoView({ block: "end" });
+    return false;
   }
+  if (request !== latestCopy) {
+    // An earlier write may have replaced the text we just told the person to paste.
+    const current = latestCopy;
+    if (current.project === location.hash && current.text !== text && current.status.textContent === current.done) {
+      current.status.textContent = "The clipboard may have changed. Copy this text again before you paste it.";
+      if (current.status === $("copy-status")) highlight($("copy"));
+    }
+    return;
+  }
+  if (changed()) {
+    status.textContent = "The project changed in the meantime. Copy it again.";
+    return false;
+  }
+  status.textContent = done;
+  if (focus === document.activeElement) status.scrollIntoView({ block: "nearest" });
+  return true;
 }
 
-const send = () => sendLink("Join your team · Runthrough", $("send-link").textContent, () =>
-  copy($("send-link"), $("send-status"), "Copied. Send it to yourself, for example in an email."));
+function send() {
+  const link = $("send-link"), address = link.textContent, previous = latestCopy;
+  return sendLink("Join your team · Runthrough", address, () => {
+    if (previous === latestCopy && link.textContent === address && !$("phone").hidden)
+      return copy(link, $("send-status"), "Copied. Send it to yourself, for example in an email.");
+  });
+}
 
 steps.forEach((step, i) => {
   heading(step).addEventListener("click", () => goToStep(i));
@@ -134,8 +171,8 @@ steps.forEach((step, i) => {
 const nextOf = (id) => $(id).parentElement.querySelector(".onward");
 $("accept").addEventListener("click", () => highlight(nextOf("accept")));
 $("copy").addEventListener("click", async () => {
-  await copy($("command"), $("copy-status"), "Copied. Now paste it in the terminal.");
-  highlight(nextOf("copy"));
+  const isCopied = await copy($("command"), $("copy-status"), "Copied. Now paste it in the terminal.");
+  if (isCopied !== undefined) highlight(isCopied ? nextOf("copy") : $("copy"));
 });
 $("copy-say").addEventListener("click", () => copy($("say"), $("say-status"), "Copied. Now paste it to your AI."));
 $("copy-open").addEventListener("click", () => copy($("open-command"), $("open-status"), "Copied. Now paste it in the terminal."));

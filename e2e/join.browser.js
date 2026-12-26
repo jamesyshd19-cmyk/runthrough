@@ -51,13 +51,14 @@ page("the link of an invitation shows the project, the question of trust and the
   const p = await visit(open, link.hash);
   await title(p, "Join plant-pal.v2");
   assert.match(await p.text("#lead"), /your own AI/);
-  assert.match(await text(p, ".step:nth-child(2)"), /Your AI.*Get Claude Code.*Your AI must work in the files on your computer.*no AI of its own/s);
+  assert.match(await text(p, ".step:nth-child(2)"), /Your AI.*Get Claude Code.*edit files on your computer.*may also need GitHub CLI.*no AI of its own/s);
   assert.equal(await p.text("#invited"), "Owner: ana");
   assert.match(await p.text("#care"), /Do you know who sent this link\?.*Continue only if you do.*Its files can tell your AI what to do, or start programs on your computer.*github\.com\/ana\/plant-pal\.v2/s);
   const links = await p.evaluate('["project", "accept"].map((id) => document.getElementById(id)).map(({ href, target, rel }) => [href, target, rel])');
   assert.deepEqual(links, [["https://github.com/ana/plant-pal.v2", "_blank", "noopener"], ["https://github.com/ana/plant-pal.v2/invitations", "_blank", "noopener"]]);
   assert.deepEqual(await p.evaluate('[...document.querySelectorAll("#steps h2")].map((title) => title.textContent)'), ["Step 1 Accept on GitHub", "Step 2 Get three programs", "Step 3 Run one command", "Step 4 Ask for your task"]);
   assert.deepEqual(await isOpen(p), [1]);
+  assert.match(await p.text(".step:nth-child(1) .card"), /This link gives no access.*owner.*adds you on GitHub.*accept the invitation there.*push to the project already\? Choose I have access/s);
   await goTo(p, 3);
   assert.equal(await p.text("#command"), joinCommand("ana/plant-pal.v2"));
   assert.match(await p.text(".step:nth-child(3) .card"), /copies the project to your computer, and lets your AI work in it/); // This part of the warning is open, next to the command.
@@ -134,6 +135,53 @@ page("one button copies the command, and a blocked copy selects it", async (open
   await p.click("#copy-open");
   await see(p, "#open-status", /^Copied\. Now paste it in the terminal\.$/);
   assert.equal(await p.evaluate("window.copied"), folderCommand("open", "ana/plant-pal"));
+  await p.click("#copy-say"); // The clipboard has only the newest text, so only one place says "Copied".
+  await see(p, "#say-status", /^Copied/);
+  assert.deepEqual([await text(p, "#copy-status"), await text(p, "#open-status")], ["", ""]);
+});
+
+const resize = (p, width, height) => p.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+const jump = (p) => p.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] }); // No smooth scroll, so the place is final.
+const largeText = (p) => p.evaluate('document.documentElement.style.fontSize = "200%"; undefined');
+const isInWindow = (p, selector) => p.evaluate(`(({ top, bottom }) => top >= -1 && bottom <= innerHeight + 1)(document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect())`);
+
+page("the name of each step that opens is in the window, also in a small window and with large text", async (open) => {
+  for (const [width, height, isLarge] of [[320, 256], [320, 568], [768, 800, true]]) {
+    const p = await visit(open, "#ana/plant-pal");
+    await resize(p, width, height);
+    await jump(p);
+    if (isLarge) await largeText(p);
+    for (const step of [2, 3, 4]) {
+      await p.evaluate(`document.querySelector(".step:nth-child(${step - 1}) .onward").scrollIntoView({ block: "end" })`); // As a person who presses it.
+      await p.click(`.step:nth-child(${step - 1}) .onward`);
+      assert.deepEqual(await isOpen(p), [step]);
+      assert.ok(await isInWindow(p, `.step:nth-child(${step}) h2`), `Step ${step} at ${width} to ${height}`);
+    }
+  }
+});
+
+page("after a blocked copy, the text and the reason are in the window, and the same button is still the next one", async (open) => {
+  const p = await visit(open, "#ana/plant-pal", { init: () => {
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: async (words) => { if (!window.allowed) throw Error("Blocked"); window.copied = words; } } });
+  } });
+  await resize(p, 320, 400);
+  await jump(p);
+  await goTo(p, 3);
+  const main = () => p.evaluate('[...document.querySelectorAll(".step:nth-child(3) .act .button:not(.plain)")].map((button) => button.innerText)');
+  const press = async () => {
+    await p.evaluate('document.querySelector("#copy").scrollIntoView({ block: "start" })');
+    await p.click("#copy");
+  };
+  await press();
+  await see(p, "#copy-status", /blocked the copy/);
+  assert.deepEqual([await isInWindow(p, "#command"), await isInWindow(p, "#copy-status")], [true, true]);
+  assert.deepEqual(await main(), ["Copy the command"]);
+  await p.evaluate("window.allowed = true; undefined"); // The person allows it and tries again.
+  await press();
+  await see(p, "#copy-status", /^Copied/);
+  assert.equal(await isInWindow(p, "#copy-status"), true);
+  assert.equal(await p.evaluate("window.copied"), joinCommand("ana/plant-pal"));
+  await until(async () => (await main()).join() === "I am in the team", "The next button is not the main one");
 });
 
 /** The text of an element, one piece for each line on the screen. */
@@ -252,6 +300,30 @@ page("no width scrolls to the side, and each control is easy to press", async (o
   }
 });
 
+page("large text cuts no button and breaks no word of a program or a step", async (open) => {
+  const p = await visit(open, "#ana/plant-pal");
+  await largeText(p);
+  for (const width of [390, 768]) {
+    await resize(p, width, 844);
+    for (const step of [1, 2, 3, 4]) {
+      await goTo(p, step);
+      const cut = await p.evaluate(`[...document.querySelectorAll(".step button, .step .button, .step select, .programs a, .programs code")].filter((part) => part.checkVisibility()
+        && (part.getBoundingClientRect().right > part.closest(".card, .step").getBoundingClientRect().right + 1 || part.scrollWidth > part.clientWidth + 1 && part.clientWidth)).map((part) => part.outerHTML.slice(0, 80))`);
+      assert.deepEqual(cut, [], `Step ${step} at ${width}`);
+      if (step === 2) for (const line of await linesOf(p, ".programs a")) assert.match(line, /^(Get|Node\.js|Get Node\.js|\(opens a new tab\))$/);
+    }
+  }
+});
+
+page("the question of trust is above the first button, also with a long name", async (open) => {
+  const p = await visit(open, `#${"a".repeat(39)}/${"plant-pal-".repeat(9)}x`);
+  for (const [width, height] of [[390, 844], [1440, 900]]) {
+    await resize(p, width, height);
+    assert.ok(await p.evaluate('document.querySelector("#care").getBoundingClientRect().bottom <= document.querySelector("#steps").getBoundingClientRect().top'), width);
+    if (width > 1000) assert.ok(await isInWindow(p, "#care"));
+  }
+});
+
 page("the keyboard goes through every step in order, with a visible focus", async (open) => {
   const p = await visit(open, "#ana/plant-pal");
   await p.send("Page.bringToFront");
@@ -329,6 +401,60 @@ page("without JavaScript, the page still says how to join", async (open) => {
   const { outerHTML } = await p.send("DOM.getOuterHTML", { nodeId });
   assert.match(outerHTML, /needs JavaScript/);
   assert.doesNotMatch(outerHTML, /npx/); // The rule of the app cannot look at the name here, so there is no command.
+});
+
+const delayedClipboard = () => {
+  window.writes = [];
+  Object.defineProperty(navigator, "clipboard", { value: { writeText: (words) => new Promise((resolve, reject) => {
+    window.writes.push({
+      copy() { window.copied = words; resolve(); },
+      block() { reject(Error("Blocked")); },
+    });
+  }) } });
+};
+
+page("a late failure in step 3 leaves the sentence in step 4 selected", async (open) => {
+  const p = await visit(open, "#ana/plant-pal", { init: delayedClipboard });
+  await goTo(p, 3);
+  await p.click("#copy");
+  await goTo(p, 4);
+  await p.click("#copy-say");
+  await p.evaluate("window.writes[1].block()");
+  await see(p, "#say-status", /selected/);
+  await p.evaluate("window.writes[0].block()");
+  assert.equal(await p.evaluate("getSelection().toString()"), await text(p, "#say"));
+  assert.equal(await text(p, "#copy-status"), "");
+});
+
+for (const change of [false, true]) page("a late failure leaves the successful retry alone" + (change ? " on another project" : ""), async (open) => {
+  const p = await visit(open, "#ana/plant-pal", { init: delayedClipboard });
+  await goTo(p, 3);
+  await p.click("#copy");
+  if (change) {
+    await p.evaluate('location.hash = "#ben/other"');
+    await title(p, "Join other");
+    await goTo(p, 3);
+  }
+  await p.click("#copy");
+  await p.evaluate("window.writes[1].copy()");
+  await see(p, "#copy-status", /^Copied/);
+  await p.evaluate("window.writes[0].block()");
+  assert.match(await text(p, "#copy-status"), /^Copied/);
+  assert.equal(await p.evaluate('document.querySelector("#copy").classList.contains("plain")'), true);
+});
+
+page("a late write cannot leave two different texts marked copied", async (open) => {
+  const p = await visit(open, "#ana/plant-pal", { init: delayedClipboard });
+  await goTo(p, 3);
+  await p.click("#copy");
+  await goTo(p, 4);
+  await p.click("#copy-say");
+  await p.evaluate("window.writes[1].copy()");
+  await see(p, "#say-status", /^Copied/);
+  await p.evaluate("window.writes[0].copy()");
+  assert.equal(await p.evaluate("window.copied"), joinCommand("ana/plant-pal"));
+  assert.match(await text(p, "#say-status"), /Copy this text again/);
+  assert.equal(await text(p, "#copy-status"), "");
 });
 
 page("a copy that ends after the link changed does not count for the new project", async (open) => {
