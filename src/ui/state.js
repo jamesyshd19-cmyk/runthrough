@@ -249,7 +249,7 @@ function sync(other = null, isEdit = false) {
   unsaved = !isSaved && (isTooMuch || !savePlan(storage, known));
   if (!unsaved) {
     // A recovered first save also has to open in a new tab for this project.
-    if (project && (isEdit || unsavedRunEdits)) writeText(storage, lastKey(project), app.plan.id);
+    if (project && (isEdit || unsavedRunEdits || !hadCopy)) writeText(storage, lastKey(project), app.plan.id);
     hadCopy = true;
     unsavedRunEdits = false;
   }
@@ -290,7 +290,8 @@ const rememberInTab = () => writeText(tabStorage, TAB_KEY, app.plan.id); // With
 
 /** Call this before another plan opens. It asks first if this plan could not be saved. */
 export async function readyToLeave() {
-  if (unsaved && !wasDeleted()) save(); // There may be space again.
+  // This is a retry, not a new edit. It must still respect a deletion in another tab.
+  if (unsaved) sync();
   if (!unsaved) return true;
   return await ask({
     title: "Leave this plan? It is not saved",
@@ -379,8 +380,16 @@ export function newPlan() {
 
 export function deletePlan(id, name) {
   const wasOpen = id === app.plan.id;
-  // Undo must also bring back edits that could not be saved.
-  const text = wasOpen && unsaved ? JSON.stringify(known) : readText(storage, planKey(id));
+  // First reconcile edits with the saved copy. Never delete one version using only the other for Undo.
+  if (wasOpen && unsaved) {
+    sync();
+    if (app.plan.id !== id) return; // The new copy and the original both stay.
+    if (unsaved) {
+      say("This browser could not save your changes. The plan was not deleted. Use “Share or save” to keep a file.", { stay: true });
+      return;
+    }
+  }
+  const text = readText(storage, planKey(id));
   if (text === null || !removePlan(storage, id)) {
     say("This browser could not delete the plan.", { stay: true });
     return;

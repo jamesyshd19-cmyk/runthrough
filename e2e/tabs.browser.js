@@ -273,6 +273,52 @@ async function blockReads(page, kind, once = false) {
   return async () => assert.equal(await page.evaluate("window.restoreReads()"), true, "No read was blocked for " + kind);
 }
 
+scenario("a blocked first read before leaving cannot restore a deleted plan", async open => {
+  const tabs = await pair(open);
+  const { a, b, plan } = tabs;
+  await startWithFailedEdit(tabs);
+  await b.click("#plans");
+  await b.click(/^Delete: /);
+  await a.send("Page.bringToFront");
+  await stopWithoutSaving(a);
+  assert.equal(await stored(a, plan.id), null);
+  await a.click("#plans");
+  const restore = await blockReads(a, "plan", true);
+  await a.click("#new-plan");
+  await restore();
+  assert.equal(await stored(b, plan.id), null);
+  await a.click(/^Stay here$/);
+  assert.equal(await a.value("#name"), "Only in the run");
+});
+
+for (const readable of [true, false]) {
+  scenario(`Delete with unsaved changes protects another tab's edits when reads ${readable ? "recover" : "remain blocked"}`, async open => {
+    const tabs = await pair(open);
+    const { a, b, plan } = tabs;
+    await startWithFailedEdit(tabs);
+    await b.fill("#name", "Updated elsewhere");
+    await b.fill("#moment", "Second tab only");
+    const saved = await stored(b, plan.id);
+    await b.go("about:blank");
+    await a.send("Page.bringToFront");
+    const restore = await blockReads(a, "plan");
+    await stopWithoutSaving(a);
+    await restore();
+    await a.click("#plans");
+    const release = readable ? null : await blockReads(a, "plan");
+    await a.click(/^Delete: /);
+    if (release) await release();
+    if (await a.visible("#undo")) await a.click("#undo");
+    assert.deepEqual(await stored(a, plan.id), saved);
+    assert.equal(await a.value("#name"), "Only in the run");
+    if (readable) {
+      const id = await a.evaluate('localStorage.getItem("runthrough:last")');
+      assert.notEqual(id, plan.id);
+      assert.equal((await stored(a, id)).name, "Only in the run");
+    } else assert.equal(await a.evaluate('!dispatchEvent(new Event("beforeunload", { cancelable: true }))'), true);
+  });
+}
+
 scenario("Delete keeps the saved plan if it cannot read a copy for Undo", async open => {
   const { a, b, plan } = await pair(open);
   await a.click("#plans");
