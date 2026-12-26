@@ -22,11 +22,18 @@ describe("with the real npm", { concurrency: 1, skip: !hasNpx && "There is no np
   let real, npm, commit;
 
   const run = ([command, ...args], { folder = ".", input = "" } = {}) => new Promise((resolve) => {
-    const child = spawn(...isWindows && command === "npx" ? ["cmd", ["/c", command, ...args]] : [command, args], { cwd: join(root, folder), env: real, timeout: 90_000 });
-    let text = "";
-    for (const pipe of [child.stdout, child.stderr]) pipe.on("data", (part) => { text += part; });
+    // On Windows, cmd and the outer npx have to outlive setup's own 120 s check, even with a cold npm cache.
+    const timeout = isWindows && command === "npx" && args.includes("setup") ? 180_000 : 90_000;
+    const start = Date.now();
+    const child = spawn(...isWindows && command === "npx" ? ["cmd", ["/c", command, ...args]] : [command, args], { cwd: join(root, folder), env: real, timeout });
+    let text = "", lastOutput = 0, exit;
+    for (const pipe of [child.stdout, child.stderr]) pipe.on("data", (part) => { text += part; lastOutput = Date.now() - start; });
     child.on("error", (error) => resolve({ code: -1, text: error.message }));
-    child.on("close", (code) => resolve({ code, text }));
+    child.on("exit", () => { exit = Date.now() - start; });
+    child.on("close", (code, signal) => {
+      if (code === null || signal) text += `\n${command} stopped. Signal ${signal || "unknown"}. Last output ${lastOutput} ms, exit ${exit} ms, close ${Date.now() - start} ms, limit ${timeout} ms.\n`;
+      resolve({ code, text });
+    });
     child.stdin.end(input);
   });
   /** Starts the tools as an AI does. */
