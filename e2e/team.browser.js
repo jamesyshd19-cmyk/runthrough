@@ -1015,7 +1015,11 @@ scenario("the work changed during a question, so the old answer cannot stop it",
   state.team = start(release(state.team, "T3"), "Chloe", "T3", Date.now());
   await p.evaluate('document.querySelector("#team-check").click()');
   await see(p, "#task-problem", /T3 changed/);
-  await p.click(/^Go on$/);
+  // Look at nothing before the question has closed. A look makes the browser drop the hidden button sooner than it does for a person.
+  await p.evaluate(`new Promise(done => {
+    document.querySelector("#ask-dialog").addEventListener("close", () => setTimeout(done), { once: true });
+    document.querySelector("#ask-other").click();
+  })`);
   await p.wait("#task-review");
   await until(() => p.evaluate('document.activeElement.id === "task-review"'), "The question gave the keyboard back to a hidden button");
   assert.equal(state.posts.length, 0);

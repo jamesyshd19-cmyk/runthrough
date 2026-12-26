@@ -864,7 +864,7 @@ function drawWork(focus = document.activeElement) {
 function keepTaskFocus(from) {
   const dialog = $("task-dialog"), now = document.activeElement;
   const canUse = (item) => item.checkVisibility() && !item.disabled;
-  if (!dialog.open || !dialog.contains(from) || canUse(from) || ![from, dialog, document.body].includes(now)) return;
+  if (!dialog.open || !dialog.contains(from) || canUse(from) || (canUse(now) && ![dialog, document.body].includes(now))) return;
   [$("task-review"), $("task-to"), dialog.querySelector(".close")].find(canUse).focus();
 }
 
