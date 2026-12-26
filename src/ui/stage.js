@@ -426,7 +426,7 @@ function describeRun() {
     outcome: chosenOutcome(),
     seconds: wholeSeconds(times.total),
     steps: app.plan.steps.map((step, index) => ({
-      title: step.title, owner: step.owner, planned: step.seconds, actual: Math.round(times.steps[index] / 1000),
+      title: step.title.trim(), owner: step.owner.trim(), planned: step.seconds, actual: Math.round(times.steps[index] / 1000),
     })),
     note: $("note").value.trim(),
   };

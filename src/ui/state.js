@@ -1,6 +1,6 @@
 // The plan on the screen, and the only code that changes which plan that is.
 // It saves, keeps one Undo, and stays in step with other tabs.
-import { addRun, changedParts, createPlan, fingerprint, markEdits, mergePlans, stampEdits, takeParts } from "../plan.js";
+import { addRun, changedParts, createPlan, fingerprint, markEdits, mergePlans, sameResult, stampEdits, takeParts } from "../plan.js";
 import { demoIds, demoKey, lastKey, noteDeletedPlan, openCopy, openPlan, planKey, readCopy, removePlan, savePlan, startPlan, tabKey, writeDemoIds } from "../storage.js";
 import { $, ask, focusFirst, keepFocus, project } from "./dom.js";
 
@@ -483,14 +483,9 @@ function separateRunEdits(ours, joined) {
 function runConflict(run, stored) {
   const copies = [app.plan, known, stored].filter(Boolean);
   if (copies.some((plan) => plan.deletedRuns.includes(run.id))) return "deleted";
-  for (const plan of copies) {
-    const saved = plan.runs.find((item) => item.id === run.id);
-    if (!saved) continue;
-    // Two identical copies can finish at different times. Only compare what was practised.
-    if (saved.note !== run.note || saved.presenter !== run.presenter || saved.outcome !== run.outcome
-      || saved.seconds !== run.seconds || saved.fingerprint !== fingerprint(app.plan)
-      || JSON.stringify(saved.steps) !== JSON.stringify(run.steps)) return "different";
-  }
+  const result = { ...run, fingerprint: fingerprint(app.plan) };
+  const matches = copies.flatMap(plan => plan.runs.filter(item => item.id === run.id || item.keptFrom === run.id));
+  if (matches.length && !matches.some(item => sameResult(item, result))) return "different";
   return "";
 }
 
@@ -529,9 +524,12 @@ export function saveFinishedRun(run, { another = false } = {}) {
 export function keepFinishedRun(run) {
   undo = null;
   const stored = readStored();
-  const saved = !runConflict(run, stored) && [stored, known, app.plan]
-    .map(plan => plan?.runs.find(item => item.id === run.id)).find(Boolean);
-  const next = addRun(planWithMarks(), saved || { ...run, id: crypto.randomUUID() });
+  const result = { ...run, fingerprint: fingerprint(app.plan) };
+  const conflict = runConflict(run, stored);
+  const saved = !conflict && [stored, known, app.plan]
+    .map(plan => plan?.runs.find(item => sameResult(item, result))).find(Boolean);
+  const local = { ...run, id: crypto.randomUUID(), ...(!conflict && { keptFrom: run.id }) };
+  const next = addRun(planWithMarks(), saved || local);
   known = mergePlans(next, known);
   if (saved && stored && mergePlans(stored, known) === stored && !changedParts(stored, next).length) {
     switchTo(stored, "Another tab saved this run.", { savedBefore: true });

@@ -148,6 +148,7 @@ function cleanPractised({ moment, limitSeconds, backup, stepIds }) {
 function cleanRun(run) {
   return {
     id: run.id,
+    ...(isUsableId(run.keptFrom) && run.keptFrom !== run.id ? { keptFrom: run.keptFrom } : {}),
     at: cleanDate(run.at),
     presenter: cleanText(run.presenter, LIMITS.shortText),
     outcome: run.outcome,
@@ -301,6 +302,21 @@ export function fingerprint(plan) {
 
 // ---------- Practice runs ----------
 
+/** A local fallback has its own ID. Compare results only within the same rehearsal. */
+export function sameResult(one, two) {
+  return (one.keptFrom ?? one.id) === (two.keptFrom ?? two.id)
+    && one.fingerprint === two.fingerprint && one.presenter === two.presenter
+    && one.seconds === two.seconds && one.outcome === two.outcome && one.note === two.note
+    && isEqual(one.steps, two.steps);
+}
+
+// Prefer the original saved result. Between two identical local copies, keep
+// the first by time and ID so the tabs agree regardless of which merged first.
+function distinctResults(runs) {
+  return runs.filter((run, index) => !run.keptFrom || !runs.some((other, i) =>
+    (!other.keptFrom || i < index) && sameResult(run, other)));
+}
+
 /**
  * `practised` is the version the team ran. It differs from `plan` if another tab changed the plan during the run.
  * A run can have an id from when it started. If that id is here already, a copy of the tab saved the same run.
@@ -316,6 +332,7 @@ export function addRun(plan, run, practised = plan) {
     ...run, id, at, fingerprint: fingerprint(practised),
     practised: { moment, limitSeconds, backup: { trigger, action }, stepIds: idsOf(steps) },
   };
+  if (plan.runs.some(item => sameResult(item, saved))) return plan;
   return { ...plan, runs: [...plan.runs, saved].slice(-LIMITS.runs) };
 }
 
@@ -354,9 +371,9 @@ export function mergeRuns(plan, other) {
   // A copy that an older version of the app saved lost what the team practised in a run. Then the other copy gives it back.
   const practised = new Map(other.runs.map((run) => [run.id, run.practised]));
   const ours = plan.runs.map((run) => (run.practised || !practised.get(run.id) ? run : { ...run, practised: practised.get(run.id) }));
-  const runs = [...ours, ...other.runs.filter((run) => !known.has(run.id))]
+  const runs = distinctResults([...ours, ...other.runs.filter((run) => !known.has(run.id))]
     .filter((run) => !deleted.has(run.id))
-    .sort(byTime)
+    .sort(byTime))
     .slice(-LIMITS.runs);
   const deletedRuns = mergeDeleted(plan, other);
 

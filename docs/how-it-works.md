@@ -100,7 +100,7 @@ The tab remembers up to two unconfirmed message numbers, including after a reloa
 }
 ```
 
-A run is `{ id, at, presenter, outcome, seconds, steps: [{ title, owner, planned, actual }], note, fingerprint, practised }`. `practised` is `{ moment, limitSeconds, backup, stepIds }`: with `steps`, it says what the team practised.
+A run is `{ id, at, presenter, outcome, seconds, steps: [{ title, owner, planned, actual }], note, fingerprint, practised }`. A result kept after a failed save can also have `keptFrom`, the ID of the rehearsal it came from. `practised` is `{ moment, limitSeconds, backup, stepIds }`: with `steps`, it says what the team practised.
 
 - `at` and `dueAt` are ISO date strings. An empty `dueAt` means no deadline. All times inside a run are whole seconds.
 - `outcome` is `"worked"` (the live demo worked), `"broke"` (something failed and the team used the backup) or `"drill"` (the team practised the backup on purpose).
@@ -254,7 +254,7 @@ If the tab cannot read a paused run, **Go back** leaves it alone. **Practise wit
 
 Duplicating a tab can give two tabs the same paused rehearsal. Saving the same result twice counts once. If the times, notes or result differ, the app offers **Back to notes** or **Save as another run**. It also asks if someone deleted that run or the browser cannot check the saved runs, even in the original tab. The second choice gives the run a new ID. In browsers with Web Locks, the tabs take turns checking and saving a result. Without a lock, two tabs that save at exactly the same time can miss each other’s change.
 
-If a write fails, the finish form stays open with the notes. You can try again or choose **Keep in this tab**. If you choose **Save as another run** and the browser still cannot read the plan, the result stays in the tab. A result kept in the tab gets a new ID unless the app can see that the same rehearsal already has an identical result. Use **Share or save** to keep a file before you leave. A later update can save the result when storage works again.
+If a write fails, the finish form stays open with the notes. You can try again or choose **Keep in this tab**. If you choose **Save as another run** and the browser still cannot read the plan, the result stays in the tab. A result kept in the tab gets a new ID unless the app can see that the same rehearsal already has an identical result. If another tab saves it later, `keptFrom` lets the app match identical copies. Two different rehearsals with the same times and notes still count twice. Use **Share or save** to keep a file before you leave. A later update can save the result when storage works again.
 
 `plan` is the version the team is practising, with its `marks`, so the page still knows after a reload which edits it has seen. `runId` becomes the `id` of the saved run. `outcome` and `note` are the answers in the finish form. `outcome` is `null` until the user picks one. `savedAt` is an ISO date string; milliseconds also work.
 

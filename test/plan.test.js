@@ -620,6 +620,39 @@ test("mergeRuns gives the same runs in both directions", () => {
   }
 });
 
+test("mergeRuns counts a local result once after reading either copy", () => {
+  const local = normalizePlan(copyWith([{ ...runAt("local", 1), keptFrom: "original" }]));
+  assert.equal(local.runs[0].keptFrom, "original");
+  const original = copyWith([runAt("original", 3)]);
+  const pending = copyWith([{ ...runAt("pending", 2), keptFrom: "original" }]);
+  for (const [other, expected] of [[original, "original"], [pending, "local"]]) {
+    const read = normalizePlan(other);
+    for (const merged of [mergeRuns(local, read), mergeRuns(read, local)]) {
+      assert.deepEqual(idsOf(normalizePlan(merged)), [expected]);
+    }
+  }
+});
+
+test("mergeRuns keeps different notes, different times and separate rehearsals", () => {
+  const local = { ...runAt("local", 1), keptFrom: "original" };
+  const changes = copyWith([
+    { ...local, id: "note", note: "Speak faster" },
+    { ...local, id: "time", seconds: 91 },
+    { ...local, id: "step", steps: [{ ...local.steps[0], actual: 41 }] },
+    runAt("other", 1),
+  ]);
+  const original = copyWith([runAt("original", 1)]);
+  for (const merged of [mergeRuns(original, changes), mergeRuns(changes, original)]) {
+    assert.deepEqual(idsOf(merged), ["note", "original", "other", "step", "time"]);
+  }
+});
+
+test("addRun counts the original only once if its result was kept locally", () => {
+  const plan = addRun(samplePlan(), sampleRun({ id: "local", keptFrom: "r1" }));
+  const read = normalizePlan(plan);
+  assert.equal(addRun(read, sampleRun()), read);
+});
+
 test("mergeRuns removes a run that either copy deleted", () => {
   const withRun = copyWith([runAt("a", 1), runAt("b", 2)]);
   const withoutRun = deleteRun(withRun, "a");

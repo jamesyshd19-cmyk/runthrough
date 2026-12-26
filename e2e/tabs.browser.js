@@ -764,6 +764,47 @@ scenario("an identical finish counts once even if the duplicate cannot write the
   assert.deepEqual(saved.runs, runs);
 });
 
+for (const editFirst of [false, true]) {
+  scenario(`keeping a failed save${editFirst ? " and saving an edit" : ""} before the duplicate finishes counts the same run once`, async open => {
+    const tabs = await pausedPair(open, { stayPaused: true });
+    const { a, b, plan } = tabs;
+    const note = "Same graph";
+    await a.finish();
+    await a.fill("#note", note);
+    await failNextPlanSave(a);
+    await a.click(/^Save this run$/);
+    await a.wait(/^Keep in this tab$/);
+    await a.click(/^Keep in this tab$/);
+    await until(async () => !await a.visible("#stage"), "The kept result stayed in the form");
+    const kept = (await a.download()).plan.runs;
+    assert.deepEqual(kept.map(run => run.note), [note]);
+    assert.deepEqual((await stored(b, plan.id)).runs, []);
+
+    const content = ({ note, presenter, outcome, seconds, steps, fingerprint }) =>
+      ({ note, presenter, outcome, seconds, steps, fingerprint });
+    if (editFirst) {
+      await a.fill("#name", "Edited before the duplicate finished");
+      const saved = await stored(b, plan.id);
+      assert.equal(saved.name, "Edited before the duplicate finished");
+      assert.deepEqual(saved.runs.map(content), kept.map(content));
+    }
+    await b.save(note);
+
+    async function checkOneRun() {
+      await checkRuns(tabs, [note]);
+      for (const page of [a, b]) {
+        assert.equal(await page.evaluate('document.querySelector("#runs").childElementCount'), 1);
+        assert.deepEqual((await page.download()).plan.runs.map(content), kept.map(content));
+      }
+      assert.deepEqual((await stored(a, plan.id)).runs.map(content), kept.map(content));
+    }
+    await checkOneRun();
+    await a.fill("#name", "Edited after both finished");
+    assert.equal((await stored(b, plan.id)).name, "Edited after both finished");
+    await checkOneRun();
+  });
+}
+
 scenario("a matching result from another tab during a failed save still counts once", async open => {
   const tabs = await pausedPair(open, { stayPaused: true });
   const { a, b, plan, runId } = tabs;
