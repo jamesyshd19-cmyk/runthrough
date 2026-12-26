@@ -424,7 +424,7 @@ describe("runthrough setup", () => {
     assert.equal(git(folder, "symbolic-ref", "--short", "refs/remotes/origin/HEAD"), "origin/main");
     const away = await run(folder, ["setup"], ["y"]);
     assert.equal(away.code, 1, away.text);
-    assert.match(away.text, /git fetch origin && git switch --no-overwrite-ignore trunk && git merge --ff-only --no-overwrite-ignore origin\/trunk/);
+    assert.match(away.text, /git fetch origin && git -c checkout\.defaultRemote=origin switch --no-overwrite-ignore trunk && git merge --ff-only --no-overwrite-ignore origin\/trunk/);
     assert.equal(git(folder, "status", "--short"), "");
     git(folder, "switch", "-q", "trunk");
     git(folder, "symbolic-ref", "--delete", "refs/remotes/origin/HEAD");

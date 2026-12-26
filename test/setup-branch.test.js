@@ -29,7 +29,7 @@ test("setup leaves the task branch untouched when the team already has different
   const before = git(folder, "write-tree");
   const { code, text } = await setup();
   assert.equal(code, 1, text);
-  assert.match(text, /git switch --no-overwrite-ignore main/);
+  assert.match(text, /switch --no-overwrite-ignore main/);
   assert.doesNotMatch(text, /git (add|commit|push) |Written:/);
   assert.equal(git(folder, "branch", "--show-current"), "t4-server");
   assert.equal(git(folder, "write-tree"), before);
@@ -66,6 +66,49 @@ test("setup keeps local Codex choices out of a shared commit", async () => {
   assert.equal(readFileSync(path(paths[1]), "utf8"), own);
   assert.equal(existsSync(path(paths[0])), false);
   assert.equal(git(folder, "diff", "--cached", "--name-only"), "");
+});
+
+test("setup checks ignore rules before creating files, but can update tracked files", async () => {
+  const { folder, path, setup } = team("ignored", { ".gitignore": ".codex/\n" });
+  const ignored = await setup();
+  assert.equal(ignored.code, 1, ignored.text);
+  assert.match(ignored.text, /Git ignores/);
+  assert.ok(paths.every((file) => !existsSync(path(file))));
+  mkdirSync(path(".codex"));
+  writeFileSync(path(paths[1]), 'model = "m"\n');
+  git(folder, "add", "-f", "--", paths[1]);
+  git(folder, "commit", "-qm", "Shared config");
+  git(folder, "push", "-q", "origin", "main");
+  const tracked = await setup();
+  assert.equal(tracked.code, 0, tracked.text);
+  assert.match(readFileSync(path(paths[1]), "utf8"), /model = "m"[^]*mcp_servers\.runthrough/);
+});
+
+test("setup will not share a private edit hidden from git status", async () => {
+  const { folder, path, setup } = team("hidden", { ".mcp.json": "{}\n" });
+  git(folder, "update-index", "--assume-unchanged", paths[0]);
+  const local = '{"mcpServers":{"personal":{"command":"local"}}}';
+  writeFileSync(path(paths[0]), local);
+  assert.equal(git(folder, "status", "--short"), "");
+  const hidden = await setup();
+  assert.equal(hidden.code, 1, hidden.text);
+  assert.match(hidden.text, /Git does not check/);
+  assert.equal(readFileSync(path(paths[0]), "utf8"), local);
+  assert.equal(existsSync(path(paths[1])), false);
+});
+
+test("the setup instructions use the team's remote when two remotes have the same branch", async () => {
+  const { folder, hub, setup } = team("remotes");
+  git(folder, "remote", "add", "other", join(root, hub));
+  git(folder, "fetch", "-q", "other");
+  git(folder, "branch", "-m", "task");
+  const { code, text } = await setup();
+  assert.equal(code, 1, text);
+  const update = text.split("\n").find((line) => line.trim().startsWith("git fetch"));
+  assert.match(update, /git fetch origin && git .*switch .*main && git merge /);
+  execSync(update, { env, cwd: join(root, folder), stdio: "pipe", timeout: 30_000 });
+  assert.equal(git(folder, "branch", "--show-current"), "main");
+  assert.equal(git(folder, "config", "branch.main.remote"), "origin");
 });
 
 test("the setup command sends just the two files, even with unrelated staged work", async () => {

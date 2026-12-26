@@ -330,19 +330,27 @@ export async function joinCommand(repositoryText, { folder = process.cwd(), inpu
 /** A switch can fail if setup has already written files that differ on the two branches. Check first, without moving any work. */
 async function checkMain(folder) {
   const git = openRepository(folder), remote = await findRemote(git);
-  const [head, branch, commit, changes] = await Promise.all([
+  const files = [".mcp.json", ".codex/config.toml"];
+  const [head, branch, commit, changes, flags, ignored] = await Promise.all([
     git(["ls-remote", "--symref", remote, "HEAD"]),
     git(["branch", "--show-current"]),
     git(["rev-parse", "--verify", "HEAD"]).catch(() => ""),
-    git(["status", "--porcelain", "--untracked-files=all", "--ignored", "--", ".mcp.json", ".codex/config.toml"]),
+    git(["status", "--porcelain", "--untracked-files=all", "--", ...files]),
+    git(["ls-files", "-v", "--", ...files]),
+    git(["check-ignore", "--", ...files]).catch((error) => {
+      if (error.exit === 1) return ""; // Neither path is ignored.
+      throw error;
+    }),
   ]);
   // A remote can change its default branch. Only plain names go into commands.
   const main = /^ref: refs\/heads\/(\w[\w./-]*)\tHEAD$/m.exec(head)?.[1];
   const tip = /^([a-f0-9]+)\tHEAD$/m.exec(head)?.[1];
   if (!main || !tip) throw new TeamError("Runthrough could not confirm the main branch on GitHub. Nothing changed. Check the default branch and the first commit with your team.");
+  if (ignored) throw new TeamError("Git ignores .mcp.json or .codex/config.toml. Nothing changed. Keep private settings local. Ask your team before changing its ignore rules.");
+  if (/^[a-zS] /m.test(flags)) throw new TeamError("Git does not check all changes in .mcp.json or .codex/config.toml. Nothing changed. Use a clean copy of the project for setup.");
   if (changes) throw new TeamError("You have local changes in .mcp.json or .codex/config.toml. Nothing changed. Check both files with git status. Keep personal settings out of the team commit, then run setup again.");
   if (branch !== main || commit !== tip) {
-    const update = [`git fetch ${remote}`, ...(branch !== main ? [`git switch --no-overwrite-ignore ${main}`] : []), `git merge --ff-only --no-overwrite-ignore ${remote}/${main}`];
+    const update = [`git fetch ${remote}`, ...(branch !== main ? [`git -c checkout.defaultRemote=${remote} switch --no-overwrite-ignore ${main}`] : []), `git merge --ff-only --no-overwrite-ignore ${remote}/${main}`];
     throw new TeamError(`Run setup on an up-to-date copy of ${main}. Nothing changed. Save your work on its own branch first.\nIn the project folder, run:\n  ${update.join(" && ")}\nIf Git stops or you have local commits on ${main}, ask your team for help. Otherwise, go back to the parent folder and run setup again.`);
   }
   return { main, remote };
