@@ -102,6 +102,9 @@ async function check(now = false) {
       $("say-problem-notice")?.remove();
       $("say-problem").hidden = true;
       sent(message.body);
+    } else if (answer.ok && message && answer.missing === message.id) {
+      message.ask = true; // No receipt. Ask on the first deliberate resend, without another round trip.
+      remember($("say-form"), message);
     }
   }
   plan();
@@ -116,7 +119,7 @@ function plan() {
 
 function use(answer) {
   if (answer.ok) {
-    const { confirmed, ...board } = answer; // A receipt belongs to one check. It must not rebuild an unchanged board.
+    const { confirmed, missing, ...board } = answer; // A receipt belongs to one check. It must not rebuild an unchanged board.
     view = { ...board, checkedAt: Date.now() }; // This clock, because "12 s ago" uses it too.
     savedSinceCheck = false;
   }
@@ -222,12 +225,15 @@ async function send(form, problemId, body) {
   if (sending.has(form)) return { ok: false };
   const previous = unanswered.get(form);
   const again = previous && JSON.stringify(previous.body) === JSON.stringify(body);
-  const retry = again && !previous.ask && previous.server && previous.server === view.serverId && previous.me === view.me;
+  const sameServer = again && previous.server && previous.server === view.serverId && previous.me === view.me;
+  const retry = sameServer && !previous.ask;
   if (again && !retry) {
     const yes = await ask({ title: "Send this change again?", text: "Runthrough lost the answer. If this change is already on the board, sending it again can make a second copy.", yes: "Send again", no: "Go back" });
     if (!yes || unanswered.get(form) !== previous || sending.has(form)) return { ok: false };
   }
-  const action = { id: retry ? previous.id : crypto.randomUUID(), server: view.serverId, me: view.me, body, retry: Boolean(retry) };
+  // A lost request can still arrive late. Keep its number unless Git itself gave an uncertain answer.
+  const id = sameServer && !previous.uncertain ? previous.id : crypto.randomUUID();
+  const action = { id, server: view.serverId, me: view.me, body, retry: Boolean(retry) };
   remember(form, action); // Also if the person reloads while a save is still on its way.
   const buttons = form.querySelectorAll("button"), place = document.activeElement;
   buttons.forEach((button) => { button.disabled = true; });
@@ -242,6 +248,7 @@ async function send(form, problemId, body) {
   sending.delete(form);
   if (["NO_REPLY", "MAYBE_SAVED", "UNKNOWN_ACTION"].includes(answer.code)) {
     action.ask = answer.code !== "NO_REPLY";
+    action.uncertain = answer.code === "MAYBE_SAVED";
     remember(form, action);
     asksAgain = true;
   } else remember(form, null);
@@ -1028,7 +1035,10 @@ function connectForms() {
   for (const event of ["input", "change"]) $("say-form").addEventListener(event, () => {
     ["say-text", "say-to"].forEach(saveDraft);
     const action = unanswered.get($("say-form"));
-    if (action) remember($("say-form"), action);
+    if (action) {
+      remember($("say-form"), action);
+      if (!$("say-problem").hidden) setText("say-problem", sameDraft(action.body) ? UNSURE : "Your earlier message may already be saved. This draft has not been sent.");
+    }
   });
   $("task-form").addEventListener("submit", changeTask);
   $("task-all").addEventListener("change", () => {

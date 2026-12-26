@@ -11,9 +11,11 @@ export function pageActions({ limit = 128, now = Date.now } = {}) {
   const serverId = randomUUID(), recent = new Map();
 
   /** Only a successful change can clear a draft. Identical words in the history do not prove who sent them. */
-  function confirmed(id) {
+  function check(id) {
+    if (!ID.test(id)) return {};
     const receipt = recent.get(id);
-    return Boolean(receipt && !receipt.pending && !receipt.error && receipt.until > now());
+    if (!receipt || receipt.until <= now()) return { missing: id };
+    return receipt.pending || receipt.error ? {} : { confirmed: id };
   }
 
   /** The first call gives the team after the change. A repeat gives no team, so the caller reads the latest one. */
@@ -50,5 +52,5 @@ export function pageActions({ limit = 128, now = Date.now } = {}) {
       receipt.until = now() + KEEP_MS;
     }
   }
-  return { run, serverId, confirmed };
+  return { run, serverId, check };
 }

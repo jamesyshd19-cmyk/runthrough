@@ -91,7 +91,7 @@ function serveTeam(folder, project) {
   let session;
   const prepare = () => { (session ??= openSession(folder)).view().catch(() => {}); }; // The page asks again, and then it hears the reason.
   const look = openLook(process.env.NODE_TEST_CONTEXT ? async () => null : isPublic); // A test asks nobody on the internet.
-  const { serverId, run, confirmed } = pageActions();
+  const { serverId, run, check } = pageActions();
   const withLook = (view) => ({ ok: true, ...view, serverId, isPublic: look(view.repository) });
   const allowedActions = ["join", "say", "hand", "release", "reopen", "remove", "due"];
   async function answer(request, response) {
@@ -108,9 +108,9 @@ function serveTeam(folder, project) {
       if (request.method === "GET" && isWork) return send(200, { ok: true, ...await session.work(query.get("task")) });
       if (request.method === "GET") {
         // Look up the receipt first. The board must be at least as new as the change it confirms.
-        const id = request.headers["x-runthrough-check"], saved = confirmed(id);
+        const receipt = check(request.headers["x-runthrough-check"]);
         const board = withLook(await session.view(undefined, { maxAge: query.has("now") ? 0 : 20_000 }));
-        return send(200, saved ? { ...board, confirmed: id } : board);
+        return send(200, { ...board, ...receipt });
       }
       // Another website can make a browser send a simple request to this address, but not with this header.
       if (request.headers["x-runthrough"] !== "1" || !/^application\/json\b/.test(request.headers["content-type"] ?? "")) return send(403, { ok: false, problem: "Only the Runthrough page can do this." });

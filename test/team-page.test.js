@@ -83,6 +83,7 @@ test("a server that does not know the first send never assumes that it failed", 
   assert.equal((await first.get(id)).confirmed, id);
   assert.equal((await first.get(randomUUID())).confirmed, undefined);
   assert.equal((await second.get(id)).confirmed, undefined);
+  assert.equal((await second.get(id)).missing, id);
   // A browser can repeat a request itself. The new server has no record of the old click.
   assert.equal((await second.post(body, id, sender)).code, "UNKNOWN_ACTION");
   // The page can also reload on the new server before a person presses Send again.

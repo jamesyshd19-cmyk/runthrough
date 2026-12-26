@@ -7,17 +7,20 @@ import { TeamError } from "../src/team.js";
 const message = { do: "say", text: "Ready" };
 
 test("a full list keeps the pending save and lets a repeat wait for it", async () => {
-  const { run } = pageActions({ limit: 1 });
+  const { run, check } = pageActions({ limit: 1 });
   const id = randomUUID();
   let end;
   const pending = new Promise(done => { end = done; });
   const once = run({ id }, message, () => pending);
   const again = run({ id }, message, assert.fail);
+  assert.deepEqual(check(id), {});
   await assert.rejects(run({ id: randomUUID() }, message, assert.fail), /busy/);
   end("first");
   assert.equal(await once, "first");
   assert.equal(await again, undefined); // Read the current board.
+  assert.deepEqual(check(id), { confirmed: id });
   assert.equal(await run({ id: randomUUID() }, message, () => "next"), "next");
+  assert.deepEqual(check(id), { missing: id });
   await assert.rejects(run({ id, retry: true }, message, assert.fail), { code: "UNKNOWN_ACTION" });
 });
 

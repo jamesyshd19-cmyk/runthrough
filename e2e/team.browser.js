@@ -42,7 +42,7 @@ function teamServer({ team = null, me = "", merged = [], pushed, empty = false, 
           state.isNow = request.url.endsWith("?now");
           state.checkId = request.headers["x-runthrough-check"];
           await state.holdLook;
-          return send("application/json", JSON.stringify({ ...answer(), confirmed: state.confirmed, serverId: state.serverId }));
+          return send("application/json", JSON.stringify({ ...answer(), confirmed: state.confirmed, missing: state.missing, serverId: state.serverId }));
         }
         let text = "";
         for await (const part of request) text += part;
@@ -696,6 +696,40 @@ scenario("after a restart an uncertain message needs a decision before it goes o
   assert.equal(unknown.state.posts.length, 2);
   assert.notEqual(unknown.state.ids[0], unknown.state.ids[1]);
 }, unknown.serve);
+
+const missed = teamServer({ team: exampleTeam(Date.now()), me: "Ana" });
+scenario("a missing send can be confirmed on the first retry, and its warning belongs to the old draft", async open => {
+  missed.state.serverId = "office";
+  const p = controls(await open(() => {
+    const real = window.fetch;
+    window.fetch = (path, options) => {
+      if (options.method !== "POST" || window.lost) return real(path, options);
+      window.lost = options.headers["X-Runthrough-Action"];
+      return Promise.reject(Error("The request never arrived."));
+    };
+  }));
+  await p.go(p.url);
+  await p.wait("#say-text");
+  await p.fill("#say-to", "Ben");
+  await p.fill("#say-text", "Can you test it?");
+  await p.click(/^Send$/);
+  await see(p, "#say-problem", /may already/);
+  const first = missed.state.missing = await p.evaluate("window.lost");
+  missed.state.team = say(missed.state.team, { from: "Ben", text: "Back online." }, Date.now());
+  await p.click("#team-check");
+  await see(p, "#messages", /Back online/);
+  await p.fill("#say-text", "A different draft.");
+  assert.match(await p.text("#say-problem"), /earlier message/i);
+  await p.fill("#say-text", "Can you test it?");
+  await p.click(/^Send$/);
+  await p.wait("#ask-dialog");
+  assert.equal(missed.state.posts.length, 0);
+  await p.click("#ask-other");
+  await see(p, "#say-status", /^Sent/);
+  assert.equal(missed.state.posts.length, 1);
+  assert.equal(missed.state.posts[0].body.to, "Ben");
+  assert.equal(missed.state.ids[0], first); // A very late first request still belongs to this click.
+}, missed.serve);
 
 const back = teamServer({ team: exampleTeam(Date.now()), me: "Ana" });
 scenario("reconnecting and returning to a stale board check the team without waiting for the timer", async open => {
