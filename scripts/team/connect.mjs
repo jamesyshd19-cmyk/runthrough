@@ -67,7 +67,7 @@ export function readSmall(path) {
  * The places in a TOML file where something can hide: long texts, texts and comments. It reads from left to right, so a quote in a comment starts no text.
  * A text without an end goes to the end of the line or the file. No AI reads such a file, and no search starts again and again.
  */
-const HIDDEN = /"""(?:\\[^]?|(?!""")[^\\])*(?:"{3,5}|$)|'''(?:(?!''')[^])*(?:'{3,5}|$)|"(?:\\.|[^"\\\n])*"?|'[^'\n]*'|#[^\n]*/g;
+const HIDDEN = /"""(?:\\[^]|(?!""")[^\\])*(?:"{3,5}|\\?$)|'''(?:(?!''')[^])*(?:'{3,5}|$)|"(?:\\.|[^"\\\n])*"?|'[^'\n]*'|#[^\n]*/g;
 /** Long texts and the words of comments go away. A name with an escape, such as "\u005f", gets its real letters, in the quotes that we never write. */
 const openToml = (text) => text.replace(HIDDEN, (part) => {
   if (part[0] === "#") return "#";
