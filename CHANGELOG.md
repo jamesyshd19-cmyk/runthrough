@@ -6,9 +6,15 @@ The commands work with npm 12:
 
 - npm 12 gets nothing from GitHub without a permission, so the old command stopped with `EALLOWGIT`. Each command now begins with `npx --allow-git=root -y`. It works with npm 10 and 11 too.
 - An entry of your AI with the old command still counts as Runthrough. When you join again, the join command asks before it replaces the entry of Claude Code, GitHub Copilot CLI or Muse Code. Codex, opencode, Antigravity CLI and Grok Build replace it.
-- If the files of your project have the old command, the join command says so. `setup` writes the new command and keeps the version.
+- If the files of your project have the old command, the join command says so. `setup` writes the new command and the new version in one step.
 - To give everyone [a new version](docs/build-together.md#get-a-new-version), one person runs `setup` again. It shows both versions and asks. Then each person runs the join command again. In Claude Code, it also finds an older entry of your own, which would keep the old version.
 - After “always allow” in Codex, `setup` and the join command still know their entry. Before, they called it a strange one and stopped.
+
+The tools of your AI start with npm 10 too:
+
+- npm 10, which comes with Node.js 22, did not start the entries of the join command and of `setup`, because they had a long number for the version. Now they name a release. With npm 11 or newer, your own entry keeps the long number, because it also starts without internet.
+- The join command says “connected” only after the tools started one time on your computer. If they do not start, it shows the reason of npm.
+- `setup` first looks if GitHub has the release and if it starts. If not, it changes nothing. It does not put an older release into the files.
 
 More AIs with one choice:
 
@@ -39,7 +45,7 @@ Less waiting:
 - The marble run starts in small steps, so the page can answer a click at the same time. A key press in Demo draws only what changed.
 - The marbles are there again after your graphics card had a problem, for example after the computer was asleep. If the card does not come back, one still marble takes their place.
 - A change of a friend brings only this change to your computer. Before, it brought all old versions of the plan again, and a long project became slower and slower.
-- When the join command connects your AI with a fixed version, the tools start from the copy that npm keeps on your computer, also without internet. If your AI uses the files of the project (`setup`), it still asks GitHub first.
+- When the join command connects your AI, the tools start from the copy that npm keeps on your computer, also without internet. This needs npm 11 or newer. If your AI uses the files of the project (`setup`), it still asks GitHub first.
 
 Fewer collisions:
 

@@ -31,7 +31,7 @@ Did you try one? [Tell us how it went](https://github.com/jamesyshd19-cmyk/runth
 5. When a task is ready for you, say: **Do my next Runthrough task.** The sentence is the same for each AI.
 
 The first start downloads Runthrough and can be slow. If it fails, start your AI again.
-If the start line that the join command shows ends in `#` and a long number, it is exactly the version that you ran. Use that line if you do not want a newer version later.
+The start line that the join command shows names one version after a `#`. Use that line if you do not want a newer version later. The lines on this page have no version, so each start gets the newest one.
 
 ## GitHub Copilot in VS Code
 

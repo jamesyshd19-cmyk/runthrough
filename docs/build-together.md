@@ -100,16 +100,19 @@ This is optional. One person runs `npx --allow-git=root -y github:jamesyshd19-cm
 
 After that, each teammate starts their AI in the project. The AI asks if you trust the folder and the server. Look at what it shows, and say yes. Then ask it for the Runthrough team status to see that it is connected. In Claude Code and Codex, `/mcp` shows it too.
 
-The first time, both files name exactly the version of Runthrough that writes them, so everyone uses the same one. It is the long number after `#`. If there is no number, each person gets the newest version. If one file has an entry already, that entry keeps its version, and the other AI gets the same one. If an entry has the old command without `--allow-git=root`, it gets the new one, because npm 12 does not start the old one. To change the version later, see [Get a new version](#get-a-new-version).
+Both files name one release of Runthrough after the `#`, for example `v0.5.0-alpha.1`, so everyone uses the same version. If a file names a different version already, `setup` shows both and asks first. An entry without a `#` stays like that: each person gets the newest version. An entry with the old command, without `--allow-git=root`, gets the new one, because npm 12 does not start the old one. To change the version later, see [Get a new version](#get-a-new-version).
 
 A file like this can start a program on the computer of each teammate. So accept changes to it only from people you trust. On Windows, the join command uses `cmd /c npx`. Try that if `npx` does not start.
 
 ### Get a new version
 
-The page and the app always start the newest version. The tools of an AI keep their version, so that a team does not get a different one in the middle of the work. Change it together:
+The command that opens the page gets the newest version each time. The app and the tools of an AI keep their version, so that a team does not get a different one in the middle of the work. Change them together. First, each person closes the old page, with Ctrl+C in its terminal, and the old app. Then the AIs get the new version:
 
 - **Your project has the two files of `setup`:** one person runs the `setup` command again. It shows both versions, and asks before it changes the files. Push them to your main branch. Then each person finishes the task of now, goes to the main branch and gets the files with `git pull`. After that, run the join command again. It also finds an older entry of your own, which would keep the old version. Then start your AI again, and say yes to the new command.
 - **You used only the join command:** each person runs it again, and says yes if it asks to replace the entry. Then start your AI again.
+
+If you have the app, run [its command](#get-the-app) again too. The new app takes the place of the old one.
+If somebody had version 0.4.0-alpha.1 or older, tell your AI the deadline and the decisions of the team again at the end. That version removes them when it saves something.
 
 ## Plan the work
 
@@ -305,7 +308,7 @@ To remove the plan for the whole team, run `git push origin --delete refs/runthr
 - If you change the work by hand during a squash merge, the board can keep saying that it is not merged. To repair a conflict before a squash, do it on the branch, for example with **Resolve conflicts** on GitHub. Then the board sees it, as long as the branch is still there.
 - Each person does one task at a time.
 - A plan has at most 60 tasks. The board keeps the last 300 messages. An older one goes away, also if somebody did not read it. The last 12 decisions stay, if everyone has [the newest version](#get-a-new-version). An AI sees them at the start of each task.
-- If a teammate has version 0.4.0-alpha.1 or older, the deadline disappears when their Runthrough saves something, and a decision becomes an ordinary message. The words stay. Set the deadline and send the decision again when everyone has [the new version](#get-a-new-version).
+- If a teammate has version 0.4.0-alpha.1 or older, also only in an open page or in the app, the deadline disappears when it saves something, and a decision becomes an ordinary message. The words stay. Set the deadline and send the decision again when everyone has [the new version](#get-a-new-version).
 - You need the internet to build together.
 
 ## Problems
@@ -314,7 +317,8 @@ To remove the plan for the whole team, run `git push origin --delete refs/runthr
 | --- | --- |
 | Your AI does not know Runthrough | Start a new chat. Then run `claude mcp list` or `codex mcp list`. For a different AI, see [its guide](other-ais.md) |
 | The first start takes too long | The first download can be slow. Start your AI again |
-| The command ends after a few seconds and shows nothing | npm could not reach GitHub. Check your internet connection, and run the same command again |
+| The command ends after a few seconds and shows nothing | npm did not get Runthrough from GitHub. Check your internet connection. If the command has a `#`, look at the version after it, or leave out both. Then run it again |
+| `GitFetcher requires an Arborist constructor`, or your AI does not start the tools with Node.js 22 | npm 10, which comes with Node.js 22, cannot start a version that is a long number. Run the join command again. If the long number is in the files of the project, use [`setup`](#connect-the-ai-of-everyone-at-once) again. Both write a release in its place |
 | `git pull` stops because of your changes to `.codex/config.toml` | Codex wrote there which tools you always allow. Run `git stash push .codex/config.toml`, then `git pull`, and then `git stash pop` |
 | `spawn git` and `ENOENT`, or "Git is not installed" | Install [Git](https://git-scm.com), open a new terminal window, and run the command again |
 | `EALLOWGIT`, or "Fetching packages of type git have been disabled" | The command is from an older invitation, and npm 12 does not start it. Write `--allow-git=root` after `npx`, and run it again. If the entry of your AI is old, run the join command again. If the old command is in the files of the project, use [`setup`](#connect-the-ai-of-everyone-at-once) again |
