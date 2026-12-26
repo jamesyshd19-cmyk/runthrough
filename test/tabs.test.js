@@ -453,6 +453,33 @@ for (const action of ["idle", "Stop", "Finish"]) {
   });
 }
 
+test("deleting a kept run while its identical copy is on the way also removes that copy", async () => {
+  for (const close of ["neither", "a", "b"]) for (const change of [{}, { note: "Different" }, { seconds: 61 }]) {
+    const { all, result, restore } = await keepWithoutStorage();
+    const [a, b] = all.tabs;
+    const earlier = a.state.app.plan.runs[0];
+    const at = new Date(Date.parse(result.at) + 100).toISOString();
+    run(b, ({ keepFinishedRun }) => keepFinishedRun({ ...result, at, ...change }));
+    const displayed = b.state.app.plan.runs[0];
+    restore();
+    edit(b, plan => { plan.name = "New name"; });
+    wait(20); // A sees B's save. Its earlier copy wins, but B has not seen it yet.
+    edit(a, plan => { plan.steps[0].owner = "Dee"; });
+    wait(10);
+    const different = Object.keys(change).length > 0;
+    assert.deepEqual(ids(a.state.app.plan.runs), different ? [earlier.id, displayed.id] : [earlier.id]);
+    assert.deepEqual(ids(b.state.app.plan.runs), [displayed.id]);
+    run(b, ({ deleteResult }) => deleteResult(all.id, displayed));
+    if (close === "a") a.isClosed = true;
+    if (close === "b") b.isClosed = true;
+    all.tabs = all.tabs.filter(tab => !tab.isClosed);
+    const saved = settle(all, JSON.stringify({ close, change }));
+    assert.deepEqual(ids(saved.runs), different ? [earlier.id] : []);
+    assert.equal(saved.deletedCopies[displayed.id], result.id);
+    assert.equal(saved.steps[0].owner, "Dee");
+  }
+});
+
 test("a duplicate never clears the warning for a separate edit or a real deletion", async () => {
   for (const action of ["rename", "delete", "different notes"]) {
     const { all, result, restore } = await keepWithoutStorage();

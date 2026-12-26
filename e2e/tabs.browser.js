@@ -934,6 +934,7 @@ async function deleteDuringSave(open, reads) {
   }
   await until(async () => await a.text("#message-text") === "Run deleted.", "The deletion was not confirmed");
   assert.deepEqual((await stored(a, plan.id)).runs, []);
+  await until(async () => await b.evaluate('!document.querySelector("#runs").childElementCount'), "The other tab kept the run");
   await a.go();
   assert.deepEqual((await a.download()).plan.runs, []);
 }

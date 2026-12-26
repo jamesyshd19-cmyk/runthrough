@@ -1,6 +1,6 @@
 // The plan on the screen, and the only code that changes which plan that is.
 // It saves, keeps one Undo, and stays in step with other tabs.
-import { addRun, changedParts, createPlan, deleteRun, fingerprint, markEdits, matchDeletedCopies, mergePlans, mergeRuns, sameResult, stampEdits, takeParts } from "../plan.js";
+import { LIMITS, addRun, changedParts, createPlan, deleteRun, fingerprint, markEdits, matchDeletedCopies, mergePlans, mergeRuns, sameResult, stampEdits, takeParts } from "../plan.js";
 import { demoIds, demoKey, lastKey, noteDeletedPlan, openCopy, openPlan, planKey, readCopy, removePlan, savePlan, startPlan, tabKey, writeDemoIds } from "../storage.js";
 import { $, ask, focusFirst, keepFocus, project } from "./dom.js";
 
@@ -100,6 +100,7 @@ let known = seen;    // Everything that this tab knows. It has more than the scr
 let pendingOther = null; // Edits received before we could check that the plan still exists.
 const mayLoseEdits = () => unsaved || pendingOther !== null;
 const localCopies = new Set(); // IDs given to copies in this tab that we have not written yet.
+const recentCopies = new Map(); // Kept results that a simultaneous save can replace before a deletion arrives.
 
 // ---------- Drawing ----------
 
@@ -168,6 +169,16 @@ function rememberDeletion(id) {
   else pendingDeletions.add(id);
 }
 
+// Keep the evidence in this tab only. A deletion names an ID, but the notes and times must also match.
+function rememberCopies(plan) {
+  for (const run of plan.runs) {
+    if (!run.keptFrom) continue;
+    recentCopies.delete(run.id);
+    recentCopies.set(run.id, run);
+    if (recentCopies.size > LIMITS.runs) recentCopies.delete(recentCopies.keys().next().value);
+  }
+}
+
 /** A late event can be the only copy of an edit. Keep it until a save or a confirmed deletion. */
 function rememberOther(other) {
   if (!other) return;
@@ -181,7 +192,10 @@ function rememberOther(other) {
 function readForMerge({ retry = false } = {}) {
   let copy = openCopy(storage, app.plan.id);
   if (retry && copy.problem === "blocked") copy = openCopy(storage, app.plan.id);
-  if (copy.problem === "missing") pendingOther = null;
+  if (copy.problem === "missing") {
+    pendingOther = null;
+    recentCopies.clear();
+  }
   return copy;
 }
 
@@ -265,6 +279,7 @@ function adopt(copy) {
 
 /** Saves the edits on this screen. Call it after each edit. */
 export function save() {
+  if (app.plan.deletedCopies) rememberCopies(seen);
   const newest = [readStored(), pendingOther].filter(Boolean).reduce(mergePlans, known);
   adopt(stampEdits(app.plan, seen, Date.now(), newest));
   answers = 0;
@@ -436,7 +451,10 @@ export function joinWithUndo(other, text) {
 /** Shows another plan. The plan that was open does not change. */
 export function switchTo(plan, text, { saveNow = false, savedBefore = false, unsavedBefore = false, fresh = false } = {}) {
   if (!undo?.deleted) undo = null; // It belongs to the plan we leave. A deleted plan can still come back.
-  if (plan.id !== app.plan.id) localCopies.clear();
+  if (plan.id !== app.plan.id) {
+    localCopies.clear();
+    recentCopies.clear();
+  }
   unsaved = unsavedBefore;
   unsavedRunEdits = false;
   metOld = false;
@@ -660,14 +678,22 @@ export function listenForOtherTabs() {
     if (event.key !== null && event.key !== planKey(app.plan.id)) return;
     if (event.newValue === null) {
       pendingOther = null;
+      recentCopies.clear();
       if (event.key !== null && event.oldValue !== null) hadCopy = true;
       if (!app.running && hadCopy) say(DELETED, { stay: true });
       return;
     }
     // During a run, the screen waits until it ends. But an edit that got lost goes back at once.
-    const saved = readOther(event.newValue);
-    const before = saved?.deletedCopies && event.oldValue && readOther(event.oldValue);
-    const other = before ? matchDeletedCopies(saved, before, known) : saved;
+    let other = readOther(event.newValue);
+    if (other) {
+      const before = other.deletedCopies && event.oldValue && readOther(event.oldValue);
+      if (before) rememberCopies(before);
+      // Either tab may close just after writing. Match a deletion from either side while we have both results.
+      const evidence = { runs: [...recentCopies.values()] };
+      known = matchDeletedCopies(known, evidence, other);
+      other = matchDeletedCopies(other, evidence, known);
+      rememberCopies(other);
+    }
     if (app.running) sync(other);
     else showOtherTab(other);
   });
