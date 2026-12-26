@@ -10,7 +10,7 @@ import { exampleTeam } from "../team-example.js";
 import { NAME_TAKEN, isAllMerged, list, nobodyStarted, waitsFor } from "../team.js";
 import { connectChoice } from "./connect.js";
 import { $, BLOCKED, ask, commandWords, focusFirst, isLive, keepFocus, make, makeButton, placesNear, project } from "./dom.js";
-import { app, hadSavedCopy, keepDemo, linkedHere, memoryOnly, newPlan, onDraw, otherPlans, readText, readyToLeave, replacePlan, storage, tabStorage, writeText } from "./state.js";
+import { app, keepDemo, linkedHere, memoryOnly, newInThisTab, newPlan, onDraw, otherPlans, readText, readyToLeave, replacePlan, storage, tabStorage, writeText } from "./state.js";
 import { fitFields } from "./grow.js";
 import { CHOOSE, DECISION, editMessage, finishMessage, matchesDraft, messageBody, readMessage, trackMessage, writeMessage } from "./message-draft.js";
 import { marble } from "./marble.js";
@@ -832,8 +832,9 @@ async function saveDue(at) {
 function drawDemoLink() {
   const isDemo = isLive && !["plan", "build"].includes(currentView());
   const isAsking = isDemo && Boolean(view?.team?.tasks.length);
-  const isEmpty = isAsking && !hadSavedCopy() && isUntouched(app.plan);
-  $("demo-other-plans").hidden = !otherPlans || currentView() !== "demo" || hadSavedCopy() || !isUntouched(app.plan);
+  const blank = newInThisTab() && isUntouched(app.plan);
+  const isEmpty = isAsking && blank;
+  $("demo-other-plans").hidden = !otherPlans || currentView() !== "demo" || !blank;
   if (isEmpty) emptyDemo = app.plan.id;
   else if (isAsking && app.plan.id === emptyDemo) keepDemo();
   const isStrange = isAsking && !isEmpty && !linkedHere(app.plan.id);
@@ -854,7 +855,7 @@ export const builtTasks = () => (isLive && view?.team && linkedHere(app.plan.id)
 
 /** Never writes over a demo with words: that one stays in “Your plans”. */
 async function planTeamDemo() {
-  if (hadSavedCopy() || !isUntouched(app.plan)) {
+  if (!newInThisTab() || !isUntouched(app.plan)) {
     if (!await readyToLeave()) return;
     newPlan();
   }
@@ -866,9 +867,10 @@ function fillDemo() {
   const { team } = view;
   const seconds = Math.min(30, Math.floor(app.plan.limitSeconds / team.people.length / 5) * 5); // Also a large team starts within the time.
   const steps = team.people.slice(0, LIMITS.steps).map(({ name }) => createStep({ owner: name, seconds }));
-  keepDemo();
+  const remembered = keepDemo();
   const submission = team.dueAt ? { ...app.plan.submission, dueAt: new Date(team.dueAt).toISOString() } : app.plan.submission;
-  replacePlan({ ...app.plan, name: team.name.slice(0, LIMITS.shortText), moment: team.goal.slice(0, LIMITS.longText), steps, submission }, "The demo is only on this computer. One person writes it, and sends it to the others with “Share or save”.");
+  replacePlan({ ...app.plan, name: team.name.slice(0, LIMITS.shortText), moment: team.goal.slice(0, LIMITS.longText), steps, submission },
+    remembered ? "The demo is only on this computer. One person writes it, and sends it to the others with “Share or save”." : null);
 }
 
 // ---------- One task ----------

@@ -55,10 +55,9 @@ export const otherPlans = Boolean(started.otherPlans);
 const links = demoKey(project);
 const hereOnly = new Set();
 function linkedIds() {
-  const saved = readText(storage, links, false);
-  if (saved === false) return null;
   try {
-    return demoIds(saved);
+    // A new link in another tab still matters after one of our writes failed.
+    return demoIds(storage.getItem(links));
   } catch {
     return null; // Leave a list we cannot read alone.
   }
@@ -68,10 +67,17 @@ export const linkedHere = id => hereOnly.has(id) || Boolean(linkedIds()?.include
 
 export function keepDemo() {
   const id = app.plan.id, saved = linkedIds();
-  if (saved?.includes(id) || hereOnly.has(id)) return;
-  if (saved) writeText(storage, links, writeDemoIds([id, ...saved].slice(0, 30)));
-  else hereOnly.add(id);
-  if (!saved || memoryOnly(links)) say("This browser cannot remember the team for this demo. You can still use it in this tab.", { stay: true });
+  if (saved?.includes(id)) return true;
+  if (hereOnly.has(id)) return false;
+  if (saved) {
+    try {
+      storage.setItem(links, writeDemoIds([id, ...saved].slice(0, 30)));
+      return true;
+    } catch { /* Keep only this choice in this tab, never a stale copy of the list. */ }
+  }
+  hereOnly.add(id);
+  say("This browser cannot remember the team for this demo. You can still use it in this tab.", { stay: true });
+  return false;
 }
 
 /** `app.plan` is the plan on the screen. `app.running` is true during a practice run. */
@@ -80,6 +86,7 @@ export const app = { plan: started.plan, running: false };
 let undo = null;     // { plan, parts } to put back what an edit changed, { decide, isYes } for a decision, or { deleted } to restore a whole plan.
 let unsaved = false; // The last save failed, so the edits are only on this screen.
 let hadCopy = Boolean(readStored()); // A plan with no first save is different from one that another tab deleted.
+let createdHere = !hadCopy;
 let cameFrom = [];   // Where to return the keyboard when the message closes.
 let hiding = null;   // The timer that hides a message.
 let isLate = false;  // Another tab saved while the user was typing here, so this screen is not up to date.
@@ -150,6 +157,7 @@ function readStored() {
 /** The plan on this screen, for a run that goes on after a reload. */
 export const planWithMarks = () => ({ ...app.plan, marks: seen.marks });
 export const hadSavedCopy = () => hadCopy;
+export const newInThisTab = () => createdHere && !hadCopy;
 export const wasDeleted = () => hadCopy && openCopy(storage, app.plan.id).problem === "missing";
 
 /** Finds the marks of a plan that opens now. A plan that is not saved here has none yet. */
@@ -266,7 +274,7 @@ export function replacePlan(next, text = "") {
   undo = null;
   app.plan = next;
   redrawAll();
-  say(text);
+  if (text !== null) say(text); // A team link can fail even when the plan saves. Keep that warning.
   save();
 }
 
@@ -302,7 +310,7 @@ export function joinWithUndo(other, text) {
 }
 
 /** Shows another plan. The plan that was open does not change. */
-export function switchTo(plan, text, { saveNow = false, savedBefore = false } = {}) {
+export function switchTo(plan, text, { saveNow = false, savedBefore = false, fresh = false } = {}) {
   if (!undo?.deleted) undo = null; // It belongs to the plan we leave. A deleted plan can still come back.
   unsaved = false;
   metOld = false;
@@ -310,6 +318,7 @@ export function switchTo(plan, text, { saveNow = false, savedBefore = false } = 
   adopt(withMarks(plan));
   known = seen;
   hadCopy = savedBefore || Boolean(readStored());
+  createdHere = fresh; // Even an empty file or shared link is an existing plan.
   isLate = false;
   rememberInTab();
   redrawAll();
@@ -318,7 +327,7 @@ export function switchTo(plan, text, { saveNow = false, savedBefore = false } = 
 }
 
 export function newPlan() {
-  switchTo(createPlan(), "This is a new plan.");
+  switchTo(createPlan(), "This is a new plan.", { fresh: true });
 }
 
 export function deletePlan(id, name) {
@@ -425,6 +434,7 @@ export function listenForOtherTabs() {
 }
 
 export function sayStartProblem() {
+  if (started.problem === "choice") say("This browser could not read the last choice for this project. Check “Your plans” for saved demos.", { stay: true });
   if (started.problem === "blocked") say(CANNOT_SAVE, { stay: true });
   if (started.problem === "unreadable") {
     say("The last plan could not be read, so this is a different one. Its data is still in this browser.", { stay: true });

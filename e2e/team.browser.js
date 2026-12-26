@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { createServer } from "node:http";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
+import { join as joinPath } from "node:path";
+import { createPlan } from "../src/plan.js";
+import { toFile } from "../src/share.js";
 import { checkName, checkTaskChoice, emptyTeam, finish, hand, join, leave, nextTask, reopen, release, removeTask, say, seenTask, setDue, setPlan, start, waitsFor } from "../src/team.js";
 import { invitation, joinCommand, joinPage } from "../src/invite.js";
 import { examplePlan } from "../src/starters.js";
@@ -2693,6 +2696,25 @@ scenario("a second folder on the same port cannot see or end the first folder's 
   assert.equal(await p.value("#name"), "Beta pitch");
   assert.equal(await p.visible("#ask-dialog"), false);
 }, rehearsal.serve);
+
+const imported = teamServer({ team: exampleTeam(Date.now()), me: "Ana", merged: ["T1"] });
+scenario("even a blank file needs a choice before it belongs to a team", async open => {
+  const p = controls(await open());
+  await p.go(p.url);
+  await p.wait("#team-build");
+  await p.click('.views a[href="#demo"]');
+  const plan = createPlan(), path = joinPath(p.directory, "empty.json");
+  await writeFile(path, toFile(plan));
+  await p.upload(path);
+  await p.click('.views a[href="#build"]');
+  await p.click('.views a[href="#demo"]');
+  await p.wait("#team-demo-keep");
+  await p.fill("#name", "Another project");
+  await see(p, "#team-demo-text", /Is “Another project” the demo of this team/);
+  assert.ok(!(await p.evaluate('localStorage.getItem("runthrough:demos:on")') ?? "").includes(plan.id));
+  await p.click("#team-demo-keep");
+  assert.ok((await p.evaluate('localStorage.getItem("runthrough:demos:on")')).includes(plan.id));
+}, imported.serve);
 
 const finished = teamServer({ team: exampleTeam(Date.now()), me: "Ana", merged: ["T1"] });
 scenario("a demo from another project never looks like the demo of this team", async open => {

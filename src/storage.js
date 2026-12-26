@@ -144,21 +144,33 @@ export function listPlans(storage) {
 
 /** Chooses the plan for a page that opens. It always returns a plan. */
 export function startPlan(storage, wantedId = null, { project = "", oldTab = null } = {}) {
-  let candidates, linked;
-  try {
-    candidates = [wantedId, storage.getItem(lastKey(project))];
-    if (project) {
-      // The port can belong to a different folder now. Old choices need a link to this team.
-      linked = new Set(demoIds(storage.getItem(demoKey(project))));
-      candidates.push(...[oldTab, storage.getItem(LAST_KEY)].filter(id => linked.has(id)));
-    }
-  } catch {
-    return { plan: createPlan(), problem: "blocked" };
-  }
-
   let problem = null;
-  for (const id of new Set(candidates)) {
-    if (id === null) continue;
+  const tried = new Set();
+  const linked = new Set();
+  // Try this tab first. A failure to read an older choice must not hide a readable plan.
+  function* choices() {
+    yield wantedId;
+    try {
+      yield storage.getItem(lastKey(project));
+    } catch {
+      problem ??= !storage || !project ? "blocked" : "choice";
+    }
+    if (!project) return;
+    try {
+      // The port can belong to a different folder now. Old choices need a link to this team.
+      for (const id of demoIds(storage.getItem(demoKey(project)))) linked.add(id);
+      if (linked.has(oldTab)) yield oldTab;
+      if (linked.size) {
+        const last = storage.getItem(LAST_KEY);
+        if (linked.has(last)) yield last;
+      }
+    } catch {
+      problem ??= "choice";
+    }
+  }
+  for (const id of choices()) {
+    if (!id || tried.has(id)) continue;
+    tried.add(id);
     const opened = openPlan(storage, id);
     if (opened.plan) return { plan: opened.plan, problem };
     if (opened.problem !== "missing") problem ??= opened.problem;

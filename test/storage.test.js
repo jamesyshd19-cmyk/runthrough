@@ -281,11 +281,28 @@ test("an older tab can open a linked demo, but not a different team's last plan"
   assert.equal(startPlan(storage, null, options).plan.id, "first");
   assert.equal(startPlan(storage, null, { ...options, oldTab: "unrelated" }).plan.id, "second");
   const blocked = startPlan(cannotRead(storage, key), null, options);
-  assert.equal(blocked.problem, "blocked");
+  assert.equal(blocked.problem, "choice");
+  assert.equal(blocked.otherPlans, true);
   assertNewPlan(blocked.plan);
   assert.equal(storage.getItem(key), "first second");
   const ids = ["one two", "[another]", "third"];
   assert.deepEqual(demoIds(writeDemoIds(ids)), ids);
+});
+
+test("this tab and its project still open when older choices cannot be read", () => {
+  const storage = fakeStorage();
+  savePlan(storage, planNamed("Local"), NOON);
+  const options = { project: "alpha" };
+  storage.setItem(lastKey("alpha"), "Local");
+  storage.setItem(demoKey("alpha"), "[broken");
+  const before = storage.all();
+  for (const key of [lastKey("alpha"), demoKey("alpha"), "runthrough:last"]) {
+    const result = startPlan(cannotRead(storage, key), "Local", options);
+    assert.equal(result.plan.id, "Local");
+    assert.equal(result.problem, null);
+  }
+  assert.equal(startPlan(storage, null, options).plan.id, "Local");
+  assert.deepEqual(storage.all(), before);
 });
 
 test("startPlan opens the wanted plan, then the last, then the newest, then a new one", () => {
