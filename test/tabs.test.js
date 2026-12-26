@@ -394,10 +394,10 @@ async function reloadDuringRun(all, tab, between) {
   const last = loadRunInProgress(session, Date.now());
   run(next, ({ switchTo }) => switchTo({ ...last.plan, id: last.planId }, ""));
   assert.equal("marks" in next.state.app.plan, false);
-  next.state.app.running = true;
+  run(next, ({ beginRun }) => beginRun({ resumed: true }));
   wait(100);
+  assert.equal(run(next, ({ saveFinishedRun }) => saveFinishedRun(practice("one"), true)), "");
   next.state.app.running = false;
-  run(next, ({ newestPlan, replacePlan }) => replacePlan(addRun(newestPlan(), practice("one"))));
 }
 
 test("a reload during a run keeps the edits of another tab, also with times from a clock that is ahead", async () => {
