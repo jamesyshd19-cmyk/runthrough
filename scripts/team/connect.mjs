@@ -1,8 +1,9 @@
 // Connects a person's own AI to Runthrough: with two small files in the team's repository,
 // or with the command of the AI itself. Runthrough never sees a login.
-import { accessSync, chmodSync, constants, copyFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { accessSync, chmodSync, constants, copyFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { spawn } from "node:child_process";
-import { basename, delimiter, dirname, isAbsolute, join, relative, sep } from "node:path";
+import { homedir } from "node:os";
+import { basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { AIS } from "../../src/ais.js";
 import { ALLOW, RUNTHROUGH, startLine, startWords } from "../../src/invite.js";
@@ -55,6 +56,57 @@ function formOf(words) {
 
 const tomlEntry = (address) => `[mcp_servers.runthrough]\ncommand = "npx"\nargs = [${startWords(address).slice(1).map((word) => `"${word}"`).join(", ")}]\nstartup_timeout_sec = 60\n`;
 
+/** The text of a file, also through a link. A project can lead to a place without an end, such as /dev/zero, and no file of settings is this long. */
+export function readSmall(path) {
+  const file = statSync(path);
+  if (!file.isFile() || file.size >= 1_000_000) throw new TeamError("This is no file of settings.");
+  return readFileSync(path, "utf8");
+}
+
+/**
+ * The places in a TOML file where something can hide: long texts, texts and comments. It reads from left to right, so a quote in a comment starts no text.
+ * A text without an end goes to the end of the line or the file. No AI reads such a file, and no search starts again and again.
+ */
+const HIDDEN = /"""(?:\\[^]|(?!""")[^\\])*(?:"{3,5}|\\?$)|'''(?:(?!''')[^])*(?:'{3,5}|$)|"(?:\\.|[^"\\\n])*"?|'[^'\n]*'|#[^\n]*/g;
+/** Long texts and the words of comments go away. A name with an escape, such as "\u005f", gets its real letters, in the quotes that we never write. */
+const openToml = (text) => text.replace(HIDDEN, (part) => {
+  if (part[0] === "#") return "#";
+  if (/^(?:"""|''')/.test(part)) return '""';
+  if (part[0] === "'" || !part.includes("\\")) return part;
+  const name = part.slice(1, -1).replace(/\\(?:u([\da-fA-F]{4})|U0{0,3}([\da-fA-F]{5})|x([\da-fA-F]{2})|.)/g, (_, four, eight, two) => String.fromCodePoint(parseInt(four ?? eight ?? two ?? "0", 16)));
+  return /^[\w-]+$/.test(name) ? `'${name}'` : "''";
+});
+/**
+ * The names of the tables and keys, without the values. A value ends with its line, but in brackets it can have more lines. A name in quotes loses them, and
+ * one with special letters goes away. So the path "/opt/mcp_servers" is never an entry, in a value or in a name.
+ */
+function namesOf(toml) {
+  let depth = 0, isValue = false;
+  return toml.replace(/"[^"\n]*"|'[^'\n]*'|[^"'=[\]{}\n]+|[^]/g, (part) => {
+    if (isValue && (part === "[" || part === "{")) depth++;
+    if (isValue && depth && (part === "]" || part === "}")) depth--;
+    if (part === "\n" && !depth) isValue = false;
+    if (isValue) return "";
+    if (part === "=") isValue = true;
+    if (!/^["'][^]/.test(part)) return part;
+    const name = part.slice(1, -1);
+    return /^[\w-]+$/.test(name) ? name : '""';
+  });
+}
+/**
+ * True if there is an entry of ours in a different form: with its full name, as a key in the table "mcp_servers", or perhaps in braces. A server such as
+ * "runthrough-demo" is a different one. It looks at each line one time, so a long file of a stranger does not hold the command.
+ */
+function hasOtherForm(toml) {
+  let isOpen = false; // Is this line in the table "mcp_servers"?
+  return namesOf(toml).split("\n").some((line) => {
+    if (/^\s*\[/.test(line)) isOpen = /(?<![\w-])mcp_servers[ \t]*\]/i.test(line);
+    return (isOpen && /^\s*runthrough(?![\w-])/i.test(line)) || /(?<![\w-])mcp_servers[ \t]*(?:=|\.[ \t]*runthrough(?![\w-]))/i.test(line);
+  });
+}
+/** Changes the arguments of our entry, and nothing else. A long text can have an example of the same entry before the real one. */
+const changeEntry = (text, change) => text.replace(new RegExp(`^(\\[mcp_servers\\.runthrough\\]\\r?\\ncommand = "npx"\\r?\\nargs = \\[)([^\\]\\r\\n]*)|${HIDDEN.source}`, "gm"), (all, start, words) => (start ? start + change(words) : all));
+
 /**
  * Which AIs the files in this repository connect. Another person wrote the files, so an entry with
  * the name "runthrough" that starts something else is "strange" and never counts.
@@ -62,10 +114,11 @@ const tomlEntry = (address) => `[mcp_servers.runthrough]\ncommand = "npx"\nargs 
  * `allowed`, if it is there, has the tools of Runthrough that Codex uses here without a question. Codex writes them into this file when a person answers "always allow".
  */
 export function readProjectFiles(folder) {
-  const read = (file) => { try { return readFileSync(join(folder, file), "utf8"); } catch { return ""; } };
+  const read = (file) => { try { return readSmall(join(folder, file)); } catch (error) { return error instanceof TeamError ? null : ""; } }; // Nothing if it is no normal file.
   let claude = "";
   const addresses = [], old = [];
-  const json = read(PROJECT_FILES.claude);
+  const json = read(PROJECT_FILES.claude), text = read(PROJECT_FILES.codex)?.replaceAll("\r\n", "\n");
+  if (json === null) claude = "strange";
   if (json) {
     try {
       const entry = JSON.parse(json).mcpServers?.runthrough;
@@ -77,16 +130,16 @@ export function readProjectFiles(folder) {
     } catch { claude = "strange"; }
   }
   const allowed = [], seen = new Set();
-  const toml = read(PROJECT_FILES.codex).replaceAll("\r\n", "\n").replace(/^\[mcp_servers\.runthrough\.tools\.(\w+)\]\napproval_mode = "(approve|auto|prompt|writes)"\n?(?=\s*(?:\[|$(?![\s\S])))/gm, (all, tool, mode) => {
+  const toml = openToml(text ?? "").replace(/^\[mcp_servers\.runthrough\.tools\.(\w+)\]\napproval_mode = "(approve|auto|prompt|writes)"\n?(?=[\s#]*(?:\[|$(?![\s\S])))/gm, (all, tool, mode) => {
     if (seen.has(tool)) return all; // Codex does not read a file with the same table twice, so this one is strange.
     seen.add(tool);
     if (mode === "approve") allowed.push(tool);
     return "";
   });
-  const entry = /^\[mcp_servers\.runthrough\]\ncommand = "npx"\nargs = \[("[^"\n]+"(?:, "[^"\n]+")*)\]\nstartup_timeout_sec = 60\n(?=\s*(?:\[|$(?![\s\S])))/m.exec(toml); // A blank line does not end an entry.
+  const entry = /^\[mcp_servers\.runthrough\]\ncommand = "npx"\nargs = \[("[^"\n]+"(?:, "[^"\n]+")*)\]\nstartup_timeout_sec = 60\n(?=[\s#]*(?:\[|$(?![\s\S])))/m.exec(toml); // A blank line or a comment does not end an entry.
   const rest = entry ? toml.replace(entry[0], "") : toml;
-  // TOML can write the same entry in many forms. Only our own form counts, and only if no other line can change it.
-  const isStrange = /mcp_servers\s*=|\[\s*["']?mcp_servers["']?\s*\]|mcp_servers[^\n]*(?:runthrough|\\)|["'][^"'\n]*\\[^"'\n]*["']\s*[.\]]/i.test(rest);
+  // TOML can write the same entry in many forms. Only our own form counts, and only if no other line can change it. TOML allows no control characters.
+  const isStrange = text === undefined || /[^\P{Cc}\t\n]/u.test(text) || hasOtherForm(rest);
   const words = entry ? ["npx", ...entry[1].slice(1, -1).split('", "')] : [];
   const form = entry && formOf(words);
   const codex = isStrange || (entry && !form) ? "strange" : entry ? "connected" : "";
@@ -161,12 +214,9 @@ export function writeProjectFiles(folder, wanted = RELEASE, { isUpdate = false }
     const [command, ...args] = startWords(now.claude && !isUpdate ? old.mcpServers.runthrough.args.at(-1) : address);
     save(PROJECT_FILES.claude, `${JSON.stringify({ ...old, mcpServers: { ...old.mcpServers, runthrough: { command, args } } }, null, 2)}\n`);
   }
-  if (now.codex && isUpdate) {
+  if (now.codex && (isUpdate || now.old.includes("codex"))) {
     const old = readFileSync(join(folder, PROJECT_FILES.codex), "utf8"), words = startWords(address).slice(1).map((word) => `"${word}"`).join(", ");
-    save(PROJECT_FILES.codex, old.replace(/^(\[mcp_servers\.runthrough\]\r?\ncommand = "npx"\r?\nargs = \[)[^\]\r\n]*/m, (_, start) => `${start}${words}`));
-  } else if (now.old.includes("codex")) {
-    const old = readFileSync(join(folder, PROJECT_FILES.codex), "utf8");
-    save(PROJECT_FILES.codex, old.replace(/^\[mcp_servers\.runthrough\]\r?\ncommand = "npx"\r?\nargs = \[(?="-y", )/m, (start) => `${start}"${ALLOW}", `));
+    save(PROJECT_FILES.codex, changeEntry(old, (before) => (isUpdate ? words : `"${ALLOW}", ${before}`)));
   } else if (!now.codex) {
     const path = join(folder, PROJECT_FILES.codex);
     const old = isThere(path) ? readFileSync(path, "utf8").trimEnd() : "";
@@ -174,6 +224,27 @@ export function writeProjectFiles(folder, wanted = RELEASE, { isUpdate = false }
   }
   writeAll(folder, texts);
   return texts.map(([file]) => file);
+}
+
+const PATH_AT_START = process.env.PATH ?? ""; // Later, cli.mjs takes some places out.
+
+/**
+ * True if programs can start from this new folder, or from a folder in it. A PATH often keeps places that are gone, for example "~/go/bin", and Linux and
+ * Git Bash add "bin" at home when it is there. A Mac has apps in "Applications", also at home, and our own app looks for a browser there. Each of them is
+ * a folder. In such a place, a project could replace a program.
+ */
+export function isProgramPlace(path, folder = process.cwd()) {
+  const real = (place, links = 9) => {
+    try { return realpathSync.native(place); } catch { /* It is not there yet, or it is a link to a place that is gone. */ }
+    try {
+      const to = links && readlinkSync(place); // Its ".." counts from the real folder of the link.
+      if (to) return real(resolve(real(dirname(place), links - 1), to), links - 1);
+    } catch { /* It is no link. */ }
+    return dirname(place) === place ? place : join(real(dirname(place), links), basename(place));
+  };
+  const places = PATH_AT_START.split(delimiter).filter(Boolean).map((place) => place.replaceAll('"', "").replace(/^~(?=[\\/])/, () => homedir())), top = `${real(path)}${sep}`.toLowerCase();
+  const apps = join(homedir(), "Applications"), isApp = /\.app$/i.test(path) && [apps, "/Applications"].some((place) => real(place) === real(dirname(path)));
+  return isApp || [...places, join(homedir(), "bin"), apps].some((place) => `${real(resolve(folder, place))}${sep}`.toLowerCase().startsWith(top));
 }
 
 /**
@@ -249,7 +320,7 @@ export function runProgram(path, args, { cwd, show = false, env = process.env, t
     child.stdout?.on("data", (part) => { text += part; });
     child.stderr?.on("data", (part) => { text += part; });
     child.on("error", (error) => end({ ok: false, text: error.message }));
-    child.on("close", (code) => end({ ok: code === 0, text }));
+    child.on("close", (code) => end({ ok: code === 0, code, text })); // Without a number, the program did not end by itself.
   });
 }
 

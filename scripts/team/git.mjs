@@ -78,7 +78,7 @@ export function openRepository(folder) {
 const UNKNOWN = "Git could not do this:";
 
 /** One line of an answer, short, and without a login or a token. An address can have them, for example "https://ana:secret@github.com". */
-const shown = (text) => text.replace(/\/\/[^\s/]*@/g, "//").replace(/\b(gh[pousr]_|github_pat_)\w+/g, "...").replace(/ for user \S*[^\s.,:;]/gi, "").replace(/[\p{Cc}\p{Cf}]/gu, "").trim().slice(0, 200).trim();
+export const shown = (text) => text.replace(/\/\/[^\s/]*@/g, "//").replace(/\b(gh[pousr]_|github_pat_)\w+/g, "...").replace(/ for user \S*[^\s.,:;]/gi, "").replace(/[\p{Cc}\p{Cf}]/gu, "").trim().slice(0, 200).trim();
 
 // The address of a remote can include the name of a private project. The reason is enough.
 const withoutAddress = text => shown(text
