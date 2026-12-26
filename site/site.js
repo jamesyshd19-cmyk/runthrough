@@ -8,6 +8,7 @@ const TEAM = [["Ana", "red"], ["Ben", "blue"], ["Chloe", "green"], ["Dev", "pink
 const svg = (name) => {
   const picture = document.createElementNS("http://www.w3.org/2000/svg", "svg"), use = document.createElementNS("http://www.w3.org/2000/svg", "use");
   picture.setAttribute("class", "marble");
+  picture.setAttribute("aria-hidden", "true");
   use.setAttribute("href", `#m-${name}`);
   picture.append(use);
   return picture;
@@ -54,12 +55,14 @@ split(people);
 // ---------- "It broke" shows the backup in its place ----------
 
 const line = document.getElementById("line"), words = line.textContent, broke = document.createElement("button");
+const speaker = document.getElementById("speaker");
 let isBroken = false;
 broke.type = "button";
 broke.className = "button broke";
 broke.textContent = "It broke";
 broke.addEventListener("click", () => {
   isBroken = !isBroken;
+  speaker.replaceChildren(svg(isBroken ? "blue" : "green"), isBroken ? "Ben" : "Chloe");
   line.classList.toggle("backup", isBroken);
   line.textContent = isBroken ? "Plan B: Ben plays the video." : words;
   broke.textContent = isBroken ? "It works again" : "It broke";

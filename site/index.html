@@ -82,11 +82,16 @@
     <i class="way w1"></i><i class="way w2"></i><i class="way w3"></i>
     <div class="in">
       <div class="words">
+        <p class="chapter"><span>01</span> Team plan</p>
         <h2>Split the work.</h2>
-        <p>Paste a plan. Your AI suggests tasks and files for each person. Check the split together before anyone starts.</p>
+        <p>Paste your plan. Your AI suggests tasks and files for each teammate. Review the split together before you start.</p>
       </div>
-      <div class="card plan" aria-label="An example plan and its tasks" role="group">
-        <p class="paste">Plant Pal reads a soil sensor, shows the latest reading and sends an alert when the plant is dry.</p>
+      <div class="card plan" aria-labelledby="plan-title" role="group">
+        <h3 class="sample" id="plan-title">
+          <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 2.5h8l4 4v11H4zM12 2.5v4h4M7 10h6m-6 3.5h4"/></svg>
+          Plant Pal <span>Example plan</span>
+        </h3>
+        <p class="paste">Read a soil sensor, show the latest reading and send an alert when the plant is dry.</p>
         <div class="split">
           <label for="people">Team size</label>
           <button type="button" id="fewer" hidden aria-label="Remove a teammate">−</button>
@@ -109,10 +114,15 @@
     <i class="way w1"></i><i class="way w2"></i>
     <div class="in right">
       <div class="words">
-        <h2>See who’s <br>waiting.</h2>
-        <p>Each person works on a separate branch. Ben can connect the sensor as soon as Ana finishes the alert.</p>
+        <p class="chapter"><span>02</span> GitHub branches</p>
+        <h2>See who’s waiting.</h2>
+        <p>Each person works on a separate branch. Ben can connect the sensor once Ana finishes the alert.</p>
       </div>
-      <div class="board">
+      <div class="card board">
+        <h3 class="sample">
+          <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3v10m0 0c0-5 10-1 10-7"/><circle cx="5" cy="15.5" r="2.2"/><circle cx="15" cy="4.5" r="2.2"/></svg>
+          Plant Pal <span>3 teammates</span>
+        </h3>
         <ul class="crew" aria-label="Plant Pal team">
           <li class="red">
             <svg class="marble" aria-hidden="true"><use href="#m-red"/></svg>
@@ -138,13 +148,31 @@
     <i class="way w1"></i><i class="way w2"></i><i class="way w3"></i>
     <div class="in">
       <div class="words">
-        <h2>Two AIs, <br>one file?</h2>
-        <p>If Chloe’s AI edits one of Ana’s files, Runthrough names the file and keeps the task open. Chloe can undo the edit and ask Ana for the change.</p>
+        <p class="chapter"><span>03</span> File ownership</p>
+        <h2>Two AIs, one file?</h2>
+        <p>Runthrough checks the files Chloe’s branch changed when she tries to finish her task. Here’s what happens if her AI edits Ana’s file.</p>
       </div>
-      <ol class="chat" aria-label="Messages to Ana in Plant Pal">
-        <li class="blue"><svg class="marble" aria-hidden="true"><use href="#m-blue"/></svg><p><b>Ben to Ana</b> The sensor calls its value “soil”. Use that name in your code.</p></li>
-        <li class="green"><svg class="marble" aria-hidden="true"><use href="#m-green"/></svg><p><b>Chloe to Ana</b> Which address gives the last value? I use <code>/api/last</code> for now.</p></li>
-      </ol>
+      <div class="card review">
+        <h3 class="sample">
+          <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M2 5h6l2 2h8v10H2zM2 9h16"/></svg>
+          Chloe’s branch <span>Example</span>
+        </h3>
+        <ul class="changes" aria-label="Changed files and their owners">
+          <li><code>web/index.html</code><span><svg class="marble" aria-hidden="true"><use href="#m-green"/></svg>Chloe</span></li>
+          <li><code>server/api.js</code><span><svg class="marble" aria-hidden="true"><use href="#m-red"/></svg>Ana</span></li>
+        </ul>
+        <div class="conflict">
+          <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8"/><path d="M10 6v5m0 3v.1"/></svg>
+          <p><b>Task still open</b>Chloe can undo her edit to Ana’s file and ask Ana to make the change.</p>
+        </div>
+        <details class="messages">
+          <summary>Read the team messages</summary>
+          <ol class="chat" aria-label="Messages to Ana in Plant Pal">
+            <li><svg class="marble" aria-hidden="true"><use href="#m-blue"/></svg><p><b>Ben to Ana</b> The sensor calls its value “soil”. Use that name in your code.</p></li>
+            <li><svg class="marble" aria-hidden="true"><use href="#m-green"/></svg><p><b>Chloe to Ana</b> Which address gives the last value? I use <code>/api/last</code> for now.</p></li>
+          </ol>
+        </details>
+      </div>
     </div>
   </section>
 
@@ -153,13 +181,14 @@
     <i class="way w1"></i><i class="way w2"></i><i class="way w3"></i>
     <div class="in right">
       <div class="words">
-        <h2>Rehearse <br>the demo.</h2>
-        <p>Time each speaker. Press “It broke” to switch to the backup plan without stopping the clock.</p>
+        <p class="chapter"><span>04</span> Demo day</p>
+        <h2>Rehearse the demo.</h2>
+        <p>Time each speaker in the app. Try “It broke” here to see how the team can switch to a backup plan.</p>
       </div>
       <div class="stage" role="group" aria-label="An example of a practice run">
-        <p class="who"><svg class="marble"><use href="#m-green"/></svg> Chloe</p>
+        <p class="who"><b id="speaker"><svg class="marble" aria-hidden="true"><use href="#m-green"/></svg>Chloe</b><span>Example run</span></p>
         <p class="line" id="line" aria-live="polite">“This is our plant. It is dry.”</p>
-        <p class="clock">1:42</p>
+        <p class="clock"><span>1:42</span> Time left</p>
         <p class="next">Ana shows the alert next.</p>
         <a class="button broke" id="broke" href="app/#practice">It broke</a>
       </div>

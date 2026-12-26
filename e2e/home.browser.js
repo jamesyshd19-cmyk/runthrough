@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { serve } from "../scripts/serve.mjs";
 import { exampleTeam } from "../src/team-example.js";
+import { strayFiles } from "../src/team.js";
 import { scenario, until } from "./browser.js";
 import { controls, delayedCopy } from "./controls.js";
 import { website } from "./website.js";
@@ -94,13 +95,18 @@ page("“It broke” shows the backup in its place, and goes back", async (open)
     await p.send("Emulation.setDeviceMetricsOverride", { width, height: 800, deviceScaleFactor: 1, mobile: false });
     const before = await high();
     assert.equal(await line(), "“This is our plant. It is dry.”");
+    assert.equal(await p.text("#speaker"), "Chloe");
     await p.evaluate('document.getElementById("broke").focus()');
     await p.key("Enter");
     await until(async () => await line() === "Plan B: Ben plays the video.", "The backup does not show");
+    assert.equal(await p.text("#speaker"), "Ben");
+    assert.equal(await p.evaluate('document.querySelector("#speaker use").getAttribute("href")'), "#m-blue");
     assert.equal(await high(), before, `The page jumps at ${width}`);
     assert.equal(await p.evaluate("document.activeElement.textContent"), "It works again");
     await p.key("Enter");
     await until(async () => await line() !== "Plan B: Ben plays the video.", "The first words do not come back");
+    assert.equal(await p.text("#speaker"), "Chloe");
+    assert.equal(await p.evaluate('document.querySelector("#speaker use").getAttribute("href")'), "#m-green");
   }
   assert.equal(await p.evaluate('document.getElementById("line").getAttribute("aria-live")'), "polite");
   assert.equal(await p.evaluate("location.pathname"), "/");
@@ -215,11 +221,22 @@ page("Plant Pal shows the same team, handoff and messages as the public board", 
   const p = await visit(open);
   const team = exampleTeam(Date.now());
   assert.deepEqual(await p.evaluate('[...document.querySelectorAll(".crew b")].map(b => b.textContent)'), team.people.map(({ name, agent }) => name + "’s " + agent));
+  const files = await p.evaluate('[...document.querySelectorAll(".changes li")].map(row => [row.querySelector("code").textContent, row.querySelector("span").textContent])');
+  assert.equal(files.length, 2);
+  const [[own, chloe], [other, ana]] = files;
+  assert.equal(chloe, team.tasks.find(task => task.id === "T3").owner);
+  assert.deepEqual(strayFiles(team, "T3", [own, other]), {
+    taken: [{ file: other, id: "T2", owner: ana }], others: [], unplanned: [],
+  });
+  assert.equal(await p.visible(".chat"), false);
+  await p.evaluate('document.querySelector(".messages summary").focus()');
+  await p.key("Enter");
+  await until(() => p.visible(".chat"), "The team messages did not open");
   assert.deepEqual(await p.evaluate('[...document.querySelectorAll(".chat p")].map(p => p.textContent)'), team.messages.map(({ from, to, text }) => from + " to " + to + " " + text));
   for (const width of [320, 390, 481, 961, 1440, 3440]) {
     await p.send("Emulation.setDeviceMetricsOverride", { width, height: 800, deviceScaleFactor: 1, mobile: false });
     assert.deepEqual(await p.evaluate('[...document.querySelectorAll(".crew span")].filter(s => s.checkVisibility()).map(s => s.textContent)'), ["Working", "Waiting for Ana", "Working"], width);
-    assert.deepEqual(await p.evaluate('[...document.querySelectorAll(".crew p, .chat p")].filter(p => p.scrollWidth > p.clientWidth).map(p => p.textContent)'), [], width);
+    assert.deepEqual(await p.evaluate('[...document.querySelectorAll(".crew p, .chat p, .changes li")].filter(p => p.scrollWidth > p.clientWidth).map(p => p.textContent)'), [], `Long text at ${width}px`);
   }
   await p.evaluate('document.querySelector(".board a").focus()');
   await p.key("Enter");
