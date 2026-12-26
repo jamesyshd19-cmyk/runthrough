@@ -90,11 +90,11 @@ async function openFile(file) {
     say("That file is not a Runthrough plan. Your current plan did not change.");
     return;
   }
-  if (plan.id !== app.plan.id && !await readyToLeave()) return;
   const saved = plan.id === app.plan.id ? { plan: app.plan, problem: null } : openPlan(storage, plan.id);
+  const how = saved.plan ? await chooseHow(plan, saved.plan) : "replace";
+  // The other tab can send the only copy of an edit while the question is open.
+  if (!how || (plan.id !== app.plan.id && !await readyToLeave())) return;
   if (saved.plan) {
-    const how = await chooseHow(plan, saved.plan);
-    if (!how) return;
     if (plan.id !== app.plan.id) switchTo(saved.plan, "", { savedBefore: true });
     if (how === "join") joinWithUndo(plan, "The two copies are joined.");
     else replaceWithUndo(mergeRuns(plan, app.plan), "Opened the file.");
@@ -114,7 +114,7 @@ export function connectPlans() {
   });
   $("older-run").addEventListener("click", async () => {
     $("plans-dialog").close();
-    if (await readyToLeave()) await offerLastRun({ showOlder: true });
+    await offerLastRun({ showOlder: true });
   });
   $("new-plan").addEventListener("click", async () => {
     $("plans-dialog").close();

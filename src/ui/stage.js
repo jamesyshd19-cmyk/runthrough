@@ -188,7 +188,8 @@ async function askAboutRun({ showOlder = false, beforeStart = false } = {}) {
     pendingCopy = null;
     return clearRunInProgress(tabStorage, scope);
   }
-  if (!goOn || (beforeStart && !await readyToLeave())) return false;
+  // Restoring a paused run replaces even the current plan. Check edits received during the question.
+  if (!goOn || !await readyToLeave()) return false;
   pendingCopy = null;
   fromEarlierVersion = !current;
   presenter = last.presenter;

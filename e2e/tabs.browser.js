@@ -354,6 +354,69 @@ scenario("a blocked read when importing a file leaves the existing plan alone", 
   assert.equal((await stored(a, id)).name, plan.name);
 });
 
+for (const file of [true, false]) {
+  scenario(`an edit arriving during the ${file ? "file" : "older run"} question is checked before switching plans`, async open => {
+    const { a, b, path } = await pair(open);
+    if (file) {
+      await a.fill("#name", "A newer version");
+      await a.click("#plans");
+      await a.click(/^Duplicate: /);
+    } else {
+      await a.start();
+      await reloadAsOlderRun(a);
+    }
+    await a.fill("#name", "Other plan");
+    const id = await a.evaluate('localStorage.getItem("runthrough:last")');
+    await b.click("#plans");
+    await b.click(/^Open: Other plan$/);
+    await until(async () => await b.value("#name") === "Other plan", "The second tab did not open the other plan");
+    if (file) await a.chooseFile(path);
+    else {
+      await a.send("Page.bringToFront");
+      await a.click("#plans");
+      await a.click("#older-run");
+    }
+    const proceed = file ? /^Join them$/ : /^Continue the run$/;
+    await a.wait(proceed);
+    const restore = await blockReads(a, "plan");
+    await b.fill("#moment", "A late edit");
+    await until(() => a.evaluate("window.blockedRead"), "The edit did not arrive during the question");
+    await a.click(proceed);
+    await until(async () => await a.visible(/^Stay here$/) || await a.visible("#stage")
+      || await a.value("#name") !== "Other plan", "The question did not close");
+    assert.equal(await a.visible(/^Stay here$/), true);
+    await a.click(/^Stay here$/);
+    assert.equal(await a.value("#name"), "Other plan");
+    if (!file) assert.equal(await hasRun(a), true);
+    await restore();
+    await a.fill("#name", "Keep this plan");
+    const saved = await stored(a, id);
+    assert.deepEqual([saved.name, saved.moment], ["Keep this plan", "A late edit"]);
+  });
+}
+
+scenario("resuming a run checks a late edit before restoring the same plan", async open => {
+  const { a, b, plan } = await pair(open);
+  await a.start();
+  await a.go();
+  await a.wait(/^Continue the run$/);
+  const before = await stored(a, plan.id);
+  const restore = await blockReads(a, "plan");
+  await b.fill("#moment", "A late edit");
+  await until(() => a.evaluate("window.blockedRead"), "The edit did not arrive");
+  await b.go("about:blank");
+  // Simulate an outstanding write replacing the only saved copy of that edit.
+  await a.evaluate(`localStorage.setItem(window.blockedKey, ${JSON.stringify(JSON.stringify(before))})`);
+  await restore();
+  assert.equal((await stored(a, plan.id)).moment, before.moment);
+  await a.send("Page.bringToFront");
+  await a.click(/^Continue the run$/);
+  await a.wait(/^Continue$/);
+  await stopWithoutSaving(a);
+  assert.equal((await stored(a, plan.id)).moment, "A late edit");
+  assert.equal(await a.value("#moment"), "A late edit");
+});
+
 scenario("a blocked first read before leaving cannot restore a deleted plan", async open => {
   const tabs = await pair(open);
   const { a, b, plan } = tabs;
