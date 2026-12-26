@@ -284,6 +284,25 @@ scenario("the example goes on in the demo, and never replaces what the visitor w
 }, going.serve);
 
 const pocket = teamServer({ website: true });
+scenario("at double text size a narrow phone can still reach each view and its fields", async open => {
+  const p = controls(await open(undefined, "about:blank"));
+  await p.send("Page.setFontSizes", { fontSizes: { standard: 32, fixed: 26 } });
+  for (const width of [320, 390]) {
+    await p.send("Emulation.setDeviceMetricsOverride", { width, height: 844, deviceScaleFactor: 1, mobile: false });
+    for (const part of ["build", "plan", "demo", "questions", "submission"]) {
+      await p.go(`${p.url}?${width}-${part}#${part}`);
+      await p.wait("#view-" + part);
+      await p.evaluate("document.fonts.ready.then(() => true)");
+      assert.equal(await p.evaluate("document.documentElement.scrollWidth"), width, `${part} at ${width}px`);
+      assert.ok(await p.evaluate(`[...document.querySelectorAll(".views a, .parts a")].every(link => {
+        if (!link.checkVisibility()) return true;
+        const box = link.getBoundingClientRect();
+        return box.width > 0 && box.left >= 0 && box.right <= innerWidth && link.scrollWidth <= link.clientWidth + 1;
+      })`), `Navigation at ${width}px in ${part}`);
+    }
+  }
+}, teamServer({ website: true }).serve);
+
 scenario("on a phone, the website explains the example before the task of Ana", async open => {
   const p = controls(await open());
   await p.go(p.url);
