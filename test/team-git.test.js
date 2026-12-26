@@ -358,7 +358,7 @@ describe("Team Git sessions: tasks and repositories", { concurrency: 3 }, () => 
     }
   });
 
-  test("the lines in the guide take back a change that nobody can read", async () => {
+  test("the guide identifies the unreadable plan without changing its history", async () => {
     const { a, bare, clone } = await repo();
     const b = await clone("Ben");
     await begin(a);
@@ -372,10 +372,10 @@ describe("Team Git sessions: tasks and repositories", { concurrency: 3 }, () => 
     await refused(a.view(), /cannot be read/);
     const row = readFileSync(new URL("../docs/build-together.md", import.meta.url), "utf8").split("\n").find((text) => text.includes("cannot be read"));
     const lines = [...row.matchAll(/`git ([^`]+)`/g)].map(([, line]) => line.split(" "));
-    assert.equal(lines.length, 2);
-    for (const line of lines) await a.git(...line);
-    assert.deepEqual(await a.read(), good);
-    assert.equal(await bare("log", "--format=%s", "-1", ref), "Start T1");
+    assert.deepEqual(lines, [["ls-remote", "origin", ref]]);
+    const current = await bare("rev-parse", ref);
+    assert.equal(await a.git(...lines[0]), `${current}\t${ref}`);
+    assert.equal(await bare("rev-parse", ref), current);
   });
 
   test("a task with work on GitHub that is not merged cannot end without code", async () => {

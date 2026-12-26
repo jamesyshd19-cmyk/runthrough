@@ -73,6 +73,8 @@ The page opens in your browser. It runs only on your computer. Leave the termina
 
 The top of the page has one sentence that says what you do now. Most of the time, it has one button for it. Press a task in a lane to open it.
 
+**No task blockers** means the other tasks it needs are done. In v0.5.0-alpha.1, this label is **Ready to start**. Runthrough checks Git when you start a task. If a branch is missing or your local edits would be lost, follow the instructions before you try again.
+
 ![The Build page of an invented team. Ana, Ben and Chloe each have a lane in their own colour. Ana’s AI works on T2. Ben’s next task waits for it. One finished task is in the main branch.](images/build.webp)
 
 The public website shows an example team. It cannot show your own team.
@@ -371,7 +373,7 @@ To remove the plan for the whole team, run `git push origin --delete refs/runthr
 | "Join the team first" | Say "Join the Runthrough team as" and your name. Each copy of the repository needs this once |
 | Your AI has no usage left | See [When an AI stops in the middle](#when-an-ai-stops-in-the-middle) |
 | A task "has already been started" | Another chat of yours can be on it. If not, ask your AI to put the task back |
-| "The team's shared project … cannot be read", or each tool gives the same error about one task | First everyone gets [the newest version](#get-a-new-version). If that does not help, somebody changed the shared plan by hand. Ask your team. Then run `git fetch origin refs/runthrough/state`, and after it `git push origin +FETCH_HEAD~1:refs/runthrough/state`. This takes back the last change of the plan. If the error stays, run both lines again |
+| "The team's shared project … cannot be read", or each tool gives the same error about one task | Ask everyone to pause changes to the plan and copy any drafts before they [update Runthrough](#get-a-new-version). If the error stays, run `git ls-remote origin refs/runthrough/state` in the project folder. The first column shows the current plan commit. Give that ID and the error to the repository owner in private. If Git shows nothing or fails, ask the owner to check the repository and your access. Keep the full plan history until the team knows what went wrong |
 | "The branch … has work that is not in the main branch" | Your AI wanted to finish a task without its code. Tell it to finish the task with the branch. If nobody needs that work, delete the branch on GitHub first |
 | "Merged, but newer work is not", or your AI says that a merged branch "has newer commits" | Merge the branch again. If nobody needs the commits, delete the branch on GitHub. |
 | A merge conflict | Runthrough cannot repair it. Fix it with Git or on GitHub, and talk to the owner of the other task |
@@ -403,9 +405,9 @@ Your AI chooses the tool. You do not have to know the names.
 | `join_team` | Adds you to the team |
 | `plan_work` | Shows the division of a plan, then saves it when you agree |
 | `team_status` | Shows the board and new messages |
-| `start_task` | Gives you your next task that is ready |
+| `start_task` | Checks Git and starts a task after the work it needs is done |
 | `finish_task` | Checks the branch and marks the task as done |
-| `wait_for_team` | Waits up to 45 seconds for a task that is ready or a message |
+| `wait_for_team` | Waits up to 45 seconds for the next task in the plan or a message |
 | `send_message` | Sends a message to one person or to everyone |
 | `change_task` | Adds, gives, puts back, opens again or removes a task. Takes out a person who has no tasks. Sets the deadline of the team |
 
