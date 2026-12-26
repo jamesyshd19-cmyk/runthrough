@@ -12,11 +12,11 @@ const TILT = 0.92; // How far the run turns its open side to the reader, in radi
 const SPEED = 1.15; // Units for each second.
 const COLOURS = ["#ff4b2b", "#2b3bff", "#00a86b", "#ff6fbf", "#ff9f0a", "#12b5cb"];
 const TINTS = ["#ffb7a3", "#a7b0ff", "#8ce9c0", "#ffd3ea", "#ffe2a8", "#b5f1f8"];
-const EVERY = 3.4; // Units between two marbles of one lane.
+const EVERY = 5.8; // Units between two marbles of one lane.
 
 const canvas = document.getElementById("run");
-// Switch the marble and every drawn bend together, even in browsers without CSS :has().
-const drawings = document.querySelectorAll("#still, .still-run");
+// Switch every drawn bend together, even in browsers without CSS :has().
+const drawings = document.querySelectorAll(".still-run");
 function showDrawings(show) {
   for (const drawing of drawings) drawing.toggleAttribute("hidden", !show);
 }
@@ -46,8 +46,8 @@ const roomIsReady = renderer.compileAsync(room, camera);
 renderer.outputColorSpace = SRGBColorSpace;
 await pause();
 scene.environmentIntensity = 0.5;
-scene.add(new HemisphereLight("#ffffff", "#ffe0b0", 0.85));
-const sun = new DirectionalLight("#fff3dc", 1.7);
+scene.add(new HemisphereLight("#ffffff", "#f9efe2", 0.8));
+const sun = new DirectionalLight("#fff9ef", 1.7);
 sun.castShadow = true;
 sun.shadow.radius = 7;
 sun.shadow.bias = -0.0006;
@@ -147,7 +147,7 @@ const skins = COLOURS.map((colour, i) => {
   }
   const map = new CanvasTexture(picture);
   map.colorSpace = SRGBColorSpace;
-  return new MeshStandardMaterial({ map, roughness: 0.25 });
+  return new MeshStandardMaterial({ map, roughness: 0.18 });
 });
 const ball = new SphereGeometry(1, 36, 24), small = new SphereGeometry(1, 14, 14, -0.2 * Math.PI, 1.4 * Math.PI); // Nobody sees the back of an eye.
 const white = new MeshStandardMaterial({ color: "#ffffff", roughness: 0.25 });
@@ -208,8 +208,9 @@ function look(marble, goal, dt) {
 
 // ---------- Build it for this screen and this team ----------
 
-const cream = new Color("#fff7e6"), paints = COLOURS.map((colour) => new Color(colour));
-const ribbon = new Mesh(new BufferGeometry(), new MeshStandardMaterial({ vertexColors: true, roughness: 0.45, side: DoubleSide }));
+const rail = new Color("#eef2fc"), bed = new Color("#a7afbe"), edge = new Color("#737c95");
+const paints = COLOURS.map((colour) => new Color(colour));
+const ribbon = new Mesh(new BufferGeometry(), new MeshStandardMaterial({ vertexColors: true, roughness: 0.64, side: DoubleSide }));
 ribbon.castShadow = ribbon.receiveShadow = true;
 scene.add(ribbon);
 /** A part of an ellipse, from one angle to the other. */
@@ -218,7 +219,7 @@ const curve = (x, y, wide, high, from, to) => Array.from({ length: 17 }, (_, i) 
   return new Vector2(x + Math.cos(angle) * wide, y + Math.sin(angle) * high);
 });
 // The inside, the round edge and the outside.
-const bowl = new Mesh(new LatheGeometry([...curve(0, 0, 1, 0.98, -0.5, 0), ...curve(1.07, 0, 0.07, 0.07, 1, 0), ...curve(0, 0, 1.14, 1.12, 0, -0.5)], 96), new MeshStandardMaterial({ color: "#fff7e6", roughness: 0.4, side: DoubleSide }));
+const bowl = new Mesh(new LatheGeometry([...curve(0, 0, 1, 0.98, -0.5, 0), ...curve(1.07, 0, 0.07, 0.07, 1, 0), ...curve(0, 0, 1.14, 1.12, 0, -0.5)], 96), new MeshStandardMaterial({ color: rail, roughness: 0.5, side: DoubleSide }));
 bowl.castShadow = bowl.receiveShadow = true;
 bowl.rotation.x = TILT;
 scene.add(bowl);
@@ -283,13 +284,17 @@ function build() {
   floor.position.z = -width * 1.7; // Narrow lanes are nearer to the page, so that their shadow does not go under the words.
   way = trace(marks, half * 3);
 
-  // Across the ribbon: an edge, one round groove for each person with paint on its floor, and an edge.
-  const outline = [[-half - width * 0.14, -width * 0.3, cream], [-half - width * 0.16, width * 0.16, cream], [-half - width * 0.06, width * 0.24, cream]];
-  for (let lane = 0; lane < people; lane++) for (const [step, colour] of [[0, cream], [1, cream], [2, cream], [2, paints[lane]], [3, paints[lane]], [4, paints[lane]], [5, paints[lane]], [6, paints[lane]], [7, paints[lane]], [8, paints[lane]], [8, cream], [9, cream], [10, cream]]) {
-    const angle = Math.PI * (1 - step / 10);
-    outline.push([laneAt(lane) + Math.cos(angle) * groove, width * 0.2 - Math.sin(angle) * deep, colour]);
+  // A stripe on the floor of each groove leaves the sides clear behind the marbles.
+  const outline = [[-half - width * 0.14, -width * 0.3, edge], [-half - width * 0.16, width * 0.16, rail], [-half - width * 0.06, width * 0.24, rail]];
+  for (let lane = 0; lane < people; lane++) {
+    const stripe = paints[lane];
+    // Two colours at the same point give the stripe a sharp edge.
+    for (const [step, colour] of [[0, rail], [1, rail], [2, bed], [3, bed], [4, bed], [4, stripe], [5, stripe], [6, stripe], [6, bed], [7, bed], [8, bed], [9, rail], [10, rail]]) {
+      const angle = Math.PI * (1 - step / 10);
+      outline.push([laneAt(lane) + Math.cos(angle) * groove, width * 0.2 - Math.sin(angle) * deep, colour]);
+    }
   }
-  outline.push([half + width * 0.06, width * 0.24, cream], [half + width * 0.16, width * 0.16, cream], [half + width * 0.14, -width * 0.3, cream]);
+  outline.push([half + width * 0.06, width * 0.24, rail], [half + width * 0.16, width * 0.16, rail], [half + width * 0.14, -width * 0.3, edge]);
   ribbon.geometry.dispose();
   ribbon.geometry = sweep(way.frames, outline);
   ribbon.each = outline.length * 6; // Corners of the faces between two points of the way.
@@ -336,7 +341,7 @@ function draw(now) {
   if (!isStill()) clock += dt * (SPEED + push);
   camera.position.y = -(scrollY + high / 2) / UNIT;
   sun.target.position.set(camera.position.x, camera.position.y, 0);
-  sun.position.set(camera.position.x - 3, camera.position.y + 5, 17); // Nearly from the front, so that the shadow stays near the track.
+  sun.position.set(camera.position.x - 5, camera.position.y + 6, 17); // Nearly from the front, so that the shadow stays near the track.
   const mouse = { x: pointer.x / UNIT, y: -(pointer.y + scrollY) / UNIT }, reach = high / UNIT * 0.6;
 
   for (const part of [...bodies, eyes, pupils]) part.count = 0;

@@ -35,22 +35,37 @@
 
   <!-- Each “way” is a place that the marble run goes through. site.css says where. “data-z” is the height, in lanes. -->
   <div class="part sun" id="top">
-    <div class="still-run" aria-hidden="true"><svg viewBox="0 0 3000 500" preserveAspectRatio="xMinYMid slice"><use href="#bend"/></svg></div>
+    <div class="still-run" id="still" aria-hidden="true">
+      <svg viewBox="0 0 3000 700" preserveAspectRatio="xMinYMid slice">
+        <use href="#bend" transform="translate(148 45) rotate(-6 250 250)"/>
+        <!-- Only the upper half of the second turn comes into view. -->
+        <clipPath id="crossing"><rect width="3000" height="282"/></clipPath>
+        <g transform="translate(26 415) rotate(-30 250 250)" clip-path="url(#crossing)">
+          <path fill="none" stroke="#161829" stroke-opacity=".1" stroke-width="218" d="M3000 116H250a144 144 0 0 0 0 288H3000"/>
+          <use href="#bend"/>
+        </g>
+      </svg>
+    </div>
     <i class="way w1"></i><i class="way w2"></i><i class="way w3"></i><i class="way w4" data-z="2"></i><i class="way w5" data-z="3.5"></i><i class="way w6" data-z="3.5"></i><i class="way w7" data-z=".5"></i>
     <div class="in">
       <header>
         <a class="wordmark" href="#top"><img src="app/assets/mark.svg" alt="" width="44" height="44">Runthrough</a>
         <nav aria-label="Page">
           <a href="#how">How it works</a>
-          <a href="https://github.com/jamesyshd19-cmyk/runthrough">GitHub</a>
+          <a class="external" href="https://github.com/jamesyshd19-cmyk/runthrough">GitHub</a>
           <a class="small button keys" href="app/">Try the example</a>
         </nav>
       </header>
-      <svg id="still" class="marble" aria-hidden="true"><use href="#m-red"/></svg>
       <main id="main" class="hero" tabindex="-1">
-        <p class="audience">Free for hackathon teams</p>
-        <h1>Hack together. <br>Don’t collide.</h1>
-        <p class="intro">Work on one GitHub project with Claude Code, Codex or both. See who owns each file and what’s been merged.</p>
+        <p class="audience">
+          <svg width="34" height="18" viewBox="0 0 34 18" fill="none" stroke-width="4" aria-hidden="true">
+            <path stroke="#ed492c" d="M2 17 11 1"/><path stroke="#273fe7" d="M9 17 18 1"/>
+            <path stroke="#008b63" d="M16 17 25 1"/><path stroke="#ec569d" d="M23 17 32 1"/>
+          </svg>
+          Free for hackathon teams
+        </p>
+        <h1>Hack together. <br><span>Don’t collide.</span></h1>
+        <p class="intro">Use Claude Code or Codex on one GitHub project. See who owns each file, track merges and rehearse your demo.</p>
         <p class="actions">
           <!-- A phone cannot start a team, so it gets the example. site.css shows one of the two. -->
           <a class="button touch" href="app/">Try the example</a>
@@ -188,18 +203,29 @@
 
   <!-- The track shows until the first live picture, also if the scripts or graphics never load. -->
   <svg class="sprites" aria-hidden="true">
+    <g id="lanes" fill="none">
+      <path id="pink-lane" d="M3000 28H250a222 222 0 0 0 0 444H3000"/>
+      <path id="green-lane" d="M3000 80H250a170 170 0 0 0 0 340H3000"/>
+      <path id="blue-lane" d="M3000 132H250a118 118 0 0 0 0 236H3000"/>
+      <path id="red-lane" d="M3000 184H250a66 66 0 0 0 0 132H3000"/>
+    </g>
     <g id="bend">
-      <g fill="none" stroke-width="42">
-        <path stroke="#fff7e6" stroke-width="212" d="M3000 106H250a144 144 0 0 0 0 288H3000"/>
-        <path stroke="#ff6fbf" d="M3000 28H250a222 222 0 0 0 0 444H3000"/>
-        <path stroke="#00a86b" d="M3000 80H250a170 170 0 0 0 0 340H3000"/>
-        <path stroke="#2b3bff" d="M3000 132H250a118 118 0 0 0 0 236H3000"/>
-        <path stroke="#ff4b2b" d="M3000 184H250a66 66 0 0 0 0 132H3000"/>
+      <path class="rail" stroke-width="216" fill="none" d="M3000 106H250a144 144 0 0 0 0 288H3000"/>
+      <use href="#lanes" class="grooves" stroke-width="40"/>
+      <g fill="none" stroke-width="13">
+        <use href="#pink-lane" stroke="#ff6fbf"/>
+        <use href="#green-lane" stroke="#00a86b"/>
+        <use href="#blue-lane" stroke="#2b3bff"/>
+        <use href="#red-lane" stroke="#ff4b2b"/>
       </g>
-      <use href="#m-pink" width="58" height="58" x="39" y="94"/>
-      <use href="#m-green" width="58" height="58" x="310" y="51"/>
-      <use href="#m-blue" width="58" height="58" x="110" y="261"/>
-      <use href="#m-red" width="58" height="58" x="188" y="278"/>
+      <use href="#m-pink" width="48" height="48" x="46" y="96"/>
+      <use href="#m-green" width="48" height="48" x="279" y="56"/>
+      <use href="#m-blue" width="48" height="48" x="109" y="241"/>
+      <use href="#m-red" width="48" height="48" x="203" y="288"/>
+      <use href="#m-pink" width="48" height="48" x="434" y="4"/>
+      <use href="#m-red" width="48" height="48" x="488" y="160"/>
+      <use href="#m-blue" width="48" height="48" x="376" y="344"/>
+      <use href="#m-green" width="48" height="48" x="535" y="396"/>
     </g>
   </svg>
   <!-- The marbles of marbles.svg come here. -->

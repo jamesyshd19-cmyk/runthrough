@@ -164,6 +164,7 @@ page("on a phone, the buttons lead only to things that a phone can do", async (o
   await p.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   await p.send("Emulation.setTouchEmulationEnabled", { enabled: true });
   await until(async () => (await buttons()).join() === "Try the example,What you need,Try the example,Send me the link", "A phone has other buttons");
+  assert.equal(await p.visible('header a[href="#how"]'), true);
   await p.click("#send");
   assert.equal(await p.evaluate("window.shared"), `${p.url}app/#start`);
   assert.equal(await p.evaluate("location.pathname"), "/");
@@ -193,7 +194,7 @@ async function visitWithout3D(open, init, motion = "no-preference") {
   return p;
 }
 
-page("without 3D or a graphics card the page has one still marble, and with less motion it has no button to stop", async (open) => {
+page("without 3D the page shows the drawn track, and with less motion it has no button to stop", async (open) => {
   for (const init of [() => { HTMLCanvasElement.prototype.getContext = () => null; }, () => {
     const real = HTMLCanvasElement.prototype.getContext; // The browser says that the processor must do all the work.
     HTMLCanvasElement.prototype.getContext = function (kind, options) { return options?.failIfMajorPerformanceCaveat ? null : real.call(this, kind, options); };
@@ -389,9 +390,10 @@ page("the page fits each screen", async (open) => {
   for (const width of [320, 390, 768, 1440]) {
     await p.send("Emulation.setDeviceMetricsOverride", { width, height: 800, deviceScaleFactor: 1, mobile: false });
     assert.equal(await p.evaluate("document.documentElement.scrollWidth"), width);
-    const small = await p.evaluate('[...document.querySelectorAll("button, .button")].filter((button) => button.checkVisibility() && button.getBoundingClientRect().height < 43.5).map((button) => button.textContent || button.id)');
-    assert.deepEqual(small, [], width);
-    assert.ok(await p.evaluate('[...document.querySelectorAll("footer a")].every((link) => link.getBoundingClientRect().height >= 24)'), `A footer link is too small at ${width}`);
+    const small = await p.evaluate(`[...document.querySelectorAll("button, .button, header a, footer a")].filter(link =>
+      link.checkVisibility() && link.getBoundingClientRect().height < 43.5
+    ).map(link => link.textContent || link.id)`);
+    assert.deepEqual(small, [], `A control is less than 44px tall at ${width}px`);
     // On a phone, the button to stop has its own place in the first part, so it covers no words.
     if (await p.visible("#stop")) assert.equal(await p.evaluate('getComputedStyle(document.getElementById("stop")).position'), width < 800 ? "absolute" : "fixed", width);
   }

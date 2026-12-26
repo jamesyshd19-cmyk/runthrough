@@ -5,15 +5,17 @@
 @font-face { font-family: Before; src: local("Arial Bold"), local("Arial-BoldMT"); font-weight: 900; size-adjust: 101.5%; ascent-override: 93.6%; descent-override: 24.6%; line-gap-override: 0%; }
 
 :root {
-  --ink: #1b1830;
+  --ink: #161829;
   --paper: #faf9f5;
-  --line: #d8d7de;
+  --line: #d9d9dc;
   --sun: #ffc83a;
   --cream: #fff8e8;
   --red: #ff4b2b;
   --blue: #273fe7;
+  --track-rail: #f5f6fa;
+  --track-bed: #d7dce5;
   --edge: max(min(1.25rem, 20px), 6vw);
-  --muted: #4e4b60;
+  --muted: #505363;
 }
 
 * { box-sizing: border-box; margin: 0; }
@@ -27,9 +29,9 @@ p { text-wrap: pretty; }
 .ink :focus-visible { outline-color: var(--sun); }
 #stop:focus-visible { box-shadow: 0 0 0 8px var(--cream); } /* It is above each colour of the page, also the dark one. */
 
-h1, h2 { font-weight: 720; letter-spacing: -.042em; line-height: 1.02; text-wrap: balance; overflow-wrap: anywhere; }
-h1 { font-size: clamp(3.25rem, 7.65vw, 7.35rem); }
-h2 { font-size: clamp(2.65rem, 5.5vw, 5.1rem); }
+h1, h2 { font-weight: 680; letter-spacing: -.046em; line-height: 1.03; text-wrap: balance; overflow-wrap: anywhere; }
+h1 { font-size: clamp(3.25rem, 7.1vw, 6.25rem); }
+h2 { font-size: clamp(2.6rem, 5vw, 4.25rem); }
 
 /* The run is between the colour of a part and its words. */
 /* The large height of a phone, so that the picture keeps its size when the address bar goes away. */
@@ -37,7 +39,6 @@ h2 { font-size: clamp(2.65rem, 5.5vw, 5.1rem); }
 .part { position: relative; min-height: 100svh; overflow-wrap: anywhere; }
 .in { position: relative; z-index: 2; width: min(80rem, 100% - 2 * var(--edge)); margin-inline: auto; }
 .sun { background: var(--paper); }
-#top::before { position: absolute; inset: 0; content: ""; pointer-events: none; background: radial-gradient(circle, #23254924 .85px, transparent 1px) center / 22px 22px; mask-image: linear-gradient(110deg, transparent 44%, #000 82%); }
 #top header { border-bottom: 1px solid var(--line); }
 .last { background: #ffda72; }
 .sky { background: #edf2fc; }
@@ -45,39 +46,44 @@ h2 { font-size: clamp(2.65rem, 5.5vw, 5.1rem); }
 .rose { background: #f5f2f1; }
 .ink { background: var(--ink); color: var(--cream); }
 
-#still { position: absolute; right: 0; bottom: 0; width: min(15rem, 17vw); border-radius: 50%; background: var(--cream); box-shadow: 0 0 0 .3rem var(--cream); }
 /* In the empty edge of the page, so that it covers nothing. */
-#stop { position: fixed; right: calc((var(--edge) - 44px) / 2); bottom: 1rem; z-index: 3; width: 44px; height: 44px; padding: 0; border: 1px solid #777487; border-radius: 50%; background: var(--paper); cursor: pointer; color: var(--ink); }
-#stop:hover { border-color: var(--ink); background: #fff; }
-#stop::before { display: block; width: .8rem; height: .9rem; margin: auto; content: ""; border: solid var(--ink); border-width: 0 .25rem; }
-#stop[aria-pressed="true"]::before { width: 0; height: 0; border-width: .5rem 0 .5rem .8rem; border-color: transparent transparent transparent var(--ink); transform: translateX(2px); }
+#stop { position: fixed; right: calc((var(--edge) - 44px) / 2); bottom: 1rem; z-index: 3; width: 44px; height: 44px; padding: 0; border: 1px solid #898b95; border-radius: 50%; background: #fff; cursor: pointer; color: var(--ink); box-shadow: 0 2px 5px rgb(23 24 42 / .08); }
+#stop::before { display: block; width: 12px; height: 14px; margin: auto; content: ""; border: solid var(--ink); border-width: 0 4px; box-sizing: border-box; }
+#stop[aria-pressed="true"]::before { width: 0; height: 0; border-width: 8px 0 8px 13px; border-color: transparent transparent transparent var(--ink); transform: translateX(2px); }
 
 .way { position: absolute; left: calc(var(--x) * 1%); top: calc(var(--y) * 1%); width: 0; height: 0; }
 
 /* ---------- Top ---------- */
-header { display: flex; justify-content: space-between; align-items: center; padding-block: 1.5rem; }
+header { display: flex; justify-content: space-between; align-items: center; padding-block: 1.25rem; }
 .wordmark { display: flex; min-height: 44px; gap: min(.5rem, 1.5vw); align-items: center; font-size: min(1.5rem, 5.8vw); font-weight: 760; letter-spacing: -.048em; text-decoration: none; }
 .wordmark img { width: min(2.75rem, 10.5vw); height: auto; }
-header nav { display: flex; align-items: center; gap: 1.75rem; font-weight: 700; font-size: 1rem; }
-header nav a { text-decoration: none; }
-header nav a:not(.button):hover, footer a:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+header nav { display: flex; align-items: center; gap: 2rem; font-weight: 620; font-size: 1rem; }
+header nav a, .last footer a { display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; }
+.external::after, .hero .button:not(.plain)::after, .board > a::after {
+  content: ""; flex: none; width: 1.1em; height: 1.1em; margin-left: .75em; background: currentColor;
+  mask: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="none" stroke="black" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10h14m-6-6 6 6-6 6"/></svg>') center / contain no-repeat;
+}
+.external::after { width: .95em; height: .95em; margin-left: .2em; transform: rotate(-45deg); }
 
-.hero { padding-top: clamp(2.5rem, 10svh, 8rem); }
-.audience { display: flex; align-items: center; gap: .7rem; margin-bottom: 1.35rem; font-size: 1.025rem; font-weight: 650; }
-.audience::before { content: ""; flex: none; width: 2rem; height: 5px; background: var(--sun); }
+.hero { padding-top: clamp(2.5rem, 12svh, 9rem); }
+.hero h1 span { color: var(--blue); }
+.audience { display: flex; align-items: center; gap: .7rem; margin-bottom: 1.55rem; font-size: 1rem; font-weight: 640; }
+.audience svg { flex: none; }
 .hero:focus { outline: 0; }
-.intro { max-width: min(24em, 44vw); margin-top: 1.6rem; font-size: clamp(1.125rem, 1.6vw, 1.4rem); line-height: 1.48; font-weight: 480; color: var(--muted); }
+.intro { max-width: min(23em, 43vw); margin-top: 1.65rem; font-size: clamp(1.125rem, 1.55vw, 1.375rem); line-height: 1.48; font-weight: 460; color: var(--muted); text-wrap: balance; }
 .whole { display: inline-block; max-width: 100%; }
 .actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1.85rem; }
 
 .button { display: inline-flex; align-items: center; justify-content: center; max-width: 100%; min-height: max(44px, 3.2rem); padding: .55rem 1.45rem; border-radius: 9px; border: 1px solid transparent; font: 680 1.0625rem/1.25 Figtree, Before, system-ui, sans-serif; text-decoration: none; text-align: center; cursor: pointer; background: var(--ink); color: #fff; transition: transform .16s ease, box-shadow .16s ease; }
-.button:hover { transform: translateY(-1px); box-shadow: 0 4px 10px -4px rgb(27 20 48 / .28); }
-.button:active { transform: translateY(1px); box-shadow: none; }
 .button.plain { background: transparent; border-color: #83818e; color: var(--ink); }
-.button.plain:hover { border-color: var(--ink); }
 .hero .button:not(.plain) { background: var(--blue); }
-.hero .button:not(.plain):hover { background: #152dcf; }
-.last .button.plain { border-color: var(--ink); }
+@media (hover: hover) {
+  header nav a:not(.button):hover, footer a:hover { color: var(--blue); text-decoration: underline; text-underline-offset: 4px; }
+  #stop:hover, .button.plain:hover { border-color: var(--ink); background: #fff; }
+  .button:hover { transform: translateY(-1px); box-shadow: 0 4px 10px -4px rgb(27 20 48 / .28); }
+  .hero .button:not(.plain):hover { background: #152dcf; }
+}
+.button:active { transform: translateY(1px); box-shadow: none; }
 /* A phone or a tablet has no terminal, so it cannot start a team. */
 .button.touch { display: none; }
 @media (hover: none) and (pointer: coarse) {
@@ -99,7 +105,7 @@ header nav a:not(.button):hover, footer a:hover { text-decoration: underline; te
 .marble { display: block; width: 2.5rem; aspect-ratio: 1; flex: none; }
 .sprites { position: absolute; width: 0; height: 0; }
 
-.card { width: min(33rem, 100%); padding: 1.45rem; border: 1px solid var(--line); border-radius: 16px; background: #fff; box-shadow: 0 12px 32px -18px rgb(27 24 48 / .23); }
+.card { width: min(33rem, 100%); padding: 1.45rem; border: 1px solid var(--line); border-radius: 12px; background: #fff; box-shadow: 0 2px 3px rgb(22 24 41 / .035), 0 12px 30px -18px rgb(22 24 41 / .15); }
 .paste { font-size: 1.06rem; }
 .split { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; margin: 1rem 0 .7rem; font-weight: 680; }
 .split label { margin-right: auto; }
@@ -161,7 +167,6 @@ code { font: 600 .92em ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
 .need li::before { position: absolute; left: 0; top: .05rem; width: 1.4rem; height: 1.4rem; border-radius: 50%; content: ""; }
 .last footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .75rem 2rem; padding-block: 1.45rem; border-top: 1px solid #1b183047; font-size: 1rem; font-weight: 580; }
 footer nav { display: flex; flex-wrap: wrap; gap: .5rem 1.6rem; }
-footer a { margin-block: -.25rem; padding-block: .25rem; text-decoration: none; } /* Easier to press, and the lines stay in their place. */
 
 /* ---------- The way of the run on a wide screen ---------- */
 #top .w1 { --x: 114; --y: 25 } #top .w2 { --x: 72; --y: 34 } #top .w3 { --x: 71; --y: 77 } #top .w4 { --x: 112; --y: 77 } #top .w5 { --x: 109; --y: 31 } #top .w6 { --x: 62; --y: 70 } #top .w7 { --x: 58; --y: 108 }
@@ -174,11 +179,14 @@ footer a { margin-block: -.25rem; padding-block: .25rem; text-decoration: none; 
 /* ---------- Without the run ---------- */
 /* Without JavaScript or 3D, each part has a drawn piece of the track where the run goes. The page keeps its length, so nothing moves when the run comes back. */
 .still-run { position: absolute; inset: 20% 0 20% max(54%, var(--edge) + 34.5rem); pointer-events: none; overflow: clip; }
-.still-run svg { width: 100%; height: 100%; }
+.still-run svg { width: 100%; height: 100%; filter: drop-shadow(0 3px 4px rgb(22 24 41 / .14)); }
+.rail { stroke: var(--track-rail); }
+.grooves { stroke: var(--track-bed); }
 .part:is(.cream, .ink) .still-run { left: 0; right: 57%; transform: scaleX(-1); }
-#top .still-run { left: 64%; }
-/* End the drawing in the first row. The footer can wrap to several lines. */
-.last .still-run { grid-area: 1 / 1 / 2 / 2; top: 44%; bottom: 14%; left: max(58%, var(--edge) + 31rem); }
+#top .still-run { inset: max(7rem, 13%) 0 0 50%; }
+/* Both versions of the track end in the first row, however many lines the footer needs. */
+.last .way, .last .still-run { grid-area: 1 / 1 / 2 / 2; }
+.last .still-run { top: 44%; bottom: 14%; left: max(58%, var(--edge) + 31rem); }
 
 .skip { position: absolute; z-index: 9; left: 1rem; top: -5rem; padding: .8rem 1.2rem; border-radius: 12px; background: var(--ink); color: #fff; }
 .skip:focus { top: 1rem; }
@@ -197,9 +205,7 @@ footer a { margin-block: -.25rem; padding-block: .25rem; text-decoration: none; 
   .part:not(.last) { min-height: 0; }
   #top { --step: min(1rem, max(16px, 1.75vw)); --bar: 1rem; padding-bottom: calc(28.5 * var(--step)); }
   #top header { padding-block: var(--bar); }
-  #top::before { mask-image: linear-gradient(transparent 40%, #000); }
   #top .in { padding-bottom: 3.25rem; }
-  #still { top: calc(100% + 9 * var(--step)); right: 4%; width: min(34vw, 13 * var(--step)); }
   #stop { position: absolute; right: var(--edge); bottom: calc(28.5 * var(--step)); }
   .hero { padding-top: 2rem; }
   .audience { margin-bottom: .9rem; font-size: .95rem; }
@@ -220,7 +226,7 @@ footer a { margin-block: -.25rem; padding-block: .25rem; text-decoration: none; 
 
   .still-run { top: auto; bottom: 2.25rem; left: 10%; height: 13.5rem; }
   .part:is(.cream, .ink) .still-run { right: 10%; }
-  #top .still-run { bottom: calc(3 * var(--step)); left: 10%; height: calc(22.5 * var(--step)); }
+  #top .still-run { inset: auto 0 0; height: calc(28 * var(--step)); }
   .last .still-run { top: auto; bottom: 6rem; left: 10%; height: 19rem; }
 
   .way { top: calc(100% - var(--y) * var(--step, 1rem)); }
@@ -229,7 +235,7 @@ footer a { margin-block: -.25rem; padding-block: .25rem; text-decoration: none; 
   .cream .w1 { --x: 160; --y: 12 } .cream .w2 { --x: 50; --y: 10 }
   .rose .w1 { --x: -60; top: 1rem } .rose .w2 { --x: -60; --y: 14 } .rose .w3 { --x: 50; --y: 10 }
   .ink .w1 { --x: 160; top: 0 } .ink .w2 { --x: 160; --y: 14 } .ink .w3 { --x: 50; --y: 10 }
-  .last .w1 { --x: -60; top: 1rem } .last .w2 { --x: -60; --y: 30.5 } .last .w3 { --x: 68; --y: 30.5 } .last .w4 { --x: 58; --y: 20.5 }
+  .last .w1 { --x: -60; top: 1rem } .last .w2 { --x: -60; --y: 22.75 } .last .w3 { --x: 68; --y: 22.75 } .last .w4 { --x: 58; --y: 12.75 }
 }
 
 /* Put the pause control beside the wordmark when it has room. */
@@ -238,8 +244,13 @@ footer a { margin-block: -.25rem; padding-block: .25rem; text-decoration: none; 
   #top header { padding-right: 56px; }
   #stop { top: var(--bar); bottom: auto; }
 }
+/* Touch devices already have the example in the hero. Use the space for the jump to the plan. */
+@media (22.5rem <= width <= 60rem) and (hover: none) and (pointer: coarse) {
+  header nav a[href="#how"] { display: inline-flex; font-size: .94rem; }
+}
 @media (prefers-reduced-motion: reduce) {
   #top .in { padding-bottom: 0; }
+  #top header { padding-right: 0; }
 }
 @media (min-width: 60.01rem) and (max-height: 40rem) {
   #top header { padding-block: .75rem; }
@@ -265,7 +276,7 @@ footer a { margin-block: -.25rem; padding-block: .25rem; text-decoration: none; 
   .last h2 { font-size: 12.6vw; }
   .intro { font-size: 1.075rem; line-height: 1.42; }
   .audience { gap: .5rem; }
-  .audience::before { width: min(1.65rem, 8vw); }
+  .audience svg { width: 1.65rem; }
   .hero .actions { gap: .5rem; }
   .crew p { grid-template-columns: minmax(0, 1fr); font-size: .96rem; }
   .crew b { font-size: 1rem; }
@@ -274,6 +285,7 @@ footer a { margin-block: -.25rem; padding-block: .25rem; text-decoration: none; 
   .tube { padding: min(.5rem, 1.6vw); }
   .tube > * { width: min(1.9rem, 7.5vw); height: min(1.9rem, 7.5vw); }
   .actions .button { flex: 1 1 auto; padding-inline: .65rem; font-size: 1rem; }
+  .hero .button:not(.plain)::after { margin-left: .4em; }
   .chat li { padding: .9rem; gap: .6rem; }
   .chat .marble, .plan .marble { width: min(2rem, 9vw); }
   .plan li b { min-width: 0; }
