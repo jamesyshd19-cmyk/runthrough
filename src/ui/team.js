@@ -478,14 +478,18 @@ const sameDraft = (body, to = $("say-to").value) => $("say-text").value === body
 
 /** The person may already be writing a different message when the answer arrives. */
 function sent(body) {
-  if (sameDraft(body)) {
+  const current = sameDraft(body);
+  if (current) {
     $("say-text").value = "";
     if (body.decision) $("say-to").value = ""; // The next message is mostly not a decision.
   }
   fitFields();
   ["say-text", "say-to"].forEach(saveDraft);
   if (!$("say-text").value && $("say-to").value === body.to) writeText(tabStorage, draftKey("say-to"), "");
-  $("say-status").textContent = body.decision ? "Sent. Each AI sees this decision when it starts a task." : body.task ? `Sent, about ${body.task}.` : "Sent.";
+  const earlier = body.decision ? "Sent the earlier decision." : "Sent the earlier message.";
+  const done = current ? (body.task ? `Sent, about ${body.task}.` : "Sent.") : earlier;
+  const next = !current && $("say-text").value ? " This draft has not been sent." : "";
+  $("say-status").textContent = done + next + (body.decision ? " Each AI sees this decision when it starts a task." : "");
 }
 
 /** Keeps the choice of the user, if it is still there. */
@@ -1038,6 +1042,7 @@ function act() {
     case "write":
       openView("build");
       $("say-to").value = to;
+      $("say-status").textContent = "";
       saveDraft("say-to");
       $("say-text").focus();
       break;
@@ -1135,6 +1140,7 @@ function connectForms() {
     saveDraft("plan-text");
   });
   for (const event of ["input", "change"]) $("say-form").addEventListener(event, () => {
+    $("say-status").textContent = "";
     ["say-text", "say-to"].forEach(saveDraft);
     const action = unanswered.get($("say-form"));
     if (action) {

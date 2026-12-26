@@ -515,6 +515,7 @@ scenario("text of the team stays text, a message arrives, and a typed one is not
   await p.fill("#say-text", "Prices are in cents.");
   await p.click(/^Send$/);
   await see(p, "#say-status", /Each AI sees this decision/);
+  assert.doesNotMatch(await p.text("#say-status"), /draft/);
   assert.deepEqual(hostile.state.posts.at(-1).body, { do: "say", text: "Prices are in cents.", decision: true });
   assert.equal(await text(p, "#messages .decision"), "Decision");
   assert.equal(await p.value("#say-to"), "");
@@ -532,6 +533,7 @@ scenario("text of the team stays text, a message arrives, and a typed one is not
   hostile.state.hold = null;
   release();
   await see(p, "#say-status", /Each AI sees this decision/);
+  assert.match(await p.text("#say-status"), /earlier decision.*draft has not been sent/i);
   assert.deepEqual([await p.value("#say-to"), await p.value("#say-text")], [markup, "Only for you"]);
   // And the other way: a decision that the person writes while a slow message goes out stays a decision.
   hostile.state.hold = new Promise((done) => { release = done; });
@@ -540,7 +542,7 @@ scenario("text of the team stays text, a message arrives, and a typed one is not
   await p.evaluate('document.querySelector("#say-to").selectedIndex = 1');
   await p.fill("#say-text", "Prices are in euros.");
   release();
-  await see(p, "#say-status", /^Sent\.$/);
+  await see(p, "#say-status", /earlier message.*draft has not been sent/i);
   // And a second decision that the person writes while the first one goes out.
   hostile.state.hold = new Promise((done) => { release = done; });
   await p.click(/^Send$/);
@@ -628,11 +630,15 @@ scenario("each click has its own number and one form cannot send twice at the sa
   await see(p, "#say-status", /^Sent/);
   assert.equal(sending.state.posts.length, 1);
   assert.equal(sending.state.posts[0].body.to, "Ben");
+  assert.match(await p.text("#say-status"), /earlier message.*draft has not been sent/i);
   // A change of receiver alone is a new draft. It must keep the words too.
   assert.equal(await p.value("#say-to"), "");
   assert.equal(await p.value("#say-text"), "Ready");
   await p.click(/^Send$/);
   await until(async () => await p.value("#say-text") === "", "Second message not sent");
+  assert.equal(await p.text("#say-status"), "Sent.");
+  await p.fill("#say-text", "Next draft");
+  assert.equal(await text(p, "#say-status"), "");
   assert.equal(sending.state.posts.length, 2);
   for (const id of sending.state.ids) assert.match(id, /^[a-f0-9-]{36}$/);
   assert.notEqual(sending.state.ids[0], sending.state.ids[1]);
