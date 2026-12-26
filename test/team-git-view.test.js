@@ -65,7 +65,7 @@ describe("The view without a main branch on GitHub", () => {
 
   test("the page and the assistant do not tell anyone to merge or to use the main branch", async (t) => {
     const all = await finished({ isMerged: false }), { a } = all;
-    await loseMain(all, true);
+    const restore = await loseMain(all, true);
     const previous = process.env.RUNTHROUGH_REPOSITORY;
     process.env.RUNTHROUGH_REPOSITORY = a.folder; // The tool opens its session one time in each process.
     t.after(() => {
@@ -79,6 +79,45 @@ describe("The view without a main branch on GitHub", () => {
     assert.doesNotMatch(text, /merge these branches|not merged yet|has all the code/);
     assert.doesNotMatch(title, /^Merge|main branch/);
     assert.notEqual(act, "merge");
+
+    const plan = { name: "New plan", goal: "Show it", tasks: [{ ...task("Ana", "b"), minutes: 15 }] };
+    const preview = async () => {
+      const result = await callTeamTool("plan_work", plan);
+      assert.equal(result.isError, false, result.content[0].text);
+      return result.content[0].text;
+    };
+    const unknown = await preview();
+    assert.match(unknown, /cannot confirm.*default branch/i);
+    assert.doesNotMatch(unknown, /not in the main branch|merge it first/i);
+    await restore();
+    assert.match(await preview(), /T1 \(Ana\).*merge it first/);
+    await a.git("push", "-q", "origin", `${T1}:main`);
+    assert.doesNotMatch(await preview(), /cannot confirm|merge it first/i);
+  });
+
+  test("overlapping work waits for a known default branch before advising a merge", async () => {
+    const all = await finished({ isMerged: true }), { a, clone } = all;
+    const b = await clone("Ben");
+    await b.act("join", { name: "Ben" });
+    const restore = await loseMain(all, true);
+    const add = () => a.act("add", { task: task("Ben", "a") });
+    await refused(add(), /cannot confirm.*default branch/i);
+    assert.equal((await a.read()).tasks.length, 1);
+    await restore();
+    assert.equal((await add()).tasks.length, 2);
+  });
+
+  test("a replacement plan keeps the branch name when neither the branch nor the default is visible", async () => {
+    const all = await finished({ isMerged: true }), { a, bare } = all;
+    await loseMain(all, true);
+    await bare("update-ref", "-d", `refs/heads/${T1}`);
+    const plan = { name: "New plan", goal: "Show it", tasks: [task("Ana", "b")] };
+    const { code, unmerged } = await a.previewPlan(plan);
+    assert.equal(unmerged, null);
+    const saved = await a.savePlan(plan, code);
+    const notice = saved.messages.at(-1).text;
+    assert.match(notice, /cannot confirm the default branch.*t1-build-a \(T1, Ana\)/);
+    assert.doesNotMatch(notice, /finished work is in|push the branch again/);
   });
 });
 

@@ -254,7 +254,7 @@ export function removeTask(team, id) {
  * True when the work of this task is in the main branch. It looks at the exact commit, because
  * somebody can open the task again between the look at GitHub and the change.
  */
-const isIn = (merged, task) => task.state === "done" && (!task.commit || merged.includes(task.commit));
+const isIn = (merged, task) => task.state === "done" && (!task.commit || merged?.includes(task.commit));
 
 /**
  * The crossings of these tasks, or of all tasks. A finished task still counts until its work is in the
@@ -272,6 +272,7 @@ function refuseCrossing(tasks, ids, merged, more = "") {
   const crossed = crossedWork(tasks, ids, merged);
   if (!crossed.length) return;
   const finished = tasks.filter((task) => task.state === "done" && crossed.some(({ a, b }) => a === task.id || b === task.id)).map((task) => task.id);
+  if (finished.length && merged === null) refuse(`${crossWords(crossed)} Runthrough cannot confirm the default branch on GitHub. Check it for ${list(finished)}, then try again.`);
   refuse(`${crossWords(crossed)} ${finished.length ? `${list(finished)} ${finished.length === 1 ? "is" : "are"} finished but not in the main branch. Merge ${list(finished)} first, or: ` : ""}Give both to one person, split the files, or let one need the other.${more}`);
 }
 

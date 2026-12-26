@@ -87,7 +87,12 @@ export function openSession(folder = process.cwd()) {
     const seen = await branches.merged(tasks, options), isIn = ({ commit }) => seen.commits.has(commit);
     return { seen, commits: [...seen.commits, ...await branches.within(tasks.filter((task) => !isIn(task)), tasks.filter(isIn))] };
   }
-  const mergedOf = async (tasks, options) => (tasks.length ? (await lookFor(tasks, options)).commits : []);
+  // [] means we checked and none are merged. With no default branch to compare against, we cannot tell.
+  async function mergedOf(tasks, options) {
+    if (!tasks.length) return [];
+    const { commits, seen } = await lookFor(tasks, options);
+    return seen.tip ? commits : null;
+  }
   const mergedCommits = (team, options) => mergedOf(finished(team), options);
 
   async function mergedTasks(team, options) {
@@ -130,13 +135,15 @@ export function openSession(folder = process.cwd()) {
       const told = tellDue(team, now.team, from, at);
       if (!now.old.length) return told;
       // A message has a limit, so a long list goes into more than one. No branch may get lost.
-      const isThere = (task) => onGitHub.includes(task.branch), isIn = (task) => merged.includes(task.commit), gone = now.old.filter((task) => !isThere(task));
+      const isThere = (task) => onGitHub.includes(task.branch), isIn = (task) => merged?.includes(task.commit), gone = now.old.filter((task) => !isThere(task));
       const parts = (start, tasks) => Array.from({ length: Math.ceil(tasks.length / 10) }, (_, index) => `${start} ${tasks.slice(index * 10, index * 10 + 10).map((task) => `${task.branch} (${task.id}, ${task.owner})`).join(", ")}.`);
       return [
         "The team has a new plan. The old tasks are not on the board any more. Do not work on them.",
         ...parts("These old branches stay on GitHub:", now.old.filter(isThere)),
         ...parts("These old branches are gone, but their finished work is in the main branch:", gone.filter(isIn)),
-        ...parts("These old branches are gone from GitHub, and Runthrough does not see their finished work in the main branch. Look there first. If it is missing, ask that person to push the branch again:", gone.filter((task) => task.commit && !isIn(task))),
+        ...parts(merged === null
+          ? "These old branches are gone from GitHub. Runthrough cannot confirm the default branch. Check it for this work:"
+          : "These old branches are gone from GitHub, and Runthrough does not see their finished work in the main branch. Look there first. If it is missing, ask that person to push the branch again:", gone.filter((task) => task.commit && !isIn(task))),
         ...parts("These old branches are not on GitHub. If there is work on them, it is only on the computer of that person:", gone.filter((task) => !task.commit)),
       ].reduce((all, text) => say(all, { from, text }, at), told);
     }, "Plan the work");
@@ -364,7 +371,8 @@ export function openSession(folder = process.cwd()) {
       // If GitHub does not answer, nobody knows, so there is no warning.
       const names = await isEmpty() ? [] : await branches.check(null, look).then(() => branches.filesNamed((file) => file === ".gitignore" || isPackageFile(file))).catch(() => null);
       const hasIgnore = !names || names.includes(".gitignore"), hasPackages = !names || names.some(isPackageFile);
-      return { ...next, hasIgnore, hasPackages, unmerged: next.old.filter((task) => task.commit && !merged.includes(task.commit)) };
+      const unmerged = merged === null ? null : next.old.filter((task) => task.commit && !merged.includes(task.commit));
+      return { ...next, hasIgnore, hasPackages, unmerged };
     },
     read: () => project.read(),
     update: project.update,
