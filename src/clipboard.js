@@ -35,7 +35,7 @@ function stillWaiting() {
 export async function copyText(text, status, done, { current, blocked, replaced, changed, visible, notice }) {
   latest?.clear?.();
   status.textContent = "";
-  const waiting = stillWaiting(), request = { text };
+  const waiting = stillWaiting(), request = {};
   latest = request;
   let copied = true;
   try {
@@ -44,7 +44,8 @@ export async function copyText(text, status, done, { current, blocked, replaced,
     copied = false;
   }
   if (request !== latest) {
-    if (copied && latest.text !== text) {
+    // Even two clicks on the same words can race a manual copy of a revised preview.
+    if (copied) {
       latest.warn?.();
       showWarning(true);
     }

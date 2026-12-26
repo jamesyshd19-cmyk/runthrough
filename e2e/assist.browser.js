@@ -172,6 +172,25 @@ scenario("a late AI prompt cannot confirm removed notes or replace a newer answe
   assert.equal(await p.evaluate("document.activeElement.id"), "ai-answer");
 });
 
+scenario("a late duplicate AI copy still warns after the preview changes", async open => {
+  const p = assistant(await open(delayedCopy));
+  await p.click(/example/i);
+  if (await p.visible("#shared-open")) await p.click("#shared-open");
+  await p.click("#ask-ai");
+  await p.click("#ai-notes");
+  await p.click("#ai-copy");
+  await p.click("#ai-copy");
+  await p.evaluate("window.writes[1](true)");
+  await p.click("#ai-notes");
+  await p.click("#ai-see summary");
+  await p.evaluate('window.copied = document.getElementById("ai-prompt").value');
+  assert.doesNotMatch(await p.evaluate("window.copied"), /Hold up the dead plant/);
+  await p.evaluate("window.writes[0](true)");
+  assert.match(await p.evaluate("window.copied"), /Hold up the dead plant/);
+  assert.equal(await p.visible("#ai-dialog #copy-warning"), true);
+  assert.equal(await p.evaluate("window.writes.length"), 2);
+});
+
 scenario("a late AI prompt warns inside the active dialog, even below the preview", async open => {
   const p = assistant(await open(delayedCopy));
   await p.send("Emulation.setDeviceMetricsOverride", { width: 320, height: 568, deviceScaleFactor: 1, mobile: false });
