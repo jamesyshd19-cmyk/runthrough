@@ -43,7 +43,7 @@ test("only an explicit Everyone choice can restore a send to the whole team", ()
 test("refusing a later send leaves the earlier check number intact", () => {
   const draft = readMessage(null, me);
   const first = click(draft, "Slides are ready.");
-  editMessage(draft, "Can you present?", "Bo");
+  editMessage(draft);
   const later = click(draft, "Can you present?", "Bo");
   finishMessage(draft, later.id);
   const saved = readMessage(writeMessage(draft, "Can you present?", "Bo"), me);
@@ -83,11 +83,11 @@ test("only the two newest IDs survive and the warning outlasts both checks", () 
 test("tab storage keeps the current words once and no history after edits", () => {
   const draft = readMessage(null, me);
   click(draft, "Meet in room 4", "Bo");
-  editMessage(draft, "Use room 5", DECISION);
+  editMessage(draft);
   click(draft, "Use room 5", DECISION);
   assert.equal(writeMessage(draft, "Use room 5", DECISION).match(/Use room 5/g)?.length, 1);
   const current = "Meet outside";
-  editMessage(draft, current, "");
+  editMessage(draft);
   const raw = writeMessage(draft, current, "");
   assert.doesNotMatch(raw, /room 4|room 5/);
   assert.equal(raw.match(/Meet outside/g)?.length, 1);
@@ -97,8 +97,7 @@ test("tab storage keeps the current words once and no history after edits", () =
 test("retyping identical words cannot let a late receipt clear the draft, even after reload", () => {
   const draft = readMessage(null, me), text = "Ready to demo?";
   const original = click(draft, text, "Bo");
-  editMessage(draft, "", "Bo");
-  editMessage(draft, text, "Bo");
+  editMessage(draft); // Replacing selected text with the same words fires one input event.
   assert.equal(original.edited, true);
   const [saved] = readMessage(writeMessage(draft, text, "Bo"), me).pending;
   assert.equal(saved.id, original.id);

@@ -282,7 +282,7 @@ async function send(form, problemId, body, stillChosen = () => true) {
   const again = previous && (message || JSON.stringify(previous.body) === JSON.stringify(body));
   const sameServer = again && previous.server && previous.server === view.serverId && previous.me === view.me;
   // Retyping can mean a new message. A retry of the old click could look successful without sending it.
-  const newCopy = message && sameServer && previous.edited && !previous.ask;
+  const newCopy = message && sameServer && previous.edited;
   const retry = sameServer && !previous.ask && !newCopy;
   if (again && !retry) {
     if ($("ask-dialog").open) return { ok: false };
@@ -295,7 +295,7 @@ async function send(form, problemId, body, stillChosen = () => true) {
     if (!yes || !waiting || sending.has(form)) return { ok: false };
   }
   if (!stillChosen()) return { ok: false };
-  // A lost request can still arrive late. Keep its number unless Git itself gave an uncertain answer.
+  // Keep the number for an unchanged retry. An explicitly requested new copy needs its own receipt.
   const id = sameServer && !previous.uncertain && !newCopy ? previous.id : crypto.randomUUID();
   if (retry) body = previous.body; // The server recognizes the exact request, including the old task number.
   const action = { id, server: view.serverId, me: view.me, body, retry: Boolean(retry) };
@@ -1385,9 +1385,9 @@ function act() {
           $("say-to").focus();
           break;
         }
+        if (chosenRecipient() !== to) editMessage(messages);
         $("say-to").value = to;
         $("say-status").textContent = "";
-        editMessage(messages, $("say-text").value, chosenRecipient());
         saveMessage();
       } else if (to !== chosenRecipient()) {
         $("say-status").textContent = "Your draft still has its original recipient. Check who should get it.";
@@ -1494,7 +1494,7 @@ function connectForms() {
   // Both fields send input on an edit. The synthetic change on pagehide must not restore a sent recipient.
   $("say-form").addEventListener("input", ({ target }) => {
     $("say-status").textContent = "";
-    editMessage(messages, $("say-text").value, chosenRecipient());
+    editMessage(messages);
     saveMessage();
     if (messages.pending.length && !$("say-problem").hidden) setText("say-problem", messageWarning(messages.pending[0]));
     else if (target === $("say-to")) clearMessageProblem();

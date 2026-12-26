@@ -47,7 +47,7 @@ export function readMessage(raw, me) {
 /** Save before the request goes out. A reload can happen while it is on the way. */
 export function trackMessage(draft, action) {
   finishMessage(draft, action.id);
-  for (const earlier of draft.pending) earlier.edited = true;
+  editMessage(draft);
   action.decision = action.body.decision === true;
   draft.pending.unshift(action);
   if (draft.pending.length > RECEIPTS) {
@@ -56,9 +56,9 @@ export function trackMessage(draft, action) {
   }
 }
 
-/** Typing the same words again can mean a new message. A receipt can only clear the original draft. */
-export function editMessage(draft, text, to) {
-  for (const action of draft.pending) if (!matchesDraft(action.body, text, to)) action.edited = true;
+/** A single paste can replace a selection with the same text. Only the original draft can be cleared. */
+export function editMessage(draft) {
+  for (const action of draft.pending) action.edited = true;
 }
 
 export function finishMessage(draft, id) {

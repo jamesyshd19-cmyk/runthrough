@@ -1086,6 +1086,78 @@ scenario("retyping identical words before a late reply preserves the new draft",
   assert.equal(retyped.state.posts.length, 1);
 }, retyped.serve);
 
+const replaced = teamServer({ team: exampleTeam(Date.now()), me: "Ana" });
+scenario("replacing selected text with identical words in one input preserves the draft after a late reply", async open => {
+  const p = controls(await open(delayMessageReply, "about:blank"));
+  await p.go(p.url);
+  const words = "Ready to demo?";
+  await p.fill("#say-text", words);
+  await p.click(/^Send$/);
+  await until(() => p.evaluate("!!window.releaseMessage"), "No message response to hold");
+  await p.evaluate(`{
+    const field = document.querySelector("#say-text");
+    field.focus();
+    field.select();
+    window.inputs = 0;
+    field.addEventListener("input", () => window.inputs++);
+  }`);
+  await p.send("Input.insertText", { text: words });
+  assert.equal(await p.evaluate("window.inputs"), 1);
+  await p.evaluate("window.releaseMessage()");
+  await see(p, "#say-status", /^Sent/);
+  assert.equal(await p.value("#say-text"), words);
+  assert.match(await p.text("#say-status"), /earlier message.*draft has not been sent/i);
+  assert.equal(replaced.state.posts.length, 1);
+}, replaced.serve);
+
+async function missingFirstSend(open, state) {
+  state.serverId = "office";
+  const p = controls(await open(() => {
+    const real = window.fetch;
+    window.fetch = (path, options) => {
+      if (options?.method !== "POST" || window.deliverFirst) return real(path, options);
+      window.firstId = options.headers["X-Runthrough-Action"];
+      window.deliverFirst = () => real(path, options).then(response => response.json());
+      return Promise.reject(Error("No reply"));
+    };
+  }, "about:blank"));
+  await p.go(p.url);
+  const words = "Can you test it?";
+  await p.fill("#say-to", "Ben");
+  await p.fill("#say-text", words);
+  await p.click(/^Send$/);
+  await see(p, "#say-problem", /may already/);
+  await see(p, "#team-checked", /^Checked/);
+  const first = state.missing = await p.evaluate("window.firstId");
+  assert.ok(first);
+  state.team = say(state.team, { from: "Ben", text: "Back online." }, Date.now());
+  await p.click("#team-check");
+  await see(p, "#messages", /Back online/);
+  assert.equal(state.checkId, first);
+  return { p, first, words };
+}
+
+const lateFirst = teamServer({ team: exampleTeam(Date.now()), me: "Ana" });
+scenario("retyping after a missing receipt sends a confirmed new copy even if the first request arrives late", async open => {
+  const { state } = lateFirst;
+  const { p, first, words } = await missingFirstSend(open, state);
+  await p.fill("#say-text", "A different draft.");
+  assert.match(await p.text("#say-problem"), /earlier message/i);
+  await p.fill("#say-text", words);
+  await p.click(/^Send$/);
+  await p.wait("#ask-dialog");
+  assert.equal(state.posts.length, 0);
+  assert.equal(await p.text("#ask-other"), "Send new copy");
+  await p.click("#ask-other");
+  await see(p, "#say-status", /^Sent/);
+  const [second] = state.ids;
+  assert.ok(second);
+  assert.notEqual(second, first);
+  await p.evaluate("window.deliverFirst()");
+  assert.deepEqual(state.ids, [second, first]);
+  assert.deepEqual(state.posts[1].body, state.posts[0].body);
+}, lateFirst.serve);
+
 const newCopy = teamServer({ team: exampleTeam(Date.now()), me: "Ana" });
 scenario("retyping a pending message on the same server requires confirmation and a new receipt", async open => {
   const { state } = newCopy;
@@ -1251,29 +1323,8 @@ scenario("a retry checks the original message number and task even if the plan h
 }, relink.serve);
 
 const missed = teamServer({ team: exampleTeam(Date.now()), me: "Ana" });
-scenario("a missing send can be confirmed on the first retry, and its warning belongs to the old draft", async open => {
-  missed.state.serverId = "office";
-  const p = controls(await open(() => {
-    const real = window.fetch;
-    window.fetch = (path, options) => {
-      if (options.method !== "POST" || window.lost) return real(path, options);
-      window.lost = options.headers["X-Runthrough-Action"];
-      return Promise.reject(Error("The request never arrived."));
-    };
-  }));
-  await p.go(p.url);
-  await p.wait("#say-text");
-  await p.fill("#say-to", "Ben");
-  await p.fill("#say-text", "Can you test it?");
-  await p.click(/^Send$/);
-  await see(p, "#say-problem", /may already/);
-  const first = missed.state.missing = await p.evaluate("window.lost");
-  missed.state.team = say(missed.state.team, { from: "Ben", text: "Back online." }, Date.now());
-  await p.click("#team-check");
-  await see(p, "#messages", /Back online/);
-  await p.fill("#say-text", "A different draft.");
-  assert.match(await p.text("#say-problem"), /earlier message/i);
-  await p.fill("#say-text", "Can you test it?");
+scenario("an unedited retry after a missing receipt keeps the original message number", async open => {
+  const { p, first } = await missingFirstSend(open, missed.state);
   await p.click(/^Send$/);
   await p.wait("#ask-dialog");
   assert.equal(missed.state.posts.length, 0);
