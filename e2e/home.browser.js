@@ -15,7 +15,7 @@ const countPictures = () => {
 };
 /** How many pictures the page draws in a moment. */
 const drawn = (p) => p.evaluate("new Promise((done) => { const before = window.pictures; setTimeout(() => done(window.pictures - before), 400); })");
-const isRunning = (p) => until(() => p.evaluate('!document.getElementById("stop").hidden'), "The marble run did not start");
+const isRunning = (p) => until(() => p.evaluate('!document.getElementById("stop").hidden && document.getElementById("still").hasAttribute("hidden")'), "The marble run did not start");
 async function visit(open, init = countPictures) {
   const p = controls(await open(init, "about:blank"));
   await p.go(p.url);
@@ -289,4 +289,73 @@ page("without JavaScript the app says what it needs", async (open) => {
   await p.go(`${p.url}app/`);
   assert.equal(await p.evaluate('document.querySelector("noscript p").checkVisibility({ visibilityProperty: true })'), true);
   assert.equal(await p.visible("#not-started"), false); // It has the same place, and it covered these words.
+});
+
+/** Goes to the end of the page. Then it gives the links of the last part that a press in the middle of a line does not reach. */
+const covered = (p) => p.evaluate(`(() => {
+  scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" });
+  return [...document.querySelectorAll(".last a")].filter((link) => link.checkVisibility() && [...link.getClientRects()].some(({ left, top, width, height }) => {
+    const y = top + height / 2;
+    return y > 0 && y < innerHeight && !link.contains(document.elementFromPoint(left + width / 2, y));
+  })).map((link) => link.textContent);
+})()`);
+
+page("nothing covers the last links of the page", async (open) => {
+  const p = await visit(open);
+  // The empty space over the footer covered them in a low window that is not much wider than a tablet.
+  for (const [width, height] of [[961, 600], [1001, 640], [1121, 700], [1241, 768], [1440, 900], [390, 844]]) {
+    await p.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+    assert.deepEqual(await covered(p), [], `${width}x${height}`);
+  }
+});
+
+page("on a phone turned sideways the example and requirements fit above the fold", async (open) => {
+  const p = controls(await open(undefined, "about:blank"));
+  await p.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+  await p.go(p.url);
+  await p.evaluate("document.fonts.ready.then(() => true)");
+  for (const [width, height] of [[568, 320], [640, 360], [667, 375], [812, 375], [844, 390], [932, 430]]) {
+    await p.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: true });
+    const links = await p.evaluate(`[...document.querySelectorAll(".hero .actions a")].filter(link => link.checkVisibility()).map(link => {
+      const box = link.getBoundingClientRect();
+      return [link.getAttribute("href"), box.bottom <= innerHeight && box.top >= 0 && box.left >= 0 && box.right <= innerWidth && box.height >= 44];
+    })`);
+    assert.deepEqual(links, [["app/", true], ["#need", true]], `${width}x${height}`);
+  }
+});
+
+const track = 'getComputedStyle(document.querySelector("#how .still-run")).display';
+
+page("without JavaScript the page shows the plan and a drawn track, and no button that does nothing", async (open) => {
+  const p = await visit(open);
+  const plan = () => p.evaluate('[...document.querySelectorAll("#split li")].map((row) => [row.className, row.querySelector("use").getAttribute("href"), row.textContent.replace(/\\s+/g, " ").trim()].join())');
+  const real = await plan();
+  await isRunning(p);
+  assert.equal(await p.evaluate(track), "none"); // The run is there, so the drawing is not.
+  await p.send("Emulation.setScriptExecutionDisabled", { value: true });
+  await p.go(p.url);
+  assert.deepEqual(await plan(), real); // The rows of index.html are the ones that site.js makes.
+  assert.equal(real.length, 4);
+  assert.equal(await p.evaluate(track), "block");
+  assert.equal(await p.visible("#still"), true);
+  assert.deepEqual(await p.evaluate('[...document.querySelectorAll("button")].filter((button) => button.checkVisibility()).map((button) => button.id)'), []);
+  for (const width of [320, 390, 961, 1440]) {
+    await p.send("Emulation.setDeviceMetricsOverride", { width, height: 800, deviceScaleFactor: 1, mobile: false });
+    assert.equal(await p.evaluate("document.documentElement.scrollWidth"), width);
+  }
+});
+
+page("without 3D the drawn track takes the place of the run, and the page keeps its length", async (open) => {
+  const p = await visit(open, () => { HTMLCanvasElement.prototype.getContext = () => null; });
+  await until(() => p.visible("#still"), "The still marble does not show");
+  for (const width of [390, 1440]) {
+    await p.send("Emulation.setDeviceMetricsOverride", { width, height: 800, deviceScaleFactor: 1, mobile: false });
+    const high = (isHidden) => p.evaluate(`document.getElementById("still").toggleAttribute("hidden", ${isHidden}), [${track}, document.documentElement.scrollHeight]`);
+    const [run, before] = await high(true), [drawn, after] = await high(false);
+    assert.deepEqual([run, drawn], ["none", "block"]);
+    assert.equal(after, before, width);
+  }
+  assert.equal((await p.evaluate('document.querySelectorAll("#split li").length')), 4);
+  await p.click("#more"); // The buttons of the plan do not need 3D.
+  assert.equal((await p.evaluate('document.querySelectorAll("#split li").length')), 5);
 });

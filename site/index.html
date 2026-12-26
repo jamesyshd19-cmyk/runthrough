@@ -35,6 +35,7 @@
 
   <!-- Each “way” is a place that the marble run goes through. site.css says where. “data-z” is the height, in lanes. -->
   <div class="part sun" id="top">
+    <div class="still-run" aria-hidden="true"><svg viewBox="0 0 3000 500" preserveAspectRatio="xMinYMid slice"><use href="#bend"/></svg></div>
     <i class="way w1"></i><i class="way w2"></i><i class="way w3"></i><i class="way w4" data-z="2"></i><i class="way w5" data-z="3.5"></i><i class="way w6" data-z="3.5"></i><i class="way w7" data-z=".5"></i>
     <div class="in">
       <header>
@@ -45,7 +46,7 @@
           <a class="small button keys" href="app/">Try the example</a>
         </nav>
       </header>
-      <svg id="still" class="marble" aria-hidden="true" hidden><use href="#m-red"/></svg>
+      <svg id="still" class="marble" aria-hidden="true"><use href="#m-red"/></svg>
       <main id="main" class="hero" tabindex="-1">
         <h1>Hack together. <br>Don’t collide.</h1>
         <p>Paste one plan. Each friend’s Claude Code, Codex or other AI builds a different part. <span class="whole">Free for hackathon teams.</span></p>
@@ -61,6 +62,7 @@
   </div>
 
   <section class="part sky" id="how">
+    <div class="still-run" aria-hidden="true"><svg viewBox="0 0 3000 500" preserveAspectRatio="xMinYMid slice"><use href="#bend"/></svg></div>
     <i class="way w1"></i><i class="way w2"></i><i class="way w3"></i>
     <div class="in">
       <div class="words">
@@ -69,13 +71,20 @@
       </div>
       <div class="card plan" aria-label="An example plan and its tasks" role="group">
         <p class="paste">Our app sends a message when your plant is dry. A sensor reads the soil. A page shows the last value.</p>
-        <p class="split">For <button type="button" id="fewer" aria-label="One friend less">−</button><output id="people">4</output><button type="button" id="more" aria-label="One friend more">+</button> friends</p>
-        <ul id="split" aria-live="polite"></ul>
+        <p class="split">For <button type="button" id="fewer" hidden aria-label="One friend less">−</button><output id="people">4</output><button type="button" id="more" hidden aria-label="One friend more">+</button> friends</p>
+        <!-- The same rows as site.js makes, so that the plan is there without JavaScript too. -->
+        <ul id="split" aria-live="polite">
+          <li class="red"><svg class="marble"><use href="#m-red"/></svg><b>Ana</b><span><span>Send the message,</span> <span>Add a chart</span> </span><i>45 min</i></li>
+          <li class="blue"><svg class="marble"><use href="#m-blue"/></svg><b>Ben</b><span><span>Read the sensor,</span> <span>Test the alarm</span> </span><i>45 min</i></li>
+          <li class="green"><svg class="marble"><use href="#m-green"/></svg><b>Chloe</b><span><span>Build the page,</span> <span>Draw a logo</span> </span><i>45 min</i></li>
+          <li class="pink"><svg class="marble"><use href="#m-pink"/></svg><b>Dev</b><span><span>Save the values,</span> <span>Film a backup</span> </span><i>45 min</i></li>
+        </ul>
       </div>
     </div>
   </section>
 
   <section class="part cream">
+    <div class="still-run" aria-hidden="true"><svg viewBox="0 0 3000 500" preserveAspectRatio="xMinYMid slice"><use href="#bend"/></svg></div>
     <i class="way w1"></i><i class="way w2"></i>
     <div class="in right">
       <div class="words">
@@ -97,6 +106,7 @@
   </section>
 
   <section class="part rose">
+    <div class="still-run" aria-hidden="true"><svg viewBox="0 0 3000 500" preserveAspectRatio="xMinYMid slice"><use href="#bend"/></svg></div>
     <i class="way w1"></i><i class="way w2"></i><i class="way w3"></i>
     <div class="in">
       <div class="words">
@@ -112,6 +122,7 @@
   </section>
 
   <section class="part ink">
+    <div class="still-run" aria-hidden="true"><svg viewBox="0 0 3000 500" preserveAspectRatio="xMinYMid slice"><use href="#bend"/></svg></div>
     <i class="way w1"></i><i class="way w2"></i><i class="way w3"></i>
     <div class="in right">
       <div class="words">
@@ -129,6 +140,7 @@
   </section>
 
   <section class="part sun last" id="get">
+    <div class="still-run" aria-hidden="true"><svg viewBox="0 0 3000 500" preserveAspectRatio="xMinYMid slice"><use href="#bend"/></svg></div>
     <i class="way w1"></i><i class="way w2"></i><i class="way w3"></i><i class="way w4"></i>
     <div class="in">
       <h2>Ready? Roll.</h2>
@@ -161,6 +173,22 @@
     </footer>
   </section>
 
+  <!-- The track shows until the first live picture, also if the scripts or graphics never load. -->
+  <svg class="sprites" aria-hidden="true">
+    <g id="bend">
+      <g fill="none" stroke-width="42">
+        <path stroke="#fff7e6" stroke-width="212" d="M3000 106H250a144 144 0 0 0 0 288H3000"/>
+        <path stroke="#ff6fbf" d="M3000 28H250a222 222 0 0 0 0 444H3000"/>
+        <path stroke="#00a86b" d="M3000 80H250a170 170 0 0 0 0 340H3000"/>
+        <path stroke="#2b3bff" d="M3000 132H250a118 118 0 0 0 0 236H3000"/>
+        <path stroke="#ff4b2b" d="M3000 184H250a66 66 0 0 0 0 132H3000"/>
+      </g>
+      <use href="#m-pink" width="58" height="58" x="39" y="94"/>
+      <use href="#m-green" width="58" height="58" x="310" y="51"/>
+      <use href="#m-blue" width="58" height="58" x="110" y="261"/>
+      <use href="#m-red" width="58" height="58" x="188" y="278"/>
+    </g>
+  </svg>
   <!-- The marbles of marbles.svg come here. -->
 </body>
 </html>

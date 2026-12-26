@@ -39,7 +39,7 @@ h2 { font-size: clamp(2.9rem, 6.2vw, 5.8rem); }
 .rose { background: #ffb3d1; }
 .ink { background: var(--ink); color: var(--cream); }
 
-#still { position: absolute; right: 0; bottom: 0; width: min(26rem, 30vw); }
+#still { position: absolute; right: 0; bottom: 0; width: min(15rem, 17vw); border-radius: 50%; background: var(--cream); box-shadow: 0 0 0 .3rem var(--cream); }
 /* In the empty edge of the page, so that it covers nothing. */
 #stop { position: fixed; right: calc((var(--edge) - 2.75rem) / 2); bottom: 1rem; z-index: 3; width: 2.75rem; height: 2.75rem; padding: 0; border: 2px solid var(--ink); border-radius: 50%; background: var(--cream); cursor: pointer; }
 #stop::before { display: block; width: .8rem; height: .9rem; margin: auto; content: ""; border: solid var(--ink); border-width: 0 .25rem; }
@@ -87,7 +87,7 @@ header nav a:not(.button):hover, footer a:hover { text-decoration: underline; te
 
 .card { width: min(33rem, 100%); padding: 1.6rem; border-radius: 28px; background: #fff; box-shadow: 0 24px 60px -24px rgb(20 60 100 / .45); }
 .paste { font-size: 1.05rem; text-wrap: balance; }
-.split { display: flex; align-items: center; gap: .5rem; margin: 1.1rem 0 .8rem; font-weight: 800; }
+.split { display: flex; min-height: 2.75rem; align-items: center; gap: .5rem; margin: 1.1rem 0 .8rem; font-weight: 800; }
 .split output { min-width: 1.1em; text-align: center; font-size: 1.4rem; font-weight: 900; }
 .split button { width: 2.75rem; height: 2.75rem; border: 0; border-radius: 50%; background: var(--ink); color: #fff; font: 800 1.4rem/1 Figtree, Before, sans-serif; cursor: pointer; transition: transform .25s var(--spring); }
 .split button:hover { transform: scale(1.1); }
@@ -135,8 +135,8 @@ code { font: 600 .92em ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
 .broke { margin-top: 1.4rem; background: var(--red); color: var(--ink); }
 
 /* ---------- End ---------- */
-.last { min-height: max(118svh, min(73.75vw, 66.4rem)); }
-.last .in { padding-top: max(21svh, min(13.1vw, 11.8rem)); }
+.last { display: grid; grid-template-rows: 1fr auto; min-height: max(118svh, min(73.75vw, 66.4rem)); }
+.last div.in { padding-block: max(21svh, min(13.1vw, 11.8rem)) 2.5rem; }
 .last h2 { font-size: clamp(3.6rem, 10vw, 9.5rem); }
 .need { max-width: 27em; margin-top: 1.6rem; }
 #need { scroll-margin-top: 6rem; }
@@ -144,7 +144,7 @@ code { font: 600 .92em ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
 .need ul { display: grid; gap: .5rem; margin-top: .7rem; font-weight: 600; }
 .need li { position: relative; padding-left: 2.1rem; text-wrap: balance; }
 .need li::before { position: absolute; left: 0; top: .05rem; width: 1.4rem; height: 1.4rem; border-radius: 50%; content: ""; }
-.last footer { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem 2rem; padding-bottom: 1.6rem; font-size: 1rem; font-weight: 600; }
+.last footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem 2rem; padding-bottom: 1.6rem; font-size: 1rem; font-weight: 600; }
 footer nav { display: flex; flex-wrap: wrap; gap: .5rem 1.6rem; }
 footer a { margin-block: -.25rem; padding-block: .25rem; text-decoration: none; } /* Easier to press, and the lines stay in their place. */
 
@@ -155,6 +155,15 @@ footer a { margin-block: -.25rem; padding-block: .25rem; text-decoration: none; 
 .rose .w1 { --x: 74; --y: 4 } .rose .w2 { --x: 92; --y: 44 } .rose .w3 { --x: 80; --y: 94.5 }
 .ink .w1 { --x: 15; --y: -2 } .ink .w2 { --x: 13; --y: 50 } .ink .w3 { --x: 15; --y: 104 }
 .last .w1 { --x: 74; --y: 3 } .last .w2 { --x: 91; --y: 24 } .last .w3 { --x: 88; --y: 46 } .last .w4 { --x: 78; --y: 62 }
+
+/* ---------- Without the run ---------- */
+/* Without JavaScript or 3D, each part has a drawn piece of the track where the run goes. The page keeps its length, so nothing moves when the run comes back. */
+.still-run { position: absolute; inset: 20% 0 20% max(54%, var(--edge) + 34.5rem); pointer-events: none; }
+.still-run svg { width: 100%; height: 100%; }
+body:has(#still[hidden]) .still-run { display: none; }
+.part:is(.cream, .ink) .still-run { left: 0; right: 57%; transform: scaleX(-1); }
+#top .still-run { left: 64%; }
+.last .still-run { grid-area: 1 / 1; top: 44%; bottom: 14%; left: max(58%, var(--edge) + 31rem); }
 
 .skip { position: absolute; z-index: 9; left: 1rem; top: -5rem; padding: .8rem 1.2rem; border-radius: 12px; background: var(--ink); color: #fff; }
 .skip:focus { top: 1rem; }
@@ -172,7 +181,7 @@ footer a { margin-block: -.25rem; padding-block: .25rem; text-decoration: none; 
   header nav a:not(.button) { display: none; }
   .part:not(.last) { min-height: 0; }
   #top { padding-bottom: 28.5rem; }
-  #still { top: calc(100% + 3rem); right: 20%; width: 50vw; }
+  #still { top: calc(100% + 9rem); right: 4%; width: min(34vw, 13rem); }
   #stop { position: absolute; right: .75rem; bottom: .75rem; }
   .hero { padding-top: 2.2rem; }
   .part:not(.last, #top) .in { min-height: 0; padding-block: 3.5rem 17.5rem; }
@@ -183,10 +192,15 @@ footer a { margin-block: -.25rem; padding-block: .25rem; text-decoration: none; 
   .plan li .marble { grid-row: span 2; }
   .plan li span { grid-area: 2 / 2 / auto / span 2; }
   .plan li i { grid-area: 1 / 3; }
-  .last { padding-bottom: 36rem; min-height: 0; }
+  .last { min-height: 0; }
   .fall { width: 135%; margin-left: -35%; }
-  .last .in { padding-top: 6rem; }
+  .last div.in { padding-block: 6rem 32rem; }
   .last footer { padding-bottom: 1.2rem; font-size: .95rem; }
+
+  .still-run { top: auto; bottom: 2.25rem; left: 10%; height: 13.5rem; }
+  .part:is(.cream, .ink) .still-run { right: 10%; }
+  #top .still-run { bottom: 3rem; left: 10%; height: 22.5rem; }
+  .last .still-run { top: auto; bottom: 6rem; left: 10%; height: 19rem; }
 
   .way { top: calc(100% - var(--y) * 1rem); } /* From the end of the part. The first mark of some parts counts from the top, because the words above can need more lines. */
   #top .w1 { --x: 122; --y: 23.5 } #top .w2 { --x: 24; --y: 22.5 } #top .w3 { --x: 22; --y: 8 } #top .w4 { --x: 128; --y: 8 } #top .w5 { --x: 120; --y: 26 } #top .w6 { --x: 26; --y: 9 } #top .w7 { --x: -60; --y: 1 }
@@ -195,6 +209,16 @@ footer a { margin-block: -.25rem; padding-block: .25rem; text-decoration: none; 
   .rose .w1 { --x: -60; top: 1rem } .rose .w2 { --x: -60; --y: 14 } .rose .w3 { --x: 50; --y: 10 }
   .ink .w1 { --x: 160; top: 0 } .ink .w2 { --x: 160; --y: 14 } .ink .w3 { --x: 50; --y: 10 }
   .last .w1 { --x: -60; top: 1rem } .last .w2 { --x: -60; --y: 30.5 } .last .w3 { --x: 68; --y: 30.5 } .last .w4 { --x: 58; --y: 20.5 }
+}
+
+/* A phone on its side has room for the links side by side but very little height. */
+@media (width > 30rem) and (max-width: 60rem) and (max-height: 29rem) {
+  header { padding-block: .5rem; }
+  .hero { padding-top: .5rem; }
+  .hero h1 { font-size: clamp(2.15rem, 10svh, 3.1rem); }
+  .hero p:not(.actions) { max-width: 35rem; margin-top: .8rem; font-size: 1rem; line-height: 1.35; }
+  .hero .actions { margin-top: .85rem; }
+  .hero .button { min-height: 2.9rem; }
 }
 
 @media (max-width: 30rem) {

@@ -42,6 +42,7 @@ function split(count) {
   }));
 }
 for (const [id, step] of [["fewer", -1], ["more", 1]]) {
+  document.getElementById(id).hidden = false;
   document.getElementById(id).addEventListener("click", ({ currentTarget }) => {
     if (currentTarget.getAttribute("aria-disabled") === "true") return;
     split(people + step);
@@ -75,7 +76,7 @@ send.addEventListener("click", (event) => {
   navigator.share({ title: "Runthrough", url: send.href }).catch((error) => { if (error.name !== "AbortError") location.assign(send.href); });
 });
 
-// The browser gets the files of the run early, but 3D is slow to start. So it starts after the page showed its words. Without 3D in the browser, one marble looks at the visitor.
+// Start 3D after the page shows its words. Until the first picture, the drawn track stays in place.
 requestAnimationFrame(() => setTimeout(() => {
   import("./run.js").catch(() => { document.getElementById("still").removeAttribute("hidden"); });
 }));

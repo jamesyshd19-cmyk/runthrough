@@ -15,6 +15,8 @@ const TINTS = ["#ffb7a3", "#a7b0ff", "#8ce9c0", "#ffd3ea", "#ffe2a8", "#b5f1f8"]
 const EVERY = 3.4; // Units between two marbles of one lane.
 
 const canvas = document.getElementById("run");
+const still = document.getElementById("still");
+let firstPicture = true;
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 const up = new Vector3(0, Math.cos(TILT), Math.sin(TILT));
 /** The start is a lot of work. Between its steps, the page can answer a click. */
@@ -22,7 +24,7 @@ const pause = () => new Promise((done) => setTimeout(done));
 
 // ---------- Light ----------
 
-// Without 3D, or if the processor must do the work of a graphics card, the page shows one marble that stands still.
+// Keep the drawn track if 3D is unavailable or would need software rendering.
 const gl = canvas.getContext("webgl2", { antialias: true, alpha: true, failIfMajorPerformanceCaveat: true });
 const card = gl?.getParameter(gl.getExtension("WEBGL_debug_renderer_info")?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER);
 if (!gl || /swiftshader|llvmpipe|softpipe|software|basic render/i.test(card)) throw new Error("No 3D"); // Not each browser says it by itself.
@@ -369,6 +371,10 @@ function draw(now) {
   const isNear = ({ p }) => Math.abs(p.y - camera.position.y) < reach + people * width, from = Math.max(0, way.frames.findIndex(isNear) - 1), to = way.frames.findLastIndex(isNear) + 1;
   ribbon.geometry.setDrawRange(from * ribbon.each, Math.max(0, to - from) * ribbon.each);
   renderer.render(scene, camera);
+  if (firstPicture) {
+    still.setAttribute("hidden", ""); // Only now can the picture take the place of the drawing.
+    firstPicture = false;
+  }
 }
 
 /** A run that stands still needs a new picture only when the page moves. */
@@ -426,7 +432,6 @@ await renderer.compileAsync(scene, camera); // The shaders of the first picture,
 go();
 
 // A graphics card can stop, for example when the computer sleeps, and not each one comes back. Then the still marble takes the place of the run.
-const still = document.getElementById("still");
 let missing;
 canvas.addEventListener("webglcontextlost", () => { missing = setTimeout(() => { still.removeAttribute("hidden"); stop.hidden = true; }, 2000); });
 canvas.addEventListener("webglcontextrestored", () => { clearTimeout(missing); still.setAttribute("hidden", ""); stop.hidden = calm.matches; });
