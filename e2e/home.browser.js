@@ -144,6 +144,7 @@ page("every link of the page goes to a place that is there", async (open) => {
 
 page("a phone can pause the track at the top and read the whole example with large text", async open => {
   const p = await visit(open);
+  await p.send("Emulation.setFocusEmulationEnabled", { enabled: true });
   await isRunning(p);
   await p.send("Emulation.setTouchEmulationEnabled", { enabled: true });
   for (const size of [16, 32]) {
@@ -159,6 +160,17 @@ page("a phone can pause the track at the top and read the whole example with lar
           pause.bottom <= innerHeight && pause.left > logo.right, clipped.map(n => n.textContent.slice(0, 24))];
       })()`);
       assert.deepEqual(check, [width, size + "px", true, []]);
+      const skip = await p.evaluate(`(() => {
+        const link = document.querySelector(".skip");
+        link.focus({ preventScroll: true });
+        const { left, right, top } = link.getBoundingClientRect();
+        const style = getComputedStyle(link), ring = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+        link.blur();
+        const bottom = link.getBoundingClientRect().bottom;
+        return { left, right, top, ring, width: innerWidth, bottom };
+      })()`);
+      assert.ok(skip.left >= skip.ring && skip.top >= skip.ring && skip.right + skip.ring <= skip.width && skip.bottom <= 0,
+        `The skip link must fit and then clear the header at ${width}px with ${size}px text: ${JSON.stringify(skip)}`);
     }
   }
 });
@@ -479,6 +491,8 @@ page("nothing covers the last links of the page", async (open) => {
     await p.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
     assert.deepEqual(await covered(p), [], `${width}x${height}`);
   }
+  await p.click('footer a[href="#top"]');
+  await until(() => p.evaluate('location.hash === "#top" && scrollY === 0'), "The link in the footer did not return to the top");
 });
 
 page("on a phone turned sideways the example and requirements fit above the fold", async (open) => {

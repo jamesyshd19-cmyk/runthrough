@@ -7,7 +7,7 @@ import { website } from "./website.js";
 /** The words, names and buttons that the marble run goes behind, on the whole page. It looks at the real picture. */
 const onTrack = async (y) => {
   const run = document.getElementById("run"), copy = document.createElement("canvas"), pen = copy.getContext("2d", { willReadFrequently: true });
-  const words = [...document.querySelectorAll(".part .in :is(h1, h2, h3, p, a, b, button, .crew span, .need li, .tube)")].filter((part) => part.checkVisibility());
+  const words = [...document.querySelectorAll(".part .in :is(h1, h2, h3, p, a, b, button, summary, .crew span, .changes li, .need li, .tube)")].filter((part) => part.checkVisibility());
   const boxes = (part) => {
     if (part.matches(".button, button, .chat p, .tube")) return [part.getBoundingClientRect()];
     const text = document.createRange();
@@ -39,7 +39,7 @@ const onTrack = async (y) => {
 };
 
 // One test for each size, with its own time: a computer without a graphics card needs more than a second for each picture.
-for (const [width, height, people = 4] of [[1024, 768], [1280, 720], [1366, 640], [1440, 789], [1440, 900], [844, 390], [390, 844], [320, 640, 6]]) {
+for (const [width, height, people = 4] of [[1024, 768], [1280, 720], [1366, 640], [1440, 500, 6], [1440, 789], [1440, 900], [844, 390], [390, 844], [320, 640, 6]]) {
   scenario(`no words, names or buttons lie on the track at ${width}x${height} with ${people} friends`, async (open) => {
     const p = controls(await open(undefined, "about:blank"));
     await p.send("Page.bringToFront");
@@ -48,6 +48,7 @@ for (const [width, height, people = 4] of [[1024, 768], [1280, 720], [1366, 640]
     await p.go(p.url);
     await until(() => p.evaluate('document.getElementById("stop").hasAttribute("aria-pressed")'), "The marble run did not start", 60_000);
     for (let i = 4; i < people; i++) await p.click("#more");
+    if (people === 6) await p.click(".messages summary");
     await p.evaluate("new Promise((done) => setTimeout(done, 400))"); // The card is higher now, so the page builds the run once more.
     const end = await p.evaluate("document.documentElement.scrollHeight - innerHeight");
     for (let y = 1; y <= end; y = y < end ? Math.min(end, y + Math.round(height / 2)) : end + 1) {
