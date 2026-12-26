@@ -793,6 +793,23 @@ test("a handoff of all open tasks stops if another copy adds one before the save
   assert.deepEqual((await a.read()).tasks.map(item => item.owner), ["Ben", "Ben", "Ben"]);
 });
 
+test("a handoff never substitutes a new teammate whose name differs only in case", async () => {
+  const { a, clone } = await repo();
+  const b = await clone("Ben");
+  await a.act("join", { name: "Ana" });
+  await b.act("join", { name: "Dan" });
+  await a.plan({ tasks: [task("Ana", "a")] });
+  const team = await a.read(), seen = [seenTask(team, team.tasks[0])];
+  const choice = { task: "T1", seen, reviewedBy: "Ana", to: "Dan", note: "Use the blue one." };
+  await a.act("leave", { name: "Dan" });
+  await b.act("join", { name: "DAN", again: true });
+  const before = await a.git("ls-remote", "origin", ref);
+  await refused(a.act("hand", choice), /no longer on the board/);
+  assert.equal(await a.git("ls-remote", "origin", ref), before);
+  await a.act("hand", { ...choice, to: "DAN" });
+  assert.equal((await b.read()).tasks[0].owner, "DAN");
+});
+
 test("a repeated start and release needs a fresh choice before removal or handoff", async () => {
   const { a, clone } = await repo();
   const b = await clone("Ben");

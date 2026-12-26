@@ -967,7 +967,7 @@ scenario("a teammate leaving during a handoff does not give the work or the note
   assert.equal(await p.value("#task-to"), "");
   await p.fill("#task-to", "Dan");
   await p.fill("#task-note", "Check the sensor first.");
-  state.team = leave(state.team, "Dan");
+  state.team = join(leave(state.team, "Dan"), { name: "DAN", agent: "Codex" });
   await p.click("#task-give"); // Dan left while the page still listed him.
   await see(p, "#task-problem", /Dan is no longer available/);
   assert.equal(await p.value("#task-to"), "");

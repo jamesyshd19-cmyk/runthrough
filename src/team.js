@@ -483,7 +483,11 @@ export function checkSeen(team, seen = []) {
 }
 
 /** A page reviews one task or all open tasks of one owner. Check the same choice on every Git attempt. */
-export function checkTaskChoice(team, from, { task, seen, reviewedBy, allOpen }) {
+export function checkTaskChoice(team, from, { task, seen, reviewedBy, allOpen, to }) {
+  // A name typed in a command can be approximate. A choice from a list must still be on that list.
+  if ((reviewedBy !== undefined || Array.isArray(seen)) && to !== undefined && !team.people.some(person => person.name === to)) {
+    refuse("That person is no longer on the board. Choose who should get the work.", "TASK_CHANGED");
+  }
   if (reviewedBy === undefined) return checkSeen(team, seen); // The AI and earlier pages have no reviewer field.
   if (reviewedBy !== from || !team.people.some(({ name }) => name === from)) {
     refuse("Your name on this board changed. Check the team before you try again.", "TASK_CHANGED");
