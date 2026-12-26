@@ -411,6 +411,26 @@ scenario("Delete keeps the saved plan if it cannot read a copy for Undo", async 
   assert.equal(await a.value("#name"), plan.name);
 });
 
+scenario("the last tab warns before discarding an edit it cannot check", async open => {
+  const { a, b, plan } = await pair(open);
+  const restore = await blockReads(b, "plan");
+  await a.fill('[id^="owner-"]', "Dee");
+  await until(() => b.evaluate("window.blockedRead"), "The other edit did not arrive");
+  await a.go("about:blank");
+  await b.send("Page.bringToFront");
+  const warns = () => b.evaluate('!dispatchEvent(new Event("beforeunload", { cancelable: true }))');
+  assert.equal(await warns(), true);
+  await b.click("#plans");
+  await b.click("#new-plan");
+  await b.click(/^Stay here$/);
+  assert.equal(await b.value("#name"), plan.name);
+  await restore();
+  await b.fill("#name", "After recovery");
+  const saved = await stored(b, plan.id);
+  assert.deepEqual([saved.name, saved.steps[0].owner], ["After recovery", "Dee"]);
+  assert.equal(await warns(), false);
+});
+
 scenario("one blocked read at Stop cannot restore a plan deleted in another tab", async open => {
   const { a, b, plan } = await pair(open);
   await a.start();
@@ -837,6 +857,7 @@ scenario("a deleted rehearsal stays gone when the first tab still shows an ident
   await a.send("Page.bringToFront");
   await stopWithoutSaving(a);
   await a.fill("#name", "After rehearsal");
+  await until(() => b.evaluate('document.querySelector("#name").value === "After rehearsal"'), "The last edit did not reach the second tab");
   for (const page of [a, b]) {
     assert.equal(await page.evaluate('document.querySelector("#runs").childElementCount'), 0);
   }

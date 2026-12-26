@@ -96,6 +96,8 @@ let answers = 0;     // How often this tab then saved again by itself, since the
 // Both of these have `marks`, which say when each field was edited. `app.plan` never has them.
 let seen = withMarks(app.plan); // The plan at the last save. It shows what the user changed since then.
 let known = seen;    // Everything that this tab knows. It has more than the screen while the user types or practises.
+let pendingOther = null; // Edits received before we could check that the plan still exists.
+const mayLoseEdits = () => unsaved || pendingOther !== null;
 
 // ---------- Drawing ----------
 
@@ -164,9 +166,30 @@ function rememberDeletion(id) {
   else pendingDeletions.add(id);
 }
 
+/** A late event can be the only copy of an edit. Keep it until a save or a confirmed deletion. */
+function rememberOther(other) {
+  if (other) pendingOther = pendingOther ? mergePlans(pendingOther, other) : other;
+}
+
+function readForMerge({ retry = false } = {}) {
+  let copy = openCopy(storage, app.plan.id);
+  if (retry && copy.problem === "blocked") copy = openCopy(storage, app.plan.id);
+  if (copy.problem === "missing") pendingOther = null;
+  return copy;
+}
+
+/** Before a split, save the other tab's changes to the original, without the practised edits. */
+function keepOriginal(stored) {
+  if (!pendingOther) return true;
+  const merged = mergePlans(stored, pendingOther);
+  if (merged !== stored && !savePlan(storage, merged)) return false;
+  pendingOther = null;
+  return true;
+}
+
 /** The saved copy of the plan on the screen, or null if there is nothing we can read. */
 function readStored() {
-  return openCopy(storage, app.plan.id).plan;
+  return readForMerge().plan;
 }
 
 /** The plan on this screen, for a run that goes on after a reload. */
@@ -217,7 +240,8 @@ function adopt(copy) {
 
 /** Saves the edits on this screen. Call it after each edit. */
 export function save() {
-  adopt(stampEdits(app.plan, seen, Date.now(), mergePlans(known, readStored() ?? known)));
+  const newest = [readStored(), pendingOther].filter(Boolean).reduce(mergePlans, known);
+  adopt(stampEdits(app.plan, seen, Date.now(), newest));
   answers = 0;
   sync(null, true);
   rememberInTab();
@@ -229,15 +253,17 @@ export function save() {
  * and then each tab finds out here that its own edit is missing. It stops when the saved copy has everything.
  */
 function sync(other = null, isEdit = false) {
-  const { plan: stored, problem } = openCopy(storage, app.plan.id);
+  const { plan: stored, problem } = readForMerge({ retry: Boolean(other) });
   if (stored || other) hadCopy = true;
   // Even a late event from before a deletion must not save the plan again.
   if (!isEdit && hadCopy && problem === "missing") {
     if (!app.running) say(DELETED, { stay: true });
     return;
   }
+  if (other && !other.marks) metOld = true;
   // A second read inside savePlan could succeed after a deletion. A refresh must never recreate the plan.
   if (problem === "blocked" || problem === "unreadable") {
+    rememberOther(other);
     if (isEdit) {
       // Save and Undo both need the latest local edit, even when the browser refused the read.
       unsaved = true;
@@ -247,20 +273,25 @@ function sync(other = null, isEdit = false) {
     return;
   }
   const ours = planWithMarks();
-  const joined = [stored, known, other].filter(Boolean).reduce(mergePlans, ours);
+  const joined = [stored, known, pendingOther, other].filter(Boolean).reduce(mergePlans, ours);
   // A newer field could hide a failed edit. Keep the run intact until we can save it separately.
-  if (app.running && unsaved && changedParts(joined, ours).length) return;
-  // The first readable copy after Stop might arrive on a new edit, a retry or Undo in another tab.
-  if (!app.running && stored && separateRunEdits(ours, joined)) return save();
+  if (app.running && unsaved && changedParts(joined, ours).length) return rememberOther(other);
+  if (!app.running && stored && unsavedRunEdits && changedParts(joined, ours).length) {
+    rememberOther(other);
+    if (!keepOriginal(stored)) return say(CANNOT_SAVE, { stay: true });
+    switchTo({ ...ours, id: crypto.randomUUID() },
+      "Your changes are in a separate plan. The other plan has newer edits.", { unsavedBefore: true });
+    return save();
+  }
   known = joined;
   const { marks, ...plain } = known;
   const isSaved = stored && mergePlans(stored, stored.marks ? known : plain) === stored;
   // An older version cannot see which edit of a field is newer. Without a limit, all tabs could answer each other forever.
-  if (other && !other.marks) metOld = true;
   if (metOld && !isSaved) answers += 1;
   const isTooMuch = answers > MAX_ANSWERS;
   unsaved = !isSaved && (isTooMuch || !savePlan(storage, known));
   if (!unsaved) {
+    pendingOther = null;
     // A recovered first save also has to open in a new tab for this project.
     if (project && (isEdit || unsavedRunEdits || !hadCopy)) writeText(storage, lastKey(project), app.plan.id);
     reportCopy(planKey(app.plan.id));
@@ -305,11 +336,12 @@ const rememberInTab = () => writeText(tabStorage, TAB_KEY, app.plan.id); // With
 /** Call this before another plan opens. It asks first if this plan could not be saved. */
 export async function readyToLeave() {
   // This is a retry, not a new edit. It must still respect a deletion in another tab.
-  if (unsaved) sync();
-  if (!unsaved) return true;
+  if (mayLoseEdits()) sync();
+  if (!mayLoseEdits()) return true;
   return await ask({
-    title: "Leave this plan? It is not saved",
-    text: "This browser could not save your last changes. They are lost if you open another plan, unless you have them in a file. To save a file, stay here and use “Share or save”.",
+    title: pendingOther ? "Leave before checking the other tab’s changes?" : "Leave this plan? It is not saved",
+    text: pendingOther ? "This browser cannot read the saved plan. If you leave, changes from another tab may be lost."
+      : "This browser could not save your last changes. They are lost if you open another plan, unless you have them in a file. To save a file, stay here and use “Share or save”.",
     yes: "Leave without saving",
     no: "Stay here",
   }) === true;
@@ -379,6 +411,7 @@ export function switchTo(plan, text, { saveNow = false, savedBefore = false, uns
   answers = 0;
   adopt(withMarks(plan));
   known = seen;
+  pendingOther = null;
   hadCopy = savedBefore;
   createdHere = fresh; // Even an empty file or shared link is an existing plan.
   isLate = false;
@@ -395,10 +428,10 @@ export function newPlan() {
 export function deletePlan(id, name) {
   const wasOpen = id === app.plan.id;
   // First reconcile edits with the saved copy. Never delete one version using only the other for Undo.
-  if (wasOpen && unsaved) {
+  if (wasOpen && mayLoseEdits()) {
     sync();
     if (app.plan.id !== id) return; // The new copy and the original both stay.
-    if (unsaved) {
+    if (mayLoseEdits()) {
       say("This browser could not save your changes. The plan was not deleted. Use “Share or save” to keep a file.", { stay: true });
       return;
     }
@@ -436,7 +469,7 @@ function swapPlans({ plan: before, parts, focus }) {
 }
 
 async function restorePlan({ id, text, wasOpen }) {
-  if (wasOpen && unsaved && !await readyToLeave()) return;
+  if (wasOpen && mayLoseEdits() && !await readyToLeave()) return;
   try {
     // Another tab may have saved the plan again. Then join the two copies, so that no practice run is lost.
     if (storage.getItem(planKey(id)) !== null) {
@@ -471,17 +504,9 @@ function showOtherTab(other = null) {
   if (app.plan !== before && app.plan.id === before.id && !unsaved) say(undo ? $("message-text").textContent : "Updated from another tab.");
 }
 
-/** If a merge would drop an unsaved edit, keep the practised version under a new ID. */
-function separateRunEdits(ours, joined) {
-  if (!unsavedRunEdits || !changedParts(joined, ours).length) return false;
-  switchTo({ ...ours, id: crypto.randomUUID() },
-    "Your changes are in a separate plan. The other plan has newer edits.", { unsavedBefore: true });
-  return true;
-}
-
 /** Compare before leaving the stage. A duplicate tab can finish the same paused run. */
 function runConflict(run, stored) {
-  const copies = [app.plan, known, stored].filter(Boolean);
+  const copies = [app.plan, known, stored, pendingOther].filter(Boolean);
   if (copies.some(plan => plan.deletedRuns.includes(run.id)
     || Object.values(plan.deletedCopies ?? {}).includes(run.id))) return "deleted";
   const result = { ...run, fingerprint: fingerprint(app.plan) };
@@ -492,9 +517,7 @@ function runConflict(run, stored) {
 
 /** Write before closing the finish form. A failed write must not join a different run by ID. */
 export function saveFinishedRun(run, { another = false } = {}) {
-  let copy = openCopy(storage, app.plan.id);
-  if (copy.problem === "blocked") copy = openCopy(storage, app.plan.id);
-  const { plan: stored, problem } = copy;
+  const { plan: stored, problem } = readForMerge({ retry: true });
   const conflict = runConflict(run, stored);
   if (conflict) return conflict;
   if (problem === "blocked" || problem === "unreadable") {
@@ -502,8 +525,9 @@ export function saveFinishedRun(run, { another = false } = {}) {
     return another ? "local" : "unknown";
   }
   const ours = planWithMarks();
-  const joined = [stored, known].filter(Boolean).reduce(mergePlans, ours);
+  const joined = [stored, known, pendingOther].filter(Boolean).reduce(mergePlans, ours);
   const separate = unsavedRunEdits && stored && changedParts(joined, ours).length > 0;
+  if (separate && !keepOriginal(stored)) return "failed";
   const plan = separate ? { ...ours, id: crypto.randomUUID() } : joined;
   const next = addRun(plan, run, app.plan);
   // A duplicate can already have saved this result. A redundant write could fail
@@ -523,21 +547,21 @@ export function saveFinishedRun(run, { another = false } = {}) {
 
 /** Another tab can save while the failed finish form is open. Reuse an identical result. */
 export function keepFinishedRun(run, { another = false } = {}) {
-  const { plan: stored, problem } = openCopy(storage, app.plan.id);
+  const { plan: stored, problem } = readForMerge();
   const conflict = runConflict(run, stored);
   if (conflict) return conflict;
   if (!another && (problem === "blocked" || problem === "unreadable")) return "unknown";
   undo = null;
   const result = { ...run, fingerprint: fingerprint(app.plan) };
-  const saved = [stored, known, app.plan]
+  const saved = [stored, known, pendingOther, app.plan]
     .map(plan => plan?.runs.find(item => sameResult(item, result))).find(Boolean);
   const local = another ? run : { ...run, id: crypto.randomUUID(), keptFrom: run.id };
   // Bring the other tab's results into view now, before the next edit. Keep
   // the practised text on screen even if it was the only copy of a failed edit.
-  const rehearsals = [stored, known].filter(Boolean).reduce(mergeRuns, planWithMarks());
+  const rehearsals = [stored, known, pendingOther].filter(Boolean).reduce(mergeRuns, planWithMarks());
   const next = addRun(rehearsals, saved || local);
   known = mergePlans(next, known);
-  if (saved && stored && mergePlans(stored, known) === stored && !changedParts(stored, next).length) {
+  if (saved && stored && !pendingOther && mergePlans(stored, known) === stored && !changedParts(stored, next).length) {
     switchTo(stored, "Another tab saved this run.", { savedBefore: true });
     return;
   }
@@ -551,7 +575,7 @@ export function keepFinishedRun(run, { another = false } = {}) {
 export function beginRun({ resumed = false } = {}) {
   app.running = true;
   unsavedRunEdits = unsaved;
-  if (resumed) sync();
+  if (resumed || pendingOther) sync();
 }
 
 /** After a run that was not saved, show what another tab did in the meantime. */
@@ -570,6 +594,7 @@ export function listenForOtherTabs() {
     }
     if (event.key !== null && event.key !== planKey(app.plan.id)) return;
     if (event.newValue === null) {
+      pendingOther = null;
       if (event.key !== null && event.oldValue !== null) hadCopy = true;
       if (!app.running && hadCopy) say(DELETED, { stay: true });
       return;
@@ -579,7 +604,7 @@ export function listenForOtherTabs() {
     else showOtherTab(readOther(event.newValue));
   });
   window.addEventListener("beforeunload", (event) => {
-    if (unsaved) event.preventDefault();
+    if (mayLoseEdits()) event.preventDefault();
   });
   $("planner").addEventListener("focusout", catchUpLater);
   window.addEventListener("blur", catchUpLater);

@@ -56,7 +56,7 @@ function createBrowser(delay) {
       return;
     }
     if (!tab.waiting.get(key)) tab.copy.set(key, value);
-    if (value !== old && !tab.isClosed) run(tab, () => tab.listeners.storage?.({ storageArea: tab.storage, key, newValue: value }));
+    if (value !== old && !tab.isClosed) run(tab, () => tab.listeners.storage?.({ storageArea: tab.storage, key, oldValue: old, newValue: value }));
   }
 
   async function open() {
@@ -66,6 +66,7 @@ function createBrowser(delay) {
       key: (index) => [...tab.copy.keys()][index] ?? null,
       getItem: (key) => tab.copy.get(key) ?? null,
       setItem: (key, value) => write(tab, key, value),
+      removeItem: (key) => write(tab, key, null),
     };
     window.localStorage = tab.storage;
     window.sessionStorage = { getItem: () => null, setItem() {} };
@@ -221,22 +222,173 @@ test("when two tabs write the same field, the last edit wins in both", async () 
   }
 });
 
-test("an edit is not lost when its tab closes at once, or when the other tab practises", async () => {
-  for (const isRunning of [false, true]) {
-    const all = await openTabs(2);
-    const [a, b] = all.tabs;
-    edit(a, (plan) => { plan.steps[0].owner = "Dee"; });
-    edit(b, (plan) => { plan.steps[0].title = "New"; });
+async function closeAfterOwnerEdit() {
+  const all = await openTabs(2);
+  const [a, b] = all.tabs;
+  edit(a, (plan) => { plan.steps[0].owner = "Dee"; });
+  wait(1);
+  edit(b, (plan) => { plan.steps[0].title = "New"; });
+  a.isClosed = true;
+  all.tabs = [b];
+  wait(14); // Both writes reached storage, but the first event is still on its way.
+  const { steps } = JSON.parse(all.browser.saved.get(planKey(all.id)));
+  assert.deepEqual([steps[0].title, steps[0].owner], ["New", ""]);
+  return all;
+}
+
+for (const blocked of [false, true]) {
+  const name = blocked ? "a blocked read of a late save keeps the closed tab's edit"
+    : "an edit is not lost when its tab closes at once, or when the other tab practises";
+  test(name, async () => {
+    for (const isRunning of [false, true]) {
+      const all = await closeAfterOwnerEdit();
+      const [b] = all.tabs;
+      b.state.app.running = isRunning;
+      const get = b.storage.getItem;
+      if (blocked) b.storage.getItem = (key) => {
+        if (key !== planKey(all.id)) return get(key);
+        b.storage.getItem = get;
+        throw new Error("Blocked while receiving the other tab's edit");
+      };
+      wait(100);
+      assert.equal(b.storage.getItem, get);
+      const { plan } = openPlan({ getItem: (key) => all.browser.saved.get(key) ?? null }, all.id);
+      assert.deepEqual([plan.steps[0].title, plan.steps[0].owner], ["New", "Dee"]);
+      if (isRunning) assert.equal(b.state.app.plan.steps[0].owner, ""); // the demo does not change during the run
+      b.state.app.running = false;
+      run(b, ({ catchUp }) => catchUp());
+      assert.equal(settle(all).steps[0].owner, "Dee");
+      assert.equal((await all.browser.open()).state.app.plan.steps[0].owner, "Dee");
+    }
+  });
+}
+
+function blockPlanRead(tab, id, problem = "blocked") {
+  const get = tab.storage.getItem;
+  tab.storage.getItem = (key) => {
+    if (key !== planKey(id)) return get(key);
+    if (problem === "blocked") throw new Error("Blocked");
+    return "{";
+  };
+  return () => { tab.storage.getItem = get; };
+}
+
+test("late edits wait for a readable plan and survive the next save", async () => {
+  for (const problem of ["blocked", "unreadable"]) {
+    const all = await openTabs(3);
+    const [a, b, c] = all.tabs;
+    edit(a, plan => { plan.steps[0].owner = "Dee"; });
+    edit(b, plan => { plan.steps[0].notes = "Show the graph"; });
+    edit(c, plan => { plan.steps[0].title = "New"; });
     a.isClosed = true;
-    b.state.app.running = isRunning;
-    all.tabs = [b];
+    b.isClosed = true;
+    all.tabs = [c];
+    const key = planKey(all.id);
+    const restore = blockPlanRead(c, all.id, problem);
+    const { setItem } = c.storage;
+    const writes = [];
+    c.storage.setItem = (name, value) => { writes.push(name); setItem(name, value); };
     wait(100);
-    const { plan } = openPlan({ getItem: (key) => all.browser.saved.get(key) ?? null }, all.id);
+    assert.deepEqual(writes, []);
+    assert.equal(JSON.parse(all.browser.saved.get(key)).steps[0].owner, "");
+    restore();
+    edit(c, plan => { plan.name = "After recovery"; });
+    const plan = settle(all);
+    assert.equal(plan.name, "After recovery");
+    const { title, owner, notes } = plan.steps[0];
+    assert.deepEqual([title, owner, notes], ["New", "Dee", "Show the graph"], problem);
+  }
+});
+
+test("a blocked read still reports a different result sent by another tab", async () => {
+  const all = await openTabs(2);
+  const [a, b] = all.tabs;
+  const restore = blockPlanRead(b, all.id);
+  replace(a, (plan) => addRun(plan, practice("one")));
+  wait(100);
+  const mine = { ...practice("one"), note: "Mine" };
+  assert.equal(run(b, ({ saveFinishedRun }) => saveFinishedRun(mine)), "different");
+  assert.equal(run(b, ({ keepFinishedRun }) => keepFinishedRun(mine)), "different");
+  restore();
+  run(b, ({ catchUp }) => catchUp());
+  assert.deepEqual(settle(all).runs.map(result => result.note), ["one"]);
+});
+
+test("a late edit cannot restore a plan deleted while reads were blocked", async () => {
+  const all = await openTabs(2);
+  const [a, b] = all.tabs;
+  const key = planKey(all.id);
+  const restore = blockPlanRead(b, all.id);
+  edit(a, plan => { plan.steps[0].owner = "Dee"; });
+  wait(100);
+  a.storage.removeItem(key);
+  a.isClosed = true;
+  wait(100);
+  restore();
+  run(b, ({ catchUp }) => catchUp());
+  wait(100);
+  assert.equal(all.browser.saved.get(key), null);
+  edit(b, plan => { plan.name = "Save what I can see"; });
+  wait(100);
+  const plan = JSON.parse(all.browser.saved.get(key));
+  assert.equal(plan.name, "Save what I can see");
+  assert.equal(plan.steps[0].owner, "");
+});
+
+test("an edit waiting for storage survives finishing a run or leaving the plan", async () => {
+  for (const finish of [false, true]) {
+    const all = await closeAfterOwnerEdit();
+    const [b] = all.tabs;
+    b.state.app.running = finish;
+    const restore = blockPlanRead(b, all.id);
+    wait(100);
+    restore();
+    if (finish) {
+      assert.equal(run(b, ({ saveFinishedRun }) => saveFinishedRun(practice("one"))), "");
+      b.state.app.running = false;
+    } else {
+      assert.equal(await run(b, ({ readyToLeave }) => readyToLeave()), true);
+    }
+    const plan = settle(all);
     assert.deepEqual([plan.steps[0].title, plan.steps[0].owner], ["New", "Dee"]);
-    if (isRunning) assert.equal(b.state.app.plan.steps[0].owner, ""); // the demo does not change during the run
+    assert.deepEqual(ids(plan.runs), finish ? ["one"] : []);
+  }
+});
+
+test("Delete and Undo keep edits that arrived while the saved plan was unavailable", async () => {
+  const all = await closeAfterOwnerEdit();
+  const [b] = all.tabs;
+  const restore = blockPlanRead(b, all.id);
+  wait(100);
+  restore();
+  run(b, ({ deletePlan }) => deletePlan(all.id, "Plant Pal"));
+  wait(100);
+  assert.equal(all.browser.saved.get(planKey(all.id)), null);
+  run(b, ({ undoLast }) => undoLast());
+  const plan = settle(all);
+  assert.deepEqual([plan.steps[0].title, plan.steps[0].owner], ["New", "Dee"]);
+});
+
+test("a separate rehearsal plan leaves the late edit in the original plan", async () => {
+  for (const finish of [false, true]) {
+    const all = await closeAfterOwnerEdit();
+    const [b] = all.tabs;
+    const restore = blockPlanRead(b, all.id);
+    wait(100);
+    edit(b, (plan) => { plan.steps[0].notes = "Only in the run"; });
+    run(b, ({ beginRun }) => beginRun());
+    restore();
+    if (finish) assert.equal(run(b, ({ saveFinishedRun }) => saveFinishedRun(practice("one"))), "");
     b.state.app.running = false;
-    run(b, ({ catchUp }) => catchUp());
-    assert.equal(settle(all).steps[0].owner, "Dee");
+    if (!finish) run(b, ({ catchUp }) => catchUp());
+    wait(100);
+    const id = b.state.app.plan.id;
+    assert.notEqual(id, all.id);
+    const original = JSON.parse(all.browser.saved.get(planKey(all.id)));
+    const practised = JSON.parse(all.browser.saved.get(planKey(id)));
+    assert.deepEqual([original.steps[0].owner, original.steps[0].notes], ["Dee", ""]);
+    assert.deepEqual([practised.steps[0].owner, practised.steps[0].notes], ["", "Only in the run"]);
+    assert.deepEqual(ids(practised.runs), finish ? ["one"] : []);
   }
 });
 
