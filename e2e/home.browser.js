@@ -228,11 +228,56 @@ page("Plant Pal shows the same team, handoff and messages as the public board", 
   assert.match(await p.text("#open-T4"), /Waits for T2/);
 });
 
+const delayedCopy = () => {
+  delete Navigator.prototype.share;
+  window.writes = [];
+  Object.defineProperty(navigator, "clipboard", { value: { writeText: text => new Promise((resolve, reject) => {
+    window.writes.push(ok => {
+      if (ok) { window.copied = text; resolve(); }
+      else reject(Error("Blocked"));
+    });
+  }) } });
+};
+
+page("a late invitation or command cannot speak for a new repository", async open => {
+  const p = controls(await open(delayedCopy, "about:blank"));
+  await p.go(`${p.url}app/#start`);
+  await p.fill("#setup-repository", "ana/first");
+  await p.click("#copy-invite");
+  await p.click("#copy-join");
+  await p.fill("#setup-repository", "ben/second");
+  await p.evaluate("window.writes[0](false); window.writes[1](true)");
+  assert.equal(await p.visible("#invite-copy"), false);
+  assert.equal(await p.text("#invite-status"), "");
+  assert.equal(await p.text("#join-status"), "");
+  assert.match(await p.text("#setup-join"), /ben\/second$/);
+  await p.click("#copy-invite-link");
+  await p.fill("#setup-repository", "ana/first");
+  await p.evaluate('document.getElementById("copy-invite-link").focus(); window.writes[2](false)');
+  assert.equal(await p.visible("#invite-copy"), false);
+  assert.equal(await p.text("#invite-status"), "");
+});
+
+page("the install command answers only for this visit, even on the same button", async open => {
+  const p = controls(await open(delayedCopy, "about:blank"));
+  await p.go(`${p.url}app/#install`);
+  for (const ok of [true, false]) {
+    await p.click("#copy-app");
+    await p.key("Escape");
+    await until(async () => !await p.visible("#app-dialog"), "The window did not close");
+    await p.click("#get-app");
+    await p.wait("#copy-app");
+    await p.evaluate(`document.getElementById("copy-app").focus(); window.writes.at(-1)(${ok})`);
+    assert.equal(await p.text("#app-status"), "");
+    assert.equal(await p.evaluate("getSelection().toString()"), "");
+  }
+  await p.click("#copy-app");
+  await p.evaluate("window.writes.at(-1)(true)");
+  assert.equal(await p.text("#app-status"), "Copied.");
+});
+
 page("Get the app fits a 320 px phone with double text and keeps a blocked link in reach", async (open) => {
-  const p = controls(await open(() => {
-    delete Navigator.prototype.share;
-    Object.defineProperty(navigator, "clipboard", { value: { writeText: () => new Promise((_, reject) => { window.block = reject; }) } });
-  }, "about:blank"));
+  const p = controls(await open(delayedCopy, "about:blank"));
   await p.send("Emulation.setUserAgentOverride", { userAgent: "iPhone" });
   await p.send("Emulation.setDeviceMetricsOverride", { width: 320, height: 568, deviceScaleFactor: 1, mobile: true });
   await p.send("Page.setFontSizes", { fontSizes: { standard: 32, fixed: 26 } });
@@ -250,11 +295,11 @@ page("Get the app fits a 320 px phone with double text and keeps a blocked link 
   await until(async () => !await p.visible("#app-dialog"), "The window did not close");
   await p.click("#get-app");
   await p.wait("#app-phone");
-  await p.evaluate("window.block(Error('Blocked'))");
+  await p.evaluate("window.writes[0](false)");
   assert.equal(await p.text("#send-app-status"), "");
   assert.equal(await p.visible("#send-app-link"), false);
   await p.click("#send-app");
-  await p.evaluate("window.block(Error('Blocked'))");
+  await p.evaluate("window.writes[1](false)");
   await until(() => p.evaluate("getSelection().toString() === location.origin + location.pathname + '#install'"), "The link is not selected");
   assert.ok(await p.evaluate(`(() => {
     const link = document.querySelector("#send-app-link").getBoundingClientRect();

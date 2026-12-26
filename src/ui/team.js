@@ -2,6 +2,7 @@
 // On a person's own computer it asks the small server in their repository, and nothing else.
 // On the public website it asks nobody: there it shows an example.
 import { AIS } from "../ais.js";
+import { copyText } from "../clipboard.js";
 import { accessPage, folderCommand, invitation, joinCommand, joinPage, readRepository, repositoryName } from "../invite.js";
 import { hasNoKeys, sendLink } from "../phone.js";
 import { LIMITS, createStep, isUntouched } from "../plan.js";
@@ -425,6 +426,7 @@ function clearInvite() {
   $("invite-status").textContent = "";
   $("join-status").textContent = "";
   $("invite-copy").hidden = true;
+  $("invite-copy").value = "";
 }
 
 function clearPlanStatus() {
@@ -1004,48 +1006,46 @@ async function changeTask(event) {
 
 // ---------- Buttons and forms ----------
 
-/** Copies text, and says so. If the browser blocks it, the text is selected or shown. */
-async function copy(text, status, source, done = "Copied.", current = () => true) {
-  status.textContent = "";
-  const focus = document.activeElement;
-  try {
-    await navigator.clipboard.writeText(text);
-  } catch {
-    if (!current()) return;
-    if (source && (document.activeElement !== focus || !source.getClientRects().length)) {
-      status.textContent = "This browser blocked the copy. Try again to select the text.";
-      return;
-    }
-    status.textContent = source ? BLOCKED
-      : `This browser blocked the copy. Write this to your AI: “${text}”`;
-    if (source) {
-      getSelection().selectAllChildren(source);
-      source.scrollIntoView({ block: "nearest" });
-    }
-    return;
-  }
-  if (current()) status.textContent = source ? done : `Copied: “${text}”`;
+let setupVisit = 0, sendRequest = 0;
+
+/** A person can close and reopen a dialog, change projects or join under a different name before a copy finishes. */
+function sameSetup(status) {
+  sendRequest++; // A new copy takes priority over the fallback from an earlier share menu.
+  const visit = setupVisit, dialog = status.closest("dialog"), me = view?.me, repository = view?.repository;
+  return () => visit === setupVisit && (!dialog || dialog.open) && status.closest("dialog") === dialog &&
+    view?.me === me && view?.repository === repository;
 }
 
-/** If the browser blocks a copy, select the text only if the person is still waiting here. */
-async function copyHidden(text, status, box, next, current = () => true) {
-  const focus = document.activeElement;
-  try {
-    await navigator.clipboard.writeText(text);
-    if (current()) status.textContent = `Copied. ${next}`;
-    return true;
-  } catch {
-    if (!current()) return false;
-    if (document.activeElement !== focus || !status.getClientRects().length) {
-      status.textContent = "The browser blocked the copy. Try again to select the text.";
-      return;
-    }
-    box.value = text;
-    box.hidden = false;
-    status.textContent = `${BLOCKED} ${next}`; // This can add several lines above the box on a phone.
-    box.select();
-    box.scrollIntoView({ block: "nearest" });
-  }
+function copy(text, status, source, done = "Copied.") {
+  const here = sameSetup(status);
+  return copyText(text, status, source ? done : `Copied: “${text}”`, {
+    current: () => here() && (!source || source.textContent === text),
+    blocked() {
+      if (!source) {
+        status.textContent = `This browser blocked the copy. Write this to your AI: “${text}”`;
+        return;
+      }
+      if (!source.getClientRects().length) return;
+      status.textContent = BLOCKED;
+      getSelection().selectAllChildren(source);
+      source.scrollIntoView({ block: "nearest" });
+    },
+  });
+}
+
+/** Show a text box for a manual copy only while the person is still here. */
+function copyHidden(text, status, box, next, current = sameSetup(status), changed) {
+  return copyText(text, status, `Copied. ${next}`, {
+    current, changed,
+    blocked() {
+      if (!status.getClientRects().length) return;
+      box.value = text;
+      box.hidden = false;
+      status.textContent = `${BLOCKED} ${next}`; // This can add several lines above the box on a phone.
+      box.select();
+      box.scrollIntoView({ block: "nearest" });
+    },
+  });
 }
 
 /** The page has no AI, so it gives the plan to the person as one text. It sends nothing, and keeps only the draft of this tab. */
@@ -1062,13 +1062,14 @@ async function copyPlan(event) {
     $("plan-text").focus();
     return;
   }
-  const attempt = copyAttempt, number = view.team?.planned, place = currentView();
-  const current = () => attempt === copyAttempt && place === currentView() && number === view.team?.planned && !$("copy-plan").disabled;
-  const copied = await copyHidden(planWords(plan), $("plan-status"), $("plan-copy"), GIVE, current);
-  if (attempt === copyAttempt && !current()) {
+  const attempt = copyAttempt, number = view.team?.planned, place = currentView(), status = $("plan-status");
+  const here = sameSetup(status);
+  const current = () => attempt === copyAttempt && (isLive || here()) && place === currentView() && number === view.team?.planned && !$("copy-plan").disabled;
+  await copyHidden(planWords(plan), status, $("plan-copy"), GIVE, current, copied => {
+    if (attempt !== copyAttempt || !isLive) return;
     $("plan-status").textContent = copied ? "Copied your earlier draft. Check the current team plan before you use it."
       : "The browser blocked the copy. Check the current team plan before you try again.";
-  }
+  });
 }
 
 // ---------- The invitation ----------
@@ -1127,6 +1128,7 @@ function copyJoin() {
 }
 
 function openInvite() {
+  setupVisit++;
   clearInvite();
   $("invite-dialog").showModal();
   if (!$("invite-actions").hidden) $("copy-invite").focus();
@@ -1138,6 +1140,8 @@ function connectInvite() {
   $("copy-invite-link").addEventListener("click", () => copyWords(joinPage));
   $("copy-join").addEventListener("click", copyJoin);
   $("setup-repository").addEventListener("input", () => {
+    setupVisit++;
+    $("setup-status").textContent = "";
     showRepositoryProblem("");
     clearInvite(); // The text on the clipboard is old now.
     drawRepository();
@@ -1165,6 +1169,10 @@ function drawFolder(repository, folder) {
 function openSetup() {
   $("setup-title").textContent = isLive ? "Connect your AI" : "Use it with your team";
   $("setup-status").textContent = "";
+  if (!isLive) {
+    clearInvite();
+    clearPlanStatus();
+  }
   if (isLive && view?.me) chooseAi(view.team?.people.find(({ name }) => name === view.me)?.agent ?? "");
   document.querySelectorAll("#setup-dialog .on-website").forEach((step) => { step.hidden = isLive; }); // The page of a team has its own field for the plan.
   document.querySelectorAll("#setup-dialog .on-team").forEach((step) => { step.hidden = !isLive; });
@@ -1173,26 +1181,24 @@ function openSetup() {
   $("setup-dialog").showModal();
 }
 
-let sendRequest = 0;
-
 /** A phone has no terminal, so the person opens this window on a computer. `name` is "setup" or "app". */
 function connectSend(name, title, hash) {
   const link = $(`send-${name}-link`);
   link.textContent = `${location.origin}${location.pathname}${hash}`;
   if (!navigator.share) $(`send-${name}`).textContent = "Copy the link";
   $(`send-${name}`).addEventListener("click", () => {
-    const request = ++sendRequest;
-    const current = () => request === sendRequest && $(`${name}-dialog`).open;
+    const request = ++sendRequest, visit = setupVisit;
+    const current = () => request === sendRequest && visit === setupVisit && $(`${name}-dialog`).open;
     return sendLink(title, link.textContent, () => {
       if (!current()) return;
       link.hidden = false;
-      return copy(link.textContent, $(`send-${name}-status`), link, "Copied. Send it to yourself, for example in an email.", current);
+      return copy(link.textContent, $(`send-${name}-status`), link, "Copied. Send it to yourself, for example in an email.");
     });
   });
 }
 
 function showSend(name) {
-  sendRequest++; // A share or copy from an earlier visit can still finish.
+  setupVisit++; // A share or copy from an earlier visit can still finish.
   $(`${name}-phone`).hidden = isLive || !hasNoKeys;
   $(`send-${name}-status`).textContent = "";
   $(`send-${name}-link`).hidden = true;

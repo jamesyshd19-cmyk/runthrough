@@ -2,6 +2,7 @@
 // "/join/#ana/plant-pal". A browser does not send that part. Anyone can write anything there, so the name must pass
 // the rule of the app before the page shows it, and it goes into the page only as text.
 import { AIS } from "../app/src/ais.js";
+import { copyText } from "../app/src/clipboard.js";
 import { OTHER_AIS, folderCommand, joinCommand, joinPage, readRepository, repositoryName } from "../app/src/invite.js";
 import { hasNoKeys, sendLink } from "../app/src/phone.js";
 
@@ -19,8 +20,11 @@ function readAddress() {
   try { return repositoryName(decodeURIComponent(text)); } catch { return ""; }
 }
 
+let visit = 0;
+
 /** The project of the link, or a field to write it. Never a command with a name that did not pass. */
 function draw() {
+  visit++;
   const repository = readAddress();
   for (const id of ["care", "steps"]) $(id).hidden = !repository;
   $("incomplete").hidden = Boolean(repository);
@@ -114,52 +118,36 @@ function clearStatuses() {
   for (const id of STATUSES) $(id).textContent = "";
 }
 
-let latestCopy;
+let action = 0;
 
-/** All four buttons write to one clipboard. A slow reply can arrive after a different copy. */
 async function copy(source, status, done) {
-  clearStatuses(); // The clipboard has only the newest text.
-  const text = source.textContent, project = location.hash, focus = document.activeElement;
-  const request = { text, status, done, project };
-  latestCopy = request;
-  const changed = () => project !== location.hash || source.textContent !== text;
-  try {
-    await navigator.clipboard.writeText(text);
-  } catch {
-    if (request !== latestCopy || changed() || !status.parentElement.getClientRects().length) return;
-    if (focus !== document.activeElement) {
-      status.textContent = "This browser blocked the copy. Try again to select the text.";
-      return false;
-    }
-    source.hidden = false;
-    getSelection().selectAllChildren(source);
-    status.textContent = hasNoKeys ? BLOCKED_PHONE : BLOCKED;
-    // The person needs both the text and these words, which are under it.
-    if (source.getBoundingClientRect().top < 0 || status.getBoundingClientRect().bottom > innerHeight) status.scrollIntoView({ block: "end" });
-    return false;
-  }
-  if (request !== latestCopy) {
-    // An earlier write may have replaced the text we just told the person to paste.
-    const current = latestCopy;
-    if (current.project === location.hash && current.text !== text && current.status.textContent === current.done) {
-      current.status.textContent = "The clipboard may have changed. Copy this text again before you paste it.";
-      if (current.status === $("copy-status")) highlight($("copy"));
-    }
-    return;
-  }
-  if (changed()) {
-    status.textContent = "The project changed in the meantime. Copy it again.";
-    return false;
-  }
-  status.textContent = done;
-  if (focus === document.activeElement) status.scrollIntoView({ block: "nearest" });
-  return true;
+  action++;
+  clearStatuses();
+  const here = visit, project = location.hash, focus = document.activeElement;
+  const copied = await copyText(source.textContent, status, done, {
+    current: () => here === visit && project === location.hash && !status.closest(".card").hidden,
+    changed(written) {
+      if (written && project !== location.hash) status.textContent = "The project changed in the meantime. Copy it again.";
+    },
+    replaced() {
+      if (source === $("command")) highlight($("copy"));
+    },
+    blocked() {
+      source.hidden = false;
+      getSelection().selectAllChildren(source);
+      status.textContent = hasNoKeys ? BLOCKED_PHONE : BLOCKED;
+      // Keep the selected words and the instruction beneath them together.
+      if (source.getBoundingClientRect().top < 0 || status.getBoundingClientRect().bottom > innerHeight) status.scrollIntoView({ block: "end" });
+    },
+  });
+  if (copied && focus === document.activeElement) status.scrollIntoView({ block: "nearest" });
+  return copied;
 }
 
 function send() {
-  const link = $("send-link"), address = link.textContent, previous = latestCopy;
+  const link = $("send-link"), address = link.textContent, here = visit, attempt = ++action;
   return sendLink("Join your team · Runthrough", address, () => {
-    if (previous === latestCopy && link.textContent === address && !$("phone").hidden)
+    if (attempt === action && here === visit && link.textContent === address && !$("phone").hidden)
       return copy(link, $("send-status"), "Copied. Send it to yourself, for example in an email.");
   });
 }

@@ -457,6 +457,31 @@ page("a late write cannot leave two different texts marked copied", async (open)
   assert.equal(await text(p, "#copy-status"), "");
 });
 
+page("a later visit to the same project does not inherit a pending copy", async open => {
+  const p = await visit(open, "#ana/plant-pal", { init: delayedClipboard });
+  await goTo(p, 3);
+  await p.click("#copy");
+  await p.evaluate('location.hash = "#ben/other"');
+  await title(p, "Join other");
+  await p.evaluate('location.hash = "#ana/plant-pal"');
+  await title(p, "Join plant-pal");
+  await goTo(p, 3);
+  await p.evaluate("window.writes[0].copy()");
+  assert.equal(await text(p, "#copy-status"), "");
+});
+
+page("a blocked copy preserves words selected while waiting, even with the same focus", async open => {
+  const p = await visit(open, "#ana/plant-pal", { init: delayedClipboard });
+  await goTo(p, 3);
+  await p.evaluate('document.getElementById("copy").focus()');
+  await p.click("#copy");
+  await p.evaluate('getSelection().selectAllChildren(document.getElementById("name"))');
+  assert.equal(await p.evaluate("document.activeElement.id"), "copy");
+  await p.evaluate("window.writes[0].block()");
+  assert.equal(await p.evaluate("getSelection().toString()"), "plant-pal");
+  assert.match(await text(p, "#copy-status"), /Try again/);
+});
+
 page("a copy that ends after the link changed does not count for the new project", async (open) => {
   const p = await visit(open, "#ana/plant-pal", { init: () => {
     Object.defineProperty(navigator, "clipboard", { value: { writeText: (words) => new Promise((done) => { window.copied = words; window.finish = done; }) } });
