@@ -204,6 +204,14 @@ test("the team has one deadline, from the plan, the assistant or the page", asyn
   assert.match(saved.team.messages.at(-1).text, /^The project is due on \d{4}-\d\d-\d\d \d\d:\d\d \(UTC[+-]\d\d:\d\d\)\.$/);
   const count = saved.team.messages.length;
   assert.equal((await post({ do: "due", at: due })).team.messages.length, count); // No second message for the same time.
+  // Two people started without a deadline. A late save must not change what the first person saved.
+  for (const at of [0, due + MINUTE]) {
+    const refused = await post({ do: "due", at, seenDue: 0 });
+    assert.equal(refused.code, "DEADLINE_CHANGED");
+    assert.match(refused.problem, /deadline changed/i);
+  }
+  const same = await post({ do: "due", at: due, seenDue: 0 });
+  assert.deepEqual([same.ok, same.team.dueAt, same.team.messages.length], [true, due, count]);
   assert.deepEqual(await post({ do: "due", at: 1000 }), { ok: false, problem: "This deadline is in the past. Look at the day and the time." });
   assert.equal((await post({ do: "due", at: "soon" })).problem, "Say when the project is due, with the day and the time.");
   assert.equal((await ana.read()).dueAt, due);
@@ -218,8 +226,10 @@ test("the team has one deadline, from the plan, the assistant or the page", asyn
   const seen = { ...plan, dueAt: due + 3 * MINUTE }, before = await ana.previewPlan(seen);
   await post({ do: "due", at: due + 2 * MINUTE });
   await assert.rejects(ana.savePlan(seen, before.code), /not the division that the user agreed to/);
-  const gone = await post({ do: "due", at: 0 });
+  const gone = await post({ do: "due", at: 0, seenDue: due + 2 * MINUTE });
   assert.deepEqual([gone.team.dueAt, gone.team.messages.at(-1).text], [0, "The project has no deadline any more."]);
+  assert.equal((await post({ do: "due", at: due, seenDue: due + 2 * MINUTE })).code, "DEADLINE_CHANGED");
+  assert.equal((await post({ do: "due", at: 0, seenDue: due })).team.messages.length, gone.team.messages.length);
   assert.equal((await ben.read()).dueAt, 0);
 });
 

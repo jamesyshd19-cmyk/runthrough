@@ -561,10 +561,11 @@ const isForOwner = (team, task, now) => task.needs.some((id) => Math.abs(now - f
 export const helpTasks = (team, name, merged, now) => (team.tasks.every((task) => task.state === "todo") ? []
   : spareTasks(team, name, merged).filter((task) => !waitsFor(team, task).length && !isForOwner(team, task, now)));
 
-/** When the project must be ready, for everyone. 0 takes the deadline away. */
-export function setDue(team, at, now) {
+/** 0 clears the deadline. An editor can send the exact time it saw, including 0. */
+export function setDue(team, at, now, seenDue) {
   const dueAt = at || 0;
   if (dueAt === team.dueAt) return team;
+  if (seenDue !== undefined && seenDue !== team.dueAt) refuse("The deadline changed. Check the current deadline before you save.", "DEADLINE_CHANGED");
   if (!Number.isSafeInteger(dueAt) || dueAt < 0) refuse("Say when the project is due, with the day and the time.");
   if (dueAt && dueAt <= now) refuse("This deadline is in the past. Look at the day and the time.");
   if (dueAt > now + 366 * 24 * 60 * MINUTE) refuse("This deadline is more than a year away. Look at the year.");

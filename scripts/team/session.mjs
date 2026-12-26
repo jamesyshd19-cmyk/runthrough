@@ -221,10 +221,11 @@ export function openSession(folder = process.cwd()) {
       }, "Open a task again");
     },
     /** `at` is a time in milliseconds, and 0 takes the deadline away. */
-    async due({ at }) {
+    async due({ at, seenDue }) {
       const from = await me(), now = Date.now();
       return project.update((old) => {
-        const next = setDue(theTeam(old), at, now);
+        // Check inside the update. Git can bring in a teammate’s change and try this again.
+        const next = setDue(theTeam(old), at, now, seenDue);
         return next === old ? old : tellDue(old, next, from, now);
       }, "Set the deadline");
     },
