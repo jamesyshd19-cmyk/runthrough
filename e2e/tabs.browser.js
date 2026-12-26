@@ -547,13 +547,29 @@ scenario("a new run leaves unlinked and other projects' runs alone", async open 
   assert.equal(await a.evaluate('sessionStorage.getItem("runthrough:run:other")'), older);
 });
 
+async function interruptFirstSave(open) {
+  const a = controls(await open());
+  await failNextPlanSave(a);
+  await a.fill('[id^="title-"]', "Keep this on screen");
+  const { path, plan } = await a.download();
+  assert.equal(await stored(a, plan.id), null);
+  await a.start();
+  return { a, path, plan };
+}
+
+async function continueWithoutRestoring(a, plan) {
+  await a.click(/^Continue the run$/);
+  await a.wait(/^Continue$/);
+  assert.equal(await stored(a, plan.id), null);
+  await stopWithoutSaving(a);
+  assert.equal(await stored(a, plan.id), null);
+  assert.equal(await a.value('[id^="title-"]'), "Keep this on screen");
+  assert.equal(await a.evaluate('!dispatchEvent(new Event("beforeunload", { cancelable: true }))'), true);
+}
+
 for (const duplicate of [true, false]) {
   scenario(`a first save and deletion in ${duplicate ? "a duplicate tab" : "a file import"} while Continue is open stay deleted`, async open => {
-    const a = controls(await open());
-    await failNextPlanSave(a);
-    await a.fill('[id^="title-"]', "Keep this on screen");
-    const { path, plan } = await a.download();
-    await a.start();
+    const { a, path, plan } = await interruptFirstSave(open);
     await a.go();
     await a.wait(/^Continue the run$/);
     assert.equal(await stored(a, plan.id), null);
@@ -582,15 +598,57 @@ for (const duplicate of [true, false]) {
       await a.go(); // A second reload must not forget the deletion.
       await a.wait(/^Continue the run$/);
     }
-    await a.click(/^Continue the run$/);
-    await a.wait(/^Continue$/);
-    assert.equal(await stored(a, plan.id), null);
-    await stopWithoutSaving(a);
-    assert.equal(await stored(a, plan.id), null);
-    assert.equal(await a.value('[id^="title-"]'), "Keep this on screen");
-    assert.equal(await a.evaluate('!dispatchEvent(new Event("beforeunload", { cancelable: true }))'), true);
+    await continueWithoutRestoring(a, plan);
   });
 }
+
+async function importAndDelete(page, path, plan) {
+  assert.equal(await stored(page, plan.id), null);
+  await page.upload(path);
+  assert.equal((await stored(page, plan.id)).steps[0].title, "Keep this on screen");
+  await page.click("#plans");
+  await page.click(/^Delete: /);
+  assert.equal(await stored(page, plan.id), null);
+}
+
+scenario("Continue respects a file imported and deleted in the same tab after Escape", async open => {
+  const { a, path, plan } = await interruptFirstSave(open);
+  await a.go();
+  await a.wait(/^Continue the run$/);
+  await a.key("Escape");
+  await until(async () => !await a.visible("#ask-dialog"), "Escape did not close the recovery question");
+  await importAndDelete(a, path, plan);
+  await a.go();
+  await continueWithoutRestoring(a, plan);
+});
+
+scenario("Continue respects a file imported and deleted in another tab after a blocked startup read", async open => {
+  const { a, path, plan } = await interruptFirstSave(open);
+  const { identifier } = await a.send("Page.addScriptToEvaluateOnNewDocument", { source: `{
+    const get = Storage.prototype.getItem;
+    Storage.prototype.getItem = function (key) {
+      if (this === sessionStorage && key.startsWith("runthrough:run:")) {
+        Storage.prototype.getItem = get;
+        window.blockedRead = true;
+        throw new DOMException("Blocked", "SecurityError");
+      }
+      return get.call(this, key);
+    };
+  }` });
+  await a.go();
+  await a.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+  assert.equal(await a.evaluate("window.blockedRead"), true);
+  assert.equal(await a.visible("#ask-dialog"), false);
+  assert.equal(await hasRun(a), true);
+  await a.evaluate(`addEventListener("storage", event => {
+    if (event.key === ${JSON.stringify("runthrough:plan:" + plan.id)} && event.newValue === null) window.sawDeletion = true;
+  })`);
+  await importAndDelete(controls(await open()), path, plan);
+  await a.send("Page.bringToFront");
+  await until(() => a.evaluate("window.sawDeletion"), "The original tab did not receive the deletion");
+  await a.go();
+  await continueWithoutRestoring(a, plan);
+});
 
 scenario("a failed first save can retry when the interrupted run continues", async open => {
   const a = controls(await open());

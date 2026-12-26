@@ -4,7 +4,7 @@ import { cueFor, goTo, markBroken, pause, readTimes, resume, startSession } from
 import { checkReadiness, isFullRun } from "../readiness.js";
 import { clearRunInProgress, loadRunInProgress, loadSettings, markRunSaved, planKey, saveRunInProgress, saveSettings } from "../storage.js";
 import { $, ask, make, project } from "./dom.js";
-import { app, beginRun, catchUp, keepRunEdits, linkedHere, newestPlan, planForRun, readyToLeave, redrawAll, replacePlan, runSaveState, say, storage, switchTo, tabStorage, wasDeleted } from "./state.js";
+import { app, beginRun, catchUp, keepRunEdits, linkedHere, newestPlan, onPlanCopy, planForRun, readyToLeave, redrawAll, replacePlan, runSaveState, say, storage, switchTo, tabStorage, wasDeleted } from "./state.js";
 import { marble } from "./marble.js";
 import { colourOf, paint } from "./people.js";
 import { lateSteps, overPlan, whatItMeans } from "./practice.js";
@@ -98,18 +98,37 @@ export function hasOlderRun() {
   return project && !loadRunInProgress(tabStorage, now, project, UNREAD_RUN) && loadRunInProgress(tabStorage, now);
 }
 
-// While the question is open the editor can be showing a different plan. A duplicate tab
-// can make the first save, then delete it. Record that fact even if the user reloads again.
+// The first save and deletion can happen in either tab, even after Escape.
 let pendingCopy = null;
+let changedWhileUnreadable = null;
+function watchFirstSave(last, scope) {
+  const saveState = runSaveState(last);
+  // Escape can reopen this question before the tab manages to save the flag.
+  const same = pendingCopy?.scope === scope && pendingCopy.last.planId === last.planId && pendingCopy.last.runId === last.runId;
+  if ((same && pendingCopy.saveState.savedBefore) || changedWhileUnreadable?.has(planKey(last.planId))) {
+    saveState.savedBefore = true;
+  }
+  changedWhileUnreadable = null;
+  pendingCopy = last.hadCopy === false ? { last, saveState, scope } : null;
+  return saveState;
+}
+
 function rememberFirstSave() {
-  if (!pendingCopy?.saveState.savedBefore || withoutRecovery) return;
+  if (withoutRecovery) return;
+  if (changedWhileUnreadable?.size) {
+    const last = loadRunInProgress(tabStorage, Date.now(), project, UNREAD_RUN);
+    if (last === UNREAD_RUN) return;
+    if (last) watchFirstSave(last, project);
+    else changedWhileUnreadable = null;
+  }
+  if (!pendingCopy?.saveState.savedBefore) return;
   const { last, scope } = pendingCopy;
   if (markRunSaved(tabStorage, last, scope)) pendingCopy = null;
 }
 
-function noteFirstSave(event) {
-  if (!pendingCopy || event.storageArea !== storage || event.key !== planKey(pendingCopy.last.planId)) return;
-  pendingCopy.saveState.savedBefore = true;
+function noteFirstSave(key) {
+  changedWhileUnreadable?.add(key);
+  if (pendingCopy && key === planKey(pendingCopy.last.planId)) pendingCopy.saveState.savedBefore = true;
   rememberFirstSave(); // If this fails, retry on the next change or when the page closes.
 }
 
@@ -127,6 +146,7 @@ async function askAboutRun({ showOlder = false, beforeStart = false } = {}) {
   const current = loadRunInProgress(tabStorage, now, project, UNREAD_RUN);
   withoutRecovery = false;
   if (current === UNREAD_RUN) {
+    changedWhileUnreadable ??= new Set();
     if (!beforeStart) return false;
     withoutRecovery = await ask({
       title: "Practise without recovery?",
@@ -137,14 +157,12 @@ async function askAboutRun({ showOlder = false, beforeStart = false } = {}) {
     return withoutRecovery;
   }
   const last = current || (project && loadRunInProgress(tabStorage, now));
-  if (!last || (!current && !showOlder && !linkedHere(last.planId))) return true;
-  const saveState = runSaveState(last);
-  const scope = current ? project : "";
-  // Escape can reopen this same question while the tab still cannot save the flag.
-  if (pendingCopy?.scope === scope && pendingCopy.last.planId === last.planId && pendingCopy.last.runId === last.runId) {
-    saveState.savedBefore ||= pendingCopy.saveState.savedBefore;
+  if (!last || (!current && !showOlder && !linkedHere(last.planId))) {
+    changedWhileUnreadable = null;
+    return true;
   }
-  pendingCopy = last.hadCopy === false ? { last, saveState, scope } : null;
+  const scope = current ? project : "";
+  const saveState = watchFirstSave(last, scope);
   rememberFirstSave();
   const { total } = readTimes(last.session, 0);
   const question = {
@@ -472,7 +490,7 @@ function pressKey(event) {
 /** `onEnd` runs after every practice run, when the plan is back on the screen. */
 export function connectStage({ onEnd }) {
   afterRun = onEnd;
-  window.addEventListener("storage", noteFirstSave);
+  onPlanCopy(noteFirstSave);
   window.addEventListener("pagehide", rememberFirstSave);
   $("start-run").addEventListener("click", openStartForm);
   $("start-dialog").addEventListener("close", () => {

@@ -150,6 +150,13 @@ export function focusUndo(...ids) {
 
 // ---------- Saving ----------
 
+// A storage event only reaches other tabs. Report local changes as well so that an
+// interrupted run can remember a saved copy even after the user switches plans.
+let reportCopy = () => {};
+export function onPlanCopy(callback) {
+  reportCopy = callback;
+}
+
 /** The saved copy of the plan on the screen, or null if there is nothing we can read. */
 function readStored() {
   return openCopy(storage, app.plan.id).plan;
@@ -250,6 +257,7 @@ function sync(other = null, isEdit = false) {
   if (!unsaved) {
     // A recovered first save also has to open in a new tab for this project.
     if (project && (isEdit || unsavedRunEdits || !hadCopy)) writeText(storage, lastKey(project), app.plan.id);
+    reportCopy(planKey(app.plan.id));
     hadCopy = true;
     unsavedRunEdits = false;
   }
@@ -394,6 +402,7 @@ export function deletePlan(id, name) {
     say("This browser could not delete the plan.", { stay: true });
     return;
   }
+  reportCopy(planKey(id));
   undo = { deleted: { id, text, wasOpen } };
   const message = `“${name}” deleted.`;
   if (wasOpen) {
@@ -431,6 +440,7 @@ async function restorePlan({ id, text, wasOpen }) {
     return;
   }
   undo = null;
+  reportCopy(planKey(id));
   const { plan } = wasOpen ? openPlan(storage, id) : { plan: null };
   if (plan) switchTo(plan, "The plan is back.", { savedBefore: true });
   else say("The plan is back.");
@@ -487,7 +497,9 @@ export function catchUp() {
 export function listenForOtherTabs() {
   window.addEventListener("storage", (event) => {
     // The key is null when another tab clears everything.
-    if (event.storageArea !== storage || (event.key !== null && event.key !== planKey(app.plan.id))) return;
+    if (event.storageArea !== storage) return;
+    if (event.key?.startsWith(planKey(""))) reportCopy(event.key);
+    if (event.key !== null && event.key !== planKey(app.plan.id)) return;
     if (event.newValue === null) {
       if (event.key !== null && event.oldValue !== null) hadCopy = true;
       if (!app.running && hadCopy) say(DELETED, { stay: true });
