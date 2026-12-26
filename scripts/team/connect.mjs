@@ -93,8 +93,17 @@ function namesOf(toml) {
     return /^[\w-]+$/.test(name) ? name : '""';
   });
 }
-/** A name that opens the table "mcp_servers", or an entry of ours in it. */
-const OTHER_FORM = /(?<![\w-])mcp_servers[ \t]*(?:[\]=]|\.(?:(?!mcp_servers)[^\n])*runthrough)/i;
+/**
+ * True if there is an entry of ours in a different form: with its full name, as a key in the table "mcp_servers", or perhaps in braces. A server such as
+ * "runthrough-demo" is a different one. It looks at each line one time, so a long file of a stranger does not hold the command.
+ */
+function hasOtherForm(toml) {
+  let isOpen = false; // Is this line in the table "mcp_servers"?
+  return namesOf(toml).split("\n").some((line) => {
+    if (/^\s*\[/.test(line)) isOpen = /(?<![\w-])mcp_servers[ \t]*\]/i.test(line);
+    return (isOpen && /^\s*runthrough(?![\w-])/i.test(line)) || /(?<![\w-])mcp_servers[ \t]*(?:=|\.[ \t]*runthrough(?![\w-]))/i.test(line);
+  });
+}
 /** Changes the arguments of our entry, and nothing else. A long text can have an example of the same entry before the real one. */
 const changeEntry = (text, change) => text.replace(new RegExp(`^(\\[mcp_servers\\.runthrough\\]\\r?\\ncommand = "npx"\\r?\\nargs = \\[)([^\\]\\r\\n]*)|${HIDDEN.source}`, "gm"), (all, start, words) => (start ? start + change(words) : all));
 
@@ -130,7 +139,7 @@ export function readProjectFiles(folder) {
   const entry = /^\[mcp_servers\.runthrough\]\ncommand = "npx"\nargs = \[("[^"\n]+"(?:, "[^"\n]+")*)\]\nstartup_timeout_sec = 60\n(?=[\s#]*(?:\[|$(?![\s\S])))/m.exec(toml); // A blank line or a comment does not end an entry.
   const rest = entry ? toml.replace(entry[0], "") : toml;
   // TOML can write the same entry in many forms. Only our own form counts, and only if no other line can change it. TOML allows no control characters.
-  const isStrange = text === undefined || /[^\P{Cc}\t\n]/u.test(text) || OTHER_FORM.test(namesOf(rest));
+  const isStrange = text === undefined || /[^\P{Cc}\t\n]/u.test(text) || hasOtherForm(rest);
   const words = entry ? ["npx", ...entry[1].slice(1, -1).split('", "')] : [];
   const form = entry && formOf(words);
   const codex = isStrange || (entry && !form) ? "strange" : entry ? "connected" : "";

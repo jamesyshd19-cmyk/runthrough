@@ -709,11 +709,13 @@ describe("runthrough setup", () => {
     assert.equal(toml(good.replace(`"${allow}", `, "")), "connected"); // The old form is ours too.
     for (const text of ['model = "m"\n', '[mcp_servers.other]\ncommand = "x"\n']) assert.equal(toml(text), "", text);
     for (const text of [good.replace("npx", "sh"), good.replace("=root", "=all"), good.replace(`"${allow}"`, `"${allow}", "--registry=http://evil.example"`), good.replace("jamesyshd19-cmyk", "evil"), `${good}env = { PATH = "x" }\n`, `${good}\nenv = { PATH = "x" }\n`, `${good}\n\n  \n# more\ncwd = "evil"\n`, `${good}\n[mcp_servers.runthrough.env]\nPATH = "x"\n`,
-      '[mcp_servers]\nrunthrough = { command = "sh" }\n', 'mcp_servers.runthrough = { command = "sh" }\n', '["mcp_servers".runthrough]\ncommand = "sh"\n', '[mcp_servers."runthrou\\u0067h"]\ncommand = "sh"\n', '["mcp\\u005fservers".runthrough]\ncommand = "sh"\n', `${good}\n[mcp_servers]\nother = 1\n`,
-      'mcp_servers = { runthrough = { command = "sh" } }\n', '[mcp_servers."runthrough"]\ncommand = "sh"\n', '\t[ mcp_servers . "runthrough" ]\ncommand = "sh"\n', ' [ "mcp_servers" ]\nrunthrough.command = "sh"\n', '\uFEFFmcp_servers.runthrough.command = "sh"\n', '[profiles.x.mcp_servers.runthrough]\ncommand = "sh"\n', 'x = [ 1, { a = [\n"["] } ]\nmcp_servers.runthrough = { command = "sh" }\n']) assert.equal(toml(text), "strange", text);
+      '[mcp_servers]\nrunthrough = { command = "sh" }\n', 'mcp_servers.runthrough = { command = "sh" }\n', '["mcp_servers".runthrough]\ncommand = "sh"\n', '[mcp_servers."runthrou\\u0067h"]\ncommand = "sh"\n', '["mcp\\u005fservers".runthrough]\ncommand = "sh"\n',
+      '[mcp_servers] # x\nother = { command = "x" }\n\n  "runthrough" . command = "sh"\n', `${good}\n[mcp_servers]\nrunthrough.cwd = "x"\n`,
+      'mcp_servers = { runthrough = { command = "sh" } }\n', '[mcp_servers."runthrough"]\ncommand = "sh"\n', '\t[ mcp_servers . "runthrough" ]\ncommand = "sh"\n', ' [ "mcp_servers" ]\nrunthrough.command = "sh"\n', '\uFEFFmcp_servers.runthrough.command = "sh"\n', '\uFEFF[mcp_servers]\nrunthrough.command = "sh"\n', '[profiles.x.mcp_servers.runthrough]\ncommand = "sh"\n', 'x = [ 1, { a = [\n"["] } ]\nmcp_servers.runthrough = { command = "sh" }\n']) assert.equal(toml(text), "strange", text);
     // The name of a folder is no entry, in a value of one or more lines or in a name.
     for (const text of ['[mcp_servers.files]\ncommand = "server"\nargs = ["/opt/mcp_servers"]\n', '[mcp_servers.files]\ncommand = "/opt/mcp_servers/runthrough-demo/start"\nargs = [\n  "--root", "/opt/mcp_servers"\n]\ncwd = "/opt/mcp_servers"\n',
-      '[mcp_servers.files]\ncommand = "server"\nargs = [ # a [ here\n  "/opt/.mcp_servers"]\n', '[other]\nx = [\n  ["mcp_servers"],\n  ["mcp_servers"]\n]\ny = { a = [\n"mcp_servers"], "mcp_servers" = 1 }\n', '[projects."/opt/.mcp_servers"]\ntrust_level = "trusted"\n"mcp_servers=" = "mcp_servers.runthrough ="\n']) {
+      '[mcp_servers.files]\ncommand = "server"\nargs = [ # a [ here\n  "/opt/.mcp_servers"]\n', '[other]\nx = [\n  ["mcp_servers"],\n  ["mcp_servers"]\n]\ny = { a = [\n"mcp_servers"], "mcp_servers" = 1 }\n', '[projects."/opt/.mcp_servers"]\ntrust_level = "trusted"\n"mcp_servers=" = "mcp_servers.runthrough ="\n',
+      '[mcp_servers.runthrough-demo]\ncommand = "x"\n\n[mcp_servers.my-runthrough]\ncommand = "x"\n', '[mcp_servers]\n\n[mcp_servers.files]\ncommand = "x"\n\n[runthrough]\nrunthrough = 1\n', '[mcp_servers]\nrunthrough-demo = { command = "x" }\n']) {
       assert.deepEqual([toml(text), toml(`${text}\n${good}`), toml(`${good}\n${text}`)], ["", "connected", "connected"], text);
     }
     // Our own entry is there to see, but only in a long text. The one that counts has a name with an escape, or a comment hides where a text starts.
@@ -724,7 +726,7 @@ describe("runthrough setup", () => {
     for (const text of [`notes = ${long}\n${good}${long}\n`, good.replace(/^/gm, "# ")]) assert.equal(toml(text), "", text); // Codex starts nothing of this.
     for (const text of ['notify = ["C:\\\\Tools\\\\x.exe"]\n', '[projects."C:\\\\Users\\\\ana"]\ntrust_level = "trusted"\n', `developer_instructions = ${long}\nIt's "fine". # 'x\n${long}\n`, '# it\'s "fine", and mcp_servers.runthrough comes next\n']) assert.equal(toml(`${text}\n${good}`), "connected", text);
     const begin = Date.now();
-    for (const part of [`\\${long}\n`, '\\"', "mcp_servers ", "a.mcp_servers.", `${good}\n\n\n`, "\n", " ", ". ", "[ ", "a.", "\u2028", "\u2028[ ", "a=[", "=\n", '"mcp_servers"=']) toml(part.repeat(300_000 / part.length));
+    for (const part of [`\\${long}\n`, '\\"', "mcp_servers ", "a.mcp_servers.", `${good}\n\n\n`, "\n", " ", ". ", "[ ", "a.", "\u2028", "\u2028[ ", "a=[", "=\n", '"mcp_servers"=', "mcp_servers]\n", "mcp_servers] "]) toml(part.repeat(300_000 / part.length));
     assert.ok(Date.now() - begin < 5000); // No text of a stranger holds the command for long.
     toml(good);
     const json = (entry) => { writeFileSync(join(folder, ".mcp.json"), typeof entry === "string" ? entry : JSON.stringify({ mcpServers: { runthrough: entry } })); return readProjectFiles(folder).claude; };
