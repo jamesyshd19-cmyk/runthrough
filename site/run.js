@@ -15,7 +15,11 @@ const TINTS = ["#ffb7a3", "#a7b0ff", "#8ce9c0", "#ffd3ea", "#ffe2a8", "#b5f1f8"]
 const EVERY = 3.4; // Units between two marbles of one lane.
 
 const canvas = document.getElementById("run");
-const still = document.getElementById("still");
+// Switch the marble and every drawn bend together, even in browsers without CSS :has().
+const drawings = document.querySelectorAll("#still, .still-run");
+function showDrawings(show) {
+  for (const drawing of drawings) drawing.toggleAttribute("hidden", !show);
+}
 let firstPicture = true;
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 const up = new Vector3(0, Math.cos(TILT), Math.sin(TILT));
@@ -372,7 +376,7 @@ function draw(now) {
   ribbon.geometry.setDrawRange(from * ribbon.each, Math.max(0, to - from) * ribbon.each);
   renderer.render(scene, camera);
   if (firstPicture) {
-    still.setAttribute("hidden", ""); // Only now can the picture take the place of the drawing.
+    showDrawings(false); // Only now can the picture take the place of the drawing.
     firstPicture = false;
   }
 }
@@ -433,5 +437,5 @@ go();
 
 // A graphics card can stop, for example when the computer sleeps, and not each one comes back. Then the still marble takes the place of the run.
 let missing;
-canvas.addEventListener("webglcontextlost", () => { missing = setTimeout(() => { still.removeAttribute("hidden"); stop.hidden = true; }, 2000); });
-canvas.addEventListener("webglcontextrestored", () => { clearTimeout(missing); still.setAttribute("hidden", ""); stop.hidden = calm.matches; });
+canvas.addEventListener("webglcontextlost", () => { missing = setTimeout(() => { showDrawings(true); stop.hidden = true; }, 2000); });
+canvas.addEventListener("webglcontextrestored", () => { clearTimeout(missing); showDrawings(false); stop.hidden = calm.matches; });

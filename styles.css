@@ -605,6 +605,7 @@ dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after {
 .ai { width: min(42rem, calc(100vw - 1.5rem)); }
 .setup-phone { margin-bottom: 1.25rem; padding: 1.25rem; background: #fff; border-radius: 24px; overflow-wrap: anywhere; }
 .setup-phone button { width: 100%; margin-top: 1rem; }
+.setup-phone p[role="status"] + p { scroll-margin-block: var(--pad); }
 .ai .actions { position: static; margin: .75rem 0 0; padding: 0; background: none; }
 .ai-jobs { margin-bottom: 1.25rem; padding: .25rem 1rem .4rem; background: #fff; border-radius: 22px; }
 .ai-jobs legend { float: left; width: 100%; padding-top: .5rem; } /* In the box, and not on its edge. */
@@ -922,6 +923,10 @@ dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after {
   .parts a { min-width: 0; overflow-wrap: anywhere; }
 }
 @media (max-width: 17rem) {
+  #app-dialog { max-width: none; --pad: .75rem; }
+  #app-dialog .dialog-top { flex-wrap: wrap; gap: .5rem; }
+  #app-title { flex-basis: 100%; order: 1; padding: 0; }
+  #app-phone { padding: .5rem; }
   .plan-people ul li { grid-template-columns: minmax(0, 1fr); }
   .top { grid-template-columns: minmax(0, 1fr); }
   .wordmark { gap: .2rem; }

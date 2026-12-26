@@ -1005,16 +1005,26 @@ async function changeTask(event) {
 // ---------- Buttons and forms ----------
 
 /** Copies text, and says so. If the browser blocks it, the text is selected or shown. */
-async function copy(text, status, source, done = "Copied.") {
+async function copy(text, status, source, done = "Copied.", current = () => true) {
   status.textContent = "";
+  const focus = document.activeElement;
   try {
     await navigator.clipboard.writeText(text);
-    status.textContent = source ? done : `Copied: “${text}”`;
   } catch {
-    if (source) getSelection().selectAllChildren(source);
+    if (!current()) return;
+    if (source && (document.activeElement !== focus || !source.getClientRects().length)) {
+      status.textContent = "This browser blocked the copy. Try again to select the text.";
+      return;
+    }
     status.textContent = source ? BLOCKED
       : `This browser blocked the copy. Write this to your AI: “${text}”`;
+    if (source) {
+      getSelection().selectAllChildren(source);
+      source.scrollIntoView({ block: "nearest" });
+    }
+    return;
   }
+  if (current()) status.textContent = source ? done : `Copied: “${text}”`;
 }
 
 /** If the browser blocks a copy, select the text only if the person is still waiting here. */
@@ -1163,18 +1173,26 @@ function openSetup() {
   $("setup-dialog").showModal();
 }
 
+let sendRequest = 0;
+
 /** A phone has no terminal, so the person opens this window on a computer. `name` is "setup" or "app". */
 function connectSend(name, title, hash) {
   const link = $(`send-${name}-link`);
   link.textContent = `${location.origin}${location.pathname}${hash}`;
   if (!navigator.share) $(`send-${name}`).textContent = "Copy the link";
-  $(`send-${name}`).addEventListener("click", () => sendLink(title, link.textContent, () => {
-    link.hidden = false; // If the browser blocks the copy, the person takes it from here.
-    return copy(link.textContent, $(`send-${name}-status`), link, "Copied. Send it to yourself, for example in an email.");
-  }));
+  $(`send-${name}`).addEventListener("click", () => {
+    const request = ++sendRequest;
+    const current = () => request === sendRequest && $(`${name}-dialog`).open;
+    return sendLink(title, link.textContent, () => {
+      if (!current()) return;
+      link.hidden = false;
+      return copy(link.textContent, $(`send-${name}-status`), link, "Copied. Send it to yourself, for example in an email.", current);
+    });
+  });
 }
 
 function showSend(name) {
+  sendRequest++; // A share or copy from an earlier visit can still finish.
   $(`${name}-phone`).hidden = isLive || !hasNoKeys;
   $(`send-${name}-status`).textContent = "";
   $(`send-${name}-link`).hidden = true;

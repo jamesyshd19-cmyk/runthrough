@@ -59,6 +59,8 @@ page("the marbles are there again after the graphics card was lost, also when th
   await isRunning(p);
   const isStopped = () => p.evaluate('document.getElementById("stop").getAttribute("aria-pressed") === "true"');
   while (!await isStopped()) await p.click("#stop");
+  const everyBend = hidden => p.evaluate(`[...document.querySelectorAll(".still-run")].every(bend => bend.hidden === ${hidden})`);
+  assert.equal(await everyBend(true), true);
   const picture = async () => (await p.send("Page.captureScreenshot")).data;
   let before;
   await until(async () => before === (before = await picture()), "The marbles still move"); // The last picture can come late on a slow computer.
@@ -78,8 +80,10 @@ page("the marbles are there again after the graphics card was lost, also when th
   await until(async () => await change() > 0.01, "The marbles did not go away");
   await until(() => p.visible("#still"), "The still marble does not take their place"); // Not each graphics card comes back.
   assert.equal(await p.visible("#stop"), false);
+  assert.equal(await everyBend(false), true);
   await p.evaluate("card.restoreContext()");
   await until(async () => !await p.visible("#still") && await p.visible("#stop"), "The still marble stays");
+  assert.equal(await everyBend(true), true);
   await until(async () => await change() < 0.003, "The marbles do not look as before"); // With their light too.
 });
 
@@ -130,6 +134,27 @@ page("every link of the page goes to a place that is there", async (open) => {
     assert.ok(titles.includes(place), link);
   }
   assert.ok(links.some((link) => link.endsWith("app/#start")) && links.some((link) => link.endsWith("app/#install")));
+});
+
+page("a phone can pause the track at the top and read the whole example with large text", async open => {
+  const p = await visit(open);
+  await isRunning(p);
+  await p.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+  for (const size of [16, 32]) {
+    await p.send("Page.setFontSizes", { fontSizes: { standard: size } });
+    for (const width of [320, 390]) {
+      await p.send("Emulation.setDeviceMetricsOverride", { width, height: 568, deviceScaleFactor: 1, mobile: true });
+      const check = await p.evaluate(`(() => {
+        const pause = document.querySelector("#stop").getBoundingClientRect();
+        const logo = document.querySelector(".wordmark").getBoundingClientRect();
+        const clipped = [...document.querySelectorAll(".in button, .button, .plan, .crew li, .chat li, .words")].filter(n =>
+          n.checkVisibility() && (n.scrollWidth > n.clientWidth + 1 || n.getBoundingClientRect().right > innerWidth + 1));
+        return [document.documentElement.scrollWidth, getComputedStyle(document.documentElement).fontSize,
+          pause.bottom <= innerHeight && pause.left > logo.right, clipped.map(n => n.textContent.slice(0, 24))];
+      })()`);
+      assert.deepEqual(check, [width, size + "px", true, []]);
+    }
+  }
 });
 
 page("on a phone, the buttons lead only to things that a phone can do", async (open) => {
@@ -201,6 +226,41 @@ page("Plant Pal shows the same team, handoff and messages as the public board", 
   assert.equal(await p.evaluate("location.hash"), "#build");
   assert.match(await p.text("#team-progress"), /1 of 5 tasks done/);
   assert.match(await p.text("#open-T4"), /Waits for T2/);
+});
+
+page("Get the app fits a 320 px phone with double text and keeps a blocked link in reach", async (open) => {
+  const p = controls(await open(() => {
+    delete Navigator.prototype.share;
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: () => new Promise((_, reject) => { window.block = reject; }) } });
+  }, "about:blank"));
+  await p.send("Emulation.setUserAgentOverride", { userAgent: "iPhone" });
+  await p.send("Emulation.setDeviceMetricsOverride", { width: 320, height: 568, deviceScaleFactor: 1, mobile: true });
+  await p.send("Page.setFontSizes", { fontSizes: { standard: 32, fixed: 26 } });
+  await p.go(`${p.url}app/#install`);
+  await p.wait("#app-phone");
+  await p.evaluate("document.fonts.ready.then(() => true)");
+  assert.ok(await p.evaluate('(d => d.scrollWidth <= d.clientWidth)(document.getElementById("app-dialog"))'));
+  assert.ok(await p.evaluate(`(() => {
+    const close = document.querySelector("#app-dialog .close");
+    const { x, y, width, height } = close.getBoundingClientRect();
+    return close.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+  })()`), "The Close button is out of reach");
+  await p.click("#send-app");
+  await p.key("Escape");
+  await until(async () => !await p.visible("#app-dialog"), "The window did not close");
+  await p.click("#get-app");
+  await p.wait("#app-phone");
+  await p.evaluate("window.block(Error('Blocked'))");
+  assert.equal(await p.text("#send-app-status"), "");
+  assert.equal(await p.visible("#send-app-link"), false);
+  await p.click("#send-app");
+  await p.evaluate("window.block(Error('Blocked'))");
+  await until(() => p.evaluate("getSelection().toString() === location.origin + location.pathname + '#install'"), "The link is not selected");
+  assert.ok(await p.evaluate(`(() => {
+    const link = document.querySelector("#send-app-link").getBoundingClientRect();
+    const box = document.querySelector("#app-dialog").getBoundingClientRect();
+    return link.top >= box.top && link.bottom <= box.bottom;
+  })()`));
 });
 
 page("the app that the browser opens early starts only when the person opens it", async (open) => {
@@ -387,12 +447,17 @@ page("without JavaScript the page shows the plan and a drawn track, and no butto
 
 page("without 3D the drawn track takes the place of the run, and the page keeps its length", async (open) => {
   const p = await visitWithout3D(open, () => { HTMLCanvasElement.prototype.getContext = () => null; });
-  for (const width of [390, 1440]) {
+  for (const [width, size] of [[320, 16], [320, 32], [390, 16], [480, 16], [1440, 16]]) {
+    await p.send("Page.setFontSizes", { fontSizes: { standard: size } });
     await p.send("Emulation.setDeviceMetricsOverride", { width, height: 800, deviceScaleFactor: 1, mobile: false });
-    const high = (isHidden) => p.evaluate(`document.getElementById("still").toggleAttribute("hidden", ${isHidden}), [${track}, document.documentElement.scrollHeight]`);
+    // Simulate the swap even on a computer without WebGL. The context-loss test checks the real swap.
+    const high = (isHidden) => p.evaluate(`document.querySelectorAll("#still, .still-run").forEach(drawing =>
+      drawing.toggleAttribute("hidden", ${isHidden})), [${track}, document.documentElement.scrollHeight]`);
     const [run, before] = await high(true), [drawn, after] = await high(false);
     assert.deepEqual([run, drawn], ["none", "block"]);
     assert.equal(after, before, width);
+    assert.ok(await p.evaluate(`document.querySelector("#get .still-run").getBoundingClientRect().bottom <=
+      document.querySelector("footer").getBoundingClientRect().top`), `The track crosses the footer at ${width}px with ${size}px text`);
   }
   assert.equal((await p.evaluate('document.querySelectorAll("#split li").length')), 4);
   await p.click("#more"); // The buttons of the plan do not need 3D.

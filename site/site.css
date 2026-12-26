@@ -5,43 +5,50 @@
 @font-face { font-family: Before; src: local("Arial Bold"), local("Arial-BoldMT"); font-weight: 900; size-adjust: 101.5%; ascent-override: 93.6%; descent-override: 24.6%; line-gap-override: 0%; }
 
 :root {
-  --ink: #1b1430;
-  --cream: #fff7e6;
+  --ink: #1b1830;
+  --paper: #faf9f5;
+  --line: #d8d7de;
+  --sun: #ffc83a;
+  --cream: #fff8e8;
   --red: #ff4b2b;
-  --blue: #2b3bff;
-  --edge: max(1.25rem, 6vw);
-  --spring: cubic-bezier(.34, 1.56, .64, 1);
+  --blue: #273fe7;
+  --edge: max(min(1.25rem, 20px), 6vw);
+  --muted: #4e4b60;
 }
 
 * { box-sizing: border-box; margin: 0; }
 html { scroll-behavior: smooth; }
-body { font: 500 1.125rem/1.5 Figtree, Before, system-ui, sans-serif; color: var(--ink); background: #ffc83a; overflow-x: hidden; -webkit-font-smoothing: antialiased; }
+body { font: 485 1.125rem/1.5 Figtree, Before, system-ui, sans-serif; color: var(--ink); background: var(--paper); -webkit-font-smoothing: antialiased; }
 [hidden] { display: none !important; }
 ul, ol { list-style: none; padding: 0; }
 a { color: inherit; }
 p { text-wrap: pretty; }
 :focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; border-radius: 6px; }
-.ink :focus-visible { outline-color: #ffc83a; }
+.ink :focus-visible { outline-color: var(--sun); }
 #stop:focus-visible { box-shadow: 0 0 0 8px var(--cream); } /* It is above each colour of the page, also the dark one. */
 
-h1, h2 { font-weight: 900; letter-spacing: -.03em; line-height: 1; text-wrap: balance; }
-h1 { font-size: clamp(3.3rem, 7.9vw, 7.5rem); }
-h2 { font-size: clamp(2.9rem, 6.2vw, 5.8rem); }
+h1, h2 { font-weight: 720; letter-spacing: -.042em; line-height: 1.02; text-wrap: balance; overflow-wrap: anywhere; }
+h1 { font-size: clamp(3.25rem, 7.65vw, 7.35rem); }
+h2 { font-size: clamp(2.65rem, 5.5vw, 5.1rem); }
 
 /* The run is between the colour of a part and its words. */
 /* The large height of a phone, so that the picture keeps its size when the address bar goes away. */
 #run { position: fixed; top: 0; left: 0; width: 100%; height: 100vh; height: 100lvh; z-index: 1; pointer-events: none; }
-.part { position: relative; min-height: 100svh; }
+.part { position: relative; min-height: 100svh; overflow-wrap: anywhere; }
 .in { position: relative; z-index: 2; width: min(80rem, 100% - 2 * var(--edge)); margin-inline: auto; }
-.sun { background: #ffc83a; }
-.sky { background: #8fd6ff; }
+.sun { background: var(--paper); }
+#top::before { position: absolute; inset: 0; content: ""; pointer-events: none; background: radial-gradient(circle, #23254924 .85px, transparent 1px) center / 22px 22px; mask-image: linear-gradient(110deg, transparent 44%, #000 82%); }
+#top header { border-bottom: 1px solid var(--line); }
+.last { background: #ffda72; }
+.sky { background: #edf2fc; }
 .cream { background: var(--cream); }
-.rose { background: #ffb3d1; }
+.rose { background: #f5f2f1; }
 .ink { background: var(--ink); color: var(--cream); }
 
 #still { position: absolute; right: 0; bottom: 0; width: min(15rem, 17vw); border-radius: 50%; background: var(--cream); box-shadow: 0 0 0 .3rem var(--cream); }
 /* In the empty edge of the page, so that it covers nothing. */
-#stop { position: fixed; right: calc((var(--edge) - 2.75rem) / 2); bottom: 1rem; z-index: 3; width: 2.75rem; height: 2.75rem; padding: 0; border: 2px solid var(--ink); border-radius: 50%; background: var(--cream); cursor: pointer; }
+#stop { position: fixed; right: calc((var(--edge) - 44px) / 2); bottom: 1rem; z-index: 3; width: 44px; height: 44px; padding: 0; border: 1px solid #777487; border-radius: 50%; background: var(--paper); cursor: pointer; color: var(--ink); }
+#stop:hover { border-color: var(--ink); background: #fff; }
 #stop::before { display: block; width: .8rem; height: .9rem; margin: auto; content: ""; border: solid var(--ink); border-width: 0 .25rem; }
 #stop[aria-pressed="true"]::before { width: 0; height: 0; border-width: .5rem 0 .5rem .8rem; border-color: transparent transparent transparent var(--ink); transform: translateX(2px); }
 
@@ -49,29 +56,35 @@ h2 { font-size: clamp(2.9rem, 6.2vw, 5.8rem); }
 
 /* ---------- Top ---------- */
 header { display: flex; justify-content: space-between; align-items: center; padding-block: 1.5rem; }
-.wordmark { display: flex; min-height: 2.75rem; gap: min(.5rem, 1.5vw); align-items: center; font-size: min(1.5rem, 5.6vw); font-weight: 900; letter-spacing: -.05em; text-decoration: none; }
+.wordmark { display: flex; min-height: 44px; gap: min(.5rem, 1.5vw); align-items: center; font-size: min(1.5rem, 5.8vw); font-weight: 760; letter-spacing: -.048em; text-decoration: none; }
 .wordmark img { width: min(2.75rem, 10.5vw); height: auto; }
 header nav { display: flex; align-items: center; gap: 1.75rem; font-weight: 700; font-size: 1rem; }
 header nav a { text-decoration: none; }
 header nav a:not(.button):hover, footer a:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
 
-.hero { padding-top: clamp(2.5rem, 11svh, 8rem); }
+.hero { padding-top: clamp(2.5rem, 10svh, 8rem); }
+.audience { display: flex; align-items: center; gap: .7rem; margin-bottom: 1.35rem; font-size: 1.025rem; font-weight: 650; }
+.audience::before { content: ""; flex: none; width: 2rem; height: 5px; background: var(--sun); }
 .hero:focus { outline: 0; }
-.hero p:not(.actions) { max-width: 21em; margin-top: 1.9rem; font-size: clamp(1.15rem, 1.7vw, 1.45rem); line-height: 1.4; font-weight: 600; }
-.whole { display: inline-block; } /* This sentence starts a new line, or it stays complete in the last one. */
-.actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 2.1rem; }
+.intro { max-width: min(24em, 44vw); margin-top: 1.6rem; font-size: clamp(1.125rem, 1.6vw, 1.4rem); line-height: 1.48; font-weight: 480; color: var(--muted); }
+.whole { display: inline-block; max-width: 100%; }
+.actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1.85rem; }
 
-.button { display: inline-flex; align-items: center; min-height: 3.6rem; padding: 0 1.8rem; border-radius: 99px; border: 0; font: 800 1.125rem Figtree, Before, system-ui, sans-serif; white-space: nowrap; text-decoration: none; cursor: pointer; background: var(--ink); color: #fff; transition: transform .25s var(--spring), box-shadow .25s; }
-.button:hover { transform: translateY(-3px); box-shadow: 0 8px 0 -1px rgb(27 20 48 / .2); }
-.button:active { transform: translateY(1px) scale(.98); box-shadow: none; }
-.button.plain { background: var(--cream); color: var(--ink); }
+.button { display: inline-flex; align-items: center; justify-content: center; max-width: 100%; min-height: max(44px, 3.2rem); padding: .55rem 1.45rem; border-radius: 9px; border: 1px solid transparent; font: 680 1.0625rem/1.25 Figtree, Before, system-ui, sans-serif; text-decoration: none; text-align: center; cursor: pointer; background: var(--ink); color: #fff; transition: transform .16s ease, box-shadow .16s ease; }
+.button:hover { transform: translateY(-1px); box-shadow: 0 4px 10px -4px rgb(27 20 48 / .28); }
+.button:active { transform: translateY(1px); box-shadow: none; }
+.button.plain { background: transparent; border-color: #83818e; color: var(--ink); }
+.button.plain:hover { border-color: var(--ink); }
+.hero .button:not(.plain) { background: var(--blue); }
+.hero .button:not(.plain):hover { background: #152dcf; }
+.last .button.plain { border-color: var(--ink); }
 /* A phone or a tablet has no terminal, so it cannot start a team. */
 .button.touch { display: none; }
 @media (hover: none) and (pointer: coarse) {
   .button.touch { display: inline-flex; }
   .button.keys { display: none; }
 }
-.button.small { min-height: 2.75rem; padding: 0 min(1.2rem, 4vw); font-size: min(1rem, 4.1vw); }
+.button.small { min-height: 44px; padding: .5rem min(1.1rem, 3.5vw); font-size: min(1rem, 4.1vw); }
 
 /* ---------- Parts ---------- */
 /* The width of the window decides how wide the lanes are. So a low window gets parts with the same form as on a screen of 1440 to 900, and the words stay next to the lanes. */
@@ -80,68 +93,73 @@ header nav a:not(.button):hover, footer a:hover { text-decoration: underline; te
 .part:not(.last, #top) .in.right { padding-left: min(46%, 41.8rem); } /* It counts from the window, but the words stop at 80rem. */
 .cream:not(#top) .in { gap: 1.4rem; padding-top: 7rem; } /* Its words start under the track. */
 .words { width: min(38rem, 100%); }
-.words p { text-wrap: balance; max-width: 25em; margin-top: 1.4rem; font-size: clamp(1.1rem, 1.5vw, 1.3rem); }
+.words p { max-width: 25em; margin-top: 1.15rem; font-size: clamp(1.1rem, 1.4vw, 1.3rem); }
+.part:not(.ink) .words p { color: var(--muted); }
 
 .marble { display: block; width: 2.5rem; aspect-ratio: 1; flex: none; }
 .sprites { position: absolute; width: 0; height: 0; }
 
-.card { width: min(33rem, 100%); padding: 1.6rem; border-radius: 28px; background: #fff; box-shadow: 0 24px 60px -24px rgb(20 60 100 / .45); }
-.paste { font-size: 1.05rem; text-wrap: balance; }
-.split { display: flex; min-height: 2.75rem; align-items: center; gap: .5rem; margin: 1.1rem 0 .8rem; font-weight: 800; }
-.split output { min-width: 1.1em; text-align: center; font-size: 1.4rem; font-weight: 900; }
-.split button { width: 2.75rem; height: 2.75rem; border: 0; border-radius: 50%; background: var(--ink); color: #fff; font: 800 1.4rem/1 Figtree, Before, sans-serif; cursor: pointer; transition: transform .25s var(--spring); }
-.split button:hover { transform: scale(1.1); }
-.split button:active { transform: scale(.92); }
-.split button[aria-disabled="true"] { opacity: .3; transform: none; cursor: default; }
-.plan ul { display: grid; gap: .5rem; }
-.plan li { display: flex; align-items: center; gap: .7rem; padding: .55rem 1rem .55rem .55rem; border-radius: 99px; background: color-mix(in oklab, var(--c) 18%, #fff); }
-.plan li span span { display: inline-block; }
+.card { width: min(33rem, 100%); padding: 1.45rem; border: 1px solid var(--line); border-radius: 16px; background: #fff; box-shadow: 0 12px 32px -18px rgb(27 24 48 / .23); }
+.paste { font-size: 1.06rem; }
+.split { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; margin: 1rem 0 .7rem; font-weight: 680; }
+.split label { margin-right: auto; }
+.split output { min-width: 1.55em; text-align: center; font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+.split button { width: max(44px, 1.8rem); height: max(44px, 1.8rem); border: 1px solid #a6a6b0; border-radius: 8px; background: #fff; color: var(--ink); font: 680 1.3rem/1 Figtree, Before, sans-serif; cursor: pointer; }
+.split button:hover { border-color: var(--ink); background: #edf2fc; }
+.split button:active { transform: translateY(1px); }
+.split button[aria-disabled="true"] { opacity: .45; transform: none; cursor: default; background: transparent; }
+.plan ul { display: grid; grid-template-columns: minmax(0, 1fr); }
+.plan li { display: flex; align-items: center; gap: .65rem; padding: .65rem 0; border-top: 1px solid #e5e5ea; font-size: 1rem; }
+.plan li b { min-width: 3em; }
+.plan .marble { width: 2rem; }
+.plan li > span { color: var(--muted); min-width: 0; }
+.plan li span span { display: inline-block; max-width: 100%; }
 .plan li i { margin-left: auto; white-space: nowrap; font-style: normal; font-weight: 700; font-variant-numeric: tabular-nums; }
 .red { --c: #ff4b2b; } .blue { --c: #2b3bff; } .green { --c: #00a86b; } .pink { --c: #ff6fbf; } .amber { --c: #ff9f0a; } .teal { --c: #12b5cb; }
 
 /* As the lanes and the tube of the page Build in the app. */
-.board { display: grid; grid-template-columns: minmax(0, 1fr) auto; width: min(33rem, 100%); }
-.crew { display: grid; gap: .4rem; padding-block: .55rem; }
-.crew li { display: flex; align-items: center; margin-right: -2rem; padding: .3rem 2.6rem .3rem .3rem; border-radius: 99px 0 0 99px; background: var(--c); }
-.crew .marble { width: 2.9rem; margin-right: .5rem; border-radius: 50%; box-shadow: 0 0 0 3px var(--cream); transition: transform .45s var(--spring); }
-.crew li:hover .marble { transform: rotate(-14deg) scale(1.12); }
-.crew p { flex: 1; min-width: 0; display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: .12rem .4rem; padding: .45rem 1rem; border-radius: 2rem; background: #fff; font-size: 1rem; line-height: 1.3; }
-.crew b { font-size: 1.08rem; font-weight: 850; letter-spacing: -.02em; }
-.crew strong { grid-column: 1 / -1; font-weight: 500; }
-.crew span { font-weight: 800; font-size: .94rem; color: #006243; }
+.board { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .6rem; width: min(33rem, 100%); }
+.crew { display: grid; gap: .5rem; min-width: 0; }
+.crew li { display: flex; min-width: 0; align-items: center; padding: .7rem .85rem; border: 1px solid var(--line); border-left: 4px solid var(--c); border-radius: 10px; background: #fff; }
+.crew .marble { width: 2.3rem; margin-right: .8rem; }
+
+.crew p { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: .18rem .35rem; font-size: 1rem; line-height: 1.35; }
+.crew b { font-size: 1.025rem; font-weight: 720; letter-spacing: -.015em; }
+.crew strong { grid-column: 1 / -1; font-weight: 500; color: var(--muted); }
+.crew span { font-weight: 680; font-size: .94rem; color: #006243; }
 .crew .blue span { color: var(--blue); }
 .need li::before { background: var(--ink) url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="m4.5 8.3 2.4 2.4 4.6-5" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>') center / 1.4rem; }
-.tube { position: relative; display: grid; gap: .4rem; align-content: space-between; padding: .7rem; border-radius: 99px; background: var(--ink); }
-.tube > * { width: 2.5rem; height: 2.5rem; border-radius: 50%; }
-.tube i { box-shadow: inset 0 0 0 2.5px rgb(255 255 255 / .28); }
-.board > a { grid-column: 1 / -1; justify-self: start; padding-block: .6rem; font-weight: 800; text-underline-offset: 4px; }
+.tube { display: grid; gap: .4rem; align-content: space-between; padding: .6rem; border: 1px solid var(--line); border-radius: 14px; background: #f3f2f4; }
+.tube > * { width: 2rem; height: 2rem; border-radius: 50%; }
+.tube i { box-shadow: inset 0 0 0 1px #cbc9d3; background: #fff; }
+.board > a { grid-column: 1 / -1; justify-self: start; padding-block: .6rem; font-weight: 680; color: var(--blue); text-underline-offset: 4px; }
 
 .chat { display: grid; gap: 1rem; width: min(33rem, 100%); }
-.chat li { display: flex; gap: .7rem; align-items: end; }
-.chat p { padding: .75rem 1.15rem; border-radius: 22px 22px 22px 6px; background: #fff; line-height: 1.4; }
-.chat b { display: block; font-size: .95rem; font-weight: 800; }
-.chat code { white-space: nowrap; }
+.chat li { display: flex; gap: .85rem; align-items: start; padding: 1rem 1.1rem; border-radius: 12px; border: 1px solid var(--line); background: #fff; }
+.chat p { min-width: 0; line-height: 1.43; }
+.chat b { display: block; margin-bottom: .22rem; font-size: 1rem; font-weight: 700; }
+.chat code { font-size: .95em; }
 code { font: 600 .92em ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
 
 .stage { display: grid; justify-items: start; width: min(38rem, 100%); font-weight: 600; }
 .who { display: flex; align-items: center; gap: .7rem; font-size: 1.3rem; font-weight: 800; }
 .line { margin-top: .8rem; font-size: clamp(1.4rem, 2.4vw, 2rem); line-height: 1.2; }
-.backup { border-radius: 2px; background: var(--red); color: var(--ink); box-shadow: 0 0 0 .35rem var(--red); }
-.clock { font-size: clamp(6.5rem, 12.5vw, 11.5rem); font-weight: 900; letter-spacing: -.06em; line-height: 1; color: #ffc83a; }
+.backup { color: var(--sun); }
+.clock { font-size: min(31vw, clamp(6.5rem, 12.5vw, 11.5rem)); font-weight: 700; letter-spacing: -.06em; line-height: 1; color: var(--sun); font-variant-numeric: tabular-nums; }
 .next { opacity: .75; }
-.broke { margin-top: 1.4rem; background: var(--red); color: var(--ink); }
+.broke { margin-top: 1.4rem; background: var(--paper); color: var(--ink); }
 
 /* ---------- End ---------- */
 .last { display: grid; grid-template-rows: 1fr auto; min-height: max(118svh, min(73.75vw, 66.4rem)); }
 .last div.in { padding-block: max(21svh, min(13.1vw, 11.8rem)) 2.5rem; }
-.last h2 { font-size: clamp(3.6rem, 10vw, 9.5rem); }
+.last h2 { font-size: min(12vw, clamp(3.6rem, 8.1vw, 7.6rem)); }
 .need { max-width: 27em; margin-top: 1.6rem; }
 #need { scroll-margin-top: 6rem; }
-.need h3 { font-size: 1.3rem; font-weight: 900; letter-spacing: -.02em; }
+.need h3 { font-size: 1.3rem; font-weight: 720; letter-spacing: -.02em; }
 .need ul { display: grid; gap: .5rem; margin-top: .7rem; font-weight: 600; }
 .need li { position: relative; padding-left: 2.1rem; text-wrap: balance; }
 .need li::before { position: absolute; left: 0; top: .05rem; width: 1.4rem; height: 1.4rem; border-radius: 50%; content: ""; }
-.last footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem 2rem; padding-bottom: 1.6rem; font-size: 1rem; font-weight: 600; }
+.last footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .75rem 2rem; padding-block: 1.45rem; border-top: 1px solid #1b183047; font-size: 1rem; font-weight: 580; }
 footer nav { display: flex; flex-wrap: wrap; gap: .5rem 1.6rem; }
 footer a { margin-block: -.25rem; padding-block: .25rem; text-decoration: none; } /* Easier to press, and the lines stay in their place. */
 
@@ -155,12 +173,12 @@ footer a { margin-block: -.25rem; padding-block: .25rem; text-decoration: none; 
 
 /* ---------- Without the run ---------- */
 /* Without JavaScript or 3D, each part has a drawn piece of the track where the run goes. The page keeps its length, so nothing moves when the run comes back. */
-.still-run { position: absolute; inset: 20% 0 20% max(54%, var(--edge) + 34.5rem); pointer-events: none; }
+.still-run { position: absolute; inset: 20% 0 20% max(54%, var(--edge) + 34.5rem); pointer-events: none; overflow: clip; }
 .still-run svg { width: 100%; height: 100%; }
-body:has(#still[hidden]) .still-run { display: none; }
 .part:is(.cream, .ink) .still-run { left: 0; right: 57%; transform: scaleX(-1); }
 #top .still-run { left: 64%; }
-.last .still-run { grid-area: 1 / 1; top: 44%; bottom: 14%; left: max(58%, var(--edge) + 31rem); }
+/* End the drawing in the first row. The footer can wrap to several lines. */
+.last .still-run { grid-area: 1 / 1 / 2 / 2; top: 44%; bottom: 14%; left: max(58%, var(--edge) + 31rem); }
 
 .skip { position: absolute; z-index: 9; left: 1rem; top: -5rem; padding: .8rem 1.2rem; border-radius: 12px; background: var(--ink); color: #fff; }
 .skip:focus { top: 1rem; }
@@ -177,17 +195,23 @@ body:has(#still[hidden]) .still-run { display: none; }
   header { padding-block: 1rem; }
   header nav a:not(.button) { display: none; }
   .part:not(.last) { min-height: 0; }
-  #top { padding-bottom: 28.5rem; }
-  #still { top: calc(100% + 9rem); right: 4%; width: min(34vw, 13rem); }
-  #stop { position: absolute; right: .75rem; bottom: .75rem; }
-  .hero { padding-top: 2.2rem; }
+  #top { --step: min(1rem, max(16px, 1.75vw)); --bar: 1rem; padding-bottom: calc(28.5 * var(--step)); }
+  #top header { padding-block: var(--bar); }
+  #top::before { mask-image: linear-gradient(transparent 40%, #000); }
+  #top .in { padding-bottom: 3.25rem; }
+  #still { top: calc(100% + 9 * var(--step)); right: 4%; width: min(34vw, 13 * var(--step)); }
+  #stop { position: absolute; right: var(--edge); bottom: calc(28.5 * var(--step)); }
+  .hero { padding-top: 2rem; }
+  .audience { margin-bottom: .9rem; font-size: .95rem; }
+  .intro { max-width: 27em; margin-top: 1.2rem; }
+  .actions { margin-top: 1.45rem; }
   .part:not(.last, #top) .in { min-height: 0; padding-block: 3.5rem 17.5rem; }
   .part:not(.last, #top) .in.right { padding-left: 0; }
   .cream:not(#top) .in { gap: clamp(1.75rem, 4.5svh, 3.5rem); }
-  .card { padding: 1.15rem; border-radius: 24px; }
-  .plan li { display: grid; grid-template-columns: auto 1fr auto; gap: 0 .7rem; padding-right: 1.1rem; border-radius: 26px; line-height: 1.3; }
+  .card { padding: min(1.15rem, 4vw); }
+  .plan li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: .15rem .65rem; line-height: 1.35; }
   .plan li .marble { grid-row: span 2; }
-  .plan li span { grid-area: 2 / 2 / auto / span 2; }
+  .plan li > span { grid-area: 2 / 2 / auto / span 2; }
   .plan li i { grid-area: 1 / 3; }
   .last { min-height: 0; }
   .fall { width: 135%; margin-left: -35%; }
@@ -196,10 +220,10 @@ body:has(#still[hidden]) .still-run { display: none; }
 
   .still-run { top: auto; bottom: 2.25rem; left: 10%; height: 13.5rem; }
   .part:is(.cream, .ink) .still-run { right: 10%; }
-  #top .still-run { bottom: 3rem; left: 10%; height: 22.5rem; }
+  #top .still-run { bottom: calc(3 * var(--step)); left: 10%; height: calc(22.5 * var(--step)); }
   .last .still-run { top: auto; bottom: 6rem; left: 10%; height: 19rem; }
 
-  .way { top: calc(100% - var(--y) * 1rem); } /* From the end of the part. The first mark of some parts counts from the top, because the words above can need more lines. */
+  .way { top: calc(100% - var(--y) * var(--step, 1rem)); }
   #top .w1 { --x: 122; --y: 23.5 } #top .w2 { --x: 24; --y: 22.5 } #top .w3 { --x: 22; --y: 8 } #top .w4 { --x: 128; --y: 8 } #top .w5 { --x: 120; --y: 26 } #top .w6 { --x: 26; --y: 9 } #top .w7 { --x: -60; --y: 1 }
   .sky .w1 { --x: -60; --y: 16 } .sky .w2 { --x: 50; --y: 10 } .sky .w3 { --x: 160; --y: 7 }
   .cream .w1 { --x: 160; --y: 12 } .cream .w2 { --x: 50; --y: 10 }
@@ -208,27 +232,74 @@ body:has(#still[hidden]) .still-run { display: none; }
   .last .w1 { --x: -60; top: 1rem } .last .w2 { --x: -60; --y: 30.5 } .last .w3 { --x: 68; --y: 30.5 } .last .w4 { --x: 58; --y: 20.5 }
 }
 
-/* A phone on its side has room for the links side by side but very little height. */
+/* Put the pause control beside the wordmark when it has room. */
+@media (28rem < width <= 60rem), (max-width: 60rem) and (hover: none) and (pointer: coarse) {
+  #top .in { padding-bottom: 0; }
+  #top header { padding-right: 56px; }
+  #stop { top: var(--bar); bottom: auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #top .in { padding-bottom: 0; }
+}
+@media (min-width: 60.01rem) and (max-height: 40rem) {
+  #top header { padding-block: .75rem; }
+  .hero { padding-top: 1.4rem; }
+  .intro, .hero .actions { margin-top: 1.2rem; }
+}
+
+/* A phone on its side has little height. */
 @media (width > 30rem) and (max-width: 60rem) and (max-height: 29rem) {
+  #top { --bar: .5rem; }
   header { padding-block: .5rem; }
+  .audience { margin-bottom: .45rem; font-size: .875rem; }
   .hero { padding-top: .5rem; }
   .hero h1 { font-size: clamp(2.15rem, 10svh, 3.1rem); }
-  .hero p:not(.actions) { max-width: 35rem; margin-top: .8rem; font-size: 1rem; line-height: 1.35; }
+  .intro { max-width: 35rem; margin-top: .8rem; font-size: 1rem; line-height: 1.35; }
   .hero .actions { margin-top: .85rem; }
   .hero .button { min-height: 2.9rem; }
 }
 
 @media (max-width: 30rem) {
-  .hero h1 { font-size: 12.9vw; } /* Each of its two sentences keeps one line. */
-  .crew p { grid-template-columns: 1fr; padding: .6rem .9rem; font-size: .96rem; border-radius: 1.35rem; }
+  .hero h1 { font-size: 13vw; }
+  .part h2 { font-size: min(2.85rem, 11.7vw); }
+  .last h2 { font-size: 12.6vw; }
+  .intro { font-size: 1.075rem; line-height: 1.42; }
+  .audience { gap: .5rem; }
+  .audience::before { width: min(1.65rem, 8vw); }
+  .hero .actions { gap: .5rem; }
+  .crew p { grid-template-columns: minmax(0, 1fr); font-size: .96rem; }
   .crew b { font-size: 1rem; }
-  .crew li { padding-right: 2.4rem; border-radius: 2rem 0 0 2rem; }
-  .crew .marble { width: 2.25rem; margin-right: .35rem; }
-  .tube { padding: .5rem; }
-  .tube > * { width: 1.9rem; height: 1.9rem; }
-  .actions .button { flex: 1 1 auto; justify-content: center; padding: 0 1rem; }
-  .plan li { padding-right: .9rem; }
-  .plan li span { font-size: 1rem; }
+  .crew li { padding: .6rem; }
+  .crew .marble { width: min(2rem, 9vw); margin-right: .55rem; }
+  .tube { padding: min(.5rem, 1.6vw); }
+  .tube > * { width: min(1.9rem, 7.5vw); height: min(1.9rem, 7.5vw); }
+  .actions .button { flex: 1 1 auto; padding-inline: .65rem; font-size: 1rem; }
+  .chat li { padding: .9rem; gap: .6rem; }
+  .chat .marble, .plan .marble { width: min(2rem, 9vw); }
+  .plan li b { min-width: 0; }
+}
+@media (max-width: 30rem) and (max-height: 45rem) {
+  #top { --bar: .75rem; }
+  .hero { padding-top: 1.15rem; }
+  .intro { margin-top: .95rem; }
+  .hero .actions { margin-top: 1.15rem; }
+}
+@media (max-width: 21rem) {
+  .plan li { gap: .2rem .4rem; }
+  .split { gap: min(.4rem, 6px); }
+  .split label { font-size: 1rem; }
+}
+@media (max-width: 17.5rem) {
+  .split label { flex-basis: 100%; }
+  .plan li { grid-template-columns: auto minmax(0, 1fr); }
+  .plan li .marble { grid-row: 1; }
+  .plan li > span { grid-area: 2 / 1 / auto / -1; }
+  .plan li i { grid-area: 3 / 1 / auto / -1; margin-left: 0; }
+  .crew li, .chat li { flex-direction: column; align-items: start; gap: .3rem; padding: .4rem; }
+  .board { gap: .25rem; }
+  .wordmark { gap: .2rem; }
+  .actions { gap: .4rem; }
+  .part .button { padding-inline: .45rem; }
 }
 
 /* Windows can take all colours away. Then a line shows what a button is. */

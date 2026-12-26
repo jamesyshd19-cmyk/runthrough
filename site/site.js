@@ -3,7 +3,7 @@
 // ---------- One plan for a team of any size ----------
 
 // The longest first, in minutes.
-const TASKS = [["Send the message", 30], ["Read the sensor", 30], ["Build the page", 30], ["Save the values", 30], ["Add a chart", 15], ["Test the alarm", 15], ["Draw a logo", 15], ["Film a backup", 15]];
+const TASKS = [["Send the alert", 30], ["Read the sensor", 30], ["Build the page", 30], ["Save the values", 30], ["Add a chart", 15], ["Test the alarm", 15], ["Draw a logo", 15], ["Film a backup", 15]];
 const TEAM = [["Ana", "red"], ["Ben", "blue"], ["Chloe", "green"], ["Dev", "pink"], ["Eli", "amber"], ["Fay", "teal"]];
 const svg = (name) => {
   const picture = document.createElementNS("http://www.w3.org/2000/svg", "svg"), use = document.createElementNS("http://www.w3.org/2000/svg", "use");
@@ -32,7 +32,7 @@ function split(count) {
     const [who, what, time] = ["b", "span", "i"].map((tag) => document.createElement(tag));
     who.textContent = name;
     tasks.forEach((task, i) => {
-      const words = document.createElement("span"); // A line can end between two tasks, but not in one.
+      const words = document.createElement("span"); // Keep a task together when there is space.
       words.textContent = task + (i < tasks.length - 1 ? "," : "");
       what.append(words, " ");
     });
@@ -78,5 +78,5 @@ send.addEventListener("click", (event) => {
 
 // Start 3D after the page shows its words. Until the first picture, the drawn track stays in place.
 requestAnimationFrame(() => setTimeout(() => {
-  import("./run.js").catch(() => { document.getElementById("still").removeAttribute("hidden"); });
+  import("./run.js").catch(() => { /* The drawings stay in place if the run cannot start. */ });
 }));
