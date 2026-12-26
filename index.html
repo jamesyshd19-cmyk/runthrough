@@ -255,6 +255,10 @@
         </section>
 
         <!-- The start of a demo from the team -->
+        <div id="demo-other-plans" class="demo-other-plans" hidden>
+          <p>Start a fresh demo here, or open one from Your plans on this computer.</p>
+          <button type="button" id="demo-open-plans">Open a saved demo</button>
+        </div>
         <div id="team-demo" class="notice" hidden>
           <p id="team-demo-text"></p>
           <div class="actions">
@@ -560,6 +564,7 @@
     <div class="actions">
       <button type="button" id="new-plan" class="primary">New plan</button>
       <button type="button" id="import">Open file</button>
+      <button type="button" id="older-run" hidden>Review a run from an earlier version</button>
     </div>
     <input type="file" id="import-file" accept=".json,application/json" aria-label="Plan file" hidden>
   </dialog>

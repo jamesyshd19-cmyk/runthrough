@@ -8,6 +8,23 @@ const LAST_KEY = "runthrough:last";
 const SETTINGS_KEY = "runthrough:settings";
 const RUN_KEY = "runthrough:run";
 const MAX_RUN_AGE = 12 * 60 * 60 * 1000;
+const scoped = (key, project) => project ? `${key}:${project}` : key;
+export const tabKey = project => scoped("runthrough:tab", project);
+export const lastKey = project => scoped(LAST_KEY, project);
+export const demoKey = project => scoped("runthrough:demos", project);
+
+/** Old lists use spaces. A plan from a file can have a space in its ID, so keep those lists as JSON. */
+export function demoIds(text) {
+  if (!text) return [];
+  if (!text.startsWith("[")) return text.split(" ").filter(Boolean);
+  const ids = JSON.parse(text);
+  if (!Array.isArray(ids) || !ids.every(id => typeof id === "string" && id)) throw new Error("Unreadable demo list");
+  return ids;
+}
+
+export function writeDemoIds(ids) {
+  return ids.some(id => /\s|^\[/.test(id)) ? JSON.stringify(ids) : ids.join(" ");
+}
 
 /** Runs `action` and says if it worked. */
 function worked(action) {
@@ -126,36 +143,43 @@ export function listPlans(storage) {
 // ---------- Which plan a page opens ----------
 
 /** Chooses the plan for a page that opens. It always returns a plan. */
-export function startPlan(storage, wantedId = null) {
-  let lastId;
+export function startPlan(storage, wantedId = null, { project = "", oldTab = null } = {}) {
+  let candidates, linked;
   try {
-    lastId = storage.getItem(LAST_KEY);
+    candidates = [wantedId, storage.getItem(lastKey(project))];
+    if (project) {
+      // The port can belong to a different folder now. Old choices need a link to this team.
+      linked = new Set(demoIds(storage.getItem(demoKey(project))));
+      candidates.push(...[oldTab, storage.getItem(LAST_KEY)].filter(id => linked.has(id)));
+    }
   } catch {
     return { plan: createPlan(), problem: "blocked" };
   }
 
   let problem = null;
-  for (const id of [wantedId, lastId]) {
+  for (const id of new Set(candidates)) {
     if (id === null) continue;
     const opened = openPlan(storage, id);
     if (opened.plan) return { plan: opened.plan, problem };
     if (opened.problem !== "missing") problem ??= opened.problem;
   }
 
-  const newest = listPlans(storage).find((entry) => entry.readable);
+  const plans = listPlans(storage);
+  const newest = plans.find(entry => entry.readable && (!project || linked.has(entry.id)));
   const plan = newest ? openPlan(storage, newest.id).plan : null;
-  return { plan: plan ?? createPlan(), problem };
+  const others = project && !plan && plans.some(entry => entry.readable);
+  return { plan: plan ?? createPlan(), problem, ...(others && { otherPlans: true }) };
 }
 
 // ---------- A run in progress ----------
 // This uses sessionStorage, which belongs to one tab. So a reload does not lose the run, and
 // two tabs do not share one.
 
-export function saveRunInProgress(tabStorage, value) {
+export function saveRunInProgress(tabStorage, value, project = "") {
   return worked(() => {
     // Always paused: the time while the page is closed is not practice time.
     const session = { ...value.session, since: null };
-    tabStorage.setItem(RUN_KEY, JSON.stringify({ ...value, session }));
+    tabStorage.setItem(scoped(RUN_KEY, project), JSON.stringify({ ...value, session }));
   });
 }
 
@@ -168,9 +192,9 @@ function cleanSession(session, stepCount) {
   return fits ? { index, spent, since: null, broke: broke === true } : null;
 }
 
-export function loadRunInProgress(tabStorage, now) {
+export function loadRunInProgress(tabStorage, now, project = "") {
   try {
-    const value = JSON.parse(tabStorage.getItem(RUN_KEY));
+    const value = JSON.parse(tabStorage.getItem(scoped(RUN_KEY, project)));
     // With the marks, the page still knows after a reload which edits it has seen.
     const plan = addMarks(normalizePlan(value.plan), value.plan.marks);
     const session = cleanSession(value.session, plan.steps.length);
@@ -195,8 +219,8 @@ export function loadRunInProgress(tabStorage, now) {
   }
 }
 
-export function clearRunInProgress(tabStorage) {
-  return worked(() => tabStorage.removeItem(RUN_KEY));
+export function clearRunInProgress(tabStorage, project = "") {
+  return worked(() => tabStorage.removeItem(scoped(RUN_KEY, project)));
 }
 
 // ---------- Settings ----------

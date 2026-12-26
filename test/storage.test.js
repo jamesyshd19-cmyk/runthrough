@@ -5,6 +5,9 @@ import { PlanError, addRun, createPlan, deleteRun, stampEdits } from "../src/pla
 import { toFile, toLink } from "../src/share.js";
 import {
   clearRunInProgress,
+  demoIds,
+  demoKey,
+  lastKey,
   listPlans,
   loadRunInProgress,
   loadSettings,
@@ -17,6 +20,8 @@ import {
   saveRunInProgress,
   saveSettings,
   startPlan,
+  tabKey,
+  writeDemoIds,
 } from "../src/storage.js";
 
 const NOON = Date.parse("2026-01-10T12:00:00.000Z");
@@ -243,6 +248,46 @@ test("removePlan removes one plan only", () => {
 
 // Which plan a page opens
 
+test("the same port can open another folder without opening the first team's pitch", () => {
+  const storage = fakeStorage();
+  savePlan(storage, planNamed("Alpha"), NOON);
+  const before = storage.all();
+  const beta = startPlan(storage, null, { project: "beta", oldTab: "Alpha" });
+  assertNewPlan(beta.plan);
+  assert.equal(beta.otherPlans, true);
+  assert.deepEqual(storage.all(), before);
+  assert.notEqual(tabKey("alpha"), tabKey("beta"));
+  assert.equal(tabKey(""), "runthrough:tab");
+
+  savePlan(storage, planNamed("Beta"), NOON + HOUR);
+  storage.setItem(lastKey("beta"), "Beta");
+  const choose = id => startPlan(storage, id, { project: "beta" }).plan;
+  assert.equal(choose(null).id, "Beta");
+  assert.equal(choose("Alpha").id, "Alpha"); // Opened on purpose in this tab.
+  assert.equal(choose(null).id, "Beta");
+  removePlan(storage, "Beta");
+  assertNewPlan(choose("Beta"));
+  assert.equal(startPlan(storage).plan.id, "Alpha"); // The website has no project key.
+});
+
+test("an older tab can open a linked demo, but not a different team's last plan", () => {
+  const storage = fakeStorage();
+  savePlan(storage, planNamed("first"), NOON);
+  savePlan(storage, planNamed("second"), NOON + HOUR);
+  savePlan(storage, planNamed("unrelated"), NOON + 2 * HOUR);
+  const key = demoKey("alpha");
+  storage.setItem(key, "first second");
+  const options = { project: "alpha", oldTab: "first" };
+  assert.equal(startPlan(storage, null, options).plan.id, "first");
+  assert.equal(startPlan(storage, null, { ...options, oldTab: "unrelated" }).plan.id, "second");
+  const blocked = startPlan(cannotRead(storage, key), null, options);
+  assert.equal(blocked.problem, "blocked");
+  assertNewPlan(blocked.plan);
+  assert.equal(storage.getItem(key), "first second");
+  const ids = ["one two", "[another]", "third"];
+  assert.deepEqual(demoIds(writeDemoIds(ids)), ids);
+});
+
 test("startPlan opens the wanted plan, then the last, then the newest, then a new one", () => {
   const storage = fakeStorage();
   const opened = (wantedId) => startPlan(storage, wantedId);
@@ -313,6 +358,20 @@ const SAVED_RUN = {
 };
 const loadedRun = (changes, now = NOON) =>
   loadRunInProgress(fakeStorage({ "runthrough:run": JSON.stringify({ ...SAVED_RUN, ...changes }) }), now);
+
+test("saving or stopping a practice run in one project leaves the others alone", () => {
+  const storage = fakeStorage();
+  const alpha = { ...SAVED_RUN, hadCopy: true };
+  saveRunInProgress(storage, SAVED_RUN);
+  saveRunInProgress(storage, alpha, "alpha");
+  assert.equal(loadRunInProgress(storage, NOON, "beta"), null);
+  saveRunInProgress(storage, { ...SAVED_RUN, note: "Second" }, "beta");
+  assert.equal(loadRunInProgress(storage, NOON, "beta").note, "Second");
+  clearRunInProgress(storage, "beta");
+  assert.equal(loadRunInProgress(storage, NOON, "beta"), null);
+  assert.deepEqual(loadRunInProgress(storage, NOON, "alpha"), alpha);
+  assert.deepEqual(loadRunInProgress(storage, NOON), SAVED_RUN);
+});
 
 test("a run in progress comes back after a reload", () => {
   const storage = fakeStorage();

@@ -10,7 +10,7 @@ import { exampleTeam } from "../team-example.js";
 import { NAME_TAKEN, isAllMerged, list, nobodyStarted, waitsFor } from "../team.js";
 import { connectChoice } from "./connect.js";
 import { $, BLOCKED, ask, commandWords, focusFirst, isLive, keepFocus, make, makeButton, placesNear, project } from "./dom.js";
-import { app, memoryOnly, newPlan, onDraw, readText, readyToLeave, replacePlan, storage, tabStorage, writeText } from "./state.js";
+import { app, hadSavedCopy, keepDemo, linkedHere, memoryOnly, newPlan, onDraw, otherPlans, readText, readyToLeave, replacePlan, storage, tabStorage, writeText } from "./state.js";
 import { fitFields } from "./grow.js";
 import { CHOOSE, DECISION, editMessage, finishMessage, matchesDraft, messageBody, readMessage, trackMessage, writeMessage } from "./message-draft.js";
 import { marble } from "./marble.js";
@@ -771,7 +771,7 @@ function drawDue() {
   for (const id of ["due-left", "team-left"]) if ($(id).textContent !== left) $(id).textContent = left;
   $("due-title").textContent = dueAt ? "Change the deadline" : "Set a deadline";
   const mine = Date.parse(app.plan.submission.dueAt) || 0;
-  $("due-team").hidden = !isLive || !dueAt || !ourDemos().includes(app.plan.id) || Math.abs(mine - dueAt) < 60_000;
+  $("due-team").hidden = !isLive || !dueAt || !linkedHere(app.plan.id) || Math.abs(mine - dueAt) < 60_000;
   if ($("due-form").hidden) return;
   if (dueEditor?.me !== view.me) restoreDue(dueAt);
   if (!$("due-fold").open && dueEditor.seen !== dueAt) readDueEditor(dueAt);
@@ -832,32 +832,29 @@ async function saveDue(at) {
 function drawDemoLink() {
   const isDemo = isLive && !["plan", "build"].includes(currentView());
   const isAsking = isDemo && Boolean(view?.team?.tasks.length);
-  const isEmpty = isAsking && isUntouched(app.plan);
+  const isEmpty = isAsking && !hadSavedCopy() && isUntouched(app.plan);
+  $("demo-other-plans").hidden = !otherPlans || currentView() !== "demo" || hadSavedCopy() || !isUntouched(app.plan);
   if (isEmpty) emptyDemo = app.plan.id;
   else if (isAsking && app.plan.id === emptyDemo) keepDemo();
-  const isStrange = isAsking && !isEmpty && !ourDemos().includes(app.plan.id);
+  const isStrange = isAsking && !isEmpty && !linkedHere(app.plan.id);
   $("team-demo").hidden = !(isEmpty || isStrange) || currentView() !== "demo";
   $("team-demo-keep").hidden = !isStrange;
   setText("team-demo-text", isStrange ? `Is “${app.plan.name.trim() || "Untitled demo"}” the demo of this team?` : "Start with the goal of this project and one step for each person.");
   setText("team-to-demo", isStrange ? "No, make a new one" : "Plan the demo with this team");
   if (!isDemo || !view || demoWasOpen) return; // After a reload on Demo, the team comes a moment later.
   demoWasOpen = true;
-  if (isEmpty && $("message").hidden && !isWriting()) fillDemo(); // The message can be a problem, or an “Undo” that somebody needs.
+  if (isEmpty && !otherPlans && $("message").hidden && !isWriting()) fillDemo(); // The message can be a problem, or an “Undo” that somebody needs.
 }
 
 /** The person is in a field of the demo already, so nothing may change under their hands. */
 const isWriting = () => document.activeElement.matches("input, textarea, select");
 
 /** What the team has built, for the prompt of a demo plan. Only for the demo of this team. */
-export const builtTasks = () => (isLive && view?.team && ourDemos().includes(app.plan.id) ? view.team.tasks.filter((task) => task.state === "done").map(({ title, owner, done, note }) => ({ title, owner, done, ...(note && { note }) })) : []);
-
-const demoKey = `runthrough:demos:${project}`;
-const ourDemos = () => (readText(storage, demoKey) ?? "").split(" ");
-const keepDemo = () => ourDemos().includes(app.plan.id) || writeText(storage, demoKey, [...new Set([app.plan.id, ...ourDemos()])].slice(0, 30).join(" ").trim());
+export const builtTasks = () => (isLive && view?.team && linkedHere(app.plan.id) ? view.team.tasks.filter((task) => task.state === "done").map(({ title, owner, done, note }) => ({ title, owner, done, ...(note && { note }) })) : []);
 
 /** Never writes over a demo with words: that one stays in “Your plans”. */
 async function planTeamDemo() {
-  if (!isUntouched(app.plan)) {
+  if (hadSavedCopy() || !isUntouched(app.plan)) {
     if (!await readyToLeave()) return;
     newPlan();
   }
@@ -1573,6 +1570,7 @@ export function connectTeam() {
   $("get-app").addEventListener("click", openApp);
   $("team-act").addEventListener("click", act);
   $("team-check").addEventListener("click", checkNow);
+  $("demo-open-plans").addEventListener("click", () => $("plans").click());
   $("team-to-demo").addEventListener("click", planTeamDemo);
   $("team-demo-keep").addEventListener("click", () => {
     keepDemo();

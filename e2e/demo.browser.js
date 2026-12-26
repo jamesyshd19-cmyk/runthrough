@@ -356,6 +356,31 @@ scenario("a reload during practice offers to continue on the same step", async o
   await p.wait(/^Continue$/i);
   assert.equal(await p.text("#stage-title"), title);
   await p.save("Resumed");
+  assert.equal(await p.evaluate('Object.keys(sessionStorage).some(key => key.startsWith("runthrough:run"))'), false);
+});
+
+scenario("an interrupted run from before project keys stays available through Your plans", async open => {
+  const p = controls(await open());
+  await p.click(/example/i);
+  await p.fill("#name", "Old pitch");
+  await p.start();
+  await p.key("ArrowRight");
+  const title = await p.text("#stage-title");
+  await p.evaluate(`addEventListener("pagehide", () => {
+    const key = Object.keys(sessionStorage).find(key => key.startsWith("runthrough:run:"));
+    sessionStorage.setItem("runthrough:run", sessionStorage.getItem(key));
+    sessionStorage.removeItem(key);
+    localStorage.clear();
+  })`);
+  await p.go();
+  assert.equal(await p.visible("#ask-dialog"), false);
+  assert.doesNotMatch(await p.text("body"), /Old pitch/);
+  await p.click("#plans");
+  await p.click("#older-run");
+  await p.click(/^Continue the run$/);
+  await p.wait(/^Continue$/);
+  assert.equal(await p.text("#stage-title"), title);
+  await p.save("Recovered");
   assert.equal(await p.evaluate('sessionStorage.getItem("runthrough:run")'), null);
 });
 

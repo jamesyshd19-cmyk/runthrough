@@ -3,6 +3,7 @@ import { changedParts, createPlan, duplicatePlan, mergeRuns } from "../plan.js";
 import { fromFile } from "../share.js";
 import { listPlans, openPlan, planKey } from "../storage.js";
 import { $, ask, download, make, makeButton } from "./dom.js";
+import { hasOlderRun, offerLastRun } from "./stage.js";
 import { app, deletePlan, joinWithUndo, newPlan, readyToLeave, replaceWithUndo, say, storage, switchTo } from "./state.js";
 
 const MAX_FILE_BYTES = 5_000_000; // The largest plan we can save is smaller than this.
@@ -107,7 +108,12 @@ async function openFile(file) {
 export function connectPlans() {
   $("plans").addEventListener("click", () => {
     drawList();
+    $("older-run").hidden = !hasOlderRun();
     $("plans-dialog").showModal();
+  });
+  $("older-run").addEventListener("click", async () => {
+    $("plans-dialog").close();
+    if (await readyToLeave()) await offerLastRun({ showOlder: true });
   });
   $("new-plan").addEventListener("click", async () => {
     $("plans-dialog").close();

@@ -1,10 +1,10 @@
 // The plan on the screen, and the only code that changes which plan that is.
 // It saves, keeps one Undo, and stays in step with other tabs.
 import { changedParts, createPlan, fingerprint, markEdits, mergePlans, stampEdits, takeParts } from "../plan.js";
-import { openCopy, openPlan, planKey, readCopy, removePlan, savePlan, startPlan } from "../storage.js";
-import { $, ask, focusFirst, keepFocus } from "./dom.js";
+import { demoIds, demoKey, lastKey, openCopy, openPlan, planKey, readCopy, removePlan, savePlan, startPlan, tabKey, writeDemoIds } from "../storage.js";
+import { $, ask, focusFirst, keepFocus, project } from "./dom.js";
 
-const TAB_KEY = "runthrough:tab"; // In sessionStorage, so each tab remembers its own plan.
+const TAB_KEY = tabKey(project);
 const MESSAGE_MS = 8000;
 const MAX_ANSWERS = 50;
 const CANNOT_SAVE = "This browser cannot save your plan. Use “Share or save” to save a file before you close the page.";
@@ -48,7 +48,31 @@ export function writeText(store, key, text) {
   }
 }
 
-const started = startPlan(storage, readText(tabStorage, TAB_KEY));
+const started = startPlan(storage, readText(tabStorage, TAB_KEY), { project, oldTab: readText(tabStorage, tabKey()) });
+export const otherPlans = Boolean(started.otherPlans);
+
+// Opening a plan does not link it to the team. That takes a separate choice.
+const links = demoKey(project);
+const hereOnly = new Set();
+function linkedIds() {
+  const saved = readText(storage, links, false);
+  if (saved === false) return null;
+  try {
+    return demoIds(saved);
+  } catch {
+    return null; // Leave a list we cannot read alone.
+  }
+}
+
+export const linkedHere = id => hereOnly.has(id) || Boolean(linkedIds()?.includes(id));
+
+export function keepDemo() {
+  const id = app.plan.id, saved = linkedIds();
+  if (saved?.includes(id) || hereOnly.has(id)) return;
+  if (saved) writeText(storage, links, writeDemoIds([id, ...saved].slice(0, 30)));
+  else hereOnly.add(id);
+  if (!saved || memoryOnly(links)) say("This browser cannot remember the team for this demo. You can still use it in this tab.", { stay: true });
+}
 
 /** `app.plan` is the plan on the screen. `app.running` is true during a practice run. */
 export const app = { plan: started.plan, running: false };
@@ -149,6 +173,7 @@ export function save() {
   answers = 0;
   sync(null, true);
   rememberInTab();
+  if (project && !unsaved) writeText(storage, lastKey(project), app.plan.id);
 }
 
 /**
@@ -306,7 +331,7 @@ export function deletePlan(id, name) {
   }
   undo = { deleted: { id, text, wasOpen } };
   const message = `“${name}” deleted.`;
-  if (wasOpen) switchTo(startPlan(storage).plan, message);
+  if (wasOpen) switchTo(startPlan(storage, null, { project }).plan, message);
   else say(message);
 }
 

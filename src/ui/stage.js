@@ -3,8 +3,8 @@ import { addRun, formatTime } from "../plan.js";
 import { cueFor, goTo, markBroken, pause, readTimes, resume, startSession } from "../session.js";
 import { checkReadiness, isFullRun } from "../readiness.js";
 import { clearRunInProgress, loadRunInProgress, loadSettings, saveRunInProgress, saveSettings } from "../storage.js";
-import { $, ask, make } from "./dom.js";
-import { app, catchUp, hadSavedCopy, newestPlan, planWithMarks, recoverSave, redrawAll, replacePlan, say, storage, switchTo, tabStorage, wasDeleted } from "./state.js";
+import { $, ask, make, project } from "./dom.js";
+import { app, catchUp, hadSavedCopy, linkedHere, newestPlan, planWithMarks, recoverSave, redrawAll, replacePlan, say, storage, switchTo, tabStorage, wasDeleted } from "./state.js";
 import { marble } from "./marble.js";
 import { colourOf, paint } from "./people.js";
 import { lateSteps, overPlan, whatItMeans } from "./practice.js";
@@ -77,18 +77,29 @@ function runClock() {
 
 // ---------- A reload during a run ----------
 
+let fromEarlierVersion = false;
+
 function rememberRun() {
   if (!session) return;
-  saveRunInProgress(tabStorage, {
+  const saved = saveRunInProgress(tabStorage, {
     planId: app.plan.id, plan: planWithMarks(), hadCopy: hadSavedCopy(), runId, presenter, session: pause(session, performance.now()), savedAt: new Date().toISOString(),
     outcome: outcomeChosen ? chosenOutcome() : null, note: $("note").value,
-  });
+  }, project);
+  if (saved && fromEarlierVersion) fromEarlierVersion = !clearRunInProgress(tabStorage);
+}
+
+/** An older page did not record the folder. Let the user look for that run in Your plans. */
+export function hasOlderRun() {
+  const now = Date.now();
+  return project && !loadRunInProgress(tabStorage, now, project) && loadRunInProgress(tabStorage, now);
 }
 
 /** If the page closed during a run, asks what to do with it. */
-export async function offerLastRun() {
-  const last = loadRunInProgress(tabStorage, Date.now());
+export async function offerLastRun({ showOlder = false } = {}) {
+  const current = loadRunInProgress(tabStorage, Date.now(), project);
+  const last = current || hasOlderRun();
   if (!last) return;
+  if (!current && !showOlder && !linkedHere(last.planId)) return;
   const { total } = readTimes(last.session, 0);
   const goOn = await ask({
     title: "Continue the run?",
@@ -97,8 +108,9 @@ export async function offerLastRun() {
     no: "Throw it away",
     safeYes: true,
   });
-  if (goOn === false) clearRunInProgress(tabStorage);
+  if (goOn === false) clearRunInProgress(tabStorage, current ? project : "");
   if (!goOn) return; // After Escape, the page asks again next time.
+  fromEarlierVersion = !current;
   presenter = last.presenter;
   runId = last.runId || crypto.randomUUID();
   switchTo({ ...last.plan, id: last.planId }, "", { savedBefore: last.hadCopy });
@@ -358,7 +370,9 @@ function leaveStage() {
   wakeLock?.release();
   wakeLock = null;
   session = null;
-  clearRunInProgress(tabStorage);
+  clearRunInProgress(tabStorage, project);
+  if (fromEarlierVersion) clearRunInProgress(tabStorage);
+  fromEarlierVersion = false;
   app.running = false;
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   $("stage").hidden = true;

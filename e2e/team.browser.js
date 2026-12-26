@@ -64,7 +64,7 @@ function teamServer({ team = null, me = "", merged = [], pushed, empty = false, 
       if (path !== "/") return send(type, await readFile(new URL("." + path, root)));
       const file = await readFile(new URL("index.html", root), "utf8");
       send("text/html", website ? file : file.replace("img-src", "connect-src 'self'; img-src")
-        .replace("</title>", '</title>\n  <meta name="runthrough-team" content="on">'));
+        .replace("</title>", `</title>\n  <meta name="runthrough-team" content="${state.project ?? "on"}">`));
     });
     server.listen(0, "127.0.0.1");
     await once(server, "listening");
@@ -2660,6 +2660,40 @@ scenario("a message that was on the screen is not new any more, and half written
   await see(p, "#team-unread", new RegExp(`^${old} new messages$`));
 }, reader.serve);
 
+const rehearsal = teamServer({ team: emptyTeam("Team") });
+scenario("a second folder on the same port cannot see or end the first folder's run", async open => {
+  const p = controls(await open());
+  await p.click(/example/i);
+  await p.fill("#name", "Alpha pitch");
+  await p.start();
+  await p.key("ArrowRight");
+  const title = await p.text("#stage-title");
+  rehearsal.state.project = "beta";
+  await p.go();
+  await p.wait("#demo-open-plans");
+  assert.equal(await p.visible("#ask-dialog"), false);
+  assert.equal(await p.value("#name"), "");
+  assert.doesNotMatch(await p.text("body"), /Alpha pitch/);
+  await p.fill("#name", "Beta pitch");
+  await p.fill('[id^="title-"]', "Turn on the lamp");
+  await p.fill('[id^="owner-"]', "Ben");
+  await p.start();
+  await p.save("A run for Beta");
+
+  rehearsal.state.project = "on";
+  await p.go();
+  await p.wait(/^Continue the run$/);
+  assert.match(await p.text("#ask-text"), /Alpha pitch.*step 2/);
+  await p.click(/^Continue the run$/);
+  await p.wait(/^Continue$/);
+  assert.equal(await p.text("#stage-title"), title);
+  await p.save("A run for Alpha");
+  rehearsal.state.project = "beta";
+  await p.go();
+  assert.equal(await p.value("#name"), "Beta pitch");
+  assert.equal(await p.visible("#ask-dialog"), false);
+}, rehearsal.serve);
+
 const finished = teamServer({ team: exampleTeam(Date.now()), me: "Ana", merged: ["T1"] });
 scenario("a demo from another project never looks like the demo of this team", async open => {
   const p = controls(await open());
@@ -2669,10 +2703,15 @@ scenario("a demo from another project never looks like the demo of this team", a
   await p.fill("#name", "Old project");
   await p.key("Tab");
   assert.equal(await p.visible("#team-demo"), false); // It began with this team.
-  await p.evaluate('Object.keys(localStorage).filter(key => key.startsWith("runthrough:demos:")).forEach(key => localStorage.removeItem(key))'); // As in a browser that knows only another project.
+  finished.state.project = "another-folder"; // A new local server can use the previous port.
   await p.go(`${p.url}?later#demo`);
-  await until(() => p.visible("#team-demo"), "The page did not ask");
-  assert.match(await p.text("#team-demo"), /^Is “Old project” the demo of this team\?/);
+  await p.wait("#demo-open-plans");
+  await p.wait("#team-to-demo");
+  assert.equal(await p.value("#name"), "");
+  assert.doesNotMatch(await p.text("#team-demo"), /Old project/);
+  await p.click("#demo-open-plans");
+  await p.wait(/^Open: Old project$/);
+  await p.key("Escape");
   await sizes(p);
   await p.click("#team-to-demo");
   assert.deepEqual(await p.evaluate("[...document.querySelectorAll('[id^=owner-]')].map(({ value }) => value)"), ["Ana", "Ben", "Chloe"]);
@@ -2682,6 +2721,10 @@ scenario("a demo from another project never looks like the demo of this team", a
   // The other demo is still there, and a yes counts for later visits. Back closes the window that is open.
   await p.click("#plans");
   await p.click(/^Open: Old project$/);
+  assert.match(await p.text("#team-demo"), /^Is “Old project” the demo of this team\?/);
+  await p.go(`${p.url}?again#demo`);
+  await p.wait("#team-demo-keep");
+  assert.equal(await p.value("#name"), "Old project");
   await p.click("#team-demo-keep");
   assert.equal(await p.visible("#team-demo"), false);
   await p.click('.views a[href="#build"]');
