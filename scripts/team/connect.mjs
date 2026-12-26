@@ -26,13 +26,15 @@ export function packageAddress(folder = fileURLToPath(new URL("../..", import.me
   return RUNTHROUGH;
 }
 
-const isAddress = (address) => address === RUNTHROUGH || typeof address === "string" && new RegExp(`^${RUNTHROUGH}#(?:[0-9a-f]{40}|v\\d+\\.\\d+\\.\\d+(?:-[0-9a-z.-]+)?)$`).test(address);
+const isCommit = (address) => typeof address === "string" && new RegExp(`^${RUNTHROUGH}#[0-9a-f]{40}$`).test(address);
+/** Only these names. Git also reads "v0.5.0-alpha.1-1-g" and the start of a commit as this commit, and it can be from the pull request of a stranger. */
+const isRelease = (address) => typeof address === "string" && new RegExp(`^${RUNTHROUGH}#v\\d+\\.\\d+\\.\\d+(?:-(?:alpha|beta|rc)\\.\\d+)?$`).test(address);
+const isAddress = (address) => address === RUNTHROUGH || isRelease(address) || isCommit(address);
 /**
  * False for a commit that is not the one of this program. GitHub gives a commit from anyone's copy of a project also under the name of the
- * project itself, so the name alone does not say who wrote it. A version such as v0.4.0 is safe: only the project can have one.
+ * project itself, so the name alone does not say who wrote it. A release such as v0.4.0 is safe: only the project can have one.
  */
-export const isKnown = (address, own = packageAddress()) => address === own || !isCommit(address);
-const isCommit = (address) => /#[0-9a-f]{40}$/.test(address);
+export const isKnown = (address, own = packageAddress()) => address === own || address === RUNTHROUGH || isRelease(address);
 /** The first number of the npm that started this program. Not a number if a different program did. */
 const npmOf = (agent = process.env.npm_config_user_agent) => Number(/^npm\/(\d+)\./.exec(agent ?? "")?.[1]);
 /** True if we know that the npm of this person cannot start this version. */

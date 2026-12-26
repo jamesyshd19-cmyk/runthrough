@@ -72,6 +72,7 @@ Fewer collisions:
 Safer start:
 
 - If the files of a project name a version of Runthrough that nobody knows, the join command does not start it. You decide in your AI. Such a version can come from a stranger’s copy.
+- Only a name such as `v0.5.0-alpha.1` counts as a release. The join command stops at a name that only looks like one, because Git can find a stranger’s commit with it.
 
 The next step is clear:
 

@@ -451,6 +451,24 @@ describe("runthrough setup", () => {
     assert.equal(isKnown(strange, strange), true); // The version that runs now.
   });
 
+  test("a name that Git reads as a commit is no release", async () => {
+    // Git finds the commit of a stranger's pull request by "-g" and the start of its number, also without such a tag.
+    const names = ["v0.5.0-alpha.1-1-g1a2b3c4d5e6f", "v0.5.0-0-g1a2b3c4d5e6f", "v0.5.0-g1a2b3c4d5e6f", "v0.5.0-1a2b3c4", "1a2b3c4d5e6f", `${"d".repeat(40)}a`, "v0.5.0-alpha.1\n", "v0.5.0^{commit}", "pull/1/head", "main"];
+    const entry = (name) => ({ command: "npx", args: [allow, "-y", `${address}#${name}`] });
+    const folder = join(root, "names");
+    mkdirSync(join(folder, ".codex"), { recursive: true });
+    for (const name of ["v0.5.0-alpha.1", ...names]) {
+      writeFileSync(join(folder, ".mcp.json"), JSON.stringify({ mcpServers: { runthrough: entry(name) } }));
+      writeFileSync(join(folder, ".codex", "config.toml"), `[mcp_servers.runthrough]\ncommand = "npx"\nargs = ["${allow}", "-y", "${address}#${name}"]\nstartup_timeout_sec = 60\n`);
+      const { claude, codex } = readProjectFiles(folder), isRelease = !names.includes(name);
+      assert.deepEqual([claude, codex, isKnown(`${address}#${name}`)], isRelease ? ["connected", "connected", true] : ["strange", "strange", false], name);
+    }
+    project("trap", { ".mcp.json": JSON.stringify({ mcpServers: { runthrough: entry(names[0]) } }) });
+    const friend = await run("dan", ["join", "ana/trap"], ["Dan", "1", "y", "n"]);
+    assert.match(friend.text, /Stop: this repository has a "runthrough" entry for Claude Code that can start another program\./);
+    assert.deepEqual([friend.code, friend.calls], [1, []]);
+  });
+
   test("if one AI is connected already, the other one gets the same version", async () => {
     const pinned = `${address}#${"b".repeat(40)}`, entry = { mcpServers: { runthrough: { command: "npx", args: [allow, "-y", address] } } };
     const file = join(root, "made/half/.mcp.json"), codex = join(root, "made/half/.codex/config.toml");
