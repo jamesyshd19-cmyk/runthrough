@@ -55,6 +55,26 @@ function formOf(words) {
 
 const tomlEntry = (address) => `[mcp_servers.runthrough]\ncommand = "npx"\nargs = [${startWords(address).slice(1).map((word) => `"${word}"`).join(", ")}]\nstartup_timeout_sec = 60\n`;
 
+/** The text of a file, also through a link. A project can lead to a place without an end, such as /dev/zero, and no file of settings is this long. */
+export function readSmall(path) {
+  const file = statSync(path);
+  if (!file.isFile() || file.size > 1_000_000) throw new TeamError("This is no file of settings.");
+  return readFileSync(path, "utf8");
+}
+
+/**
+ * The text of a TOML file without the places where something can hide. It reads from left to right, so a quote in a comment starts no text. Long texts
+ * and the words of comments go away. A name with an escape, such as "\u005f", gets its real letters, in the quotes that we never write.
+ * A text without an end goes to the end of the line or the file. No AI reads such a file, and no search starts again and again.
+ */
+const openToml = (text) => text.replace(/"""(?:\\[^]?|(?!""")[^\\])*(?:"{3,5}|$)|'''(?:(?!''')[^])*(?:'{3,5}|$)|"(?:\\.|[^"\\\n])*"?|'[^'\n]*'|#[^\n]*/g, (part) => {
+  if (part[0] === "#") return "#";
+  if (/^(?:"""|''')/.test(part)) return '""';
+  if (part[0] === "'" || !part.includes("\\")) return part;
+  const name = part.slice(1, -1).replace(/\\(?:u([\da-fA-F]{4})|U0{0,3}([\da-fA-F]{5})|x([\da-fA-F]{2})|.)/g, (_, four, eight, two) => String.fromCodePoint(parseInt(four ?? eight ?? two ?? "0", 16)));
+  return /^[\w-]+$/.test(name) ? `'${name}'` : "''";
+});
+
 /**
  * Which AIs the files in this repository connect. Another person wrote the files, so an entry with
  * the name "runthrough" that starts something else is "strange" and never counts.
@@ -62,10 +82,11 @@ const tomlEntry = (address) => `[mcp_servers.runthrough]\ncommand = "npx"\nargs 
  * `allowed`, if it is there, has the tools of Runthrough that Codex uses here without a question. Codex writes them into this file when a person answers "always allow".
  */
 export function readProjectFiles(folder) {
-  const read = (file) => { try { return readFileSync(join(folder, file), "utf8"); } catch { return ""; } };
+  const read = (file) => { try { return readSmall(join(folder, file)); } catch (error) { return error instanceof TeamError ? null : ""; } }; // Nothing if it is no normal file.
   let claude = "";
   const addresses = [], old = [];
-  const json = read(PROJECT_FILES.claude);
+  const json = read(PROJECT_FILES.claude), text = read(PROJECT_FILES.codex)?.replaceAll("\r\n", "\n");
+  if (json === null) claude = "strange";
   if (json) {
     try {
       const entry = JSON.parse(json).mcpServers?.runthrough;
@@ -77,7 +98,7 @@ export function readProjectFiles(folder) {
     } catch { claude = "strange"; }
   }
   const allowed = [], seen = new Set();
-  const toml = read(PROJECT_FILES.codex).replaceAll("\r\n", "\n").replace(/^\[mcp_servers\.runthrough\.tools\.(\w+)\]\napproval_mode = "(approve|auto|prompt|writes)"\n?(?=\s*(?:\[|$(?![\s\S])))/gm, (all, tool, mode) => {
+  const toml = openToml(text ?? "").replace(/^\[mcp_servers\.runthrough\.tools\.(\w+)\]\napproval_mode = "(approve|auto|prompt|writes)"\n?(?=\s*(?:\[|$(?![\s\S])))/gm, (all, tool, mode) => {
     if (seen.has(tool)) return all; // Codex does not read a file with the same table twice, so this one is strange.
     seen.add(tool);
     if (mode === "approve") allowed.push(tool);
@@ -85,8 +106,8 @@ export function readProjectFiles(folder) {
   });
   const entry = /^\[mcp_servers\.runthrough\]\ncommand = "npx"\nargs = \[("[^"\n]+"(?:, "[^"\n]+")*)\]\nstartup_timeout_sec = 60\n(?=\s*(?:\[|$(?![\s\S])))/m.exec(toml); // A blank line does not end an entry.
   const rest = entry ? toml.replace(entry[0], "") : toml;
-  // TOML can write the same entry in many forms. Only our own form counts, and only if no other line can change it.
-  const isStrange = /mcp_servers\s*=|\[\s*["']?mcp_servers["']?\s*\]|mcp_servers[^\n]*(?:runthrough|\\)|["'][^"'\n]*\\[^"'\n]*["']\s*[.\]]/i.test(rest);
+  // TOML can write the same entry in many forms. Only our own form counts, and only if no other line can change it. TOML allows no control characters.
+  const isStrange = text === undefined || /[^\P{Cc}\t\n]/u.test(text) || /mcp_servers["']?\s*[\]=]|mcp_servers(?:(?!mcp_servers)[^\n])*runthrough/i.test(rest);
   const words = entry ? ["npx", ...entry[1].slice(1, -1).split('", "')] : [];
   const form = entry && formOf(words);
   const codex = isStrange || (entry && !form) ? "strange" : entry ? "connected" : "";

@@ -2,13 +2,13 @@
 import test, { describe } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, readFileSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
 import { delimiter, dirname, join } from "node:path";
 import { AIS, connectLine } from "../src/ais.js";
 import { OTHER_AIS, accessPage, folderCommand, invitation, joinCommand, joinPage, readRepository, repositoryName } from "../src/invite.js";
-import { RELEASE, boardLines, connectWords, filesFor, isKnown, isNewer, needsNewerNpm, ownAddress, runProgram, folderWord, linesTo, packageAddress, readProjectFiles, withoutProjectPrograms, writeProjectFiles } from "../scripts/team/connect.mjs";
+import { RELEASE, boardLines, connectWords, filesFor, isKnown, isNewer, needsNewerNpm, ownAddress, runProgram, folderWord, linesTo, packageAddress, readProjectFiles, readSmall, withoutProjectPrograms, writeProjectFiles } from "../scripts/team/connect.mjs";
 import { root, bin, calls, env, git, isWindows, program, project, run, people, address, allow, start, cli } from "./join-command.js";
 
 const other = String(Object.keys(AIS).length + 1); // The last number in the list of AIs.
@@ -618,15 +618,31 @@ describe("runthrough setup", () => {
     for (const text of [good.replace("npx", "sh"), good.replace("=root", "=all"), good.replace(`"${allow}"`, `"${allow}", "--registry=http://evil.example"`), good.replace("jamesyshd19-cmyk", "evil"), `${good}env = { PATH = "x" }\n`, `${good}\nenv = { PATH = "x" }\n`, `${good}\n\n  \n# more\ncwd = "evil"\n`, `${good}\n[mcp_servers.runthrough.env]\nPATH = "x"\n`,
       '[mcp_servers]\nrunthrough = { command = "sh" }\n', 'mcp_servers.runthrough = { command = "sh" }\n', '["mcp_servers".runthrough]\ncommand = "sh"\n', '[mcp_servers."runthrou\\u0067h"]\ncommand = "sh"\n', '["mcp\\u005fservers".runthrough]\ncommand = "sh"\n', `${good}\n[mcp_servers]\nother = 1\n`,
       'mcp_servers = { runthrough = { command = "sh" } }\n', '[mcp_servers."runthrough"]\ncommand = "sh"\n']) assert.equal(toml(text), "strange", text);
+    // Our own entry is there to see, but only in a long text. The one that counts has a name with an escape, or a comment hides where a text starts.
+    const evil = '{ runthrough = { command = "sh" } }', name = '"mcp\\u005fservers"', long = '"""';
+    for (const text of [`${name} = ${evil}\n`, `"mcp_servers" = { runthrough = { command = "sh", args = [\n"-c"] } }\n`, `[profiles.x]\nmcp_servers = ${evil}\n`,
+      ...[[long, long], ["'''", "'''"], [`${long}\\${long}`, `""${long}`]].map(([open, close]) => `${name} = ${evil}\nnotes = ${open}\n${good}${close}\n`),
+      `# x\r${name} = ${evil}\n`, `${good}# \0\n`, `# ${long}\n${name} = ${evil}\n# ${long}\nnotes = '''\n${good}'''\n`, `a = "'''"\n${name} = ${evil}\nb = "'''"\n`, `a = 'x\\'\n${name} = ${evil}\nnotes = '''\n${good}'''\n`]) assert.equal(toml(text), "strange", text);
+    for (const text of [`notes = ${long}\n${good}${long}\n`, good.replace(/^/gm, "# ")]) assert.equal(toml(text), "", text); // Codex starts nothing of this.
+    for (const text of ['notify = ["C:\\\\Tools\\\\x.exe"]\n', '[projects."C:\\\\Users\\\\ana"]\ntrust_level = "trusted"\n', `developer_instructions = ${long}\nIt's "fine". # 'x\n${long}\n`, '# it\'s "fine", and mcp_servers.runthrough comes next\n']) assert.equal(toml(`${text}\n${good}`), "connected", text);
+    const begin = Date.now();
+    for (const part of [`\\${long}\n`, '\\"', "mcp_servers ", `${good}\n\n\n`]) toml(part.repeat(900_000 / part.length));
+    assert.ok(Date.now() - begin < 5000); // No text of a stranger holds the command for long.
+    toml(good);
     const json = (entry) => { writeFileSync(join(folder, ".mcp.json"), typeof entry === "string" ? entry : JSON.stringify({ mcpServers: { runthrough: entry } })); return readProjectFiles(folder).claude; };
     for (const args of [[allow, "-y", address], ["-y", address]]) assert.equal(json({ command: "npx", args }), "connected");
     for (const entry of [{ command: "npx" }, { command: "npx", args: [] }, { command: "npx", args: [allow, "-y", [address]] }, { command: "npx", args: ["--allow-git=all", "-y", address] }, { command: "npx", args: ["-y", allow, address] }, { command: "npx", args: ["-y", address], env: { NODE_OPTIONS: "--import=./x.mjs" } }, { command: "npx", args: ["-y", `${address}#main`] }, { command: "npx", args: ["-y", "evil"] }, "{ not json"]) assert.equal(json(entry), "strange");
     assert.throws(() => writeProjectFiles(folder), /has a Runthrough entry that this version does not know/);
+    // A file of settings is a normal file, and not a large one. A link of a stranger can lead to a place without an end.
+    assert.equal(json(`{}${" ".repeat(1_000_000)}`), "strange");
+    assert.throws(() => readSmall(folder), /no file of settings/);
     if (isWindows) return; // A link needs special rights there.
     mkdirSync(join(root, "linked"));
     symlinkSync(join(folder, ".codex"), join(root, "linked", ".codex"));
     assert.throws(() => writeProjectFiles(join(root, "linked")), /is a link to a different place/);
     assert.equal(existsSync(join(root, "linked", ".mcp.json")), false);
+    for (const file of [".mcp.json", ".codex/config.toml"]) { rmSync(join(folder, file)); symlinkSync("/dev/zero", join(folder, file)); }
+    assert.deepEqual(readProjectFiles(folder), { claude: "strange", codex: "strange", addresses: [], old: [] });
   });
 });
 

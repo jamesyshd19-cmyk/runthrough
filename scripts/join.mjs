@@ -1,14 +1,14 @@
 // "runthrough join owner/repository": the one command in an invitation. It copies the project,
 // adds the person to the team and connects their own AI, or shows how. "runthrough setup" does the part for the whole team.
 // It says what it will do and asks first, never overwrites a folder, and looks for Git and the AI outside of the repository.
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { AIS } from "../src/ais.js";
 import { ALLOW, OTHER_AIS, RUNTHROUGH, joinPage, readRepository, repositoryName, startLine, startWords, updateLine } from "../src/invite.js";
 import { NAME_TAKEN, TEAM_LIMITS, TeamError, nextTask } from "../src/team.js";
-import { RELEASE, boardLines, connectWords, filesFor, findProgram, isKnown, isNewer, linesIn, linesTo, needsNewerNpm, ownAddress, ownWords, packageAddress, readProjectFiles, runProgram, writeProjectFiles } from "./team/connect.mjs";
+import { RELEASE, boardLines, connectWords, filesFor, findProgram, isKnown, isNewer, linesIn, linesTo, needsNewerNpm, ownAddress, ownWords, packageAddress, readProjectFiles, readSmall, runProgram, writeProjectFiles } from "./team/connect.mjs";
 import { open } from "./serve.mjs";
 import { findRemote, openRepository } from "./team/git.mjs";
 import { openSession } from "./team/session.mjs";
@@ -144,13 +144,10 @@ async function hasFiles(path) {
   return isStarted();
 }
 
-/**
- * npm starts nothing in a project whose package.json wants a different program in "devEngines", as pnpm 12 writes it. So the trial has this part of
- * the project, in a folder of its own. No other setting of the project counts before the person agrees in the AI.
- */
+/** A folder of its own with only "devEngines" of the project. No other setting of the project counts before the person agrees in the AI. */
 function trialFolder(project) {
   try {
-    const { devEngines } = JSON.parse(readFileSync(join(project, "package.json"), "utf8"));
+    const { devEngines } = JSON.parse(readSmall(join(project, "package.json")));
     if (!devEngines) return "";
     const folder = mkdtempSync(join(tmpdir(), "runthrough-"));
     writeFileSync(join(folder, "package.json"), JSON.stringify({ devEngines }));

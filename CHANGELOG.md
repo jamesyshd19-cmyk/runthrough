@@ -1,5 +1,11 @@
 # Changes
 
+## Not released yet
+
+- If the join command could not connect your AI, it does not say any more that you can start it at any time.
+- The join command reads the Codex file of a project from the first letter to the last. Before, a person who can write to your project could put a hidden entry next to ours, and the join command showed only ours.
+- A project file that is too large, or a link to a place without an end, does not fill the memory of your computer any more.
+
 ## 0.5.0-alpha.1
 
 The commands work with npm 12:
