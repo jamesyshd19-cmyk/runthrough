@@ -4,7 +4,7 @@ import { mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { addRun, changedParts, createItem, createPlan, createQuestion, createStep, deleteRun, fingerprint, keepRuns, versionsFor } from "../src/plan.js";
 import { fromFile, toFile } from "../src/share.js";
-import { loadRunInProgress, openPlan, planKey, saveRunInProgress } from "../src/storage.js";
+import { lastKey, loadRunInProgress, openPlan, planKey, saveRunInProgress } from "../src/storage.js";
 
 mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.parse("2026-01-10T12:00:00.000Z") });
 
@@ -337,7 +337,8 @@ test("two new tabs and one with an older version stop saving, and say so if an e
     const all = await openTabs(3);
     const { browser, tabs, tabs: [old, a, b], id } = all;
     tabs.forEach((tab, index) => { [tab.up.delay, tab.down.delay] = delays[index]; });
-    makeOld(old, id)((plan) => { plan.steps[0].title = "From the old tab"; });
+    const editOld = makeOld(old, id);
+    editOld((plan) => { plan.steps[0].title = "From the old tab"; });
     wait(1);
     edit(a, (plan) => { plan.steps[1].owner = "From A"; });
     wait(4);
@@ -348,16 +349,31 @@ test("two new tabs and one with an older version stop saving, and say so if an e
     wait(2000);
     assert.equal(browser.countWrites(), writes);
 
-    // A tab with an edit that is not in the storage must say so.
-    const saved = openPlan({ getItem: (key) => browser.saved.get(key) ?? null }, id).plan;
-    for (const tab of [a, b]) {
-      if (changedParts(tab.state.app.plan, saved).length > 0) assert.match(tab.page["message-text"].textContent, /older version/);
-    }
+    const checkOnePlan = () => {
+      assert.deepEqual(new Set(browser.saved.keys()), new Set([planKey(id), lastKey()]));
+      assert.equal(browser.saved.get(lastKey()), id);
+      const saved = openPlan({ getItem: (key) => browser.saved.get(key) ?? null }, id).plan;
+      for (const tab of [a, b]) {
+        assert.equal(tab.state.app.plan.id, id);
+        // A tab with an edit that is not in the storage must say so.
+        if (changedParts(tab.state.app.plan, saved).length > 0) assert.match(tab.page["message-text"].textContent, /older version/);
+      }
+    };
+    checkOnePlan();
+    // A later event from the old tab must not create another plan either.
+    editOld((plan) => { plan.steps[0].title = "Later from the old tab"; });
+    wait(2000);
+    const laterWrites = browser.countWrites();
+    assert.ok(laterWrites > writes && laterWrites < 500, `${laterWrites} writes`);
+    wait(1000);
+    assert.equal(browser.countWrites(), laterWrites);
+    checkOnePlan();
     // The next edit is saved again.
     old.isClosed = true;
     all.tabs = [a, b];
     edit(a, (plan) => { plan.steps[0].owner = "Dee"; });
     assert.equal(settle(all).steps[0].owner, "Dee");
+    checkOnePlan();
   }
 });
 

@@ -85,6 +85,7 @@ export const app = { plan: started.plan, running: false };
 
 let undo = null;     // { plan, parts } to put back what an edit changed, { decide, isYes } for a decision, or { deleted } to restore a whole plan.
 let unsaved = false; // The last save failed, so the edits are only on this screen.
+let unsavedRunEdits = false; // Edits recovered from a run stay protected after Stop until saved.
 let hadCopy = Boolean(readStored()); // A plan with no first save is different from one that another tab deleted.
 let createdHere = !hadCopy;
 let cameFrom = [];   // Where to return the keyboard when the message closes.
@@ -235,7 +236,10 @@ function sync(other = null, isEdit = false) {
   if (metOld && !isSaved) answers += 1;
   const isTooMuch = answers > MAX_ANSWERS;
   unsaved = !isSaved && (isTooMuch || !savePlan(storage, known));
-  if (!unsaved) hadCopy = true;
+  if (!unsaved) {
+    hadCopy = true;
+    unsavedRunEdits = false;
+  }
   isLate = known !== ours && (app.running || isTyping());
   if (known !== ours && !isLate) {
     dropOldUndo(known);
@@ -342,6 +346,7 @@ export function joinWithUndo(other, text) {
 export function switchTo(plan, text, { saveNow = false, savedBefore = false, unsavedBefore = false, fresh = false } = {}) {
   if (!undo?.deleted) undo = null; // It belongs to the plan we leave. A deleted plan can still come back.
   unsaved = unsavedBefore;
+  unsavedRunEdits = false;
   metOld = false;
   answers = 0;
   adopt(withMarks(plan));
@@ -429,7 +434,7 @@ function showOtherTab(other = null) {
 
 /** If a merge would drop an unsaved edit, keep the practised version under a new ID. */
 export function separateRunEdits(other = null) {
-  if (!unsaved) return false;
+  if (!unsavedRunEdits) return false;
   const stored = readStored();
   if (!stored) return false;
   const ours = planWithMarks();
@@ -449,6 +454,7 @@ export function newestPlan() {
 
 /** A reloaded run can hold the only copy of the plan. Check the save while the stage is open, then show any warning on return. */
 export function recoverSave() {
+  unsavedRunEdits = unsaved;
   sync();
 }
 

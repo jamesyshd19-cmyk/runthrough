@@ -4,10 +4,7 @@ import { cueFor, goTo, markBroken, pause, readTimes, resume, startSession } from
 import { checkReadiness, isFullRun } from "../readiness.js";
 import { clearRunInProgress, loadRunInProgress, loadSettings, saveRunInProgress, saveSettings } from "../storage.js";
 import { $, ask, make, project } from "./dom.js";
-import {
-  app, catchUp, keepRunEdits, linkedHere, newestPlan, planForRun, readyToLeave, recoverSave, redrawAll,
-  replacePlan, runSaveState, say, separateRunEdits, storage, switchTo, tabStorage, wasDeleted,
-} from "./state.js";
+import { app, catchUp, keepRunEdits, linkedHere, newestPlan, planForRun, readyToLeave, recoverSave, redrawAll, replacePlan, runSaveState, say, separateRunEdits, storage, switchTo, tabStorage, wasDeleted } from "./state.js";
 import { marble } from "./marble.js";
 import { colourOf, paint } from "./people.js";
 import { lateSteps, overPlan, whatItMeans } from "./practice.js";
