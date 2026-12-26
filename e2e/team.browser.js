@@ -1073,6 +1073,28 @@ scenario("a teammate's plan arrives while a person writes one, and a blocked cop
 }, alone.serve);
 
 const planning = () => join(join(emptyTeam("Garden"), { name: "Maya" }), { name: "Ben" });
+const newFriend = teamServer({ team: join(emptyTeam("Garden"), { name: "Maya" }), me: "Maya" });
+scenario("the Plan field takes focus when its summary goes away and shows the manual copy on a phone", async open => {
+  const p = controls(await open(() => {
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: async () => { throw Error("Blocked"); } } });
+  }));
+  await p.send("Emulation.setDeviceMetricsOverride", { width: 320, height: 568, deviceScaleFactor: 1, mobile: true });
+  await p.go(p.url + "?phone#plan");
+  await p.wait("#plan-summary");
+  await p.evaluate('document.querySelector("#plan-summary").focus()');
+  newFriend.state.team = planning();
+  await p.click("#team-check");
+  await p.wait("#plan-text");
+  assert.equal(await p.evaluate("document.activeElement.id"), "plan-text");
+  await p.fill("#plan-text", "Read a sensor. ".repeat(60));
+  await p.evaluate('document.querySelector("#copy-plan").focus()');
+  await p.key("Enter");
+  await p.wait("#plan-copy");
+  assert.equal(await p.evaluate("document.activeElement.id"), "plan-copy");
+  assert.ok(await p.evaluate("document.activeElement.getBoundingClientRect().bottom <= innerHeight + 1"));
+  assert.equal(await p.evaluate("getSelection().toString()"), await p.value("#plan-copy"));
+}, newFriend.serve);
+
 const writers = teamServer({ team: planning(), me: "Maya" });
 scenario("a plan draft stays with its writer and a change of name stops typing in that field", async open => {
   const p = controls(await open(() => {

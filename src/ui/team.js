@@ -376,8 +376,10 @@ function drawPlanForm(team, isMember, hasTasks, isAlone) {
   lastPlan = team?.planned;
   const mode = hasTasks ? "shared" : isAlone ? "early" : "ready";
   if (fold.dataset.mode !== mode) {
+    const onSummary = document.activeElement === $("plan-summary");
     fold.open = mode === "ready" || editing || hasDraft || storageWarning;
     fold.dataset.mode = mode;
+    if (onSummary && mode === "ready" && isMember) $("plan-text").focus();
   }
   const showEditor = isMember && (!isStarted || hasDraft || editing || storageWarning);
   $("plan-work").hidden = !view || (hasTasks && !showEditor);
@@ -962,9 +964,9 @@ async function copyHidden(text, status, box, next, current = () => true) {
     }
     box.value = text;
     box.hidden = false;
+    status.textContent = `${BLOCKED} ${next}`; // This can add several lines above the box on a phone.
     box.select();
     box.scrollIntoView({ block: "nearest" });
-    status.textContent = `${BLOCKED} ${next}`;
   }
 }
 
