@@ -4,7 +4,7 @@ import { cueFor, goTo, markBroken, pause, readTimes, resume, startSession } from
 import { checkReadiness, isFullRun } from "../readiness.js";
 import { clearRunInProgress, loadRunInProgress, loadSettings, markRunSaved, planKey, saveRunInProgress, saveSettings } from "../storage.js";
 import { $, ask, make, project } from "./dom.js";
-import { app, beginRun, catchUp, keepRunEdits, linkedHere, newestPlan, onPlanCopy, planForRun, readyToLeave, redrawAll, replacePlan, runSaveState, say, storage, switchTo, tabStorage, wasDeleted } from "./state.js";
+import { app, beginRun, catchUp, keepRunEdits, linkedHere, newestPlan, onPlanCopy, planForRun, readyToLeave, redrawAll, replacePlan, runConflict, runSaveState, say, storage, switchTo, tabStorage, wasDeleted } from "./state.js";
 import { marble } from "./marble.js";
 import { colourOf, paint } from "./people.js";
 import { lateSteps, overPlan, whatItMeans } from "./practice.js";
@@ -12,6 +12,7 @@ import { playCue, wakeSound } from "./sound.js";
 
 let session = null;
 let runId = "";             // Set at the start, so a copy of this tab cannot save the same run twice.
+let resumedRun = false;
 let presenter = "";
 let soundOn = false;
 let secondsLeft = 0;       // In the current step, at the last check. Used for the sounds.
@@ -60,6 +61,7 @@ function startRun() {
 
 function openStage(newSession, options) {
   session = newSession;
+  resumedRun = Boolean(options?.resumed);
   beginRun(options);
   outcomeChosen = false;
   $("note").value = "";
@@ -395,7 +397,7 @@ function openFinishForm() {
 async function finishFormClosed() {
   const choice = $("finish-dialog").returnValue;
   if (choice === "save") {
-    saveRun();
+    await saveRun();
   } else if (choice === "discard") {
     // A full run takes minutes to do again, so ask before it goes.
     const sure = !isFullRun(app.plan, describeRun()) || await ask({
@@ -427,8 +429,52 @@ function describeRun() {
   };
 }
 
-function saveRun() {
+// Serialize the check and the write in browsers with Web Locks. Never wait for
+// someone to answer a question while holding a lock that another tab needs.
+async function withPlanLock(action) {
+  let started = false;
+  try {
+    if (navigator.locks) return await navigator.locks.request("runthrough:finish:" + app.plan.id, () => {
+      started = true;
+      return action();
+    });
+  } catch (error) {
+    if (started) throw error; // Never repeat a write that already started.
+  }
+  return action(); // Web Locks may be unavailable even when local storage works.
+}
+
+async function saveRun() {
   const run = describeRun();
+  rememberRun();
+  $("stage").inert = true;
+  try {
+    const conflict = await withPlanLock(() => {
+      const reason = runConflict(run, resumedRun);
+      if (!reason) finishSave(run);
+      return reason;
+    });
+    if (!conflict) return;
+    const title = {
+      different: "Another tab saved a different result",
+      deleted: "This run was deleted",
+      unknown: "This browser cannot check the saved runs",
+    }[conflict];
+    const saveAnother = await ask({
+      title, text: "Save these times and notes as a separate run? It will count as another rehearsal.",
+      yes: "Save as another run", no: "Back to notes",
+    });
+    if (saveAnother) await withPlanLock(() => finishSave({ ...run, id: crypto.randomUUID() }));
+    else {
+      openFinishForm();
+      $("note").focus();
+    }
+  } finally {
+    $("stage").inert = false;
+  }
+}
+
+function finishSave(run) {
   const practised = app.plan;
   leaveStage();
   // Keep edits from another tab, but mark the run with the version the team really practised.
@@ -481,7 +527,7 @@ const KEYS = {
 };
 
 function pressKey(event) {
-  if (!session || document.querySelector("dialog[open]") || event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
+  if (!session || $("stage").inert || document.querySelector("dialog[open]") || event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
   const action = KEYS[event.key.length === 1 ? event.key.toLowerCase() : event.key];
   if (!action) return;
   event.preventDefault();

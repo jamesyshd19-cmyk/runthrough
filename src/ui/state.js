@@ -1,7 +1,7 @@
 // The plan on the screen, and the only code that changes which plan that is.
 // It saves, keeps one Undo, and stays in step with other tabs.
 import { changedParts, createPlan, fingerprint, markEdits, mergePlans, stampEdits, takeParts } from "../plan.js";
-import { demoIds, demoKey, lastKey, openCopy, openPlan, planKey, readCopy, removePlan, savePlan, startPlan, tabKey, writeDemoIds } from "../storage.js";
+import { demoIds, demoKey, lastKey, noteDeletedPlan, openCopy, openPlan, planKey, readCopy, removePlan, savePlan, startPlan, tabKey, writeDemoIds } from "../storage.js";
 import { $, ask, focusFirst, keepFocus, project } from "./dom.js";
 
 const TAB_KEY = tabKey(project);
@@ -402,6 +402,7 @@ export function deletePlan(id, name) {
     say("This browser could not delete the plan.", { stay: true });
     return;
   }
+  noteDeletedPlan(tabStorage, id);
   reportCopy(planKey(id));
   undo = { deleted: { id, text, wasOpen } };
   const message = `“${name}” deleted.`;
@@ -472,6 +473,23 @@ function separateRunEdits(ours, joined) {
   return true;
 }
 
+/** Compare before leaving the stage. A duplicate tab can finish the same paused run. */
+export function runConflict(run, resumed) {
+  const { plan: stored, problem } = openCopy(storage, app.plan.id);
+  const copies = [app.plan, known, stored].filter(Boolean);
+  if (copies.some((plan) => plan.deletedRuns.includes(run.id))) return "deleted";
+  for (const plan of copies) {
+    const saved = plan.runs.find((item) => item.id === run.id);
+    if (!saved) continue;
+    // Two identical copies can finish at different times. Only compare what was practised.
+    if (saved.note !== run.note || saved.presenter !== run.presenter || saved.outcome !== run.outcome
+      || saved.seconds !== run.seconds || saved.fingerprint !== fingerprint(app.plan)
+      || JSON.stringify(saved.steps) !== JSON.stringify(run.steps)) return "different";
+  }
+  if (resumed && (problem === "blocked" || problem === "unreadable")) return "unknown";
+  return "";
+}
+
 /** The newest copy of this plan, for a run that just ended. */
 export function newestPlan() {
   const stored = readStored();
@@ -498,7 +516,10 @@ export function listenForOtherTabs() {
   window.addEventListener("storage", (event) => {
     // The key is null when another tab clears everything.
     if (event.storageArea !== storage) return;
-    if (event.key?.startsWith(planKey(""))) reportCopy(event.key);
+    if (event.key?.startsWith(planKey(""))) {
+      if (event.newValue === null) noteDeletedPlan(tabStorage, event.key.slice(planKey("").length));
+      reportCopy(event.key);
+    }
     if (event.key !== null && event.key !== planKey(app.plan.id)) return;
     if (event.newValue === null) {
       if (event.key !== null && event.oldValue !== null) hadCopy = true;

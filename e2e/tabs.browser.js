@@ -567,6 +567,137 @@ async function continueWithoutRestoring(a, plan) {
   assert.equal(await a.evaluate('!dispatchEvent(new Event("beforeunload", { cancelable: true }))'), true);
 }
 
+function pausedRunEntry(page) {
+  return page.evaluate('Object.entries(sessionStorage).find(([key]) => key.startsWith("runthrough:run:"))');
+}
+
+// Chrome gives a duplicate tab a copy of the original tab's paused run.
+async function duplicatePausedRun(a, b) {
+  const paused = await pausedRunEntry(a);
+  await b.evaluate(`sessionStorage.setItem(...${JSON.stringify(paused)})`);
+  await b.go();
+  return JSON.parse(paused[1]);
+}
+
+async function pausedPair(open) {
+  const tabs = await pair(open);
+  const { a, b } = tabs;
+  await a.start();
+  await a.click(/^Pause$/);
+  await a.go();
+  const { runId } = await duplicatePausedRun(a, b);
+  assert.ok(runId);
+  for (const page of [a, b]) {
+    await page.send("Page.bringToFront");
+    await page.click(/^Continue the run$/);
+    await page.click(/^Continue$/);
+  }
+  return { ...tabs, runId };
+}
+
+scenario("a duplicate tab needs consent to save different notes for the same paused run", async open => {
+  const tabs = await pausedPair(open);
+  const { a, b, plan, runId } = tabs;
+  await a.save("Show the graph");
+  const { runs } = await stored(a, plan.id);
+  assert.equal(runs.length, 1);
+  assert.equal(runs[0].id, runId);
+  assert.equal(runs[0].note, "Show the graph");
+
+  await b.finish();
+  await b.fill("#note", "Explain the scale");
+  await b.click(/^Save this run$/);
+  await until(async () => await b.visible(/^Back to notes$/) || !await b.visible("#stage"), "Save did not respond");
+  assert.equal(await b.visible(/^Back to notes$/), true, "The second save must offer a return to the notes");
+  assert.equal(await b.visible(/^Save as another run$/), true, "The second save must ask before adding a run");
+  assert.deepEqual((await stored(b, plan.id)).runs, runs);
+  await b.click(/^Back to notes$/);
+  await b.wait("#note");
+  assert.equal(await b.evaluate("document.activeElement.id"), "note");
+  assert.equal(await b.value("#note"), "Explain the scale");
+  assert.deepEqual((await stored(b, plan.id)).runs, runs);
+
+  await b.click(/^Save this run$/);
+  await b.click(/^Save as another run$/);
+  await checkRuns(tabs, ["Show the graph", "Explain the scale"]);
+  const [first, second] = (await stored(b, plan.id)).runs;
+  assert.deepEqual(first, runs[0]);
+  assert.ok(second.id);
+  assert.notEqual(second.id, runId);
+});
+
+scenario("simultaneous saves of a duplicated rehearsal keep one result and ask about the other", async open => {
+  const tabs = await pausedPair(open);
+  const { a, b, plan, runId } = tabs;
+  await a.finish();
+  await a.fill("#note", "Show the graph");
+  await b.finish();
+  await b.fill("#note", "Explain the scale");
+  // Queue both saves behind the same lock. Chrome can defer a hidden tab's dialog close event.
+  const lock = JSON.stringify("runthrough:finish:" + plan.id);
+  await b.evaluate(`void navigator.locks.request(${lock}, () => new Promise(resolve => { window.unlock = resolve; }))`);
+  await until(() => b.evaluate("typeof window.unlock === 'function'"), "Missing test lock");
+  for (const [i, page] of [a, b].entries()) {
+    await page.send("Page.bringToFront");
+    await page.click(/^Save this run$/);
+    await until(() => page.evaluate(`navigator.locks.query().then(q => q.pending.filter(l => l.name === ${lock}).length === ${i + 1})`),
+      "Save did not wait for the preceding write");
+  }
+  await b.evaluate("window.unlock()");
+  const other = await until(async () => {
+    for (const page of [a, b]) if (await page.visible(/^Save as another run$/)) return page;
+  }, "The second tab did not ask before saving");
+  const { runs } = await stored(other, plan.id);
+  assert.equal(runs.length, 1);
+  assert.equal(runs[0].id, runId);
+  await other.send("Page.bringToFront");
+  await other.click(/^Save as another run$/);
+  await checkRuns(tabs, ["Show the graph", "Explain the scale"]);
+});
+
+scenario("a duplicate tab asks before saving a rehearsal deleted in the other tab", async open => {
+  const { a, b, plan, runId } = await pausedPair(open);
+  await a.save("Check the graph");
+  await a.click('.parts a[href="#practice"]');
+  await a.click(/^Delete the run from /);
+  await a.click(/^Delete the run$/);
+  await until(async () => (await stored(a, plan.id)).deletedRuns.includes(runId), "The run was not deleted");
+  await b.finish();
+  await b.fill("#note", "Check the graph");
+  await b.click(/^Save this run$/);
+  await b.wait(/^Back to notes$/);
+  assert.match(await b.text("#ask-title"), /deleted/);
+  assert.deepEqual((await stored(b, plan.id)).runs, []);
+  await b.click(/^Save as another run$/);
+  await until(async () => !await b.visible("#stage"), "The second save did not finish");
+  const { runs, deletedRuns } = await stored(b, plan.id);
+  assert.deepEqual(runs.map(run => run.note), ["Check the graph"]);
+  assert.notEqual(runs[0].id, runId);
+  assert.ok(deletedRuns.includes(runId));
+});
+
+scenario("a blocked check of a resumed run keeps the notes until a retry", async open => {
+  const { a, plan } = await pair(open);
+  await a.start();
+  await a.click(/^Pause$/);
+  await a.go();
+  await a.click(/^Continue the run$/);
+  await a.click(/^Continue$/);
+  await a.finish();
+  await a.fill("#note", "Check the graph");
+  const restore = await blockReads(a, "plan");
+  await a.click(/^Save this run$/);
+  await a.wait(/^Back to notes$/);
+  await restore();
+  await a.key("Escape");
+  await a.wait("#note");
+  assert.equal(await a.value("#note"), "Check the graph");
+  assert.equal((await stored(a, plan.id)).runs.length, 0);
+  await a.click(/^Save this run$/);
+  await until(async () => !await a.visible("#stage"), "The retry did not finish");
+  assert.deepEqual((await stored(a, plan.id)).runs.map(run => run.note), ["Check the graph"]);
+});
+
 for (const duplicate of [true, false]) {
   scenario(`a first save and deletion in ${duplicate ? "a duplicate tab" : "a file import"} while Continue is open stay deleted`, async open => {
     const { a, path, plan } = await interruptFirstSave(open);
@@ -576,11 +707,8 @@ for (const duplicate of [true, false]) {
     const b = controls(await open());
     const restore = duplicate ? null : await blockReads(a, "run", true);
     if (duplicate) {
-      // A duplicated tab gets a copy of the original tab's session storage.
-      const paused = await a.evaluate('Object.entries(sessionStorage).find(([key]) => key.startsWith("runthrough:run:"))');
-      assert.equal(JSON.parse(paused[1]).hadCopy, false);
-      await b.evaluate(`sessionStorage.setItem(...${JSON.stringify(paused)})`);
-      await b.go();
+      const paused = await duplicatePausedRun(a, b);
+      assert.equal(paused.hadCopy, false);
       await b.click(/^Continue the run$/);
       await b.wait(/^Continue$/);
       await stopWithoutSaving(b);
@@ -610,6 +738,31 @@ async function importAndDelete(page, path, plan) {
   await page.click(/^Delete: Untitled plan$/);
   assert.equal(await stored(page, plan.id), null);
 }
+
+scenario("Continue respects a file imported and deleted in another project on the same port", async open => {
+  const { a, path, plan } = await interruptFirstSave(open);
+  await a.click(/^Pause$/);
+  // Give the next page a different project key before its modules run. Its team has no board yet.
+  const { identifier } = await a.send("Page.addScriptToEvaluateOnNewDocument", { source: `{
+    document.addEventListener("readystatechange", () => {
+      document.querySelector('meta[name="runthrough-team"]').content = "beta";
+    }, { once: true });
+    const real = window.fetch;
+    window.fetch = (path, options) => String(path).startsWith("/api/team")
+      ? Promise.resolve(Response.json({ ok: true, team: null, me: "", repository: "", folder: "beta" }))
+      : real(path, options);
+  }` });
+  await a.go();
+  await a.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+  assert.equal(await a.evaluate(`document.querySelector('meta[name="runthrough-team"]').content`), "beta");
+  assert.equal(await a.visible("#ask-dialog"), false);
+  const paused = JSON.parse((await pausedRunEntry(a))[1]);
+  assert.equal(paused.planId, plan.id);
+  assert.equal(paused.hadCopy, false);
+  await importAndDelete(a, path, plan);
+  await a.go();
+  await continueWithoutRestoring(a, plan);
+});
 
 for (const cancel of [false, true]) {
   scenario("Continue respects a file imported and deleted in the same tab after " + (cancel ? "cancelling Start" : "Escape"), async open => {

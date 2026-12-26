@@ -244,13 +244,15 @@ A run in progress survives a reload. It uses `sessionStorage` (`tabStorage` belo
 
 The value is `{ planId, plan, hadCopy, unsaved, runId, presenter, outcome, note, session, savedAt }`. If `hadCopy` is true and another tab deletes the plan, continuing or stopping the run leaves it off the list. An edit or saving the run brings it back. If an older run has no `hadCopy` flag and the plan is missing, the same rule applies.
 
-If the first save failed, the page tries again when you continue. An open page can see a save or deletion in this tab or another tab, even after you dismiss the question. It sets `hadCopy` on the matching paused run so a retry respects the deletion. This flag can change while you practise a different demo without recovery. The new run cannot replace the paused rehearsal. The page cannot see changes made while it was closed or remember them through a reload if the browser blocks every write.
+If the first save failed, the page tries again when you continue. An open page can see a save or deletion in this tab or another tab, even after you dismiss the question. It sets `hadCopy` on the matching paused run so a retry respects the deletion. Deleting an imported plan also marks matching runs in other projects in this tab. This flag can change while you practise a different demo without recovery. The new run cannot replace the paused rehearsal. The page cannot see changes made while it was closed or remember them through a reload if the browser blocks every write.
 
 `unsaved` is true if the last save failed. It can be true even when the browser has an earlier copy. Older runs lack this flag. The app then checks the saved copy before it asks whether to continue. If newer text would replace an unsaved edit, stopping or saving the run keeps the practised version in a separate plan. The newer plan stays as it was.
 
 **Throw it away** keeps the edits if the app can save them in the open plan without replacing newer text. If the run might hold the only copy of an edit, the app asks before discarding both. **Cancel** returns to the first question.
 
 If the tab cannot read a paused run, **Go back** leaves it alone. **Practise without recovery** lets you run the demo without replacing or removing the previous run. The new run cannot resume after a reload. You can still save the result when you finish.
+
+Duplicating a tab can give two tabs the same paused rehearsal. Saving the same result twice counts once. If the times, notes or result differ, the app offers **Back to notes** or **Save as another run**. It also asks if someone deleted that run or the browser cannot check the saved runs after you resume. The second choice gives the run a new ID. In browsers with Web Locks, the tabs take turns checking and saving a result. Without a lock, two tabs that save at exactly the same time can miss each other’s change.
 
 `plan` is the version the team is practising, with its `marks`, so the page still knows after a reload which edits it has seen. `runId` becomes the `id` of the saved run. `outcome` and `note` are the answers in the finish form. `outcome` is `null` until the user picks one. `savedAt` is an ISO date string; milliseconds also work.
 

@@ -12,6 +12,7 @@ import {
   loadRunInProgress,
   loadSettings,
   markRunSaved,
+  noteDeletedPlan,
   openCopy,
   openPlan,
   planKey,
@@ -428,6 +429,24 @@ test("remembering another tab's first save only changes the matching run's flag"
   assert.deepEqual(storage.all(), before);
   assert.equal(markRunSaved(storage, pending, "garden"), true);
   assert.deepEqual(JSON.parse(storage.getItem(key)), { ...pending, hadCopy: true });
+});
+
+test("a deletion marks only this plan's interrupted runs, including in other projects", () => {
+  const run = { ...SAVED_RUN, note: "  Keep this  ", unsaved: true, hadCopy: false };
+  const raw = JSON.stringify(run);
+  const storage = fakeStorage({
+    "runthrough:run:broken": "{",
+    "runthrough:run:blocked": raw,
+    "runthrough:run:other": JSON.stringify({ ...run, planId: "p2" }),
+    "runthrough:runner": raw,
+    "runthrough:run": raw,
+    "runthrough:run:garden": raw,
+  });
+  const before = storage.all();
+  noteDeletedPlan(cannotRead(storage, "runthrough:run:blocked"), run.planId);
+  const marked = JSON.stringify({ ...run, hadCopy: true });
+  assert.deepEqual(storage.all(), { ...before, "runthrough:run": marked, "runthrough:run:garden": marked });
+  assert.doesNotThrow(() => noteDeletedPlan(blockedStorage(), run.planId));
 });
 
 test("a run in progress comes back after a reload", () => {
