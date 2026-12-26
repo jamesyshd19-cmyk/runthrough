@@ -774,6 +774,36 @@ scenario("a missing send can be confirmed on the first retry, and its warning be
   assert.equal(missed.state.ids[0], first); // A very late first request still belongs to this click.
 }, missed.serve);
 
+const edited = teamServer({ team: exampleTeam(Date.now()), me: "Ana" });
+scenario("a lost reply identifies the earlier send even when the draft changed before the failure", async open => {
+  const p = controls(await open(() => {
+    const real = window.fetch;
+    window.fetch = (path, options) => {
+      if (options.method !== "POST" || window.dropFirst) return real(path, options);
+      window.firstId = options.headers["X-Runthrough-Action"];
+      return new Promise((_, reject) => { window.dropFirst = () => reject(Error("No reply")); });
+    };
+  }));
+  await p.go(p.url);
+  await p.wait("#say-text");
+  await p.fill("#say-text", "Bring the sensor.");
+  await p.click(/^Send$/);
+  await until(() => p.evaluate("!!window.dropFirst"), "First message never left the page");
+  await p.fill("#say-to", "Ben");
+  await p.fill("#say-text", "Bring the case.");
+  edited.state.missing = await p.evaluate("window.firstId");
+  await p.evaluate("window.dropFirst()");
+  await see(p, "#say-problem", /earlier message.*draft has not been sent/i);
+  await until(() => edited.state.checkId === edited.state.missing, "No check for the earlier message");
+  assert.equal(edited.state.posts.length, 0);
+  assert.equal(await p.value("#say-text"), "Bring the case.");
+  await p.click(/^Send$/);
+  await see(p, "#say-status", /^Sent.*earlier message.*unconfirmed/i);
+  assert.deepEqual(edited.state.posts.map(({ body }) => [body.to, body.text]), [["Ben", "Bring the case."]]);
+  assert.notEqual(edited.state.ids[0], edited.state.missing);
+  assert.equal(await p.value("#say-text"), "");
+}, edited.serve);
+
 const back = teamServer({ team: exampleTeam(Date.now()), me: "Ana" });
 scenario("reconnecting and returning to a stale board check the team without waiting for the timer", async open => {
   const p = controls(await open());

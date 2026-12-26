@@ -101,7 +101,7 @@ async function check(now = false) {
       remember($("say-form"), null);
       $("say-problem-notice")?.remove();
       $("say-problem").hidden = true;
-      sent(message.body);
+      sent(message);
     } else if (answer.ok && message && answer.missing === message.id) {
       message.ask = true; // No receipt. Ask on the first deliberate resend, without another round trip.
       remember($("say-form"), message);
@@ -238,6 +238,8 @@ async function send(form, problemId, body) {
   const id = sameServer && !previous.uncertain ? previous.id : crypto.randomUUID();
   if (retry) body = previous.body; // The server recognizes the exact request, including the old task number.
   const action = { id, server: view.serverId, me: view.me, body, retry: Boolean(retry) };
+  // A receipt for a new draft says nothing about the one before it. Keep no extra message text.
+  if (body.do === "say" && previous && (!again || previous.unconfirmed)) action.unconfirmed = true;
   remember(form, action); // Also if the person reloads while a save is still on its way.
   const buttons = form.querySelectorAll("button"), place = document.activeElement;
   buttons.forEach((button) => { button.disabled = true; });
@@ -260,7 +262,8 @@ async function send(form, problemId, body) {
   buttons.forEach((button) => { button.disabled = false; });
   if (document.activeElement === document.body && form.contains(place)) place.focus({ preventScroll: true }); // A button that is off loses the keyboard.
   if (!answer.ok) {
-    showRefusal(problemId, body, answer.problem);
+    const uncertainMessage = body.do === "say" && unanswered.has(form);
+    showRefusal(problemId, body, uncertainMessage ? messageWarning(body, answer.problem) : answer.problem);
     asksAgain ||= returned || answer.code === "DEADLINE_CHANGED";
   } else if (answer.stale) {
     // The answer confirms the change only. Keep the last real board and ask for a new one without repeating the change.
@@ -269,6 +272,7 @@ async function send(form, problemId, body) {
     asksAgain = true;
     draw();
   } else if (mine === turn) use(answer);
+  if (answer.ok && body.do === "say") sent(action);
   if (!sending.size) returned = false;
   plan(); // Last, because a new check would make this answer an old one.
   return answer;
@@ -476,8 +480,14 @@ function forgetDraft(id) {
 
 const sameDraft = (body, to = $("say-to").value) => $("say-text").value === body.text && to === (body.decision ? DECISION : body.to);
 
+function messageWarning(body, problem = UNSURE) {
+  if (sameDraft(body)) return problem;
+  const earlier = body.decision ? "Your earlier decision" : "Your earlier message";
+  return earlier + " may already be saved. This draft has not been sent. Check the board before you resend.";
+}
+
 /** The person may already be writing a different message when the answer arrives. */
-function sent(body) {
+function sent({ body, unconfirmed }) {
   const current = sameDraft(body);
   if (current) {
     $("say-text").value = "";
@@ -489,7 +499,8 @@ function sent(body) {
   const earlier = body.decision ? "Sent the earlier decision." : "Sent the earlier message.";
   const done = current ? (body.task ? `Sent, about ${body.task}.` : "Sent.") : earlier;
   const next = !current && $("say-text").value ? " This draft has not been sent." : "";
-  $("say-status").textContent = done + (body.decision ? " Each AI sees this decision when it starts a task." : "") + next;
+  const check = unconfirmed ? " An earlier message is still unconfirmed. Check the board." : "";
+  $("say-status").textContent = done + (body.decision ? " Each AI sees this decision when it starts a task." : "") + next + check;
 }
 
 /** Keeps the choice of the user, if it is still there. */
@@ -1092,13 +1103,13 @@ function connectForms() {
     event.preventDefault();
     if (!sending.has($("say-form"))) $("say-form").requestSubmit();
   });
-  $("say-form").addEventListener("submit", async (event) => {
+  $("say-form").addEventListener("submit", (event) => {
     event.preventDefault();
     const text = $("say-text").value;
     $("say-status").textContent = "";
     const to = $("say-to").value, about = taskIn(text, view.team.tasks), isDecision = to === DECISION;
     const body = { do: "say", text, task: about, ...(isDecision ? { decision: true } : { to }) };
-    if ((await send($("say-form"), "say-problem", body)).ok) sent(body);
+    send($("say-form"), "say-problem", body);
   });
   $("due-fold").addEventListener("toggle", () => {
     if (!$("due-fold").open && view?.me) {
@@ -1146,7 +1157,7 @@ function connectForms() {
     const action = unanswered.get($("say-form"));
     if (action) {
       remember($("say-form"), action);
-      if (!$("say-problem").hidden) setText("say-problem", sameDraft(action.body) ? UNSURE : "Your earlier message may already be saved. This draft has not been sent.");
+      if (!$("say-problem").hidden) setText("say-problem", messageWarning(action.body));
     }
   });
   $("task-form").addEventListener("submit", changeTask);
