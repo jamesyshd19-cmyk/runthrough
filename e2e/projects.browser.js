@@ -135,6 +135,54 @@ scenario("a late share write warns someone who had to copy the new link by hand"
   assert.equal(await p.value("#copy-text"), selected);
 });
 
+scenario("a late share link cannot silently replace a manual copy after the window closes", async open => {
+  const p = controls(await open(delayedCopy));
+  await p.click(/example/i);
+  await p.click(/^Share or save$/i);
+  await p.click("#link-all");
+  await p.click("#copy-link");
+  await p.click("#link-all");
+  await p.click("#copy-link");
+  await p.evaluate("window.writes[1](false)");
+  const selected = await p.value("#copy-text");
+  assert.ok(fromLink(new URL(selected).hash).steps.every(step => !step.notes));
+  await p.evaluate('window.copied = document.getElementById("copy-text").value');
+  await p.key("Escape");
+  await until(async () => !await p.visible("#share-dialog"), "The dialog stayed open");
+  await p.evaluate("window.writes[0](true)");
+  assert.ok(fromLink(new URL(await p.evaluate("window.copied")).hash).steps.some(step => step.notes));
+  assert.equal(await p.visible("#copy-warning"), true);
+  await p.click(/^Share or save$/i);
+  assert.match(await p.text("#share-status"), /clipboard may have changed/);
+  await p.click("#copy-link");
+  await p.evaluate("window.writes[2](true)");
+  assert.equal(await p.visible("#copy-warning"), false);
+  assert.equal(await p.evaluate("window.writes.length"), 3);
+});
+
+scenario("a late share link warns even after a different type of copy", async open => {
+  const p = controls(await open(delayedCopy));
+  await p.click(/example/i);
+  await p.click(/^Share or save$/i);
+  await p.click("#link-all");
+  await p.click("#copy-link");
+  await p.key("Escape");
+  await until(async () => !await p.visible("#share-dialog"), "Share stayed open");
+  await p.click("#ask-ai");
+  await p.click("#ai-copy");
+  await p.evaluate("window.writes[1](true)");
+  await p.key("Escape");
+  await until(async () => !await p.visible("#ai-dialog"), "The assistant stayed open");
+  await p.evaluate("window.writes[0](true)");
+  assert.equal(await p.visible("#copy-warning"), true);
+  await p.click("#ask-ai");
+  await p.click("#ai-copy");
+  await p.evaluate("window.writes[2](true)");
+  await p.key("Escape");
+  await until(async () => !await p.visible("#ai-dialog"), "The assistant stayed open");
+  assert.equal(await p.visible("#copy-warning"), false);
+});
+
 scenario("a share link opens a separate copy without runs or answers", async open => {
   const p = controls(await open(() => {
     // Keep the test link off the system clipboard.

@@ -20,7 +20,7 @@ function clearCopy() {
   shareVisit++;
   $("copy-fallback").hidden = true;
   $("copy-text").value = "";
-  $("share-status").textContent = "";
+  $("share-status").textContent = $("copy-warning").hidden ? "" : $("copy-warning-text").textContent;
 }
 
 function copy(text, message) {
