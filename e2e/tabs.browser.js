@@ -547,6 +547,46 @@ scenario("a new run leaves unlinked and other projects' runs alone", async open 
   assert.equal(await a.evaluate('sessionStorage.getItem("runthrough:run:other")'), older);
 });
 
+for (const duplicate of [true, false]) {
+  scenario(`a first save and deletion in ${duplicate ? "a duplicate tab" : "a file import"} while Continue is open stay deleted`, async open => {
+    const a = controls(await open());
+    await failNextPlanSave(a);
+    await a.fill('[id^="title-"]', "Keep this on screen");
+    const { path, plan } = await a.download();
+    await a.start();
+    await a.go();
+    await a.wait(/^Continue the run$/);
+    assert.equal(await stored(a, plan.id), null);
+    const b = controls(await open());
+    if (duplicate) {
+      // A duplicated tab gets a copy of the original tab's session storage.
+      const paused = await a.evaluate('Object.entries(sessionStorage).find(([key]) => key.startsWith("runthrough:run:"))');
+      assert.equal(JSON.parse(paused[1]).hadCopy, false);
+      await b.evaluate(`sessionStorage.setItem(...${JSON.stringify(paused)})`);
+      await b.go();
+      await b.click(/^Continue the run$/);
+      await b.wait(/^Continue$/);
+      await stopWithoutSaving(b);
+    } else await b.upload(path);
+    assert.equal((await stored(b, plan.id)).steps[0].title, "Keep this on screen");
+    await b.click("#plans");
+    await b.click(/^Delete: /);
+    assert.equal(await stored(b, plan.id), null);
+    await a.send("Page.bringToFront");
+    if (!duplicate) {
+      await a.go(); // A second reload must not forget the deletion.
+      await a.wait(/^Continue the run$/);
+    }
+    await a.click(/^Continue the run$/);
+    await a.wait(/^Continue$/);
+    assert.equal(await stored(a, plan.id), null);
+    await stopWithoutSaving(a);
+    assert.equal(await stored(a, plan.id), null);
+    assert.equal(await a.value('[id^="title-"]'), "Keep this on screen");
+    assert.equal(await a.evaluate('!dispatchEvent(new Event("beforeunload", { cancelable: true }))'), true);
+  });
+}
+
 scenario("a failed first save can retry when the interrupted run continues", async open => {
   const a = controls(await open());
   await failNextPlanSave(a);

@@ -242,7 +242,9 @@ Each plan has its own key, `runthrough:plan:<id>`, so two projects can never ove
 
 A run in progress survives a reload. It uses `sessionStorage` (`tabStorage` below), which belongs to one tab. The website uses `runthrough:run`. The local app uses `runthrough:run:<project>` so another folder at the same address cannot replace that run. The app offers an older run on start only if its plan was linked to this project. Otherwise, use **Your plans** to review the older run. After **Escape**, **Start a run** asks about the interrupted run again before it can replace it.
 
-The value is `{ planId, plan, hadCopy, unsaved, runId, presenter, outcome, note, session, savedAt }`. If `hadCopy` is true and another tab deletes the plan, continuing or stopping the run leaves it off the list. An edit or saving the run brings it back. If an older run has no `hadCopy` flag and the plan is missing, the same rule applies. If `hadCopy` is false, the page retries the first save and warns if it fails.
+The value is `{ planId, plan, hadCopy, unsaved, runId, presenter, outcome, note, session, savedAt }`. If `hadCopy` is true and another tab deletes the plan, continuing or stopping the run leaves it off the list. An edit or saving the run brings it back. If an older run has no `hadCopy` flag and the plan is missing, the same rule applies.
+
+If the first save failed, the page tries again when you continue. While the question is open, the tab can see another tab save or delete that plan. It then sets `hadCopy` for this run so the retry leaves the deletion alone. It cannot see changes made while the page was closed.
 
 `unsaved` is true if the last save failed. It can be true even when the browser has an earlier copy. Older runs lack this flag. The app then checks the saved copy before it asks whether to continue. If newer text would replace an unsaved edit, stopping or saving the run keeps the practised version in a separate plan. The newer plan stays as it was.
 

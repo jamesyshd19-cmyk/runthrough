@@ -2,7 +2,7 @@
 import { addRun, formatTime } from "../plan.js";
 import { cueFor, goTo, markBroken, pause, readTimes, resume, startSession } from "../session.js";
 import { checkReadiness, isFullRun } from "../readiness.js";
-import { clearRunInProgress, loadRunInProgress, loadSettings, saveRunInProgress, saveSettings } from "../storage.js";
+import { clearRunInProgress, loadRunInProgress, loadSettings, markRunSaved, planKey, saveRunInProgress, saveSettings } from "../storage.js";
 import { $, ask, make, project } from "./dom.js";
 import { app, beginRun, catchUp, keepRunEdits, linkedHere, newestPlan, planForRun, readyToLeave, redrawAll, replacePlan, runSaveState, say, storage, switchTo, tabStorage, wasDeleted } from "./state.js";
 import { marble } from "./marble.js";
@@ -98,6 +98,17 @@ export function hasOlderRun() {
   return project && !loadRunInProgress(tabStorage, now, project, UNREAD_RUN) && loadRunInProgress(tabStorage, now);
 }
 
+// While the question is open the editor can be showing a different plan. A duplicate tab
+// can make the first save, then delete it. Record that fact even if the user reloads again.
+let pendingCopy = null;
+function noteFirstSave(event) {
+  if (!pendingCopy || event.storageArea !== storage || event.key !== planKey(pendingCopy.last.planId)) return;
+  const { last, saveState, scope } = pendingCopy;
+  saveState.savedBefore = true;
+  markRunSaved(tabStorage, last, scope);
+  pendingCopy = null;
+}
+
 // Escape hides the question before its close event. Finish handling it before Start asks again.
 let lastOffer = Promise.resolve();
 export function offerLastRun(options) {
@@ -124,6 +135,12 @@ async function askAboutRun({ showOlder = false, beforeStart = false } = {}) {
   const last = current || (project && loadRunInProgress(tabStorage, now));
   if (!last || (!current && !showOlder && !linkedHere(last.planId))) return true;
   const saveState = runSaveState(last);
+  const scope = current ? project : "";
+  pendingCopy = null;
+  if (last.hadCopy === false) {
+    if (saveState.savedBefore) markRunSaved(tabStorage, last, scope);
+    else pendingCopy = { last, saveState, scope };
+  }
   const { total } = readTimes(last.session, 0);
   const question = {
     title: "Continue the run?",
@@ -143,8 +160,12 @@ async function askAboutRun({ showOlder = false, beforeStart = false } = {}) {
     if (discard) break;
     goOn = await ask(question);
   }
-  if (goOn === false) return clearRunInProgress(tabStorage, current ? project : "");
+  if (goOn === false) {
+    pendingCopy = null;
+    return clearRunInProgress(tabStorage, scope);
+  }
   if (!goOn || (beforeStart && !await readyToLeave())) return false;
+  pendingCopy = null;
   fromEarlierVersion = !current;
   presenter = last.presenter;
   runId = last.runId || crypto.randomUUID();
@@ -446,6 +467,7 @@ function pressKey(event) {
 /** `onEnd` runs after every practice run, when the plan is back on the screen. */
 export function connectStage({ onEnd }) {
   afterRun = onEnd;
+  window.addEventListener("storage", noteFirstSave);
   $("start-run").addEventListener("click", openStartForm);
   $("start-dialog").addEventListener("close", () => {
     if ($("start-dialog").returnValue === "start") startRun();

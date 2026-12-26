@@ -241,6 +241,17 @@ export function loadRunInProgress(tabStorage, now, project = "", unavailable = n
   }
 }
 
+/** Keep the original note, times and fields when a different tab saves the plan during the question. */
+export function markRunSaved(tabStorage, { planId, runId }, project = "") {
+  return worked(() => {
+    const key = scoped(RUN_KEY, project);
+    const run = JSON.parse(tabStorage.getItem(key));
+    if (run?.planId === planId && run.runId === runId && run.hadCopy === false) {
+      tabStorage.setItem(key, JSON.stringify({ ...run, hadCopy: true }));
+    }
+  });
+}
+
 export function clearRunInProgress(tabStorage, project = "") {
   return worked(() => tabStorage.removeItem(scoped(RUN_KEY, project)));
 }

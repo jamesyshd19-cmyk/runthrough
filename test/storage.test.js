@@ -11,6 +11,7 @@ import {
   listPlans,
   loadRunInProgress,
   loadSettings,
+  markRunSaved,
   openCopy,
   openPlan,
   planKey,
@@ -413,6 +414,20 @@ test("a caller can tell a blocked run read from an absent run without changing t
   assert.equal(loadRunInProgress(blocked, NOON, "garden", unread), unread);
   assert.equal(loadRunInProgress(blocked, NOON, "another", unread), null);
   assert.deepEqual(loadRunInProgress(storage, NOON, "garden"), SAVED_RUN);
+});
+
+test("remembering another tab's first save only changes the matching run's flag", () => {
+  const storage = fakeStorage(), key = "runthrough:run:garden";
+  const pending = { ...SAVED_RUN, note: "  Keep this  ", hadCopy: false, unsaved: true };
+  saveRunInProgress(storage, pending, "garden");
+  const before = storage.all();
+  markRunSaved(storage, pending, "other");
+  markRunSaved(storage, { ...pending, planId: "different" }, "garden");
+  markRunSaved(storage, { ...pending, runId: "different" }, "garden");
+  assert.equal(markRunSaved(cannotRead(storage, key), pending, "garden"), false);
+  assert.deepEqual(storage.all(), before);
+  assert.equal(markRunSaved(storage, pending, "garden"), true);
+  assert.deepEqual(JSON.parse(storage.getItem(key)), { ...pending, hadCopy: true });
 });
 
 test("a run in progress comes back after a reload", () => {
