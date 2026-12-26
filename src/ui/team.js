@@ -257,13 +257,17 @@ async function send(form, problemId, body) {
     action.uncertain = answer.code === "MAYBE_SAVED";
     remember(form, action);
     asksAgain = true;
+  } else if (!answer.ok && body.do === "say" && previous && previous.me === action.me && previous.id !== id) {
+    // Refusing this message does not tell us what happened to a different send.
+    remember(form, previous);
   } else remember(form, null);
   drawChecked();
   buttons.forEach((button) => { button.disabled = false; });
   if (document.activeElement === document.body && form.contains(place)) place.focus({ preventScroll: true }); // A button that is off loses the keyboard.
   if (!answer.ok) {
-    const uncertainMessage = body.do === "say" && unanswered.has(form);
-    showRefusal(problemId, body, uncertainMessage ? messageWarning(body, answer.problem) : answer.problem);
+    const waiting = body.do === "say" && unanswered.get(form);
+    const words = waiting === action ? messageWarning(body, answer.problem) : answer.problem + (waiting ? EARLIER : "");
+    showRefusal(problemId, body, words);
     asksAgain ||= returned || answer.code === "DEADLINE_CHANGED";
   } else if (answer.stale) {
     // The answer confirms the change only. Keep the last real board and ask for a new one without repeating the change.
@@ -479,11 +483,13 @@ function forgetDraft(id) {
 }
 
 const sameDraft = (body, to = $("say-to").value) => $("say-text").value === body.text && to === (body.decision ? DECISION : body.to);
+const EARLIER = " An earlier message is still unconfirmed. Check the board.";
 
 function messageWarning(body, problem = UNSURE) {
   if (sameDraft(body)) return problem;
   const earlier = body.decision ? "Your earlier decision" : "Your earlier message";
-  return earlier + " may already be saved. This draft has not been sent. Check the board before you resend.";
+  const draft = $("say-text").value ? " This draft has not been sent." : "";
+  return earlier + " may already be saved." + draft + " Check the board before you resend.";
 }
 
 /** The person may already be writing a different message when the answer arrives. */
@@ -499,7 +505,7 @@ function sent({ body, unconfirmed }) {
   const earlier = body.decision ? "Sent the earlier decision." : "Sent the earlier message.";
   const done = current ? (body.task ? `Sent, about ${body.task}.` : "Sent.") : earlier;
   const next = !current && $("say-text").value ? " This draft has not been sent." : "";
-  const check = unconfirmed ? " An earlier message is still unconfirmed. Check the board." : "";
+  const check = unconfirmed ? EARLIER : "";
   $("say-status").textContent = done + (body.decision ? " Each AI sees this decision when it starts a task." : "") + next + check;
 }
 

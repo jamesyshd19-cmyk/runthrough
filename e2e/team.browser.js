@@ -797,9 +797,23 @@ scenario("a lost reply identifies the earlier send even when the draft changed b
   await until(() => edited.state.checkId === edited.state.missing, "No check for the earlier message");
   assert.equal(edited.state.posts.length, 0);
   assert.equal(await p.value("#say-text"), "Bring the case.");
+  // Refusing the new request does not settle the earlier one.
+  edited.state.problem = "The board is busy.";
+  await p.click(/^Send$/);
+  await see(p, "#say-problem", /The board is busy.*earlier message.*unconfirmed/i);
+  edited.state.problem = "";
+  await p.fill("#say-to", "");
+  await p.fill("#say-text", "Bring the sensor.");
+  await p.click(/^Send$/);
+  await p.wait("#ask-dialog");
+  await p.click(/^Go back$/);
+  assert.equal(edited.state.posts.length, 1);
+  await p.fill("#say-to", "Ben");
+  await p.fill("#say-text", "Bring the case.");
   await p.click(/^Send$/);
   await see(p, "#say-status", /^Sent.*earlier message.*unconfirmed/i);
-  assert.deepEqual(edited.state.posts.map(({ body }) => [body.to, body.text]), [["Ben", "Bring the case."]]);
+  assert.deepEqual(edited.state.posts.map(({ body }) => [body.to, body.text]), [["Ben", "Bring the case."], ["Ben", "Bring the case."]]);
+  assert.equal(edited.state.team.messages.filter(({ text }) => text === "Bring the case.").length, 1);
   assert.notEqual(edited.state.ids[0], edited.state.missing);
   assert.equal(await p.value("#say-text"), "");
 }, edited.serve);
