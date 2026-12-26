@@ -321,7 +321,7 @@ export async function joinCommand(repositoryText, { folder = process.cwd(), inpu
     const isConnected = await connect(talk, chosen, copy);
     const task = nextTask(team, name);
     const words = task ? "Do my next Runthrough task." : "Show the Runthrough team status.";
-    talk.say(`\n${task ? `Your next task is ${task.id}, ${task.title}.` : team.tasks.length ? "The plan has no task for you that is ready. Tell your team that you are here." : team.people.length === 1 ? "There is no plan yet. When your friends have joined, one of you gives the plan to their AI." : "There is no plan yet. Tell your team that you are here."}`);
+    talk.say(`\n${task ? `Your next task is ${task.id}, ${task.title}.` : team.tasks.length ? "There is no next task for you yet. Tell your team that you are here." : team.people.length === 1 ? "There is no plan yet. When your friends have joined, one of you gives the plan to their AI." : "There is no plan yet. Tell your team that you are here."}`);
     talk.say(`\nThe board of your team opens in the browser ${boardLines(copy.path)}`);
     const { program, begin, note } = AIS[chosen.ai] ?? {};
     const byHand = begin ? `\n${isConnected ? "Start your AI in the project at any time" : "When it is connected, start your AI in the project"} ${linesIn(copy.path, [program, ...begin(`"${words}"`)].join(" "))}`

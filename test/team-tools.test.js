@@ -86,7 +86,9 @@ test("two assistants join, divide a plan, work and hear from each other", async 
   assert.match(crossed.text, /The work crosses\. T1 and T2 both change “server\/”/);
   // Another plan than the one that the person saw is refused. So is the same plan after someone else saved one.
   assert.match((await ana.call("plan_work", { ...plan, goal: "Something else", division })).text, /not the division that the user agreed to/);
-  assert.equal((await ana.call("plan_work", { ...plan, division })).isError, false);
+  const saved = await ana.call("plan_work", { ...plan, division });
+  assert.equal(saved.isError, false);
+  assert.match(saved.text, /^The plan is saved\. No task blockers: T1 \(Ana\), T2 \(Ben\)\./);
   assert.match((await ben.call("plan_work", { ...plan, division })).text, /not the division that the user agreed to/);
   assert.match((await ben.call("plan_work", plan)).text, /replaces the plan of 2 tasks/);
 
@@ -204,7 +206,7 @@ test("the assistant that takes over half-finished work looks at it first, or ask
   await ana.call("change_task", { change: "put_back", task: "T2" });
   await ana.call("change_task", { change: "give", task: "T2", to: "Ana" });
   const none = (await ana.call("start_task", { task: "T2" })).text;
-  assert.match(none, /^T2 is not started\. Ben worked on it before, but GitHub has no branch for it\.[^]*ask Ben to open the Build page and then T2 on it\.[^]*When the work is on GitHub, call start_task again\.[^]*call start_task with task T2 and begin_again\.[^]*can start in the meantime: T1\./);
+  assert.match(none, /^T2 is not started\. Ben worked on it before, but GitHub has no branch for it\.[^]*ask Ben to open the Build page and then T2 on it\.[^]*When the work is on GitHub, call start_task again\.[^]*call start_task with task T2 and begin_again\.[^]*Other tasks with no blockers in the plan: T1\./);
   assert.doesNotMatch(none, /git |Change only/);
   const states = async () => (await (await fetch(`${url}api/team`)).json()).team.tasks.map((task) => task.state);
   assert.deepEqual(await states(), ["todo", "todo"]);
@@ -272,6 +274,7 @@ test("the assistant hears where work is: not committed, in other tasks, on one c
   await ana.call("start_task");
   write("ana", "notes.txt", "mine\n");
   const done = (await ana.call("finish_task", { task: "T1", note: "Ready", checked: "It runs" })).text;
+  assert.match(done, /All required tasks are done for T3 \(Ben\)\./);
   assert.match(done, /The team uses exactly the commit [0-9a-f]{7} of t1-sensor\. A later commit on this branch does not reach the next tasks\. For a repair, ask the user, and then use change_task: open_again, or add if/);
   assert.match(done, /1 of 3 tasks done\. All your tasks are done\. Finished work is not in the main branch yet\. Tell the user: merge it on GitHub now, in this order, and then try the project: t1-sensor \(T1, Ana\)\./);
   assert.match(done, /These files are not committed, so they are only on this computer: “notes\.txt”\. Tell the user\./);
@@ -671,7 +674,7 @@ test("the assistant offers work to a person who waits or is finished, and moves 
 
   assert.match((await cem.call("change_task", { change: "give", task: "T3", to: "Cem" })).text, /Give T3 and T4 to Cem in one step\.$/);
   assert.match((await cem.call("change_task", { change: "remove", tasks: ["T3", "T4"] })).text, /^Only give takes several tasks/);
-  assert.match((await cem.call("change_task", { change: "give", tasks: ["T3", "T4"], to: "Cem" })).text, /Cem \(you\)[^]*T3 “Text”: ready[^]*T4 “Style”: ready[^]*Ana, “Codex”/);
+  assert.match((await cem.call("change_task", { change: "give", tasks: ["T3", "T4"], to: "Cem" })).text, /Cem \(you\)[^]*T3 “Text”: no task blockers[^]*T4 “Style”: no task blockers[^]*Ana, “Codex”/);
   assert.match((await ana.call("team_status")).text, /Cem to Ana, just now:\n> Cem has T3 and T4 now\. Do not work on them any more\./);
 
   await cem.call("start_task", { task: "T3" });

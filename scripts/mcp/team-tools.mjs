@@ -33,7 +33,7 @@ export const instructions = "Runthrough lets a hackathon team build in one GitHu
 export const teamTools = [
   {
     name: "team_status",
-    description: "Shows the team's plan: who does what, what is ready, what waits, what is done, and new messages. Call it before you change code in a repository where a team uses Runthrough, and when the user asks what to do next or what the others do.",
+    description: "Shows the team's plan: who does what, which tasks have no blockers in the plan, what waits, what is done, and new messages. Call it before you change code in a repository where a team uses Runthrough, and when the user asks what to do next or what the others do.",
     inputSchema: record({}), annotations: { ...answer, idempotentHint: true },
   },
   {
@@ -78,7 +78,7 @@ export const teamTools = [
   },
   {
     name: "wait_for_team",
-    description: "Waits up to 45 seconds until a task of this person is ready or a message arrives. Use it only when the user's next task waits for a teammate, and only after the user said yes to waiting. Each call uses a little of the user's subscription.",
+    description: "Waits up to 45 seconds until this person has a task with no blockers in the plan or a message arrives. Use it only when the user's next task waits for a teammate, and only after the user said yes to waiting. Each call uses a little of the user's subscription.",
     inputSchema: record({}), annotations: answer,
   },
   {
@@ -125,7 +125,7 @@ function stateOf(team, task, merged, now, newer = [], pushed = {}) {
   const waits = waitsFor(team, task);
   if (waits.length) return `waits for ${waits.map((id) => `${id} (${findTask(team, id).owner})`).join(", ")}`;
   const current = inProgress(team, task.owner);
-  return current ? `${task.owner} is working on ${current.id}` : "ready to start";
+  return current ? `${task.owner} is working on ${current.id}` : "no task blockers";
 }
 
 function board(team, me, { merged, newer = [], pushed = {} } = {}, now = Date.now()) {
@@ -317,7 +317,7 @@ const calls = {
     const me = await session.me();
     const ready = team.tasks.filter((task) => !waitsFor(team, task).length).map((task) => `${task.id} (${task.owner})`);
     // savePlan checks that the division is the one the user just saw.
-    return [`The plan is saved. Ready to start: ${ready.join(", ")}.`, dueLine(team), isAlone(team) && ALONE, headline(team, me, { merged: [] })];
+    return [`The plan is saved. No task blockers: ${ready.join(", ")}.`, dueLine(team), isAlone(team) && ALONE, headline(team, me, { merged: [] })];
   },
   async start_task(session, { task: id, begin_again: beginAgain = false }) {
     const { team, task, commands, push, again, before, isThere, base, stopped, ready, isHere, packages = [] } = await session.startTask(id, { beginAgain });
@@ -333,7 +333,7 @@ const calls = {
       `${task.id} is not started. ${start(one)} worked on it before, but GitHub has no branch for it. The work can still be on the computer of ${any}.`,
       `Do not write code for ${task.id} now. Tell the user to ask ${one} to open the Build page and then ${task.id} on it. It shows how to save the work, also without an AI. When the work is on GitHub, call start_task again.`,
       `If the user says to begin again without that work, call start_task with task ${task.id} and begin_again.`,
-      ready.length && `${ready.length === 1 ? "This task" : "These tasks"} of the user can start in the meantime: ${ready.join(", ")}. Ask the user, and then call start_task with the number.`,
+      ready.length && `Other tasks with no blockers in the plan: ${ready.join(", ")}. Ask the user, and then call start_task with the number.`,
       await news(session, team, me),
     ];
     return [
@@ -366,7 +366,7 @@ const calls = {
     const free = team.tasks.filter((other) => other.state === "todo" && other.needs.includes(task.id) && !waitsFor(team, other).length);
     return [
       `${task.id} is done. Tell the user what you checked, and ask them to try it once.`,
-      free.length && `Ready now: ${free.map((other) => `${other.id} (${other.owner})`).join(", ")}.`,
+      free.length && `All required tasks are done for ${free.map((other) => `${other.id} (${other.owner})`).join(", ")}.`,
       task.commit && `The team uses exactly the commit ${task.commit.slice(0, 7)} of ${task.branch}. A later commit on this branch does not reach the next tasks. For a repair, ask the user, and then use change_task: open_again, or add if another task builds on ${task.id} already.`,
       open.length && `These files are not committed, so they are only on this computer: ${some(open)}. Tell the user. The team does not have them.`,
       absent.length && `The plan names these files for ${task.id}, but the branch does not have them: ${some(absent)}. Tell the user. If the team needs them, use change_task: open_again.`,
@@ -396,7 +396,7 @@ const calls = {
     const next = nextTask(team, me);
     if (next?.state === "doing") return [`You work on ${next.id} already, so do not wait.`];
     // The messages come with start_task, so this answer needs no second look at GitHub.
-    if (next) return [`${next.id} is ready. If the user said that you may start it, call start_task with task ${next.id}. If not, ask the user.`];
+    if (next) return [`${next.id} has no task blockers. If the user said that you may start it, call start_task with task ${next.id}. If not, ask the user.`];
     if (!isOpen(team)) return ["The user has no task that waits, so do not wait. Call team_status."];
     return [await news(session, team, me, cancel), "The task of the user still waits. If no message changes that, call wait_for_team again."];
   },

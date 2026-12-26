@@ -68,7 +68,7 @@ export function stateOf({ team, merged, newer = [], inside = [], waits = {}, pus
   if (waits[task.id]?.length) return { kind: "waits", text: `Waits for ${withOwners(team, waits[task.id], task.owner)}` };
   const current = inProgress(team, task.owner);
   if (current) return { kind: "waits", text: `${task.owner} is working on ${current.id}` };
-  return { kind: "ready", text: "Ready to start" };
+  return { kind: "ready", text: "No task blockers" };
 }
 
 export const progress = ({ tasks }) => `${tasks.filter((task) => task.state === "done").length} of ${count(tasks.length, "task")} done`;
@@ -86,7 +86,8 @@ export function nextThing(view, now) {
   if (!team.tasks.length) return { title: "Make the plan together", hint: `${isAlone ? "The others are not here yet. " : ""}When everyone is here, one person gives the plan to their AI.`, act: "plan", button: "Paste your plan" };
   const task = team.tasks.find((item) => item.id === next);
   if (task?.state === "doing") return { title: task.title, hint: `${isLate(task, now) ? "This takes longer than planned. Push what works. Then go on, or ask a teammate for help. " : ""}Done when: ${task.done}`, act: "stopped", button: "My AI stopped" };
-  if (task) return { title: `Next: ${task.title}`, hint: "You can start it now. Copy the words, and paste them into your AI.", act: "next", button: "Copy “Do my next task”" };
+  if (task && view.empty) return { title: `Next: ${task.title}`, hint: "Push the first commit to GitHub. Then check the board again.", act: "check", button: "Check again" };
+  if (task) return { title: `Next: ${task.title}`, hint: "Copy the request and paste it into your AI. Runthrough checks the project before starting.", act: "next", button: "Copy “Do my next task”" };
   if (isAllMerged(team, view.merged)) {
     const demo = { act: "demo", button: "Go to the demo" };
     if (!team.tasks.some(item => item.commit)) return { ...demo, title: "All tasks are done", hint: "No branches to merge. Check the result together, then practise the demo." };
@@ -110,7 +111,7 @@ export function nextThing(view, now) {
   const waiting = mine.find((item) => blockers(item).length && blockers(item).length === waits[item.id].length);
   if (waiting) {
     const first = blockers(waiting), still = first.find((item) => quietFor(item, view.pushed, now));
-    const then = still ? `No new task commit on GitHub for ${duration(quietFor(still, view.pushed, now))}. Ask ${still.owner} if the AI stopped.` : `Then you can start “${waiting.title}”.`;
+    const then = still ? `No new task commit on GitHub for ${duration(quietFor(still, view.pushed, now))}. Ask ${still.owner} if the AI stopped.` : `Then “${waiting.title}” is next.`;
     return { title: `You wait for ${list([...new Set(first.map((item) => item.owner))])}`, hint: `${list(first.map((item) => `“${item.title}”`))} must be done first. ${then}${open.length ? ` Until then, you can merge ${names} in the order on Build.` : ""}${more}`, act: "write", to: (still ?? first[0]).owner, button: `Write to ${(still ?? first[0]).owner}` };
   }
   if (mine.length && open.length) return { title: "Merge what is ready", hint: `${names} ${open.length === 1 ? "has" : "have"} finished work that is not in the main branch. Merge it in the order on Build, then try the project.${more}`, ...(repositoryName(view.repository) && open[0].branch && { act: "merge", button: `Open ${open[0].id} on GitHub` }) };

@@ -974,7 +974,14 @@ test("a free task waits while its owner has another task in progress", () => {
   const ready = plan([task({ owner: "Ana" }), task({ owner: "Ana", files: ["web/"] })]);
   const busy = start(ready, "Ana", "T1", NOW);
   const line = (team, fields = {}) => taskState({ team, ...fields }, findTask(team, "T2"), NOW);
-  assert.equal(line(ready).text, "Ready to start");
+  assert.deepEqual(line(ready), { kind: "ready", text: "No task blockers" });
+  for (const fields of [{ empty: true }, { main: "", merged: undefined }, { main: "main", merged: [] }]) {
+    const next = nextThing({ team: ready, me: "Ana", next: "T1", ...fields }, NOW);
+    assert.equal(next.act, fields.empty ? "check" : "next");
+    assert.equal(next.button, fields.empty ? "Check again" : "Copy “Do my next task”");
+    assert.doesNotMatch(next.hint, /start it now/i);
+    if (fields.empty) assert.match(next.hint, /first commit/);
+  }
   assert.deepEqual(line(busy), { kind: "waits", text: "Ana is working on T1" });
   assert.equal(line(busy, { waits: { T2: ["T1"] } }).text, "Waits for T1");
   assert.equal(line(release(busy, "T1")).kind, "ready");
@@ -1011,7 +1018,7 @@ test("the latest task commit shows on the board, and a quiet task gives other wo
   const next = (pushed, minutes) => nextThing({ team, me: "Ben", waits: { T2: ["T1"] }, pushed }, at(minutes));
   assert.match(next({ T1: at(10) }, 60).hint, /^“Server” must be done first\. No new task commit on GitHub for 50 min\. Ask Ana if the AI stopped\./);
   assert.equal(next({ T1: at(10) }, 60).to, "Ana");
-  assert.match(next({ T1: at(10) }, 30).hint, /Then you can start “Page”\./);
+  assert.match(next({ T1: at(10) }, 30).hint, /Then “Page” is next\./);
 });
 
 test("a failed refresh gives the age of the last successful update", () => {

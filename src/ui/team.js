@@ -143,7 +143,7 @@ const canNotify = () => isLive && "Notification" in window;
 const myTurn = () => view?.team?.tasks.find((task) => task.id === view.next && task.state === "todo");
 const known = () => ({ next: myTurn()?.id ?? "", news: view?.me ? unseen().length : 0 });
 
-/** Only two things are worth a notification: this person can start a task, or somebody wrote. */
+/** Only two things are worth a notification: a task is next for this person, or somebody wrote. */
 function tellAway() {
   const before = away, task = myTurn();
   away = known();
@@ -676,7 +676,7 @@ function drawNow() {
   const { title, hint = "", act = "", button = "", to = "" } = whatNext();
   const task = !problem && !savedSinceCheck && view?.team?.tasks.find(({ id }) => id === view.next);
   $("team-context").textContent = !isLive ? `Example · ${view.me}’s view`
-    : task ? `${view.me} · ${task.id} · ${task.state === "doing" ? "In progress" : "Ready to start"}`
+    : task ? `${view.me} · ${task.id} · ${task.state === "doing" ? "In progress" : "Next task"}`
     : view?.me || "";
   $("top").classList.toggle("team-stale", Boolean(problem || savedSinceCheck));
   if ($("team-act").dataset.act !== act) $("team-copied").textContent = "";
@@ -1013,8 +1013,12 @@ function drawTaskDialog() {
     doing: task?.owner === view.me ? "" : "If the work stopped, for example because an AI has no usage left, give it to another person or put it back. The branch does not change.",
     done: "Open it again when its check failed.",
   }[state];
-  const hint = visit.changed ? "Check the changes below before you decide." : canChange ? why : "";
-  setText("task-about", task ? `${task.owner || "Unassigned"}. ${stateOf(view, task, Date.now()).text}. ${hint}`.trim() : "");
+  const stale = problem || savedSinceCheck;
+  const hint = stale ? "This task may have changed. Check the board again before you decide."
+    : visit.changed ? "Check the changes below before you decide." : canChange ? why : "";
+  const owner = task?.owner || "Unassigned";
+  const label = stale ? `Owner at the last check · ${owner}` : owner;
+  setText("task-about", task ? `${label}. ${stateOf(view, task, Date.now()).text}. ${hint}`.trim() : "");
   $("task-change").hidden = !isLive || (!canChange && !visit.changed);
   const folded = state === "doing" && task.owner === view.me && !visit.changed;
   $("task-change-title").hidden = !folded;

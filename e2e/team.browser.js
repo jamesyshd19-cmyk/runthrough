@@ -421,7 +421,7 @@ ${plan}
   await p.click('.views a[href="#build"]');
   await p.wait("#team-build");
   await see(p, "#messages", /I can bring a sensor\./); // The plan keeps the messages.
-  assert.match(await task(p, "T1"), /Ready to start/);
+  assert.match(await task(p, "T1"), /No task blockers/);
   await p.click("#open-T1"); // The lane has the title and the state. The rest is one step away.
   assert.match(await p.text("#task-facts"), /^Done when\s*A value prints\.\s*Files\s*sensor\/$/);
   await p.key("Escape");
@@ -742,7 +742,7 @@ scenario("a saved message with a failed refresh keeps the board and checks again
   await see(p, "#say-status", /^Sent/);
   await see(p, "#team-problem", /saved.*GitHub did not answer/i);
   await see(p, "#team-checked", /^Refresh failed · Last update \d+ s ago/);
-  assert.doesNotMatch(await p.text("#team-context"), /In progress|Ready to start/);
+  assert.doesNotMatch(await p.text("#team-context"), /In progress|Next task|Ready to start/);
   assert.ok(stale.state.gets > before && stale.state.isNow);
   assert.equal(await p.value("#say-text"), "");
   assert.equal(await p.visible("#say-problem"), false);
@@ -1992,10 +1992,28 @@ scenario("a team of one and a repository without files hear it early, and a late
   assert.match(await p.text("#team-copied"), /^Copied/);
   assert.equal(await p.evaluate('document.querySelector("#copy-plan").disabled'), false);
 
-  single.state.empty = false;
   single.state.team = setPlan(single.state.team, { goal: "Water the plant", tasks: ["a", "b"].map(file => ({ title: file, files: [file + "/"], done: "It runs." })) });
   await p.click("#team-check");
   await see(p, "#team-alone", /every task is yours.*new division/);
+  assert.equal(await p.visible("#team-empty"), true);
+  await see(p, "#team-context", /T1 · Next task/);
+  await see(p, "#team-hint", /first commit/);
+  await see(p, "#team-act", /Check again/);
+  await p.click(/^Build$/);
+  single.state.problem = "GitHub does not answer.";
+  await p.click("#team-act");
+  await see(p, "#team-problem", /last check failed/);
+  await see(p, "#team-act", /Check again/);
+  assert.doesNotMatch(await p.text("#team-context"), /Next task|Ready to start/);
+  assert.match(await task(p, "T1"), /No task blockers/);
+  await p.click("#open-T1");
+  await see(p, "#task-about", /last check.*No task blockers.*Check the board again/);
+  assert.doesNotMatch(await p.text("#task-about"), /Nobody works on it now/);
+  await p.key("Escape");
+  single.state.problem = "";
+  single.state.empty = false;
+  await p.click("#team-check");
+  await see(p, "#team-act", /Do my next task/);
   assert.equal(await p.visible("#team-empty"), false);
 
   single.state.team = join(start(single.state.team, "Ana", "T1", Date.now()), { name: "Ben", agent: "Codex" });
@@ -2926,7 +2944,7 @@ scenario("a person who leaves gives all open tasks in one step, and a person who
   await p.wait("#team-build");
   assert.deepEqual([await p.value("#say-text"), await p.value("#say-to")], ["Are you there?", "Ana"]);
   await p.fill("#say-text", "");
-  assert.match(await p.text("#team-hint"), / must be done first\. Then you can start “Slides”\. Nobody works on “[^”]+” now\. Ana can open it here and give it to you\.$/);
+  assert.match(await p.text("#team-hint"), / must be done first\. Then “Slides” is next\. Nobody works on “[^”]+” now\. Ana can open it here and give it to you\.$/);
 
   // One task alone would cross with the other one, and the window says what to do.
   await p.click("#open-T3");

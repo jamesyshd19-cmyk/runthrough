@@ -120,7 +120,7 @@ test("the tool to wait gives tiny answers, and says when to stop", async () => {
     WAIT.limit = 20_000;
   }
   await ana.finishTask({ task: "T1", note: "Ready", checked: "It runs", withoutCode: true });
-  assert.equal(await wait(), "T2 is ready. If the user said that you may start it, call start_task with task T2. If not, ask the user.");
+  assert.equal(await wait(), "T2 has no task blockers. If the user said that you may start it, call start_task with task T2. If not, ask the user.");
   assert.match((await callTeamTool("start_task")).content[0].text, /> T1 is done\. Ready/); // The message was not lost.
   assert.equal(await wait(), "You work on T2 already, so do not wait.");
   await ben.finishTask({ task: "T2", note: "", withoutCode: true });
