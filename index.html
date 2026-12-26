@@ -180,10 +180,11 @@
                 <summary id="due-title">Set a deadline</summary>
                 <div class="due-row">
                   <label for="team-due">Project deadline in your local time</label>
-                  <input type="datetime-local" id="team-due" aria-describedby="due-current due-problem" required>
+                  <input type="datetime-local" id="team-due" aria-describedby="due-zone due-current due-problem" required>
                   <button type="submit" class="primary">Save</button>
                   <button type="button" id="due-remove">No deadline</button>
                 </div>
+                <p id="due-zone" class="hint" role="status"></p>
                 <p id="due-problem" class="form-problem" role="alert" hidden></p>
                 <div id="due-conflict" class="due-row" hidden>
                   <p id="due-current" role="status"></p>

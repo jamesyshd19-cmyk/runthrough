@@ -1300,10 +1300,36 @@ scenario("a deadline draft survives a competing edit and a reload until the pers
   await p.wait("#due-reload");
   await p.click("#due-reload");
   assert.equal(await p.evaluate("document.activeElement.id"), "team-due");
-  assert.equal(await p.evaluate('new Date(document.querySelector("#team-due").value).getTime()'), Math.floor(other / 60_000) * 60_000);
+  const local = await p.evaluate(`new Date(${other} - new Date(${other}).getTimezoneOffset() * 60_000).toISOString().slice(0, 16)`);
+  assert.equal(await p.value("#team-due"), local);
   assert.equal(await p.visible("#due-conflict"), false);
   assert.equal(state.posts.length, 2);
 }, timeEdit.serve);
+
+const repeatedHour = teamServer({ team: timed.state.team, me: "Maya" });
+scenario("keeping a deadline during a repeated hour preserves the exact time the person reviewed", async open => {
+  const p = controls(await open(undefined, "about:blank"));
+  await p.send("Emulation.setTimezoneOverride", { timezoneId: "America/Toronto" });
+  // Two different instants both look like 01:30 on this date.
+  const first = Date.parse("2026-11-01T01:30:00-04:00"), second = first + 3_600_000;
+  const { state } = repeatedHour;
+  state.team = { ...state.team, dueAt: second };
+  await p.go(p.url + "#plan");
+  await p.click("#due-title");
+  assert.equal(await p.value("#team-due"), "2026-11-01T01:30");
+  state.team = { ...state.team, dueAt: first };
+  await p.evaluate('document.querySelector("#team-check").click()');
+  await p.wait("#due-keep");
+  await p.click("#due-keep");
+  await p.go(p.url + "?kept#plan");
+  await p.wait("#due-title");
+  assert.equal(await p.visible("#team-due"), true);
+  await see(p, "#due-zone", /Your time is .*The team has/);
+  await p.click("#due-form button[type=submit]");
+  // This fixed date can be in the past. Check the request, independently of whether the server accepts it.
+  await until(() => state.posts.length === 1, "The page ignored the chosen time");
+  assert.deepEqual(state.posts[0].body, { do: "due", at: second, seenDue: first });
+}, repeatedHour.serve);
 
 const slowDue = teamServer({ team: timed.state.team, me: "Maya" });
 scenario("a slow deadline save leaves a newer draft in place and keeps focus where the person put it", async open => {

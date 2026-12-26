@@ -546,15 +546,20 @@ function drawChecked() {
 let dueEditor;
 const dueValue = at => at ? toLocalInput(new Date(at).toISOString()) : "";
 const dueKey = () => draftKey("due:" + view.me);
+const validTime = at => Number.isSafeInteger(at) && at >= 0 && Number.isFinite(+new Date(at));
+const dueTime = at => new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "long" });
+// The local clock can show 01:30 twice. Keep the original instant until the field changes.
+const chosenTime = value => value === dueValue(dueEditor.original) ? dueEditor.original : Date.parse(value);
 
 function keepDue() {
   const value = $("team-due").value;
-  const changed = $("due-fold").open && value && value !== dueValue(dueEditor.seen);
-  writeText(tabStorage, dueKey(), changed ? JSON.stringify({ seen: dueEditor.seen, value }) : "");
+  const { seen, original } = dueEditor;
+  const changed = $("due-fold").open && value && chosenTime(value) !== seen;
+  writeText(tabStorage, dueKey(), changed ? JSON.stringify({ seen, original, value }) : "");
 }
 
 function readDueEditor(at) {
-  dueEditor = { me: view.me, seen: at };
+  dueEditor = { me: view.me, seen: at, original: at };
   $("due-problem").hidden = true;
   $("due-problem").textContent = "";
   $("team-due").value = dueValue(at);
@@ -565,10 +570,11 @@ function restoreDue(at) {
   $("due-fold").open = false;
   let draft;
   try { draft = JSON.parse(readText(tabStorage, dueKey())); } catch { return; }
-  if (!Number.isSafeInteger(draft?.seen) || draft.seen < 0 || !Number.isFinite(+new Date(draft.seen)) || typeof draft.value !== "string") return;
+  if (!validTime(draft?.seen) || !validTime(draft.original) || typeof draft.value !== "string") return;
   $("team-due").value = draft.value;
-  if (!$("team-due").value) return;
+  if (!$("team-due").value) return readDueEditor(at);
   dueEditor.seen = draft.seen;
+  dueEditor.original = draft.original;
   $("due-fold").open = true;
 }
 
@@ -584,7 +590,10 @@ function drawDue() {
   if (dueEditor?.me !== view.me) restoreDue(dueAt);
   if (!$("due-fold").open && dueEditor.seen !== dueAt) readDueEditor(dueAt);
   $("due-remove").hidden = !dueEditor.seen;
-  const conflict = dueEditor.seen !== dueAt && !savedSinceCheck ? dueAt : null;
+  const conflict = dueEditor.seen !== dueAt && !savedSinceCheck && !dueEditor.waiting ? dueAt : null;
+  const value = $("team-due").value;
+  const sameMinute = $("due-fold").open && value && value === dueValue(dueAt) && chosenTime(value) !== dueAt;
+  setText("due-zone", sameMinute ? "Your time is " + dueTime(chosenTime(value)) + ". The team has " + dueTime(dueAt) + "." : "");
   if (dueEditor.shown === conflict) return;
   dueEditor.shown = conflict;
   $("due-conflict").hidden = conflict === null;
@@ -592,14 +601,17 @@ function drawDue() {
     $("due-current").textContent = "";
     return;
   }
-  const time = dueAt ? "The team deadline is now " + new Date(dueAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "long" }) + "." : "The team now has no deadline.";
-  $("due-current").textContent = time + " Your edit is still here. Choose a time to review.";
+  const time = dueAt ? "The team deadline is now " + dueTime(dueAt) + "." : "The team now has no deadline.";
+  $("due-current").textContent = time + " Choose which time to review.";
 }
 
 function chooseDue(keep) {
-  const draft = $("team-due").value;
+  const draft = $("team-due").value, original = dueEditor.original;
   readDueEditor(view.team.dueAt);
-  if (keep) $("team-due").value = draft;
+  if (keep) {
+    dueEditor.original = original;
+    $("team-due").value = draft;
+  }
   keepDue();
   drawDue();
   $("team-due").focus();
@@ -614,8 +626,11 @@ function closeDue() {
 
 async function saveDue(at) {
   const editor = dueEditor, value = $("team-due").value;
+  if (editor.waiting) return;
+  editor.waiting = true;
   const answer = await send($("due-form"), "due-problem", { do: "due", at, seenDue: editor.seen });
-  if (!answer.ok || editor !== dueEditor || !$("due-fold").open) return;
+  editor.waiting = false;
+  if (!answer.ok || editor !== dueEditor || !$("due-fold").open) return drawDue();
   if ($("team-due").value === value) return closeDue();
   // Another time was typed while we waited. Its starting point is our successful save.
   editor.seen = at;
@@ -1090,13 +1105,14 @@ function connectForms() {
     $("due-problem").hidden = true;
     $("due-problem").textContent = "";
     keepDue();
+    drawDue();
   });
   $("due-reload").addEventListener("click", () => chooseDue(false));
   $("due-keep").addEventListener("click", () => chooseDue(true));
   $("due-form").addEventListener("submit", (event) => {
     event.preventDefault();
-    const { value } = $("team-due"), at = new Date(value);
-    if (value === dueValue(dueEditor.seen)) { // When clocks go back, this time can occur twice.
+    const { value } = $("team-due"), at = new Date(chosenTime(value));
+    if (+at === dueEditor.seen) {
       if (dueEditor.seen === view.team.dueAt) closeDue();
       else showRefusal("due-problem", { do: "due" }, "The deadline changed. Check the current deadline before you save.");
       return;
