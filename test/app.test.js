@@ -377,6 +377,17 @@ describe("the real launcher of this system", { concurrency: 1 }, () => {
     assert.equal((await run(cli, ["--remove"])).status, 0);
   });
 
+  test("the server of the app from before gets a moment to stop", async (t) => {
+    // It still answers, and stops a moment later.
+    const old = createServer((request, response) => { response.end(JSON.stringify({ project: projectKey(project) })); setTimeout(() => { old.close(); old.closeAllConnections(); }, 300); });
+    t.after(() => { old.close(); old.closeAllConnections(); });
+    assert.ok(await listen(old, first));
+    const { status, stdout } = await run(cli, [basename(project)], top);
+    assert.deepEqual([status, old.listening], [0, false]);
+    assert.doesNotMatch(stdout, /still open in a terminal/);
+    assert.equal((await run(cli, ["--remove"])).status, 0);
+  });
+
   test("a folder without Git gets no app, and the person hears what to do first", async () => {
     const plain = join(top, "no project");
     mkdirSync(plain);
