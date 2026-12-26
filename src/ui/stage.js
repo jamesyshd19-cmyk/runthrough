@@ -114,7 +114,8 @@ function watchFirstSave(last, scope) {
 }
 
 function rememberFirstSave() {
-  if (withoutRecovery) return;
+  // Even while a different run has recovery turned off, a deletion still belongs to
+  // the original plan. Only update its matching flag, never the saved rehearsal.
   if (changedWhileUnreadable?.size) {
     const last = loadRunInProgress(tabStorage, Date.now(), project, UNREAD_RUN);
     if (last === UNREAD_RUN) return;
@@ -150,7 +151,7 @@ async function askAboutRun({ showOlder = false, beforeStart = false } = {}) {
     if (!beforeStart) return false;
     withoutRecovery = await ask({
       title: "Practise without recovery?",
-      text: "This tab cannot check for a paused run. It will leave any saved run alone. If you reload or close the page, you cannot resume the new run.",
+      text: "This tab cannot check for a paused run. The new run will not replace it. If you reload or close the page, you cannot resume the new run.",
       yes: "Practise without recovery",
       no: "Go back",
     }) === true;
@@ -495,6 +496,7 @@ export function connectStage({ onEnd }) {
   $("start-run").addEventListener("click", openStartForm);
   $("start-dialog").addEventListener("close", () => {
     if ($("start-dialog").returnValue === "start") startRun();
+    else withoutRecovery = false;
   });
   $("finish-dialog").addEventListener("close", finishFormClosed);
   document.querySelectorAll('[name="outcome"]').forEach((option) => {

@@ -244,7 +244,7 @@ A run in progress survives a reload. It uses `sessionStorage` (`tabStorage` belo
 
 The value is `{ planId, plan, hadCopy, unsaved, runId, presenter, outcome, note, session, savedAt }`. If `hadCopy` is true and another tab deletes the plan, continuing or stopping the run leaves it off the list. An edit or saving the run brings it back. If an older run has no `hadCopy` flag and the plan is missing, the same rule applies.
 
-If the first save failed, the page tries again when you continue. While the question is open, the tab can see another tab save or delete that plan. It then sets `hadCopy` for this run so the retry leaves the deletion alone. It cannot see changes made while the page was closed.
+If the first save failed, the page tries again when you continue. An open page can see a save or deletion in this tab or another tab, even after you dismiss the question. It sets `hadCopy` on the matching paused run so a retry respects the deletion. This flag can change while you practise a different demo without recovery. The new run cannot replace the paused rehearsal. The page cannot see changes made while it was closed or remember them through a reload if the browser blocks every write.
 
 `unsaved` is true if the last save failed. It can be true even when the browser has an earlier copy. Older runs lack this flag. The app then checks the saved copy before it asks whether to continue. If newer text would replace an unsaved edit, stopping or saving the run keeps the practised version in a separate plan. The newer plan stays as it was.
 

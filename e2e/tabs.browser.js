@@ -607,20 +607,32 @@ async function importAndDelete(page, path, plan) {
   await page.upload(path);
   assert.equal((await stored(page, plan.id)).steps[0].title, "Keep this on screen");
   await page.click("#plans");
-  await page.click(/^Delete: /);
+  await page.click(/^Delete: Untitled plan$/);
   assert.equal(await stored(page, plan.id), null);
 }
 
-scenario("Continue respects a file imported and deleted in the same tab after Escape", async open => {
-  const { a, path, plan } = await interruptFirstSave(open);
-  await a.go();
-  await a.wait(/^Continue the run$/);
-  await a.key("Escape");
-  await until(async () => !await a.visible("#ask-dialog"), "Escape did not close the recovery question");
-  await importAndDelete(a, path, plan);
-  await a.go();
-  await continueWithoutRestoring(a, plan);
-});
+for (const cancel of [false, true]) {
+  scenario("Continue respects a file imported and deleted in the same tab after " + (cancel ? "cancelling Start" : "Escape"), async open => {
+    const { a, path, plan } = await interruptFirstSave(open);
+    await a.go();
+    await a.wait(/^Continue the run$/);
+    await a.key("Escape");
+    await until(async () => !await a.visible("#ask-dialog"), "Escape did not close the recovery question");
+    if (cancel) {
+      await a.fill("#name", "Another plan");
+      await a.fill('[id^="title-"]', "A different demo");
+      const restore = await blockReads(a, "run");
+      await a.click("#start-run");
+      await a.click(/^Practise without recovery$/);
+      await a.wait("#presenter");
+      await a.key("Escape");
+      await restore();
+    }
+    await importAndDelete(a, path, plan);
+    await a.go();
+    await continueWithoutRestoring(a, plan);
+  });
+}
 
 scenario("Continue respects a file imported and deleted in another tab after a blocked startup read", async open => {
   const { a, path, plan } = await interruptFirstSave(open);
@@ -647,6 +659,30 @@ scenario("Continue respects a file imported and deleted in another tab after a b
   await a.send("Page.bringToFront");
   await until(() => a.evaluate("window.sawDeletion"), "The original tab did not receive the deletion");
   await a.go();
+  await continueWithoutRestoring(a, plan);
+});
+
+scenario("a run without recovery cannot undo a deletion or replace the paused rehearsal", async open => {
+  const { a, path, plan } = await interruptFirstSave(open);
+  await a.go();
+  await a.wait(/^Continue the run$/);
+  await a.key("Escape");
+  await a.fill("#name", "Another plan");
+  await a.fill('[id^="title-"]', "A different demo");
+  const paused = () => a.evaluate('JSON.parse(Object.entries(sessionStorage).find(([key]) => key.startsWith("runthrough:run:"))[1])');
+  const original = await paused();
+  const restore = await blockReads(a, "run");
+  await a.click("#start-run");
+  await a.click(/^Practise without recovery$/);
+  await a.wait("#presenter");
+  await a.key("Enter");
+  await a.wait(/^Pause$/);
+  await restore();
+  await importAndDelete(controls(await open()), path, plan);
+  await a.send("Page.bringToFront");
+  await a.go();
+  await a.wait(/^Continue the run$/);
+  assert.deepEqual(await paused(), { ...original, hadCopy: true });
   await continueWithoutRestoring(a, plan);
 });
 
