@@ -370,7 +370,7 @@ test("the page on this computer reads the team, and other websites cannot", asyn
   const { "X-Runthrough-Project": key, ...old } = own; // A window from before this rule does not say its project.
   assert.equal((await post({ do: "say", text: "Hi" }, old)).status, 409);
   assert.match((await (await post({ do: "plan", tasks: [] })).json()).problem, /Ask your AI/);
-  assert.equal((await (await post({ do: "say", text: "Hi from the page" })).json()).team.messages.at(-1).text, "Hi from the page");
+  assert.equal((await (await post({ do: "say", reviewedBy: board.me, to: "", text: "Hi from the page" })).json()).team.messages.at(-1).text, "Hi from the page");
   assert.equal((await (await post(null)).json()).ok, false);
 
   // A foreign name that points to this computer (DNS rebinding) gets nothing.

@@ -231,7 +231,7 @@
         <section id="team-messages" class="for-team" aria-labelledby="messages-heading" hidden>
           <h2 id="messages-heading" tabindex="-1">Messages</h2>
           <div class="talk">
-            <form id="say-form" class="say" hidden>
+            <form id="say-form" class="say" autocomplete="off" hidden>
               <label class="visually-hidden" for="say-to">To</label>
               <select id="say-to"></select>
               <label class="visually-hidden" for="say-text">Message</label>
@@ -239,6 +239,8 @@
               <button type="submit">Send</button>
               <p id="say-problem" class="form-problem" role="alert" hidden></p>
               <p id="say-status" class="hint" role="status"></p>
+              <p id="say-storage" class="form-problem" role="status" hidden></p>
+              <p id="say-pending" class="hint" hidden><span id="say-waiting"></span> <button type="button" id="say-dismiss" class="link">Dismiss warning</button></p>
             </form>
             <div>
               <p id="no-messages" class="hint">No messages yet. The AIs write here when one needs something from another.</p>

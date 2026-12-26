@@ -52,7 +52,7 @@ function teamServer({ team = null, me = "", merged = [], pushed, empty = false, 
         await state.hold;
         try {
           if (state.problem) throw Error(state.problem);
-          checkTaskChoice(state.team, state.me, body);
+          if (!["say", "due"].includes(body.do)) checkTaskChoice(state.team, state.me, body);
           actions[body.do](body);
         } catch (error) {
           return send("application/json", JSON.stringify({ ok: false, problem: error.message, code: error.code }));
@@ -627,7 +627,7 @@ scenario("text of the team stays text, a message arrives, and a typed one is not
   await p.click(/^Send$/);
   await see(p, "#say-status", /Sent/);
   assert.equal(await p.value("#say-text"), "");
-  assert.deepEqual(hostile.state.posts.at(-1).body, { do: "say", to: markup, text: markup });
+  assert.deepEqual(hostile.state.posts.at(-1).body, { do: "say", reviewedBy: "Ana", to: markup, text: markup });
   assert.equal(await text(p, ".message-words"), markup);
   await p.fill("#say-text", "How far is t2? T1 is ready."); // The first name of a task in the text is enough.
   await p.click(/^Send$/);
@@ -640,7 +640,7 @@ scenario("text of the team stays text, a message arrives, and a typed one is not
   await p.click(/^Send$/);
   await see(p, "#say-status", /Each AI sees this decision/);
   assert.doesNotMatch(await p.text("#say-status"), /draft/);
-  assert.deepEqual(hostile.state.posts.at(-1).body, { do: "say", text: "Prices are in cents.", decision: true });
+  assert.deepEqual(hostile.state.posts.at(-1).body, { do: "say", reviewedBy: "Ana", text: "Prices are in cents.", decision: true });
   assert.equal(await text(p, "#messages .decision"), "Decision");
   assert.equal(await p.value("#say-to"), "");
 
@@ -678,7 +678,7 @@ scenario("text of the team stays text, a message arrives, and a typed one is not
   await see(p, "#say-status", /Each AI sees this decision/);
   await p.click(/^Send$/);
   await until(() => hostile.state.posts.length > sent + 3, "The page did not send the second decision");
-  assert.deepEqual(hostile.state.posts.slice(-2).map(({ body }) => body), ["Prices are in euros.", "The colour is blue."].map((text) => ({ do: "say", text, decision: true })));
+  assert.deepEqual(hostile.state.posts.slice(-2).map(({ body }) => body), ["Prices are in euros.", "The colour is blue."].map((text) => ({ do: "say", reviewedBy: "Ana", text, decision: true })));
   await until(async () => await p.value("#say-text") === "", "The words stayed");
   await p.fill("#say-text", "");
   await p.evaluate('document.querySelector("#say-to").selectedIndex = 0');
@@ -788,6 +788,144 @@ scenario("each click has its own number and one form cannot send twice at the sa
   assert.notEqual(sending.state.ids[0], sending.state.ids[1]);
 }, sending.serve);
 
+for (const kind of ["say", "due"]) {
+  const resend = teamServer({ team: exampleTeam(Date.now()), me: "Ana" });
+  scenario(`a check changes the writer while the ${kind} resend question is open`, async open => {
+    const p = controls(await open(() => {
+      const real = window.fetch;
+      window.writes = 0;
+      window.fetch = (path, options) => {
+        if (options?.method === "POST" && ++window.writes === 1) {
+          return Promise.resolve(Response.json({ ok: false, code: "MAYBE_SAVED", problem: "The connection stopped." }));
+        }
+        return real(path, options);
+      };
+    }, "about:blank"));
+    await p.go(p.url);
+    await p.wait("#say-text");
+    const submit = kind === "say" ? /^Send$/ : "#due-form button[type=submit]";
+    if (kind === "say") {
+      await p.fill("#say-to", "Ben");
+      await p.fill("#say-text", "Can you check the sensor?");
+    } else {
+      await p.click('.views a[href="#plan"]');
+      await p.click("#due-title");
+      await p.fill("#team-due", new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 11) + "12:00");
+    }
+    await p.click(submit);
+    await p.wait(`#${kind}-problem`);
+    await p.click(submit);
+    await p.wait("#ask-dialog");
+    // The dialog makes Check now inert. A background check can still change the writer.
+    await p.evaluate('document.querySelector("#ask-dialog").addEventListener("close", () => { window.answered = true; }, { once: true })');
+    resend.state.me = "Chloe";
+    await p.evaluate('window.dispatchEvent(new Event("online"))');
+    await see(p, "#team-context", /^Chloe/);
+    await p.evaluate('document.querySelector("#ask-dialog[open] #ask-other")?.click()');
+    // ask() resolves on the close event, after the button click.
+    await until(() => p.evaluate('window.answered || document.querySelector("#ask-other").disabled'), "Resend stayed available");
+    assert.equal(await p.evaluate("window.writes"), 1, "The new writer sent the old change");
+    assert.equal(resend.state.posts.length, 0);
+  }, resend.serve);
+}
+
+const renamedReader = teamServer({ team: join(exampleTeam(Date.now()), { name: "Lou" }), me: "Ana" });
+scenario("a different spelling of a former teammate's name needs a new choice", async open => {
+  const p = controls(await open(undefined, "about:blank"));
+  await p.go(p.url);
+  await p.fill("#say-to", "Lou");
+  await p.fill("#say-text", "Can you check the page?");
+  const draft = async () => [await p.value("#say-to"), await p.value("#say-text")];
+  const { state } = renamedReader;
+  state.team = leave(state.team, "Lou");
+  await p.click("#team-check");
+  await until(async () => !(await people(p)).includes("Lou"), "Lou stayed on the board");
+  assert.equal(await p.value("#say-to"), "Lou");
+  state.team = join(state.team, { name: "LOU" });
+  await p.click("#team-check");
+  await until(async () => (await people(p)).includes("LOU"), "LOU did not join");
+  assert.deepEqual(await draft(), ["Lou", "Can you check the page?"]);
+  await p.click(/^Send$/);
+  await see(p, "#say-problem", /Lou is not in the team/);
+  assert.equal(state.posts.length, 0);
+  assert.deepEqual(await draft(), ["Lou", "Can you check the page?"]);
+  await p.fill("#say-to", "LOU");
+  await p.click(/^Send$/);
+  await until(async () => await p.value("#say-text") === "", "The new choice did not send");
+  assert.deepEqual(state.posts.map(({ body }) => body.to), ["LOU"]);
+}, renamedReader.serve);
+
+const writingToChloe = teamServer({ team: exampleTeam(Date.now()), me: "Ben" });
+scenario("Write to Ana keeps a draft addressed to Chloe", async open => {
+  const p = controls(await open(undefined, "about:blank"));
+  await p.go(p.url);
+  await p.fill("#say-to", "Chloe");
+  await p.fill("#say-text", "How does the page look?");
+  await p.click(/^Write to Ana$/);
+  const draft = async () => [await p.value("#say-to"), await p.value("#say-text")];
+  assert.deepEqual(await draft(), ["Chloe", "How does the page look?"]);
+  await p.go(p.url + "?draft");
+  await p.wait("#say-text");
+  assert.deepEqual(await draft(), ["Chloe", "How does the page look?"]);
+  assert.equal(writingToChloe.state.posts.length, 0);
+}, writingToChloe.serve);
+
+const missingRecipient = teamServer({ team: exampleTeam(Date.now()), me: "Ana" });
+scenario("a saved message without a recipient requires a choice after reload", async open => {
+  const p = controls(await open(undefined, "about:blank"));
+  await p.go(p.url);
+  await p.wait("#say-text");
+  await p.evaluate('sessionStorage.setItem("runthrough:draft:on:message:Ana", JSON.stringify({ text: "For Ben only." }))');
+  await p.go(p.url + "?reload");
+  await p.wait("#say-text");
+  assert.equal(await p.value("#say-text"), "For Ben only.");
+  assert.equal(await p.value("#say-to"), "-choose");
+  await p.click(/^Send$/);
+  await see(p, "#say-problem", /Choose who should get this message/i);
+  assert.equal(missingRecipient.state.posts.length, 0);
+}, missingRecipient.serve);
+
+const unreadMessage = teamServer({ team: exampleTeam(Date.now()), me: "Ana" });
+scenario("a failed message read protects the saved record when the next write would work", async open => {
+  const p = controls(await open(() => {
+    if (location.search !== "?failure") return;
+    const read = Storage.prototype.getItem;
+    Storage.prototype.getItem = function (name) {
+      if (name !== "runthrough:draft:on:message:Ana") return read.call(this, name);
+      Storage.prototype.getItem = read;
+      throw Error("Temporary read failure");
+    };
+  }, "about:blank"));
+  await p.go(p.url);
+  await p.fill("#say-to", "Ben");
+  await p.fill("#say-text", "Keep the original.");
+  const raw = await p.evaluate('sessionStorage.getItem("runthrough:draft:on:message:Ana")');
+  assert.equal(JSON.parse(raw).text, "Keep the original.");
+  await p.go(p.url + "?failure");
+  await see(p, "#say-storage", /could not read.*before.*reload/i);
+  assert.equal(await p.value("#say-text"), "");
+  await p.fill("#say-text", "New words.");
+  assert.equal(await p.evaluate('sessionStorage.getItem("runthrough:draft:on:message:Ana")'), raw);
+}, unreadMessage.serve);
+
+const switchedWriter = teamServer({ team: exampleTeam(Date.now()), me: "Ana" });
+scenario("a check changes the writer without giving the new writer the old message", async open => {
+  const p = controls(await open(undefined, "about:blank"));
+  await p.go(p.url);
+  await p.fill("#say-to", "Ben");
+  await p.fill("#say-text", "Can you test the sensor?");
+  const draft = async () => [await p.value("#say-text"), await p.value("#say-to")];
+  switchedWriter.state.me = "Chloe";
+  await p.click("#team-check");
+  await see(p, "#team-context", /^Chloe/);
+  assert.deepEqual(await draft(), ["", ""]);
+  switchedWriter.state.me = "Ana";
+  await p.click("#team-check");
+  await see(p, "#team-context", /^Ana/);
+  assert.deepEqual(await draft(), ["Can you test the sensor?", "Ben"]);
+  assert.equal(switchedWriter.state.posts.length, 0);
+}, switchedWriter.serve);
+
 const lost = teamServer({ team: exampleTeam(Date.now()), me: "Ana" });
 scenario("a lost answer triggers only a read, and only a matching receipt clears an unchanged draft", async open => {
   const p = controls(await open());
@@ -821,6 +959,209 @@ scenario("a lost answer triggers only a read, and only a matching receipt clears
   assert.equal(await p.visible("#say-problem"), false);
   assert.equal(lost.state.posts.length, 1);
 }, lost.serve);
+
+async function loseReplies(p, state, words) {
+  state.afterSave = () => null;
+  for (const message of words) {
+    await p.fill("#say-text", message);
+    await p.click(/^Send$/);
+    await p.wait("#say-problem");
+    await see(p, "#team-checked", /^Checked/); // The automatic read finished without a receipt.
+  }
+  assert.equal(new Set(state.ids).size, words.length);
+}
+
+async function confirmSend(p, state, id) {
+  state.confirmed = id;
+  // The page checks one number per read. The other number can come up first.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await p.click("#team-check");
+    await see(p, "#team-checked", /^Checked/);
+    if (state.checkId === id) return;
+  }
+  assert.fail("The page did not check the pending send");
+}
+
+for (const first of ["older", "newer"]) {
+  const receipts = teamServer({ team: exampleTeam(Date.now()), me: "Ana" });
+  scenario(`two pending sends survive reload and settle with the ${first} receipt first`, async open => {
+    const p = controls(await open(undefined, "about:blank"));
+    const { state } = receipts;
+    await p.go(p.url);
+    await loseReplies(p, state, ["Bring the sensor.", "Bring the case."]);
+    const [older, newer] = state.ids;
+    await p.go(p.url + "?reload");
+    await p.wait("#say-pending");
+    await see(p, "#say-waiting", /Two messages/);
+    await see(p, "#team-checked", /^Checked/);
+    await confirmSend(p, state, first === "older" ? older : newer);
+    assert.match(await p.text("#say-waiting"), /One message/);
+    assert.equal(await p.value("#say-text"), first === "older" ? "Bring the case." : "");
+    if (first === "older") {
+      const status = await p.text("#say-status");
+      assert.match(status, /(?:this|current) draft[^.]*unconfirmed/i);
+      assert.doesNotMatch(status, /has not been sent|earlier (?:message|send)[^.]*unconfirmed/i);
+    }
+    await confirmSend(p, state, first === "older" ? newer : older);
+    assert.equal(await p.value("#say-text"), "");
+    assert.equal(await p.visible("#say-pending"), false);
+    assert.equal(await p.visible("#say-problem"), false);
+    assert.equal(state.posts.length, 2);
+  }, receipts.serve);
+}
+
+const overflow = teamServer({ team: exampleTeam(Date.now()), me: "Ana" });
+scenario("a third pending send leaves a warning until dismissal even after both receipts arrive", async open => {
+  const p = controls(await open(undefined, "about:blank"));
+  const { state } = overflow;
+  await p.go(p.url);
+  await loseReplies(p, state, ["One sensor.", "Two sensors.", "Three sensors."]);
+  const [, second, third] = state.ids;
+  await confirmSend(p, state, third);
+  assert.equal(await p.value("#say-text"), "");
+  await confirmSend(p, state, second);
+  await see(p, "#say-status", /Sent the earlier message/);
+  assert.match(await p.text("#say-waiting"), /earlier sends.*unconfirmed/);
+  await p.fill("#say-text", "Keep this draft.");
+  await p.go(p.url + "?warning");
+  await p.click("#say-dismiss");
+  assert.equal(await p.visible("#say-pending"), false);
+  await p.go(p.url + "?dismissed");
+  await p.wait("#say-text");
+  assert.equal(await p.value("#say-text"), "Keep this draft.");
+  assert.equal(await p.visible("#say-pending"), false);
+  assert.equal(state.posts.length, 3);
+}, overflow.serve);
+
+// Hold only the message response. Other forms can still save and return a newer board.
+function delayMessageReply() {
+  const real = window.fetch;
+  window.fetch = async (path, options) => {
+    const response = await real(path, options);
+    if (options?.method === "POST" && JSON.parse(options.body).do === "say") {
+      await new Promise(resolve => { window.releaseMessage = resolve; });
+    }
+    return response;
+  };
+}
+
+const retyped = teamServer({ team: exampleTeam(Date.now()), me: "Ana" });
+scenario("retyping identical words before a late reply preserves the new draft", async open => {
+  const p = controls(await open(delayMessageReply, "about:blank"));
+  await p.go(p.url);
+  await p.fill("#say-text", "Ready to demo?");
+  await p.click(/^Send$/);
+  await until(() => p.evaluate("!!window.releaseMessage"), "No message response to hold");
+  await p.fill("#say-text", "");
+  await p.fill("#say-text", "Ready to demo?");
+  await p.evaluate("window.releaseMessage()");
+  await see(p, "#say-status", /earlier message.*draft has not been sent/i);
+  assert.equal(await p.value("#say-text"), "Ready to demo?");
+  assert.equal(retyped.state.posts.length, 1);
+}, retyped.serve);
+
+const newCopy = teamServer({ team: exampleTeam(Date.now()), me: "Ana" });
+scenario("retyping a pending message on the same server requires confirmation and a new receipt", async open => {
+  const { state } = newCopy;
+  state.serverId = "office";
+  const p = controls(await open(undefined, "about:blank"));
+  await p.go(p.url);
+  const words = "Is the sensor ready?";
+  await p.fill("#say-text", words);
+  let release;
+  state.holdLook = new Promise(done => { release = done; });
+  state.afterSave = () => null; // Both writes succeed, but neither POST returns a usable answer.
+  try {
+    await p.click(/^Send$/);
+    await p.wait("#say-problem");
+    const [first] = state.ids;
+    state.confirmed = first;
+    await until(() => state.checkId === first, "The first receipt check did not start");
+    await p.fill("#say-text", "Different words.");
+    await p.fill("#say-text", words);
+    await p.click(/^Send$/);
+    await p.wait("#ask-dialog");
+    assert.match(await p.text("#ask-dialog"), /(?:new|second|another) copy/i);
+    assert.equal(await p.evaluate("document.activeElement.id"), "ask-safe");
+    await p.evaluate('document.querySelector("#ask-dialog").addEventListener("close", () => { window.keptDraft = true; }, { once: true })');
+    await p.click("#ask-safe");
+    await until(() => p.evaluate("window.keptDraft"), "The question did not close");
+    assert.equal(await p.value("#say-text"), words);
+    await p.click(/^Send$/);
+    await p.wait("#ask-dialog");
+    assert.deepEqual(state.ids, [first]);
+    await p.click("#ask-other");
+    await until(() => state.ids.length === 2, "No new copy was sent");
+    assert.ok(state.ids[1]);
+    assert.notEqual(state.ids[1], first);
+    assert.deepEqual(state.posts[1].body, state.posts[0].body);
+    await p.wait("#say-problem");
+  } finally {
+    release();
+  }
+  await see(p, "#team-checked", /^Checked/);
+  assert.equal(await p.value("#say-text"), words, "The first receipt cleared the new copy");
+  assert.doesNotMatch(await text(p, "#say-status"), /^Sent\./);
+  await confirmSend(p, state, state.ids[1]);
+  assert.equal(await p.value("#say-text"), "");
+  assert.equal(state.posts.length, 2);
+}, newCopy.serve);
+
+const refusedRetry = teamServer({ team: exampleTeam(Date.now()), me: "Ana" });
+scenario("a refused resend after a missing receipt keeps the earlier warning", async open => {
+  const { state } = refusedRetry;
+  state.serverId = "office";
+  const p = controls(await open(() => {
+    const real = window.fetch;
+    window.fetch = (path, options) => {
+      if (options?.method !== "POST" || window.firstId) return real(path, options);
+      window.firstId = options.headers["X-Runthrough-Action"];
+      return Promise.reject(Error("No reply"));
+    };
+  }, "about:blank"));
+  await p.go(p.url);
+  await p.fill("#say-text", "Is the demo ready?");
+  await p.click(/^Send$/);
+  await p.wait("#say-problem");
+  await see(p, "#team-checked", /^Checked/);
+  state.missing = await p.evaluate("window.firstId");
+  await p.click("#team-check");
+  await see(p, "#team-checked", /^Checked/);
+  await p.click(/^Send$/);
+  await p.wait("#ask-dialog");
+  state.problem = "The board is busy.";
+  await p.click("#ask-other");
+  await see(p, "#say-problem", /board is busy.*earlier message.*unconfirmed/i);
+  assert.deepEqual(state.ids, [state.missing]);
+  assert.match(await p.text("#say-waiting"), /earlier sends.*unconfirmed/);
+  assert.equal(await p.value("#say-text"), "Is the demo ready?");
+}, refusedRetry.serve);
+
+const newerWriter = teamServer({ team: exampleTeam(Date.now()), me: "Ana" });
+scenario("a newer deadline response changes the writer before the message reply arrives", async open => {
+  const p = controls(await open(delayMessageReply, "about:blank"));
+  await p.go(p.url);
+  await p.fill("#say-text", "Ready to demo?");
+  await p.click(/^Send$/);
+  await until(() => p.evaluate("!!window.releaseMessage"), "No message response to hold");
+  await p.click('.views a[href="#plan"]');
+  await p.click("#due-title");
+  await p.fill("#team-due", new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 11) + "12:00");
+  newerWriter.state.me = "Chloe";
+  await p.click("#due-form button[type=submit]");
+  await see(p, "#team-context", /^Chloe/);
+  await p.click('.views a[href="#build"]');
+  assert.equal(await p.value("#say-text"), "");
+  await p.fill("#say-text", "Ready to demo?"); // Chloe writes the same words independently.
+  await p.evaluate("window.releaseMessage()");
+  await p.wait("#say-form button[type=submit]:enabled");
+  await see(p, "#team-checked", /^Checked/);
+  assert.match(await p.text("#team-context"), /^Chloe/);
+  assert.equal(await p.value("#say-text"), "Ready to demo?");
+  assert.equal(await text(p, "#say-status"), "");
+  assert.equal(await p.visible("#say-pending"), false);
+  assert.deepEqual(newerWriter.state.posts.map(({ body }) => body.do), ["say", "due"]);
+}, newerWriter.serve);
 
 const unknown = teamServer({ team: exampleTeam(Date.now()), me: "Ana" });
 scenario("after a restart an uncertain message needs a decision before it goes out again", async open => {
@@ -1910,7 +2251,7 @@ scenario("keeping a deadline during a repeated hour preserves the exact time the
   await p.click("#due-form button[type=submit]");
   // This fixed date can be in the past. Check the request, independently of whether the server accepts it.
   await until(() => state.posts.length === 1, "The page ignored the chosen time");
-  assert.deepEqual(state.posts[0].body, { do: "due", at: second, seenDue: first });
+  assert.deepEqual(state.posts[0].body, { do: "due", reviewedBy: "Maya", at: second, seenDue: first });
 }, repeatedHour.serve);
 
 const missingHour = teamServer({ team: timed.state.team, me: "Maya" });

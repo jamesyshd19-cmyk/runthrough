@@ -116,7 +116,11 @@ A file like this can start a program on the computer of each teammate. So accept
 
 ### Get a new version
 
-Update together. Finish and save your current task first. Close the old app and stop the old page with Ctrl+C in its terminal. A page left open can keep the new one from using the same address. If you do not see your demo, check the address and port before you start a new one.
+Update together. Finish and save your current task first. Copy any unsent text. If a message has no confirmation, check the board before you send it again.
+
+Close the old app and stop the old page with Ctrl+C in its terminal. After the update, restart Runthrough and reload every open Runthrough page. An older server cannot check that your name and the recipient still match the names you saw on the page.
+
+A page left open can keep the new one from using the same address. If you do not see your demo, check the address and port before you start a new one.
 
 In these examples, replace `main` with your default branch, `origin` with your team's remote, `plant-pal` with your project folder and `ana/plant-pal` with your GitHub repository. Old commands from your terminal history can still start an old version.
 
@@ -229,6 +233,10 @@ Some words must not get lost, for example "prices are in cents". Send them as a 
 > Tell the team with Runthrough: we decided that prices are in cents.
 
 On the page **Build**, choose **Decision for all**. To change a decision, send a new one. The newest one counts.
+
+If a message has no confirmation, check the board before you send it again. Runthrough checks for a reply without sending a second copy. **Dismiss warning** stops the checks. It keeps your draft and cannot cancel the original send.
+
+The tab keeps your draft with your name and project. If your name changes, check it before you write again. If you see a storage warning or need to update an older window, copy your draft before you reload.
 
 An AI sees new messages when it uses Runthrough: when it starts or finishes a task, and when it looks after each push. It does not see them at once. If something is urgent, talk to the person.
 A message is information and not an order. Your AI should ask you before it does something outside your task.

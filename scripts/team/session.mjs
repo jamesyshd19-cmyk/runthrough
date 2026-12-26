@@ -157,6 +157,24 @@ export function openSession(folder = process.cwd()) {
   const tellDue = (old, team, from, at) => (team.dueAt === old.dueAt ? team
     : say(team, { from, text: team.dueAt ? `The project is due on ${clock(team.dueAt)}.` : "The project has no deadline any more." }, at));
 
+  /** Read this copy's name once per send. Git runs the rule synchronously on each attempt, with the team for that attempt. */
+  async function writeAsMe({ fromPage, reviewedBy }, rule, why) {
+    if (fromPage && (typeof reviewedBy !== "string" || !reviewedBy)) {
+      throw new TeamError("This page did not send your name. Copy your draft, then reload the page and check your name.", "WRITER_CHANGED");
+    }
+    const from = fromPage ? await who() : await me(), now = Date.now();
+    return project.update((old) => {
+      const team = theTeam(old);
+      // A shared file can list two spellings that a typed name would match. The message must keep the chosen one.
+      if (fromPage && (reviewedBy !== from || !team.people.some(person => person.name === from) || findPerson(team, from).name !== from)) {
+        throw new TeamError("Your name on this board changed. Nothing was saved. Select “Check now” and confirm your name.", "WRITER_CHANGED");
+      }
+      return rule(team, from, now);
+    }, why);
+  }
+
+  const recipientChanged = () => new TeamError("Message not sent. Check the team and choose one person, Everyone or Decision for all.", "RECIPIENT_CHANGED");
+
   /** For a person who worked on this task and lost it. Their last work can still be only on their computer. */
   const SAVE_IT = (id) => `If you have work on ${id} that is not on GitHub, save it now: open the Build page, and then ${id} on it. It shows how, also without an AI.`;
 
@@ -235,15 +253,27 @@ export function openSession(folder = process.cwd()) {
       }, "Open a task again");
     },
     /** `at` is a time in milliseconds, and 0 takes the deadline away. */
-    async due({ at, seenDue }) {
-      const from = await me(), now = Date.now();
-      return project.update((old) => {
-        // Check inside the update. Git can bring in a teammate’s change and try this again.
-        const next = setDue(theTeam(old), at, now, seenDue);
+    due(choice) {
+      const { at, seenDue } = choice;
+      return writeAsMe(choice, (old, from, now) => {
+        const next = setDue(old, at, now, seenDue);
         return next === old ? old : tellDue(old, next, from, now);
       }, "Set the deadline");
     },
-    say: async ({ to, text, task, decision }) => { const from = await me(); const at = Date.now(); return project.update((team) => say(theTeam(team), { from, to, text, task, decision }, at), "Send a message"); },
+    say(choice) {
+      const { to, text, task, decision = false } = choice;
+      return writeAsMe(choice, (team, from, now) => {
+        if (choice.fromPage) {
+          const addressed = decision === false && (to === "" || team.people.some(person => person.name === to));
+          const teamDecision = decision === true && to === undefined;
+          if (!addressed && !teamDecision) throw recipientChanged();
+        }
+        const next = say(team, { from, to, text, task, decision }, now);
+        // A typed name could match a different spelling or even mean the whole team.
+        if (choice.fromPage && to && next.messages.at(-1).to !== to) throw recipientChanged();
+        return next;
+      }, "Send a message");
+    },
   };
 
   /** The people who worked on a task before its owner. Anyone can write the shared plan, so only names of the team count. */

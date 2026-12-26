@@ -12,6 +12,7 @@ import { connectChoice } from "./connect.js";
 import { $, BLOCKED, ask, commandWords, focusFirst, isLive, keepFocus, make, makeButton, placesNear, project } from "./dom.js";
 import { app, memoryOnly, newPlan, onDraw, readText, readyToLeave, replacePlan, storage, tabStorage, writeText } from "./state.js";
 import { fitFields } from "./grow.js";
+import { CHOOSE, DECISION, editMessage, finishMessage, matchesDraft, messageBody, readMessage, trackMessage, writeMessage } from "./message-draft.js";
 import { marble } from "./marble.js";
 import { toLocalInput } from "./submission.js";
 import { reviewTask, taskChange, taskRequest } from "./task-choice.js";
@@ -48,8 +49,8 @@ let work = null;      // Is the work on the open task on GitHub? The last answer
 let looks = 0;        // Each question about the work gets a number, so that an old answer never replaces a newer one.
 let looked = {};      // { task, at }: the open task at the last look, and when that was.
 let demoWasOpen = false;
-const DECISION = "-decision"; // In the list of receivers. No name of a person starts with this sign.
-let draftTo = "";      // The person that a message was for, before a reload.
+let draftTo = null;   // null means use the current selection. An empty string means Everyone.
+let messages = readMessage(null), nextReceipt = 0, confirming;
 let emptyDemo = "";    // The empty demo that this page showed last. What a person writes into it is for this team.
 let isSigned = false;  // The title of the tab has news.
 let away = null;       // What a person knew when they left this page: { next, news }.
@@ -93,19 +94,22 @@ async function check(now = false) {
   if (now) looked = {}; // The person comes back from the terminal, or presses the button.
   const mine = ++turn;
   drawChecked();
-  const message = unanswered.get($("say-form"));
+  const message = messages.pending[nextReceipt] ?? messages.pending[0];
+  nextReceipt = message && message === messages.pending[0] ? 1 : 0;
   const answer = await request(undefined, now ? "/api/team?now" : undefined, message);
   isChecking = false;
   if (mine === turn) {
     use(answer);
-    if (answer.ok && message && answer.confirmed === message.id && message.me === answer.me) {
-      remember($("say-form"), null);
-      $("say-problem-notice")?.remove();
-      $("say-problem").hidden = true;
-      sent(message);
-    } else if (answer.ok && message && answer.missing === message.id) {
-      message.ask = true; // No receipt. Ask on the first deliberate resend, without another round trip.
-      remember($("say-form"), message);
+    if (answer.ok && message && messages.pending.includes(message) && message.me === answer.me) {
+      if (answer.confirmed === message.id) {
+        finishMessage(messages, message.id);
+        if (confirming === message) $("ask-dialog").close();
+        if (!messages.pending.length) clearMessageProblem();
+        sent(message);
+      } else if (answer.missing === message.id) {
+        message.ask = true; // No receipt. Ask before a deliberate resend.
+        saveMessage();
+      }
     }
   }
   plan();
@@ -185,23 +189,68 @@ function tellNews(title, news) {
   if (isNew) $("team-news").textContent = `${news ? `${count(news, "new message", "new messages")}. ` : ""}${title}.`;
 }
 
-/** A message draft survives a reload in this tab. Keep the number of its send with it until there is an answer. */
-function remember(form, action) {
-  if (action) unanswered.set(form, action);
-  else unanswered.delete(form);
-  if (form === $("say-form")) {
-    const keep = action && sameDraft(action.body);
-    writeText(tabStorage, draftKey("say-action"), keep ? JSON.stringify(action) : "");
-  }
+const messageKey = () => draftKey("message:" + draftAuthor);
+
+function clearMessageProblem() {
+  $("say-problem-notice")?.remove();
+  $("say-problem").textContent = "";
+  $("say-problem").hidden = true;
 }
 
 function recoverMessage() {
-  let saved;
-  try { saved = JSON.parse(readText(tabStorage, draftKey("say-action"))); } catch { /* The draft is separate. */ }
-  if (!saved || !/^[a-f0-9-]{36}$/.test(saved.id) || saved.body?.do !== "say" || !sameDraft(saved.body, draftTo)) return;
-  unanswered.set($("say-form"), saved);
-  $("say-problem").textContent = UNSURE;
-  $("say-problem").hidden = false;
+  if (confirming) $("ask-dialog").close();
+  unanswered.delete($("due-form"));
+  $("due-problem-notice")?.remove();
+  $("say-status").textContent = "";
+  clearMessageProblem();
+  const key = messageKey();
+  const raw = draftAuthor && (unreadDrafts.get(key) ?? readText(tabStorage, key, UNREAD));
+  messages = raw === UNREAD ? null : readMessage(raw, draftAuthor);
+  if (!messages) {
+    // A blocked read must not let a later successful write erase someone’s only copy.
+    unreadDrafts.set(key, "");
+    messages = readMessage(null);
+  }
+  nextReceipt = 0;
+  $("say-text").value = messages.text;
+  draftTo = messages.to;
+  if (messages.pending.length) {
+    asksAgain = true; // The first check told us whose draft to read. The next one can include its number.
+    $("say-problem").textContent = messageWarning(messages.pending[0]);
+    $("say-problem").hidden = false;
+  }
+  drawMessageStatus();
+}
+
+function saveMessage(sent = false) {
+  if (!isLive || !draftAuthor) return;
+  const key = messageKey();
+  // Continue this conversation on screen. An empty composer starts fresh after a reload.
+  const raw = writeMessage(messages, $("say-text").value, sent ? "" : chosenRecipient());
+  if (unreadDrafts.has(key)) unreadDrafts.set(key, raw);
+  else writeText(tabStorage, key, raw);
+  drawMessageStatus();
+}
+
+function drawMessageStatus() {
+  const key = messageKey(), unreadable = unreadDrafts.has(key);
+  const warning = unreadable ? "This tab could not read the saved message. Copy new text before you reload. Any saved draft stays as it was."
+    : memoryOnly(key) ? "This tab cannot save the latest change. Copy your message before you reload. An older draft may return." : "";
+  setText("say-storage", warning);
+  $("say-storage").hidden = !warning;
+  const count = messages.pending.filter(action => !action.sending).length;
+  $("say-pending").hidden = !count && !messages.older;
+  setText("say-waiting", messages.older ? "Some earlier sends are still unconfirmed. Check the board before you resend."
+    : count === 2 ? "Two messages are still unconfirmed. Check the board." : "One message is still unconfirmed. Check the board.");
+}
+
+function remember(form, action) {
+  if (form === $("say-form")) {
+    trackMessage(messages, action);
+    nextReceipt = 0;
+    saveMessage();
+  } else if (action) unanswered.set(form, action);
+  else unanswered.delete(form);
 }
 
 const noticeId = (id, body) => id === "task-problem" ? `task-problem-notice-${[body.task].flat()[0]}` : id + "-notice";
@@ -227,23 +276,32 @@ function showRefusal(id, body, words, sameVisit = true) {
 async function send(form, problemId, body, stillChosen = () => true) {
   if (sending.has(form)) return { ok: false };
   const visit = taskVisit;
-  const previous = unanswered.get(form);
+  const message = body.do === "say";
+  const previous = message ? messages.pending.find(action => sameDraft(action.body)) : unanswered.get(form);
   // A task mentioned in a message can disappear. The person still sees the same words and receiver.
-  const again = previous && (body.do === "say" ? sameDraft(previous.body) : JSON.stringify(previous.body) === JSON.stringify(body));
+  const again = previous && (message || JSON.stringify(previous.body) === JSON.stringify(body));
   const sameServer = again && previous.server && previous.server === view.serverId && previous.me === view.me;
-  const retry = sameServer && !previous.ask;
+  // Retyping can mean a new message. A retry of the old click could look successful without sending it.
+  const newCopy = message && sameServer && previous.edited && !previous.ask;
+  const retry = sameServer && !previous.ask && !newCopy;
   if (again && !retry) {
-    const yes = await ask({ title: "Send this change again?", text: "Runthrough lost the answer. If this change is already on the board, sending it again can make a second copy.", yes: "Send again", no: "Go back" });
-    if (!yes || unanswered.get(form) !== previous || sending.has(form)) return { ok: false };
+    if ($("ask-dialog").open) return { ok: false };
+    if (message || body.do === "due") confirming = previous;
+    const yes = await ask(newCopy
+      ? { title: "Send another copy?", text: "You edited this draft. It now matches a message that may already be on the board.", yes: "Send new copy", no: "Keep draft" }
+      : { title: "Send this change again?", text: "Runthrough lost the answer. If this change is already on the board, sending it again can make a second copy.", yes: "Send again", no: "Go back" });
+    if (confirming === previous) confirming = null;
+    const waiting = message ? messages.pending.includes(previous) : unanswered.get(form) === previous;
+    if (!yes || !waiting || sending.has(form)) return { ok: false };
   }
   if (!stillChosen()) return { ok: false };
   // A lost request can still arrive late. Keep its number unless Git itself gave an uncertain answer.
-  const id = sameServer && !previous.uncertain ? previous.id : crypto.randomUUID();
+  const id = sameServer && !previous.uncertain && !newCopy ? previous.id : crypto.randomUUID();
   if (retry) body = previous.body; // The server recognizes the exact request, including the old task number.
   const action = { id, server: view.serverId, me: view.me, body, retry: Boolean(retry) };
-  // A receipt for a new draft says nothing about the one before it. Keep no extra message text.
-  if (body.do === "say" && previous && (!again || previous.unconfirmed)) action.unconfirmed = true;
-  remember(form, action); // Also if the person reloads while a save is still on its way.
+  const writer = messages;
+  if (message) action.sending = true;
+  if (message && previous?.id === id && (previous.ask || previous.replacesMissing)) action.replacesMissing = true;
   const buttons = form.querySelectorAll("button"), place = document.activeElement;
   buttons.forEach((button) => { button.disabled = true; });
   $(noticeId(problemId, body))?.remove();
@@ -252,27 +310,42 @@ async function send(form, problemId, body, stillChosen = () => true) {
   const mine = turn;
   if (sending.size) asksAgain = true; // Neither answer alone has to include the other form's change.
   sending.add(form);
+  remember(form, action); // Also if the person reloads while a save is still on its way.
   drawChecked();
   const answer = await request(body, "/api/team", action);
+  if (message) action.sending = false;
   sending.delete(form);
+  buttons.forEach((button) => { button.disabled = false; });
+  // Another form can return a board with a new writer while this request is in flight.
+  if ((message || body.do === "due") && writer !== messages) {
+    asksAgain = true;
+    if (!sending.size) returned = false;
+    drawChecked();
+    drawMessageStatus();
+    plan();
+    return answer;
+  }
   if (["NO_REPLY", "MAYBE_SAVED", "UNKNOWN_ACTION"].includes(answer.code)) {
     action.ask = answer.code !== "NO_REPLY";
     action.uncertain = answer.code === "MAYBE_SAVED";
-    remember(form, action);
+    if (message) saveMessage();
+    else remember(form, action);
     asksAgain = true;
-  } else if (!answer.ok && body.do === "say" && previous && previous.me === action.me && previous.id !== id) {
-    // Refusing this message does not tell us what happened to a different send.
-    remember(form, previous);
+  } else if (message) {
+    // A later acceptance or refusal settles only the number that went out with it.
+    finishMessage(messages, id);
+    if (action.replacesMissing && !answer.ok) messages.older = true;
+    if (answer.ok) sent(action);
+    else saveMessage();
   } else remember(form, null);
   drawChecked();
-  buttons.forEach((button) => { button.disabled = false; });
   if (document.activeElement === document.body && form.contains(place)) place.focus({ preventScroll: true }); // A button that is off loses the keyboard.
   if (!answer.ok) {
-    const waiting = body.do === "say" && unanswered.get(form);
-    const words = waiting === action ? messageWarning(body, answer.problem) : answer.problem + (waiting ? EARLIER : "");
+    const waiting = message && messages.pending.includes(action);
+    const words = waiting ? messageWarning(action, answer.problem) : answer.problem + (message && stillWaiting() ? EARLIER : "");
     showRefusal(problemId, body, words, visit === taskVisit);
     // A refusal can mean the recipient left. Refresh the choices even if the server gave no code.
-    asksAgain ||= returned || answer.code === "DEADLINE_CHANGED" || form === $("task-form");
+    asksAgain ||= returned || answer.code === "DEADLINE_CHANGED" || answer.code === "WRITER_CHANGED" || message || form === $("task-form");
   } else if (answer.stale) {
     // The answer confirms the change only. Keep the last real board and ask for a new one without repeating the change.
     savedSinceCheck = true;
@@ -280,7 +353,6 @@ async function send(form, problemId, body, stillChosen = () => true) {
     asksAgain = true;
     draw();
   } else if (mine === turn) use(answer);
-  if (answer.ok && body.do === "say") sent(action);
   if (!sending.size) returned = false;
   plan(); // Last, because a new check would make this answer an old one.
   return answer;
@@ -296,7 +368,7 @@ function draw() {
   const editing = field?.closest("#plan-form, #join-form, #say-form, #due-form");
   const box = editing && field.getBoundingClientRect();
   const wasVisible = box && box.bottom > 0 && box.top < innerHeight;
-  const writerChanged = isLive && view && editing === $("plan-form") && draftAuthor !== (view.me || "");
+  const writerChanged = isLive && view && editing && editing !== $("join-form") && draftAuthor !== (view.me || "");
   const chatOpen = currentView() === "plan" && !$("team-messages").hidden && (editing === $("say-form") || $("say-text").value);
   if (isLive && view) selectDraft(view.me || "");
   // A plan can arrive between typing and Copy. Don't close the editor when focus moves to a button.
@@ -464,12 +536,12 @@ function drawTeam(team, hasTasks) {
   }
   drawn = now;
   drawnMessages = nowMessages;
-  const wanted = draftTo || $("say-to").value, receivers = [["", "Everyone"], [DECISION, "Decision for all"], ...team.people.filter(({ name }) => name !== view.me).map(({ name }) => [name, name])];
-  // This person left the team. Words for one person must never go to everyone, so the choice stays, also before the first word. Send says that nobody has this name.
-  if (!receivers.some(([value]) => value === wanted)) receivers.push([wanted, `${wanted} (left)`]);
+  const wanted = chosenRecipient(), receivers = [["", "Everyone"], [DECISION, "Decision for all"], ...team.people.filter(({ name }) => name !== view.me).map(({ name }) => [name, name])];
+  if (wanted === CHOOSE) receivers.unshift([CHOOSE, "Choose who gets this"]);
+  else if (!receivers.some(([value]) => value === wanted)) receivers.push([wanted, `${wanted} (left)`]);
   fillSelect($("say-to"), receivers);
-  if (receivers.some(([value]) => value === draftTo)) $("say-to").value ||= draftTo;
-  draftTo = "";
+  $("say-to").value = wanted;
+  draftTo = null;
 }
 
 const newest = () => view.team?.messages.at(-1) ?? { number: 0, at: 0 };
@@ -501,7 +573,6 @@ function watchMessages() {
 
 // Keep drafts in this tab. Wait until the board tells us which person's plan to open.
 const draftKey = (id) => `runthrough:draft:${project}:${id}`;
-const saveDraft = (id) => { if (isLive) writeText(tabStorage, draftKey(id), $(id).value); };
 let draftAuthor, lastPlan, copyAttempt = 0;
 const planKey = () => draftKey("plan-text:" + draftAuthor);
 const UNREAD = Symbol("unread draft");
@@ -510,6 +581,7 @@ const unreadDrafts = new Map(); // New notes only. A failed read must never turn
 function selectDraft(name) {
   if (draftAuthor === name) return;
   draftAuthor = name;
+  recoverMessage();
   clearPlanStatus();
   // A draft from an earlier version has no owner. Don't attach it to the next person who joins.
   const key = planKey();
@@ -557,31 +629,38 @@ async function discardPlanDraft() {
   $("plan-text").focus();
 }
 
-const sameDraft = (body, to = $("say-to").value) => $("say-text").value === body.text && to === (body.decision ? DECISION : body.to);
+const chosenRecipient = () => draftTo ?? ($("say-to").selectedIndex < 0 && $("say-to").options.length ? CHOOSE : $("say-to").value);
+const canReceive = to => to === "" || to === DECISION || view.team.people.some(person => person.name === to && to !== view.me);
+const sameDraft = body => matchesDraft(body, $("say-text").value, chosenRecipient());
+const stillWaiting = () => messages.older || messages.pending.length > 0;
 const EARLIER = " An earlier message is still unconfirmed. Check the board.";
 
-function messageWarning(body, problem = UNSURE) {
-  if (sameDraft(body)) return problem;
-  const earlier = body.decision ? "Your earlier decision" : "Your earlier message";
-  const draft = $("say-text").value ? " This draft has not been sent." : "";
+const waitingForDraft = () => messages.pending.some(action => !action.edited && sameDraft(action.body));
+const UNCONFIRMED = " This draft is still unconfirmed.";
+const UNSENT = " This draft has not been sent.";
+
+function messageWarning({ body, decision, edited }, problem = UNSURE) {
+  if (!edited && sameDraft(body)) return problem;
+  const earlier = decision ? "Your earlier decision" : "Your earlier message";
+  const draft = waitingForDraft() ? UNCONFIRMED : $("say-text").value ? UNSENT : "";
   return earlier + " may already be saved." + draft + " Check the board before you resend.";
 }
 
 /** The person may already be writing a different message when the answer arrives. */
-function sent({ body, unconfirmed }) {
-  const current = sameDraft(body);
+function sent({ body, decision, edited }) {
+  const current = !edited && sameDraft(body);
   if (current) {
     $("say-text").value = "";
     if (body.decision) $("say-to").value = ""; // The next message is mostly not a decision.
   }
   fitFields();
-  ["say-text", "say-to"].forEach(saveDraft);
-  if (!$("say-text").value && $("say-to").value === body.to) writeText(tabStorage, draftKey("say-to"), "");
-  const earlier = body.decision ? "Sent the earlier decision." : "Sent the earlier message.";
+  saveMessage(current);
+  const earlier = decision ? "Sent the earlier decision." : "Sent the earlier message.";
   const done = current ? (body.task ? `Sent, about ${body.task}.` : "Sent.") : earlier;
-  const next = !current && $("say-text").value ? " This draft has not been sent." : "";
-  const check = unconfirmed ? EARLIER : "";
-  $("say-status").textContent = done + (body.decision ? " Each AI sees this decision when it starts a task." : "") + next + check;
+  const waiting = waitingForDraft();
+  const next = waiting ? UNCONFIRMED : !current && $("say-text").value ? UNSENT : "";
+  const check = waiting ? " Check the board." : stillWaiting() ? EARLIER : "";
+  $("say-status").textContent = done + (decision ? " Each AI sees this decision when it starts a task." : "") + next + check;
 }
 
 /** Keeps the choice of the user, if it is still there. */
@@ -732,7 +811,8 @@ async function saveDue(at) {
   const editor = dueEditor, value = $("team-due").value;
   if (editor.waiting) return;
   editor.waiting = true;
-  const answer = await send($("due-form"), "due-problem", { do: "due", at, seenDue: editor.seen });
+  const answer = await send($("due-form"), "due-problem", { do: "due", reviewedBy: editor.me, at, seenDue: editor.seen },
+    () => dueEditor === editor && view.me === editor.me && $("due-fold").open && $("team-due").value === value);
   editor.waiting = false;
   if (!answer.ok || editor !== dueEditor || !$("due-fold").open) return drawDue();
   if ($("team-due").value === value) return closeDue();
@@ -1297,9 +1377,20 @@ function act() {
     case "demo": openView("demo"); break;
     case "write":
       openView("build");
-      $("say-to").value = to;
-      $("say-status").textContent = "";
-      saveDraft("say-to");
+      // “Write to Ana” can address an ordinary team draft, never redirect a private note or decision.
+      if (!$("say-text").value || chosenRecipient() === "") {
+        if (!to || !canReceive(to)) {
+          $("say-status").textContent = "Check the team and choose who should get this message.";
+          $("say-to").focus();
+          break;
+        }
+        $("say-to").value = to;
+        $("say-status").textContent = "";
+        editMessage(messages, $("say-text").value, chosenRecipient());
+        saveMessage();
+      } else if (to !== chosenRecipient()) {
+        $("say-status").textContent = "Your draft still has its original recipient. Check who should get it.";
+      }
       $("say-text").focus();
       break;
     case "check": checkNow(); break;
@@ -1352,9 +1443,16 @@ function connectForms() {
     event.preventDefault();
     const text = $("say-text").value;
     $("say-status").textContent = "";
-    const to = $("say-to").value, about = taskIn(text, view.team.tasks), isDecision = to === DECISION;
-    const body = { do: "say", text, task: about, ...(isDecision ? { decision: true } : { to }) };
-    send($("say-form"), "say-problem", body);
+    const to = chosenRecipient(), me = draftAuthor;
+    if (!me || view.me !== me) return;
+    if (to === CHOOSE || !canReceive(to)) {
+      const reason = to === CHOOSE ? "" : `${to} is not in the team. `;
+      showRefusal("say-problem", { do: "say" }, reason + "Choose who should get this message.");
+      $("say-to").focus();
+      return;
+    }
+    const body = messageBody(me, text, to, taskIn(text, view.team.tasks));
+    send($("say-form"), "say-problem", body, () => me === view.me && sameDraft(body) && canReceive(to));
   });
   $("due-fold").addEventListener("toggle", () => {
     if (!$("due-fold").open && view?.me) {
@@ -1392,15 +1490,21 @@ function connectForms() {
   $("plan-form").addEventListener("submit", copyPlan);
   $("plan-text").addEventListener("input", editPlanDraft);
   $("discard-plan").addEventListener("click", discardPlanDraft);
-  for (const event of ["input", "change"]) $("say-form").addEventListener(event, ({ target }) => {
-    if (target === $("say-text") && event === "change") return; // Leaving the box is not a new edit.
+  // Both fields send input on an edit. The synthetic change on pagehide must not restore a sent recipient.
+  $("say-form").addEventListener("input", ({ target }) => {
     $("say-status").textContent = "";
-    ["say-text", "say-to"].forEach(saveDraft);
-    const action = unanswered.get($("say-form"));
-    if (action) {
-      remember($("say-form"), action);
-      if (!$("say-problem").hidden) setText("say-problem", messageWarning(action.body));
-    }
+    editMessage(messages, $("say-text").value, chosenRecipient());
+    saveMessage();
+    if (messages.pending.length && !$("say-problem").hidden) setText("say-problem", messageWarning(messages.pending[0]));
+    else if (target === $("say-to")) clearMessageProblem();
+  });
+  $("say-dismiss").addEventListener("click", () => {
+    messages.pending = [];
+    messages.older = false;
+    clearMessageProblem();
+    $("say-status").textContent = "";
+    saveMessage();
+    $("say-text").focus({ preventScroll: true });
   });
   $("task-form").addEventListener("submit", changeTask);
   $("task-review").addEventListener("click", reviewChanges);
@@ -1487,10 +1591,6 @@ export function connectTeam() {
     const team = exampleTeam(now, "b".repeat(40)); // The example shows Ben’s sensor code merged into the project.
     const waits = Object.fromEntries(team.tasks.map((task) => [task.id, waitsFor(team, task)]));
     view = { ok: true, me: "Ana", repository: "", team, merged: ["T1"], waits, next: "T2", checkedAt: now };
-  } else {
-    $("say-text").value ||= readText(tabStorage, draftKey("say-text")) ?? "";
-    draftTo = readText(tabStorage, draftKey("say-to")) ?? "";
-    recoverMessage();
   }
   draw();
   onDraw({ results: () => { drawDemoLink(); drawDue(); } });
@@ -1505,7 +1605,7 @@ export function connectTeam() {
   const reconnect = () => { asksAgain = true; plan(); };
   window.addEventListener("online", reconnect);
   window.addEventListener("focus", () => {
-    if (!isChecking && (problem || savedSinceCheck || unanswered.size)) reconnect();
+    if (!isChecking && (problem || savedSinceCheck || unanswered.size || messages.pending.length)) reconnect();
   });
   window.addEventListener("pageshow", event => { if (event.persisted) reconnect(); });
   $("team-bell").addEventListener("click", askToNotify);

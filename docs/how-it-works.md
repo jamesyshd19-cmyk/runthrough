@@ -22,7 +22,7 @@ There is no login, and Runthrough has no online server that stores anything. Dem
 - **A person who waits or is finished** hears which tasks of others are ready, not started and free to move (`helpTasks`), but only after the first task started. The assistant offers them and never takes one. A task that became ready less than 15 minutes ago is left out if its owner has no other task in work.
 - **A wait for a teammate.** `wait_for_team` looks at the shared project every 10 seconds, for at most 45 seconds, because Codex stops a tool after 60. The limit also stops a Git command that gets no answer. The tool server reads its input while a tool runs, so a cancel or the end of the input stops the wait at once. A cancelled request gets no answer. After 20 waits without news, the tool tells the assistant to stop. The offer comes only when somebody works on each missing task (`worthWaiting`).
 - **The latest task commit on GitHub** (`pushed`) is the time of the newest commit on the branch of a task in work, without merges, the main branch, finished work, and commits from before the start. It comes from the same look at the branches on GitHub that the merges need. This look starts with the first task that somebody starts. After 45 minutes without a new task commit (`quietFor`), a person who waits gets other words.
-- **The deadline** (`dueAt`) is one time for the whole team, in milliseconds, and 0 for none. The page sends `{ do: "due", at, seenDue }`. Each Git update checks the exact time that filled the editor. If another person changed it, the page keeps the draft and shows the team time. Setting the same time twice has no effect. Older pages and assistants that omit `seenDue` still work without this check. A new deadline also goes to everyone as a message, because an older Runthrough removes the field when it saves.
+- **The deadline** (`dueAt`) is one time for the whole team, in milliseconds, and 0 for none. The page sends `{ do: "due", reviewedBy, at, seenDue }`. Each Git update checks the exact time that filled the editor. If another person changed it, the page keeps the draft and shows the team time. Setting the same time twice has no effect. An assistant can omit `seenDue`. In that case the time check does not apply. A new deadline also goes to everyone as a message, because an older Runthrough removes the field when it saves.
 - **A late friend** has no task. The tools and the page name tasks that nobody started and that can move without a crossing. A person decides.
 - **No files yet.** The board says when the main branch on GitHub has no commit. It uses what this copy knows, and asks GitHub only when the copy does not know.
 - **One at a time.** A person starts only their own tasks, one at a time, and only when all needed tasks are done.
@@ -55,6 +55,12 @@ Use **Discard draft** to remove your copy. This leaves the team plan alone. If t
 
 A name on the board is not a login. People who share the browser can still read its storage. Older drafts without a name stay in that tab's storage. The app does not assign them to the next person who joins.
 
+### Message drafts on Build
+
+The local page uses one record in `sessionStorage` per project and joined name. Its key is `runthrough:draft:<project>:message:<name>`. It keeps the current text and recipient together. A missing recipient asks for a choice. Only an explicit empty string means **Everyone**. **Decision for all** sends a decision with no recipient.
+
+The page sends the name it showed in `reviewedBy` for a message or a deadline. The local server checks the name in this folder and the team roster. A named recipient must still match exactly. If an older page omits the writer, copy your draft before reloading. A name identifies a choice on the board. Anyone with access to this browser profile can still read its saved data.
+
 ### When a reply does not arrive
 
 The local page gives each click a number. If the browser repeats the request, the same server recognizes that number and the contents of the request. It saves the change once. A second click after a confirmed send can send the same words again.
@@ -62,6 +68,8 @@ The local page gives each click a number. If the browser repeats the request, th
 The server keeps up to 128 records in memory. It keeps a finished record for up to 10 minutes. It never drops a change that is still in progress to make room. A restart clears the records. Older pages that send no number do not have this protection.
 
 If Git accepted a change but the next read failed, the page says the change is saved and keeps the last board. If the page lost the answer, it checks again without sending the change. For a message, a matching receipt can clear the unchanged draft in that tab. Matching words alone cannot. If Runthrough cannot confirm the save, check the board before you decide to send again. A new send can make a second copy.
+
+The tab remembers up to two unconfirmed message numbers, including after a reload. It checks one at a time. When there are more, it keeps a warning instead of a message history. Editing the draft protects it from an earlier confirmation, even if you type the same words again. **Dismiss warning** stops these checks and keeps the draft. It cannot cancel a send.
 
 ## The app for a computer (`scripts/app.mjs`)
 

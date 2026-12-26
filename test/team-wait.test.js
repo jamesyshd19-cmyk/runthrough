@@ -197,7 +197,7 @@ test("the team has one deadline, from the plan, the assistant or the page", asyn
   const due = Date.now() + 190 * MINUTE;
   const { server, url } = await serve(0, folder);
   t.after(() => server.close());
-  const post = async (body) => (await fetch(`${url}api/team`, { method: "POST", headers: { "Content-Type": "application/json", "X-Runthrough": "1", "X-Runthrough-Project": projectKey(folder) }, body: JSON.stringify(body) })).json();
+  const post = async (body) => (await fetch(`${url}api/team`, { method: "POST", headers: { "Content-Type": "application/json", "X-Runthrough": "1", "X-Runthrough-Project": projectKey(folder) }, body: JSON.stringify({ reviewedBy: "Ben", ...body }) })).json();
   assert.equal((await (await fetch(`${url}api/team`)).json()).team.dueAt, 0);
   const saved = await post({ do: "due", at: due });
   assert.deepEqual([saved.ok, saved.team.dueAt], [true, due]);

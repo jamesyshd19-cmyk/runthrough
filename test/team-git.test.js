@@ -619,13 +619,13 @@ test("the page looks at the branches one time for a message, and again after eac
   assert.deepEqual((await (await fetch(`${url}api/team`)).json()).merged, []);
   const b = await clone("Ben");
   await b.git("push", "-q", "origin", `origin/${branch}:main`);
-  const said = await traced(() => act({ do: "say", text: "Hello" }));
+  const said = await traced(() => act({ do: "say", reviewedBy: "Ana", to: "", text: "Hello" }));
   assert.equal(said.answer.team.messages.at(-1).text, "Hello");
   assert.equal(asksGitHub(said.runs).includes("fetch"), false, said.runs.join("\n"));
   // Any other action gives the newest board, and a message after it does not go back to the old one.
-  const due = await act({ do: "due", at: Date.now() + 3600_000 });
+  const due = await act({ do: "due", reviewedBy: "Ana", at: Date.now() + 3600_000 });
   assert.deepEqual([due.problem, due.merged], [undefined, ["T1"]]);
-  assert.deepEqual((await act({ do: "say", text: "Merged" })).merged, ["T1"]);
+  assert.deepEqual((await act({ do: "say", reviewedBy: "Ana", to: "", text: "Merged" })).merged, ["T1"]);
 });
 
 test("a change on top of an old look keeps the change of another person, and an old look never refuses", async () => {
