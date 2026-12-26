@@ -252,10 +252,11 @@ async function startWithFailedEdit({ a, plan }) {
   await a.start();
 }
 
-async function blockReads(page, kind) {
+async function blockReads(page, kind, once = false) {
   await page.evaluate(kind === "run"
     ? 'window.blockedKey = Object.keys(sessionStorage).find(key => key.startsWith("runthrough:run:"))'
     : 'window.blockedKey = "runthrough:plan:" + localStorage.getItem("runthrough:last")');
+  await page.evaluate(once ? "window.blockOnce = true" : "window.blockOnce = false");
   await page.evaluate(`{
     const get = Storage.prototype.getItem;
     let blocked = false;
@@ -263,12 +264,63 @@ async function blockReads(page, kind) {
     Storage.prototype.getItem = function (name) {
       if (name === window.blockedKey) {
         blocked = true;
+        if (window.blockOnce) Storage.prototype.getItem = get;
         throw new DOMException("Blocked", "SecurityError");
       }
       return get.call(this, name);
     };
   }`);
   return async () => assert.equal(await page.evaluate("window.restoreReads()"), true, "No read was blocked for " + kind);
+}
+
+scenario("Delete keeps the saved plan if it cannot read a copy for Undo", async open => {
+  const { a, b, plan } = await pair(open);
+  await a.click("#plans");
+  const restore = await blockReads(a, "plan", true);
+  await a.click(/^Delete: /);
+  await restore();
+  assert.equal((await stored(b, plan.id))?.name, plan.name);
+  assert.match(await a.text("#message-text"), /could not delete/);
+  assert.equal(await a.value("#name"), plan.name);
+});
+
+scenario("one blocked read at Stop cannot restore a plan deleted in another tab", async open => {
+  const { a, b, plan } = await pair(open);
+  await a.start();
+  const restore = await blockReads(a, "plan", true);
+  await b.click("#plans");
+  await b.click(/^Delete: /);
+  assert.equal(await stored(b, plan.id), null);
+  await a.send("Page.bringToFront");
+  await stopWithoutSaving(a);
+  await restore();
+  assert.equal(await stored(a, plan.id), null);
+  assert.equal(await a.value("#name"), plan.name);
+  await a.fill("#name", "Save after checking");
+  assert.equal((await stored(a, plan.id)).name, "Save after checking");
+});
+
+for (const save of [false, true]) {
+  scenario(`Undo after a blocked read keeps ${save ? "the completed run" : "the edit made after Stop"}`, async open => {
+    const tabs = await pair(open);
+    const { a, plan } = tabs;
+    await startWithFailedEdit(tabs);
+    const restore = await blockReads(a, "plan");
+    if (save) await a.save("Final cue");
+    else {
+      await stopWithoutSaving(a);
+      await a.fill("#moment", "Keep this too");
+    }
+    await restore();
+    await a.click("#plans");
+    await a.click(/^Delete: /);
+    assert.equal(await stored(a, plan.id), null);
+    await a.click("#undo");
+    await until(async () => await a.value("#name") === "Only in the run", "Undo did not keep the first edit");
+    const copy = await stored(a, plan.id);
+    if (save) assert.equal(copy.runs.at(-1)?.note, "Final cue");
+    else assert.equal(copy.moment, "Keep this too");
+  });
 }
 
 scenario("a recovered edit that failed to save stays protected after another tab deletes the old copy", async open => {

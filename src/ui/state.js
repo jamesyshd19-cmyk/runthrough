@@ -223,7 +223,13 @@ function sync(other = null, isEdit = false) {
     if (!app.running) say(DELETED, { stay: true });
     return;
   }
-  if (unsavedRunEdits && (problem === "blocked" || problem === "unreadable")) {
+  // A second read inside savePlan could succeed after a deletion. A refresh must never recreate the plan.
+  if (problem === "blocked" || problem === "unreadable") {
+    if (isEdit) {
+      // Save and Undo both need the latest local edit, even when the browser refused the read.
+      unsaved = true;
+      known = mergePlans(planWithMarks(), known);
+    }
     if (!app.running) say(problem === "blocked" ? CANNOT_SAVE : CANNOT_READ, { stay: true });
     return;
   }
@@ -375,7 +381,7 @@ export function deletePlan(id, name) {
   const wasOpen = id === app.plan.id;
   // Undo must also bring back edits that could not be saved.
   const text = wasOpen && unsaved ? JSON.stringify(known) : readText(storage, planKey(id));
-  if (!removePlan(storage, id)) {
+  if (text === null || !removePlan(storage, id)) {
     say("This browser could not delete the plan.", { stay: true });
     return;
   }
