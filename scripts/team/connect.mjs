@@ -76,6 +76,25 @@ const openToml = (text) => text.replace(HIDDEN, (part) => {
   const name = part.slice(1, -1).replace(/\\(?:u([\da-fA-F]{4})|U0{0,3}([\da-fA-F]{5})|x([\da-fA-F]{2})|.)/g, (_, four, eight, two) => String.fromCodePoint(parseInt(four ?? eight ?? two ?? "0", 16)));
   return /^[\w-]+$/.test(name) ? `'${name}'` : "''";
 });
+/**
+ * The names of the tables and keys, without the values. A value ends with its line, but in brackets it can have more lines. A name in quotes loses them, and
+ * one with special letters goes away. So the path "/opt/mcp_servers" is never an entry, in a value or in a name.
+ */
+function namesOf(toml) {
+  let depth = 0, isValue = false;
+  return toml.replace(/"[^"\n]*"|'[^'\n]*'|[^"'=[\]{}\n]+|[^]/g, (part) => {
+    if (isValue && (part === "[" || part === "{")) depth++;
+    if (isValue && depth && (part === "]" || part === "}")) depth--;
+    if (part === "\n" && !depth) isValue = false;
+    if (isValue) return "";
+    if (part === "=") isValue = true;
+    if (!/^["'][^]/.test(part)) return part;
+    const name = part.slice(1, -1);
+    return /^[\w-]+$/.test(name) ? name : '""';
+  });
+}
+/** A name that opens the table "mcp_servers", or an entry of ours in it. */
+const OTHER_FORM = /(?<![\w-])mcp_servers[ \t]*(?:[\]=]|\.(?:(?!mcp_servers)[^\n])*runthrough)/i;
 /** Changes the arguments of our entry, and nothing else. A long text can have an example of the same entry before the real one. */
 const changeEntry = (text, change) => text.replace(new RegExp(`^(\\[mcp_servers\\.runthrough\\]\\r?\\ncommand = "npx"\\r?\\nargs = \\[)([^\\]\\r\\n]*)|${HIDDEN.source}`, "gm"), (all, start, words) => (start ? start + change(words) : all));
 
@@ -102,16 +121,16 @@ export function readProjectFiles(folder) {
     } catch { claude = "strange"; }
   }
   const allowed = [], seen = new Set();
-  const toml = openToml(text ?? "").replace(/^\[mcp_servers\.runthrough\.tools\.(\w+)\]\napproval_mode = "(approve|auto|prompt|writes)"\n?(?=\s*(?:\[|$(?![\s\S])))/gm, (all, tool, mode) => {
+  const toml = openToml(text ?? "").replace(/^\[mcp_servers\.runthrough\.tools\.(\w+)\]\napproval_mode = "(approve|auto|prompt|writes)"\n?(?=[\s#]*(?:\[|$(?![\s\S])))/gm, (all, tool, mode) => {
     if (seen.has(tool)) return all; // Codex does not read a file with the same table twice, so this one is strange.
     seen.add(tool);
     if (mode === "approve") allowed.push(tool);
     return "";
   });
-  const entry = /^\[mcp_servers\.runthrough\]\ncommand = "npx"\nargs = \[("[^"\n]+"(?:, "[^"\n]+")*)\]\nstartup_timeout_sec = 60\n(?=\s*(?:\[|$(?![\s\S])))/m.exec(toml); // A blank line does not end an entry.
+  const entry = /^\[mcp_servers\.runthrough\]\ncommand = "npx"\nargs = \[("[^"\n]+"(?:, "[^"\n]+")*)\]\nstartup_timeout_sec = 60\n(?=[\s#]*(?:\[|$(?![\s\S])))/m.exec(toml); // A blank line or a comment does not end an entry.
   const rest = entry ? toml.replace(entry[0], "") : toml;
   // TOML can write the same entry in many forms. Only our own form counts, and only if no other line can change it. TOML allows no control characters.
-  const isStrange = text === undefined || /[^\P{Cc}\t\n]/u.test(text) || /mcp_servers["']?\s*[\]=]|mcp_servers(?:(?!mcp_servers)[^\n])*runthrough/i.test(rest);
+  const isStrange = text === undefined || /[^\P{Cc}\t\n]/u.test(text) || OTHER_FORM.test(namesOf(rest));
   const words = entry ? ["npx", ...entry[1].slice(1, -1).split('", "')] : [];
   const form = entry && formOf(words);
   const codex = isStrange || (entry && !form) ? "strange" : entry ? "connected" : "";
