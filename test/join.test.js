@@ -315,7 +315,7 @@ if (words[1] === "add") { if (names.includes(name)) stop("MCP server " + name + 
   test("help is an answer, and a wrong word or a wrong port is one clear sentence", async () => {
     const help = await run(".", ["--help"]);
     assert.equal(help.code, 0, help.text);
-    assert.match(help.text, /runthrough join owner\/name/);
+    assert.match(help.text, /after “npx --allow-git=root -y \S+runthrough”\.\n[^]*\n {2}join owner\/name /);
     assert.equal((await run(".", ["nothing"])).code, 1);
     assert.match((await run(".", ["open", "School", "Project"])).text, /^\nWrite only one folder\. A name with a space needs quotation marks: "School Project"\n$/);
     for (const mode of ["open", "setup"]) assert.match((await run(".", [mode, "no-such-folder"])).text, /^\nThere is no folder .*no-such-folder\. Write the name/);

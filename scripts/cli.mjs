@@ -35,6 +35,7 @@ if (mode === "mcp") {
   await command(() => appCommand(words));
 } else {
   const isHelp = ["help", "--help", "-h"].includes(mode);
-  (isHelp ? console.log : console.error)("Use one of these. “folder” is the folder of your project:\n  runthrough join owner/name    joins a team\n  runthrough open folder        opens your team's page\n  runthrough app folder         puts Runthrough with your other apps\n  runthrough setup folder       connects the AI of each teammate\n  runthrough mcp                starts the tools for an AI");
+  const { startLine } = await import("../src/invite.js");
+  (isHelp ? console.log : console.error)(`Write one of these after “${startLine()}”.\nIn place of “folder”, write the name of the folder of your project:\n  join owner/name    joins a team\n  open folder        opens your team's page\n  app folder         puts Runthrough with your other apps\n  setup folder       connects the AI of each teammate\n  mcp                starts the tools for an AI`);
   if (!isHelp) process.exitCode = 1;
 }
