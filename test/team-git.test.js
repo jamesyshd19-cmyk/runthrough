@@ -696,6 +696,21 @@ test("a missing share, a closed connection and a refused write need different ne
   }
 });
 
+test("a warning does not hide a failed push or explain a dropped connection", () => {
+  const warning = "remote: warning: Large files detected.\n";
+  const hang = "fatal: the remote end hung up unexpectedly";
+  const summary = "error: failed to push some refs to '/srv/Team Drive/private.git'";
+  for (const tail of [hang, summary]) {
+    for (const line of ["remote: fatal: No space left on device", "remote: error: No space left on device", "fatal: No space left on device", "error: RPC failed; HTTP 413"]) {
+      assert.equal(explain({}, warning + line + "\n" + tail), "Git could not do this: " + line.split(": ").at(-1));
+    }
+  }
+  assert.match(explain({}, warning + hang), /^GitHub cannot be reached/);
+  const rule = "remote: error: GH013: Repository rule violations found for refs/heads/main\nremote: - Changes must be made through a pull request.";
+  const rejected = "\n ! [remote rejected] HEAD -> main (repository rule violations)\n" + summary;
+  assert.match(explain({}, warning + rule + rejected), /GH013: Repository rule violations found: Changes must be made through a pull request\./);
+});
+
 test("a Git error gets the right sentence, whatever the names and numbers in it", () => {
   const sshEnd = "\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository exists.";
   const says = (message, ...errors) => { for (const text of errors) assert.match(explain({}, text), message, text); };

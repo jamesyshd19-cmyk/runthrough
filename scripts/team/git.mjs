@@ -86,10 +86,15 @@ const withoutAddress = text => shown(text
   .replace(/\bgit@[^\s:]+:[^\s]+/gi, "[address]")
   .replace(/\b(?:https?|ssh|git|file):\/\/[^\s]+/gi, "[address]"));
 
+const remoteFailure = /^remote:[ \t]*(?:error:|fatal:|GH\d+:)[ \t]*\S/im;
+
 /** The reason that GitHub gives itself, in the lines after "remote:". For broken rules, the rule stands in the first line with a "-". */
 function reasonOf(stderr) {
-  const lines = [...stderr.matchAll(/^remote:[ \t]*(.*)$/gm)].map(([, text]) => text.replace(/^(error|fatal):\s*/i, "").trim())
-    .filter((text) => /[\p{L}\p{N}]/u.test(text) && !/^(Enumerating|Counting|Compressing|Resolving|Total) /.test(text));
+  // Skip notices before a failure, but keep the lines that explain a rule.
+  const failure = remoteFailure.exec(stderr);
+  const response = failure ? stderr.slice(failure.index) : stderr;
+  const lines = [...response.matchAll(/^remote:[ \t]*(.*)$/gim)].map(([, text]) => text.replace(/^(error|fatal):\s*/i, "").trim())
+    .filter((text) => /[\p{L}\p{N}]/u.test(text) && !/^(?:warning:|(?:Enumerating|Counting|Compressing|Resolving|Total) )/i.test(text));
   const [first = ""] = lines, rule = /rule violations/i.test(first) && lines.find((text) => /^- /.test(text));
   return withoutAddress(rule ? `${first.replace(/ for refs\/\S*$/, "")}: ${rule.slice(2)}` : lines.slice(0, /^GH\d+:/.test(first) ? 2 : 1).join(" ")); // With a number of GitHub, the next line has the real reason.
 }
@@ -114,17 +119,19 @@ export function explain(error, stderr) {
   }
   // A server can explain a failure before it closes the connection.
   const hungUp = /^(?:fatal: )?the remote end hung up unexpectedly\.?\s*$/im.test(stderr);
-  if (hungUp && reason) return `${UNKNOWN} ${reason}`;
+  if (hungUp && reason && remoteFailure.test(stderr)) return `${UNKNOWN} ${reason}`;
   if (/could not resolve (host|proxy)|unable to access 'https?:|failed to connect|(connection|operation) timed out|connection (refused|reset|closed)|closed by remote host|broken pipe|no route to host|network is (unreachable|down)/i.test(stderr)) return "GitHub cannot be reached. Check the connection, then try again.";
+  const detail = /^(?:error|fatal):[ \t]+(?!the remote end hung up unexpectedly|could not read from remote|failed to push some refs)(\S.*)$/im.exec(stderr);
   if (hungUp) {
-    const detail = /^(?:error|fatal): (?!the remote end hung up unexpectedly|could not read from remote|failed to push some refs)(.+)$/im.exec(stderr);
     if (detail) return `${UNKNOWN} ${withoutAddress(detail[1])}`;
+    if (reason) return `${UNKNOWN} ${reason}`;
     return "GitHub cannot be reached. Check the connection, then try again.";
   }
   if (/could not read from remote|access rights/i.test(stderr)) return refused;
   // A Git command that somebody stopped hard leaves its lock, and then each new one stops at once. The last line of Git does not name the file.
   const lock = /Unable to create '(?:.*\/)?(\.git\/[^'\n]+\.lock)': File exists/i.exec(stderr)?.[1];
   if (lock && shown(lock) === lock) return `${UNKNOWN} another Git command works in this folder, or an old one stopped in the middle. Wait one minute, then try again. If it stays and no Git command runs, delete this file: ${lock}`;
+  if (detail && /^(?:remote:|error: failed to push some refs)/im.test(stderr) && !remoteFailure.test(stderr)) return `${UNKNOWN} ${withoutAddress(detail[1])}`;
   return `${UNKNOWN} ${reason || withoutAddress(stderr.trim().split("\n").at(-1)) || "no reason given"}`;
 }
 
