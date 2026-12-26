@@ -1,6 +1,6 @@
 // The plan on the screen, and the only code that changes which plan that is.
 // It saves, keeps one Undo, and stays in step with other tabs.
-import { addRun, changedParts, createPlan, fingerprint, markEdits, mergePlans, sameResult, stampEdits, takeParts } from "../plan.js";
+import { addRun, changedParts, createPlan, fingerprint, markEdits, mergePlans, mergeRuns, sameResult, stampEdits, takeParts } from "../plan.js";
 import { demoIds, demoKey, lastKey, noteDeletedPlan, openCopy, openPlan, planKey, readCopy, removePlan, savePlan, startPlan, tabKey, writeDemoIds } from "../storage.js";
 import { $, ask, focusFirst, keepFocus, project } from "./dom.js";
 
@@ -532,7 +532,10 @@ export function keepFinishedRun(run, { another = false } = {}) {
   const saved = [stored, known, app.plan]
     .map(plan => plan?.runs.find(item => sameResult(item, result))).find(Boolean);
   const local = another ? run : { ...run, id: crypto.randomUUID(), keptFrom: run.id };
-  const next = addRun(planWithMarks(), saved || local);
+  // Bring the other tab's results into view now, before the next edit. Keep
+  // the practised text on screen even if it was the only copy of a failed edit.
+  const rehearsals = [stored, known].filter(Boolean).reduce(mergeRuns, planWithMarks());
+  const next = addRun(rehearsals, saved || local);
   known = mergePlans(next, known);
   if (saved && stored && mergePlans(stored, known) === stored && !changedParts(stored, next).length) {
     switchTo(stored, "Another tab saved this run.", { savedBefore: true });
