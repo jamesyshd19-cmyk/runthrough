@@ -8,7 +8,7 @@ import { createInterface } from "node:readline";
 import { AIS } from "../src/ais.js";
 import { ALLOW, OTHER_AIS, RUNTHROUGH, joinPage, readRepository, repositoryName, startLine, startWords } from "../src/invite.js";
 import { NAME_TAKEN, TEAM_LIMITS, TeamError, nextTask } from "../src/team.js";
-import { RELEASE, boardLines, connectWords, filesFor, findProgram, isKnown, isNewer, linesIn, needsNewerNpm, ownAddress, ownWords, packageAddress, readProjectFiles, runProgram, writeProjectFiles } from "./team/connect.mjs";
+import { RELEASE, boardLines, connectWords, filesFor, findProgram, isKnown, isNewer, linesIn, linesTo, needsNewerNpm, ownAddress, ownWords, packageAddress, readProjectFiles, runProgram, writeProjectFiles } from "./team/connect.mjs";
 import { open } from "./serve.mjs";
 import { findRemote, openRepository } from "./team/git.mjs";
 import { openSession } from "./team/session.mjs";
@@ -327,17 +327,33 @@ export async function joinCommand(repositoryText, { folder = process.cwd(), inpu
   }
 }
 
-/**
- * What comes before and after the lines for the main branch, if this copy can be on a different one. There, "git push" would send the files to the branch of a task.
- * Git must not write over a file that it ignores here. "git pull" can do that, and with some settings it refuses open files.
- */
-async function wayToMain(folder) {
+/** A switch can fail if setup has already written files that differ on the two branches. Check first, without moving any work. */
+async function checkMain(folder) {
   const git = openRepository(folder), remote = await findRemote(git);
-  const [main, now] = await Promise.all([git(["symbolic-ref", "--quiet", "--short", `refs/remotes/${remote}/HEAD`]).then((name) => name.slice(remote.length + 1)), git(["branch", "--show-current"])].map((look) => look.catch(() => "")));
-  if (now === main && now) return { hint: "", lines: [], push: "git push" };
-  // The names come from the repository, so only plain ones go into a command.
-  if (![main, remote].every((name) => /^\w[\w./-]*$/.test(name))) return { hint: " If you are on a different branch, go to the main branch first.", lines: [], push: "git push" };
-  return { hint: "", lines: [`git switch --no-overwrite-ignore ${main}`, `git fetch ${remote}`, `git merge --ff-only --no-overwrite-ignore ${remote}/${main}`], push: `git push ${remote} ${main}` };
+  const [head, branch, commit, changes] = await Promise.all([
+    git(["ls-remote", "--symref", remote, "HEAD"]),
+    git(["branch", "--show-current"]),
+    git(["rev-parse", "--verify", "HEAD"]).catch(() => ""),
+    git(["status", "--porcelain", "--untracked-files=all", "--ignored", "--", ".mcp.json", ".codex/config.toml"]),
+  ]);
+  // A remote can change its default branch. Only plain names go into commands.
+  const main = /^ref: refs\/heads\/(\w[\w./-]*)\tHEAD$/m.exec(head)?.[1];
+  const tip = /^([a-f0-9]+)\tHEAD$/m.exec(head)?.[1];
+  if (!main || !tip) throw new TeamError("Runthrough could not confirm the main branch on GitHub. Nothing changed. Check the default branch and the first commit with your team.");
+  if (changes) throw new TeamError("You have local changes in .mcp.json or .codex/config.toml. Nothing changed. Check both files with git status. Keep personal settings out of the team commit, then run setup again.");
+  if (branch !== main || commit !== tip) {
+    const update = [`git fetch ${remote}`, ...(branch !== main ? [`git switch --no-overwrite-ignore ${main}`] : []), `git merge --ff-only --no-overwrite-ignore ${remote}/${main}`];
+    throw new TeamError(`Run setup on an up-to-date copy of ${main}. Nothing changed. Save your work on its own branch first.\nIn the project folder, run:\n  ${update.join(" && ")}\nIf Git stops or you have local commits on ${main}, ask your team for help. Otherwise, go back to the parent folder and run setup again.`);
+  }
+  return { main, remote };
+}
+
+/** A failed step must stop the whole paste. Commit only these paths, even when another file is staged. */
+function sendFiles(folder, changed, { main, remote }, isUpdate) {
+  const way = linesTo(folder), files = changed.join(" ");
+  const commands = [...way, `git switch --no-overwrite-ignore ${main}`, `git add -- ${files}`,
+    `git commit -m "${isUpdate ? "Update" : "Connect"} Runthrough" -- ${files}`, `git push ${remote} ${main}`];
+  return `Check the files for personal settings before you share them. Stay on ${main}.\nRun this line${way.length ? "" : ` in the folder ${folder}`}:\n  ${commands.join(" && ")}\nIf Git stops, check git status. If only the push failed, keep the commit and ask your team for help.`;
 }
 
 const BEHIND = "This command has newer code than the last release. A team gets the release.";
@@ -380,9 +396,11 @@ export async function setupCommand({ folder = process.cwd(), input, output, own 
     if (!await (isUpdate ? talk.agree("Write this version into the files?", false) : talk.agree("Write the files?"))) return talk.say("Stopped. Nothing changed.");
     const { ok, problem, help } = await prepare(talk, startWords(target).slice(1), here.top); // The AI of each teammate will start exactly this.
     if (!ok) throw new TeamError(`Nothing changed, because ${problem}\n${help} Then run the same command again.`);
+    const branch = await checkMain(here.top);
+    if (JSON.stringify(readProjectFiles(here.top)) !== JSON.stringify(now)) throw new TeamError("The project settings changed while setup was running. Check them and run setup again.");
     const changed = writeProjectFiles(here.top, target, { isUpdate });
-    const { hint, lines, push } = await wayToMain(here.top);
-    talk.say(`✓ Written: ${changed.join(" and ")}\n\nLook at the files.${hint} Then send them to your team's main branch ${linesIn(here.top, ...lines, `git add ${changed.join(" ")}`, `git commit -m "${isUpdate ? "Update" : "Connect"} Runthrough" -- ${changed.join(" ")}`, push)}${isUpdate ? "\n\nAfter that, each person finishes the task of now, goes to the main branch, runs \"git pull\" and then the join command again, as on the first day. Then they start their AI again, and say yes to the new command." : invite}`);
+    const next = isUpdate ? `\n\nAfter the push, each person finishes their current task, switches to ${branch.main} and runs "git pull --ff-only". Then go to the parent folder, run the new join command and restart your AI.` : invite;
+    talk.say(`✓ Written: ${changed.join(" and ")}\n\n${sendFiles(here.top, changed, branch, isUpdate)}${next}`);
   } finally {
     talk.close();
   }

@@ -394,7 +394,7 @@ describe("runthrough setup", () => {
     git("made/setup", "remote", "set-url", "origin", "https://github.com/ana/setup.git");
     const { text, code, calls: started } = await run("made/setup", ["setup"], ["y"]);
     assert.equal(code, 0, text);
-    assert.match(text, /main branch with these lines:\n(?: {2}[A-Z]:\n)? {2}cd ".+"\n {2}git add \.mcp\.json \.codex\/config\.toml\n/);
+    assert.match(text, /cd ".+" && git switch --no-overwrite-ignore main && git add -- \.mcp\.json \.codex\/config\.toml && git commit/);
     assert.ok(text.trimEnd().endsWith(joinPage("ana/setup")), text);
     const folder = join(root, "made", "setup");
     assert.deepEqual(readProjectFiles(folder), { claude: "connected", codex: "connected", addresses: [RELEASE, RELEASE], old: [] }); // Each npm starts a release.
@@ -413,31 +413,24 @@ describe("runthrough setup", () => {
     if (!isWindows) { assert.match(friend.text, /connects through the team's repository/); assert.deepEqual(friend.calls.map(([name]) => name), ["npx"]); }
   });
 
-  test("on the branch of a task, the lines go to the main branch first", async () => {
+  test("setup uses the actual main branch even when the local copy remembers the old name", async () => {
     project("away");
     git("hub/ana/away.git", "symbolic-ref", "HEAD", "refs/heads/main");
     git(".", "clone", "-q", "hub/ana/away.git", "made/away-2");
-    const hub = git("made/away-2", "remote", "get-url", "origin");
-    git("made/away-2", "remote", "set-url", "origin", "https://github.com/ana/away.git");
-    git("made/away-2", "switch", "-qc", "t4-server");
-    // Work that is not finished stays out, also if somebody prepared it.
-    writeFileSync(join(root, "made/away-2/half.js"), "half");
-    git("made/away-2", "add", "half.js");
-    const { text } = await run("made/away-2", ["setup"], ["y"]);
-    const lines = text.split("\n").map((line) => line.trim()).filter((line) => line.startsWith("git "));
-    assert.deepEqual(lines, ["git switch --no-overwrite-ignore main", "git fetch origin", "git merge --ff-only --no-overwrite-ignore origin/main", "git add .mcp.json .codex/config.toml", 'git commit -m "Connect Runthrough" -- .mcp.json .codex/config.toml', "git push origin main"]);
-    git("made/away-2", "remote", "set-url", "origin", hub);
-    for (const line of lines) git("made/away-2", ...line.split(" ").slice(1).map((word) => word.replaceAll('"', "")).filter((word) => word !== "Runthrough"));
-    assert.match(git("hub/ana/away.git", "ls-tree", "-r", "--name-only", "main"), /^\.codex\/config\.toml\n\.mcp\.json\n/);
-    assert.doesNotMatch(git("hub/ana/away.git", "ls-tree", "-r", "--name-only", "main"), /half/);
-    assert.equal(git("hub/ana/away.git", "branch", "--list", "t4-server"), "");
-    // On the main branch, or if Git does not know which one that is.
-    git("made/away-2", "reset", "-q", "--hard", "HEAD~1");
-    git("made/away-2", "remote", "set-url", "origin", "https://github.com/ana/away.git");
-    assert.match((await run("made/away-2", ["setup"], ["y"])).text, /\n\nLook at the files\. Then send them [^]*"\n {2}git add /);
-    git("made/away-2", "clean", "-qfd");
-    git("made/away-2", "symbolic-ref", "--delete", "refs/remotes/origin/HEAD");
-    assert.match((await run("made/away-2", ["setup"], ["y"])).text, /Look at the files\. If you are on a different branch, go to the main branch first\. Then send them [^]*"\n {2}git add /);
+    const folder = "made/away-2";
+    git(folder, "remote", "set-url", "origin", "https://github.com/ana/away.git");
+    git(folder, "push", "-q", "origin", "HEAD:trunk");
+    git("hub/ana/away.git", "symbolic-ref", "HEAD", "refs/heads/trunk");
+    assert.equal(git(folder, "symbolic-ref", "--short", "refs/remotes/origin/HEAD"), "origin/main");
+    const away = await run(folder, ["setup"], ["y"]);
+    assert.equal(away.code, 1, away.text);
+    assert.match(away.text, /git fetch origin && git switch --no-overwrite-ignore trunk && git merge --ff-only --no-overwrite-ignore origin\/trunk/);
+    assert.equal(git(folder, "status", "--short"), "");
+    git(folder, "switch", "-q", "trunk");
+    git(folder, "symbolic-ref", "--delete", "refs/remotes/origin/HEAD");
+    const here = await run(folder, ["setup"], ["y"]);
+    assert.equal(here.code, 0, here.text);
+    assert.match(here.text, /git switch --no-overwrite-ignore trunk && git add -- [^\n]+ && git push origin trunk\n/);
   });
 
   test("nothing of an unknown version runs before the person agrees in the AI", { skip: isWindows && "There, the join command makes an entry of its own" }, async () => {
@@ -484,6 +477,8 @@ describe("runthrough setup", () => {
     unlinkSync(codex);
     entry.mcpServers.runthrough.args[2] = pinned;
     writeFileSync(file, JSON.stringify(entry));
+    git("made/half", "commit", "-qam", "Pin one AI");
+    git("made/half", "push", "-q", "origin", "main");
     const { text } = await run("made/half", ["setup"], ["y"]);
     assert.match(text, /connects Claude Code already, with a different version of Runthrough than this one\.\n\nNow in the files:\n- Claude Code: \S+#b{40}\n\nThis version, for both: /);
     assert.deepEqual(readProjectFiles(join(root, "made/half")).addresses, [RELEASE, RELEASE]);
@@ -512,6 +507,8 @@ describe("runthrough setup", () => {
     // Entries without a version keep it that way, and get only the new command.
     writeFileSync(join(folder, ".mcp.json"), JSON.stringify({ mcpServers: { runthrough: { command: "npx", args: ["-y", address] } } }));
     writeFileSync(join(folder, ".codex/config.toml"), codex(`"-y", "${address}"`));
+    git("made/old", "commit", "-qam", "Leave the version open");
+    git("made/old", "push", "-q", "origin", "main");
     assert.match((await run("made/old", ["setup"], ["y"])).text, /old entry for Claude Code and Codex gets a new command[^]*This is not a fixed version[^]*Written: \.mcp\.json and \.codex\/config\.toml/);
     assert.deepEqual(readProjectFiles(folder), { claude: "connected", codex: "connected", addresses: [address, address], old: [] });
     assert.equal(readFileSync(join(folder, ".codex/config.toml"), "utf8"), codex(`"${allow}", "-y", "${address}"`)); // Only this one word is new.

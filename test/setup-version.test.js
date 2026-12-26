@@ -8,7 +8,7 @@ import { PassThrough, Writable } from "node:stream";
 import { RUNTHROUGH } from "../src/invite.js";
 import { joinCommand, setupCommand } from "../scripts/join.mjs";
 import { RELEASE as own, readProjectFiles, writeProjectFiles } from "../scripts/team/connect.mjs";
-import { bin, calls, env, root } from "./join-command.js"; // GitHub is a folder there, with the release of this number.
+import { bin, calls, env, git, root } from "./join-command.js"; // GitHub is a folder there, with the release of this number.
 
 for (const [name, value] of Object.entries(env)) if (value === undefined) delete process.env[name]; else process.env[name] = value;
 const old = `${RUNTHROUGH}#v0.1.0`;
@@ -19,7 +19,8 @@ function project(name, claude, codex) {
   const folder = join(root, name);
   mkdirSync(join(folder, ".codex"), { recursive: true });
   execFileSync("git", ["init", "-q"], { cwd: folder });
-  execFileSync("git", ["remote", "add", "origin", "https://github.com/ana/plants.git"], { cwd: folder });
+  git(".", "init", "-q", "--bare", `hub/ana/${name}.git`);
+  git(name, "remote", "add", "origin", `https://github.com/ana/${name}.git`);
   writeFileSync(join(folder, files[0]), JSON.stringify({ more: 1, mcpServers: { other: { command: "x", account: JSON.rawJSON("1234567890123456789"), share: JSON.rawJSON("1.0") }, runthrough: { command: "npx", args: ["--allow-git=root", "-y", claude] } } }));
   writeFileSync(join(folder, files[1]), `model = "m"\r\n\r\n[mcp_servers.runthrough]\r\ncommand = "npx"\r\nargs = ["--allow-git=root", "-y", "${codex}"]\r\nstartup_timeout_sec = 60\r\n\r\n[other]\r\nx = 1\r\n`);
   const read = () => files.map((file) => readFileSync(join(folder, file), "utf8"));
@@ -29,14 +30,20 @@ function project(name, claude, codex) {
     await setupCommand({ folder, input, output: new Writable({ write(part, _, done) { words.push(String(part)); done(); } }) });
     return words.join("");
   };
-  return { folder, read, setup };
+  const share = () => {
+    git(name, "add", ...files);
+    git(name, "commit", "-qm", "Team settings");
+    git(name, "push", "-q", "origin", "HEAD:main");
+  };
+  share();
+  return { folder, read, setup, share };
 }
 
 test("setup brings its own release into the files of the team, after a yes", async () => {
   const { folder, read, setup } = project("update", old, old), before = read();
   assert.match(await setup("\n"), /with a different version of Runthrough than this one\.[^]*- Claude Code: \S+#v0\.1\.0\n- Codex: \S+#v0\.1\.0\n[^]*for both: \S+#v[\w.-]+\n[^]*\[y\/N\] Stopped\. Nothing changed\./);
   assert.deepEqual(read(), before); // Enter alone changes nothing.
-  assert.match(await setup("y\n"), /Written: \.mcp\.json and \.codex\/config\.toml[^]*git commit -m "Update Runthrough"[^]*goes to the main branch, runs "git pull" and then the join command again/);
+  assert.match(await setup("y\n"), /Written: \.mcp\.json and \.codex\/config\.toml[^]*git commit -m "Update Runthrough"[^]*switches to main and runs "git pull --ff-only"[^]*parent folder, run the new join command/);
   assert.deepEqual(readProjectFiles(folder), { claude: "connected", codex: "connected", addresses: [own, own], old: [] });
   const [json, toml] = read();
   assert.equal(json.replace(/\s/g, ""), before[0].replace(old, own)); // Also a number with more digits than JavaScript can count.
@@ -46,8 +53,9 @@ test("setup brings its own release into the files of the team, after a yes", asy
 
 test("files from 0.4.0-alpha.1 get the new command and the new version in one step", async () => {
   // That version named its full commit, without the word that npm 12 needs.
-  const { folder, read, setup } = project("from-0.4", old, old), before = `${RUNTHROUGH}#393b4f7a04a8de13edfaa20b120b5c84f3de0f51`;
+  const { folder, read, setup, share } = project("from-0.4", old, old), before = `${RUNTHROUGH}#393b4f7a04a8de13edfaa20b120b5c84f3de0f51`;
   for (const [index, file] of files.entries()) writeFileSync(join(folder, file), read()[index].replace('"--allow-git=root",', "").replace(old, before).replace("[ ", "["));
+  share();
   assert.deepEqual(readProjectFiles(folder), { claude: "connected", codex: "connected", addresses: [before, before], old: ["claude", "codex"] });
   assert.match(await setup("y\n"), /- Claude Code: \S+#393b4f7\w+\n- Codex: \S+#393b4f7\w+\n\nThis version, for both: \S+#v[\w.-]+\n\nThe command in the files gets new too, because npm 12 does not start the old one\./);
   assert.deepEqual(readProjectFiles(folder), { claude: "connected", codex: "connected", addresses: [own, own], old: [] });
@@ -92,10 +100,11 @@ test("a full disk cuts no settings of the person", { skip: process.platform === 
 });
 
 test("the lines that Codex writes for “always allow” are no strange entry", async () => {
-  const { folder, read, setup } = project("allowed", old, old), toml = join(folder, files[1]);
+  const { folder, read, setup, share } = project("allowed", old, old), toml = join(folder, files[1]);
   const allow = (tool, more = "") => `\r\n[mcp_servers.runthrough.tools.${tool}]\r\napproval_mode = "approve"\r\n${more}`;
   const before = `${read()[1]}${allow("join_team")}${allow("plan_work")}`;
   writeFileSync(toml, before);
+  share();
   assert.deepEqual(readProjectFiles(folder), { claude: "connected", codex: "connected", addresses: [old, old], old: [], allowed: ["join_team", "plan_work"] });
   await setup("y\n");
   assert.equal(read()[1], before.replace(old, own)); // The choice of the person stays.
@@ -113,7 +122,6 @@ test("the lines that Codex writes for “always allow” are no strange entry", 
 });
 
 test("the join command finds an older entry of the person in Claude Code", { skip: process.platform === "win32" && "On Windows each person has an own entry, and the join command replaces it" }, async () => {
-  const git = (folder, ...args) => execFileSync("git", args, { cwd: folder, stdio: "pipe", encoding: "utf8" });
   /** Claude Code with an own entry of the person for this version. */
   const claude = (version) => {
     writeFileSync(join(bin, "claude"), `#!/bin/sh\necho "$*" >> "${calls}"\n[ "$2" = get ] && printf 'runthrough:\\n  Scope: Local config (private to you in this project)\\n  Command: npx\\n  Args: --prefer-offline --allow-git=root -y ${version}\\n'\nexit 0\n`, { mode: 0o755 });
@@ -122,10 +130,6 @@ test("the join command finds an older entry of the person in Claude Code", { ski
   const npx = (code) => writeFileSync(join(bin, "npx"), `#!/bin/sh\nexit ${code}\n`, { mode: 0o755 });
   npx(0);
   const unknown = `${RUNTHROUGH}#${"a1".repeat(20)}`, { folder } = project("plants", unknown, unknown);
-  git(root, "init", "-q", "--bare", join(root, "hub", "ana", "plants.git"));
-  git(folder, "add", "-A");
-  git(folder, "commit", "-qm", "First");
-  git(folder, "push", "-q", "origin", "HEAD:main");
   const joinAs = async (answer, ai = "1") => {
     const input = new PassThrough(), words = [];
     input.end(["Ana", ai, "y", ...answer, "n"].join("\n"));
