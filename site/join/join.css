@@ -27,6 +27,10 @@ kbd { white-space: nowrap; }
 /* ---------- The invitation ---------- */
 .join-page main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, min(34rem, 55%)); gap: clamp(2rem, 5vw, 5rem); align-content: start; align-items: start; min-height: calc(100svh - 5.25rem); padding-block: 5rem 4rem; }
 .welcome, .way-in { container-type: inline-size; }
+/* Keep the project in view next to a long step. Leave the single column and the link form free to scroll. */
+@media (width > 62rem) and (min-height: 34rem) {
+  .welcome:has(#incomplete[hidden]) { position: sticky; top: min(12svh, 6rem); }
+}
 h1:focus { outline: 0; }
 /* The name of the project is as large as the space lets it be. The script counts the letters of a line. */
 .join-page h1 { font-size: clamp(1.5rem, 100cqi / (var(--letters, 9) * .56), 4.75rem); line-height: 1.05; text-wrap: wrap; }

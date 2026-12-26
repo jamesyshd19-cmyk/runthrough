@@ -341,6 +341,25 @@ page("the question of trust is above the first button, also with a long name", a
   }
 });
 
+page("the project name stays beside a long step and scrolls away on one column", async (open) => {
+  const p = await visit(open, "#ana/plant-pal");
+  await jump(p);
+  await resize(p, 1280, 720);
+  await goTo(p, 2);
+  for (const width of [1280, 768, 390]) {
+    await resize(p, width, 720);
+    const [top, bottom, right, stepLeft] = await p.evaluate(`(() => {
+      const step = document.querySelector(".step:nth-child(2)");
+      step.scrollIntoView({ block: "start", behavior: "instant" });
+      const name = document.getElementById("name").getBoundingClientRect();
+      return [name.top, name.bottom, name.right, step.getBoundingClientRect().left];
+    })()`);
+    assert.ok(bottom > top, "The name needs space at " + width);
+    if (width === 1280) assert.ok(top >= 0 && bottom <= 720 && right < stepLeft, "Keep the project beside the instructions");
+    else assert.ok(bottom <= 0, "Do not cover the instructions at " + width);
+  }
+});
+
 page("the keyboard goes through every step in order, with a visible focus", async (open) => {
   const p = await visit(open, "#ana/plant-pal");
   await p.send("Page.bringToFront");
