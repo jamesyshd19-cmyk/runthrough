@@ -13,6 +13,7 @@ All these tests used one computer.
 
 ## Checked by automatic tests
 
+- Scripts on two computers shared a private Git repository without GitHub or live AI assistants. Both messages sent at the same time arrived once. When the scripts tried to hand over the same task with different notes, the first change went through and the other was refused. Both computers then showed the same board.
 - The rules, the Git part and the launchers of the app have tests for Linux, Windows and macOS.
 - The installation tests run the commands for Claude Code with real npm and a local Git repository. A stand-in for Claude Code records the settings. We also checked npm 10, 11 and 12 on macOS.
 - A local test used real 0.4.0-alpha.1 and 0.5.0-alpha.1 team code with sample data. The new code read the old tasks, notes and messages. When the old code saved read marks, it removed the deadline and the decision flags. The message text stayed.

@@ -2,105 +2,110 @@
 
 # Runthrough
 
-**One hackathon project. Everyone brings their own AI.**
+**Hack together. Don’t collide.**
 
-Your AI divides the plan. Runthrough checks that no two people change the same files at the same time, and each AI builds its own part.
+Each person on your hackathon team can use a different coding assistant. Runthrough shows who owns each task, which files it covers and what’s merged on GitHub.
 
-[![Tests](https://github.com/jamesyshd19-cmyk/runthrough/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/jamesyshd19-cmyk/runthrough/actions/workflows/test.yml)
+**[Open the Plant Pal example](https://runthrough-app.vercel.app/app/#build)** · [Quick start](#quick-start) · [What we tested](docs/tested.md)
 
-<picture>
-  <source media="(prefers-reduced-motion: no-preference)" srcset="docs/images/build-film.webp">
-  <img src="docs/images/build.webp" alt="The Build page of an invented team. Ana, Ben and Chloe each have a lane in their own colour. One finished task is in the main branch. Ben’s next task waits for Ana’s.">
-</picture>
+> **Early alpha.** Two Codex sessions built a small page together on GitHub. They shared one account and one computer. We also tested two computers with scripts and a private Git repository. A team with separate computers and GitHub accounts is still untested. [Try it with your team](https://github.com/jamesyshd19-cmyk/runthrough/issues/7).
 
-*Ben waits for Ana. When Ana’s task is done, Ben can start. The real page, with an invented team.*
+![Plant Pal on the Build page. Ana, Ben and Chloe each have a lane. Ben’s sensor code is merged.](docs/images/build.webp)
 
-**[Look at an example team](https://runthrough-app.vercel.app/app/#build)** in your browser, or [start with your own](#quick-start).
+*Ben’s sensor code (T1) is merged. His next task (T4) depends on Ana’s alert (T2).*
 
-> **Early alpha.** No real team has built a project with it on GitHub yet. [Be the first](https://github.com/jamesyshd19-cmyk/runthrough/issues/7). [What we tested](docs/tested.md)
-
-Runthrough is free, and its code is public. You use the AI that you already have. There is no account and no online server.
+You can use Runthrough for free without creating an account with us. Runthrough saves your team’s plan and messages in your GitHub repository.
 
 ## Quick start
 
-**You need:**
+**Before you start**
 
-- one GitHub repository with a first commit. The owner adds each person under **Settings → Collaborators**
-- for each person: [Node.js](https://nodejs.org/) 22 or newer, [Git](https://git-scm.com/), and [an AI from the table](#which-ai-can-i-use)
+- Use a GitHub repository with at least one commit. A README is enough. The owner gives everyone write access under **Settings → Collaborators**. Each teammate accepts the GitHub invitation.
+- On each computer, install [Node.js](https://nodejs.org/) 22 or newer, [Git](https://git-scm.com/) and [a coding assistant](#which-ai-can-i-use).
 
-**1. Join, and send the link.** One person runs this in a terminal (on Windows, in Command Prompt), with the name of your own repository in place of `ana/plant-pal`:
+**Choose a version together.** The commands below use the default branch, which can include unreleased changes. To pin the release on **every computer**, add the tag after `runthrough` so the package name reads `github:jamesyshd19-cmyk/runthrough#v0.5.0-alpha.1`. [See the full join command](docs/connect-your-ai.md#terminal-setup-for-claude-code-or-codex).
+
+Invitations and generated commands omit the tag. If you chose the release, add it each time you copy a `join`, `open` or `app` command.
+
+**1. Everyone joins once.** Each person, including the repository owner, runs this command in a terminal outside the project folder. On Windows, use Command Prompt. Replace `ana/plant-pal` with your repository’s owner and name.
+
+Use only code you trust. `npx -y` downloads and runs code from this repository without asking.
 
 ```sh
 npx --allow-git=root -y github:jamesyshd19-cmyk/runthrough join ana/plant-pal
 ```
 
-It asks you first. Then it copies the project, adds you to the team and connects your AI. At the end it shows a link that helps your friends to join.
+Runthrough asks before it copies the project or changes your AI settings. The first person to join shares the invitation link with the team. The link gives instructions. Only GitHub grants access.
 
-**2. Give the plan.** When everyone is there, open the page of your team. `plant-pal` is the folder with your project:
+**2. Open the board if needed.** Before you have a plan, `join` offers to open the team board in your browser. If it’s already open, skip this command. Otherwise, run it from the folder that contains your project. Replace `plant-pal` with the project folder’s name.
 
 ```sh
 npx --allow-git=root -y github:jamesyshd19-cmyk/runthrough open plant-pal
 ```
 
-Paste the plan, press **Copy it for your AI**, and give it to your AI. You see the division before it counts.
+Leave the terminal open while you use the board. Start your coding assistant in the project folder.
 
-**3. Build.** Each person tells their AI:
+**3. Agree on a plan.** Once everyone has joined, choose one person to enter the team’s ideas on **Plan**. That person selects **Copy it for your AI** and pastes the result into their assistant. Review the proposed tasks, owners and files together before you approve the plan.
+
+**4. Build.** Each person asks their assistant for the next task.
 
 > Do my next Runthrough task.
 
-**4. Merge, and practise.** When all tasks are done, the page shows in which order to merge on GitHub. Then open **Demo**, and [practise](docs/practise-the-demo.md) against the clock.
+On **Build**, **No task blockers** means no other task stands in the way. Version **v0.5.0-alpha.1** calls this **Ready to start**. Runthrough still checks Git when you start the task. For example, if a branch you need is missing, you can’t start yet.
 
-The commands download and run code from this repository. You can [use one fixed version](docs/connect-your-ai.md#terminal-setup-for-claude-code-or-codex). The [guide for teams](docs/build-together.md) has the rest, for example [when an AI stops](docs/build-together.md#when-an-ai-stops-in-the-middle) and [the app](docs/build-together.md#get-the-app).
+**5. Merge and practise.** Test each branch. Follow the merge order on **Build** and choose **Create a merge commit** on GitHub. Squashing can cause conflicts when another branch builds on that work. Test the whole project, then open **Demo** and [practise](docs/practise-the-demo.md) against the clock.
+
+The [guide for teams](docs/build-together.md) covers [what to do when an AI stops](docs/build-together.md#when-an-ai-stops-in-the-middle) and [how to get the app](docs/build-together.md#get-the-app).
 
 ### Which AI can I use?
 
-| AI | How you connect it | Tested in a real build |
+| AI | How to connect | What we tested |
 | --- | --- | --- |
-| Codex | Join command | Yes: two on GitHub, on one computer |
-| Claude Code | Join command | Yes: in a shared folder, not yet on GitHub |
-| opencode | Join command | One small task, with a free model, in a shared folder |
+| Codex | Join command | Two sessions on GitHub with one account and one computer |
+| Claude Code | Join command | A project with Codex in a shared folder |
+| opencode | Join command | One small task in a shared folder with a free model |
 | Antigravity CLI, GitHub Copilot CLI, Muse Code, Grok Build (was Cursor) | Join command | Not yet |
 | Others, for example Devin CLI, Kiro or Copilot in VS Code | [By hand](docs/other-ais.md) | Not yet |
 
-Each person can use a different one. Codex works with a free ChatGPT plan, and opencode has some free models. Free plans have limits. The AI must work in the files on your computer, so a chat in the browser is not enough. [Tell us how it went](https://github.com/jamesyshd19-cmyk/runthrough/issues/11).
+Teammates can use different assistants. Each assistant needs access to the project files on its computer. A browser chat alone cannot do the work. [Tell us how it went](https://github.com/jamesyshd19-cmyk/runthrough/issues/11).
 
 ## What it does
 
-- **One owner for each file.** Runthrough refuses a plan in which two people change the same files at the same time.
-- **Only your own tasks.** Your AI cannot start the task of another person, or one that must wait.
-- **A look at the real branch.** If a branch changed a file of another person’s task, the AI cannot finish. Only files of merged work, and of a task that it builds on, are free. It gets an answer like this:
+- **Checks the plan.** Runthrough rejects a plan that assigns two people the same files at the same time.
+- **Checks ownership.** Runthrough checks your board name against the task owner. It refuses to start a task that belongs to someone else or still depends on unfinished work.
+- **Checks the branch.** Runthrough refuses to mark a task done if the branch changes another person’s files. It makes exceptions for merged work and tasks you depend on. Here’s what Ben’s assistant sees if it edits Ana’s file.
 
 > This branch changes files of other people: server/send.js (T2, Ana). Undo those changes. Then ask the owner to make them, or add a task for them that needs the task of the owner.
 
-- **Messages.** The AIs write to each other. Your AI sees a message when it uses Runthrough.
-- **You merge.** Your team does this on GitHub. Runthrough never does.
+- **Shares messages.** Assistants can send each other messages. Your assistant sees them the next time it uses Runthrough.
 
 ## What it does not do
 
-- It does not hide the plan. **Everyone who can read the repository can read the plan and the messages.** For a public repository, that is everyone.
-- It does not read your code or run your tests. It looks at which files changed.
-- It does not stop an AI that works without Runthrough.
+- **Verify identities.** Board names are labels. They do not authenticate users. Anyone with write access can use another person’s name.
+- **Hide the plan.** Everyone who can read the repository can read the plan and messages. In a public repository, that means everyone. Keep secrets out of tasks, notes and messages. [Who can read what](docs/build-together.md#who-can-read-what)
+- **Review, test or merge your code.** Your team does that. Runthrough checks which files changed. It cannot stop an assistant that works outside Runthrough.
 
 ## Practise the demo
 
-Give each step a person and a time, and practise against the clock. This part needs only a browser. [Try the example](https://runthrough-app.vercel.app/app/#example).
+Choose who presents each step and how long they have. Rehearse in your browser. If a step fails, press **It broke** to see your backup plan. [Try the example](https://runthrough-app.vercel.app/app/#example).
 
 ![A practice run after someone pressed “It broke”. The backup plan is on the screen. Ben has 37 seconds left, and the colour goes down with the time.](docs/images/practice-run.webp)
 
 ## How it is built
 
-The hard part: several AIs change one project at the same time, and no server controls them.
+[![Tests](https://github.com/jamesyshd19-cmyk/runthrough/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/jamesyshd19-cmyk/runthrough/actions/workflows/test.yml)
+
+The board runs on each teammate’s computer. GitHub stores the shared state.
 
 <img src="docs/images/how-it-works.svg" width="720" alt="Ana’s and Ben’s laptops each have their own AI and Runthrough. Each AI pushes to the branch of its own task. Runthrough reads and writes the plan and the messages. All of it is in the GitHub repository of the team.">
 
-- **Git is the database.** The plan is one JSON file on its own Git ref, apart from the code. If two people save at once, GitHub takes one change. The other one is checked again on the newest plan.
-- **It checks the result.** Git says which files a branch really changed, not the AI.
-- **The rules are plain functions.** [`src/team.js`](src/team.js) knows no Git and no page. [How Runthrough works](docs/how-it-works.md) has each rule.
-- **Tested on three systems.** More than 500 tests run on Linux, Windows and macOS for each change. There are no packages to install.
+- **Storage.** Runthrough saves the plan and messages in one JSON file on `refs/runthrough/state`, separate from your code. If two people save at once, Runthrough checks the second change against the latest plan before it retries.
+- **Rules.** [`src/team.js`](src/team.js) checks tasks, owners and files without calling Git or the browser. [How Runthrough works](docs/how-it-works.md) explains the checks.
+- **Tests.** GitHub Actions runs tests on Linux, Windows and macOS for pull requests and pushes to `main`. The browser checks in that workflow run on Linux.
 
 ## Contribute
 
-The best help now: use it with your team and [tell us](https://github.com/jamesyshd19-cmyk/runthrough/issues) where you stopped. To see an example team from the code:
+Try it with your team and [tell us](https://github.com/jamesyshd19-cmyk/runthrough/issues) where you stopped. To open the example from a local copy, run these commands.
 
 ```sh
 git clone https://github.com/jamesyshd19-cmyk/runthrough.git
@@ -112,14 +117,8 @@ npm run example
 
 ## License
 
-Runthrough has the license [PolyForm Shield 1.0.0](LICENSE). In short:
+Runthrough uses the [PolyForm Shield License 1.0.0](LICENSE). See the license for permitted uses, limits on competing products and the notices to include when sharing a copy. Versions released under MIT keep that license.
 
-- **You can** use it for free, alone or with a team, also for paid work. You can change it for yourself.
-- **You can** make a fork to send us a change.
-- **You cannot** use it to offer something that competes with Runthrough, for example your own copy of it or a service that is built on it. This is also true if it is free, changed or has a different name.
-- **If you give somebody a copy,** give them the license and its first line with the copyright too.
-- **Your own project stays yours.** You decide about its license.
-
-The license text decides, not this short version. For other uses, [ask](https://github.com/jamesyshd19-cmyk/runthrough/issues). Each version that came with the MIT license keeps it. [Some parts](THIRD-PARTY.md) come from other projects and have their own licenses.
+[Third-party components](THIRD-PARTY.md) have their own licenses. [Ask a question](https://github.com/jamesyshd19-cmyk/runthrough/issues).
 
 [Changes](CHANGELOG.md) · Started and maintained by James Yoshida
