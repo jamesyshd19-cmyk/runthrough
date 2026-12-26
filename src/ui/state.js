@@ -1,6 +1,6 @@
 // The plan on the screen, and the only code that changes which plan that is.
 // It saves, keeps one Undo, and stays in step with other tabs.
-import { addRun, changedParts, createPlan, fingerprint, markEdits, matchDeletedCopies, mergePlans, mergeRuns, sameResult, stampEdits, takeParts } from "../plan.js";
+import { addRun, changedParts, createPlan, deleteRun, fingerprint, markEdits, matchDeletedCopies, mergePlans, mergeRuns, sameResult, stampEdits, takeParts } from "../plan.js";
 import { demoIds, demoKey, lastKey, noteDeletedPlan, openCopy, openPlan, planKey, readCopy, removePlan, savePlan, startPlan, tabKey, writeDemoIds } from "../storage.js";
 import { $, ask, focusFirst, keepFocus, project } from "./dom.js";
 
@@ -535,6 +535,26 @@ function showOtherTab(other = null) {
   const before = app.plan;
   sync(other);
   if (app.plan !== before && app.plan.id === before.id && !unsaved) say(undo ? $("message-text").textContent : "Updated from another tab.");
+}
+
+/** An identical result can replace the copy while the confirmation is open, even before a redraw. */
+export function deleteResult(planId, run) {
+  if (app.plan.id !== planId) return;
+  const { plan: stored, problem } = readForMerge({ retry: true });
+  // Without a storage area, the only copy is here. The user can still edit and export it.
+  if (storage && (problem === "blocked" || problem === "unreadable")) {
+    return say("The run was not deleted. Try again when this browser can read the saved plan.", { stay: true });
+  }
+  if (hadCopy && problem === "missing") {
+    return say("The run was not deleted. Another tab removed this plan. Edit the plan to save it again first.", { stay: true });
+  }
+  const latest = [stored, known, pendingOther].filter(Boolean).reduce(mergeRuns, app.plan);
+  const current = latest.runs.find(item => sameResult(item, run));
+  if (!current) {
+    say("This run is no longer in the plan.");
+    return sync();
+  }
+  replacePlan(deleteRun(latest, current.id), "Run deleted.");
 }
 
 /** Compare before leaving the stage. A duplicate tab can finish the same paused run. */

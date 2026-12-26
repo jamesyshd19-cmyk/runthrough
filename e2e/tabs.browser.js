@@ -908,23 +908,74 @@ async function watchSavedRun(a, plan, runId) {
   })`);
 }
 
-scenario("confirming a deletion still removes the same result if another tab saved it during the question", async open => {
+async function deleteDuringSave(open, reads) {
   const { a, b, plan, runId } = await pausedPair(open, { stayPaused: true });
   const [kept] = await keepAfterFailedSave(a, "Same graph");
   await watchSavedRun(a, plan, runId);
   await a.click('.parts a[href="#practice"]');
   await a.click(/^Delete the run from /);
   await a.wait(/^Delete the run$/);
+  const restore = reads === "normal" ? null : await blockReads(a, "plan");
   await b.save("Same graph");
   await until(() => a.evaluate("window.sawSave"), "The result did not arrive during the question");
-  const saved = await stored(a, plan.id);
+  const saved = await stored(b, plan.id);
   assert.deepEqual(saved.runs.map(run => run.id), [runId]);
   assert.deepEqual(resultContent(saved.runs[0]), resultContent(kept));
   await a.send("Page.bringToFront");
+  if (reads === "recover") await restore();
   await a.click(/^Delete the run$/);
   await until(async () => !await a.visible("#ask-dialog"), "The question stayed open");
+  if (reads === "blocked") {
+    await until(async () => (await a.text("#message-text"))?.includes("not deleted"), "No message about the blocked deletion");
+    assert.deepEqual((await stored(b, plan.id)).runs, saved.runs);
+    await restore();
+    await a.click(/^Delete the run from /);
+    await a.click(/^Delete the run$/);
+  }
   await until(async () => await a.text("#message-text") === "Run deleted.", "The deletion was not confirmed");
   assert.deepEqual((await stored(a, plan.id)).runs, []);
+  await a.go();
+  assert.deepEqual((await a.download()).plan.runs, []);
+}
+
+scenario("confirming a deletion removes the same result saved during the question", open => deleteDuringSave(open, "normal"));
+scenario("confirming a deletion checks the result that arrived while reads were blocked", open => deleteDuringSave(open, "recover"));
+scenario("confirming a deletion with storage still blocked keeps the run for retry", open => deleteDuringSave(open, "blocked"));
+
+scenario("confirming a deletion leaves a plan deleted by another tab off the list", async open => {
+  const { a, b, plan } = await pair(open);
+  await a.start();
+  await a.save("Original demo");
+  await a.click('.parts a[href="#practice"]');
+  await a.click(/^Delete the run from /);
+  await a.wait(/^Delete the run$/);
+  await b.click("#plans");
+  await b.click(/^Delete: /);
+  await until(async () => await stored(a, plan.id) === null, "The other tab did not delete the plan");
+  await a.send("Page.bringToFront");
+  await a.click(/^Delete the run$/);
+  await until(async () => !await a.visible("#ask-dialog"), "The question stayed open");
+  await until(async () => (await a.text("#message-text")).includes("run was not deleted"), "A missing plan needs an explanation");
+  assert.equal(await stored(a, plan.id), null);
+  assert.deepEqual((await a.download()).plan.runs.map(run => run.note), ["Original demo"]);
+});
+
+scenario("confirming a deletion works in memory when this browser has no storage", async open => {
+  const a = controls(await open(() => {
+    Object.defineProperty(window, "localStorage", { get() { throw Error("blocked"); } });
+  }));
+  await a.click(/example/i);
+  await a.start();
+  await a.finish();
+  await a.fill("#note", "Only here");
+  await a.click(/^Save this run$/);
+  await a.click(/^Save as another run$/);
+  await until(async () => !await a.visible("#stage"), "The local result stayed in the form");
+  await a.click('.parts a[href="#practice"]');
+  await a.click(/^Delete the run from /);
+  await a.click(/^Delete the run$/);
+  await until(async () => await a.evaluate('!document.querySelector("#runs").childElementCount'), "The run stayed on screen");
+  assert.deepEqual((await a.download()).plan.runs, []);
 });
 
 scenario("deleting the only saved copy after both tabs kept the run clears both plans", async open => {

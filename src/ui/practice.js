@@ -1,8 +1,8 @@
 // The Practice part: planned times against actual times, and every run so far.
-import { MIN_STEP_PRACTICE, comparedRuns, deleteRun, formatTime, sameResult, stepTimes, totalSeconds, useActualTimes, versionsFor } from "../plan.js";
+import { MIN_STEP_PRACTICE, comparedRuns, formatTime, stepTimes, totalSeconds, useActualTimes, versionsFor } from "../plan.js";
 import { MIN_BACKUP_SECONDS, isFullRun } from "../readiness.js";
 import { $, ask, make, makeButton } from "./dom.js";
-import { app, onDraw, replacePlan, replaceWithUndo, say } from "./state.js";
+import { app, deleteResult, onDraw, replaceWithUndo } from "./state.js";
 import { paint } from "./people.js";
 
 const OUTCOME_TEXT = { worked: "The live demo worked", broke: "It broke, backup used", drill: "Backup practice" };
@@ -189,11 +189,8 @@ async function askToDelete(run, when) {
     yes: "Delete the run",
     no: "Keep it",
   });
-  if (!sure || app.plan.id !== planId) return;
-  // An identical saved result can replace the copy while this question is open.
-  const current = app.plan.runs.find(item => sameResult(item, run));
-  if (current) replacePlan(deleteRun(app.plan, current.id), "Run deleted.");
-  else say("This run is no longer in the plan.");
+  if (!sure) return;
+  deleteResult(planId, run);
   $(runsHeading()).focus();
 }
 
