@@ -527,7 +527,7 @@ describe("runthrough setup", () => {
     // The old command of 0.4.0-alpha.1 with a commit: npm 11 starts it, npm 10 and 12 do not.
     writeFileSync(join(root, "dan/commit/.mcp.json"), JSON.stringify({ mcpServers: { runthrough: { command: "npx", args: ["-y", pinned] } } }));
     const without = (await joinWith("npm/10.9.9 node/v22.24.0 darwin arm64 workspaces/false")).text;
-    assert.match(without, /! This command is old, and your npm does not start it\.\n {2}Your team can have the new one already/);
+    assert.match(without, /! This command is old, and your npm does not start it\.\n {2}Your team may have updated already\.[^]*switch --no-overwrite-ignore main && git merge --ff-only --no-overwrite-ignore origin\/main/);
     assert.doesNotMatch(without, /start Claude Code again|EALLOWGIT/);
     assert.match((await joinWith("npm/12.2.3 node/v24.9.0 darwin arm64 workspaces/false")).text, /! This command is old\. npm 12 does not start it, and shows the error EALLOWGIT\.\n/);
   });
