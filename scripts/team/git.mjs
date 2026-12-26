@@ -80,12 +80,15 @@ const UNKNOWN = "Git could not do this:";
 /** One line of an answer, short, and without a login or a token. An address can have them, for example "https://ana:secret@github.com". */
 const shown = (text) => text.replace(/\/\/[^\s/]*@/g, "//").replace(/\b(gh[pousr]_|github_pat_)\w+/g, "...").replace(/ for user \S*[^\s.,:;]/gi, "").replace(/[\p{Cc}\p{Cf}]/gu, "").trim().slice(0, 200).trim();
 
+// The address of a remote can include the name of a private project. The reason is enough.
+const withoutAddress = text => shown(text.replace(/\b(?:https?|ssh|git|file):\/\/[^\s]+/gi, "[address]"));
+
 /** The reason that GitHub gives itself, in the lines after "remote:". For broken rules, the rule stands in the first line with a "-". */
 function reasonOf(stderr) {
   const lines = [...stderr.matchAll(/^remote:[ \t]*(.*)$/gm)].map(([, text]) => text.replace(/^(error|fatal):\s*/i, "").trim())
     .filter((text) => /[\p{L}\p{N}]/u.test(text) && !/^(Enumerating|Counting|Compressing|Resolving|Total) /.test(text));
   const [first = ""] = lines, rule = /rule violations/i.test(first) && lines.find((text) => /^- /.test(text));
-  return shown(rule ? `${first.replace(/ for refs\/\S*$/, "")}: ${rule.slice(2)}` : lines.slice(0, /^GH\d+:/.test(first) ? 2 : 1).join(" ")); // With a number of GitHub, the next line has the real reason.
+  return withoutAddress(rule ? `${first.replace(/ for refs\/\S*$/, "")}: ${rule.slice(2)}` : lines.slice(0, /^GH\d+:/.test(first) ? 2 : 1).join(" ")); // With a number of GitHub, the next line has the real reason.
 }
 
 export function explain(error, stderr) {
@@ -93,6 +96,9 @@ export function explain(error, stderr) {
   if (error.killed) return "GitHub did not answer in 30 seconds. Check the connection, then try again.";
   if (/not a git repository/i.test(stderr)) return `This folder is not a Git repository. Start your AI in the folder of your team's project. For the page, go to the place where that folder is, and type this with its name in place of plant-pal: ${startLine()} open plant-pal`;
   if (/detected dubious ownership/i.test(stderr)) return "Git does not trust this folder, because another user of this computer owns it. Clone the repository again as yourself, or run `git status` here and do what Git says.";
+  // A missing folder gets the same advice about access rights as an SSH refusal.
+  if (/^fatal: '(?:\/|[a-z]:[\\/]|\\\\|file:\/\/)[^\n]*' does not appear to be a git repository/im.test(stderr)) return "Git cannot find the shared repository. Check its location. If it is on a shared drive, reconnect the drive and try again.";
+  if (/^(?:remote:\s*)?(?:error:\s*)?(?:permission to \S+ denied to |write access to repository not granted)/im.test(stderr)) return "GitHub refused the access. This account needs write access. Check your invitation or ask the owner of the repository for access.";
   // The order matters. HTTPS says "unable to access" for a refused access too, and SSH ends each lost connection with "access rights".
   const reason = reasonOf(stderr), known = /^(permission to .* denied|(repository )?not found|repository not found|invalid username)/i.test(reason);
   const refused = `GitHub refused the access. Run the join command of your team again in a terminal: it checks the access and helps you to sign in.${reason && !known ? ` GitHub says: “${reason}”.` : ""}`;
@@ -101,14 +107,14 @@ export function explain(error, stderr) {
   const no = /\[remote rejected\][^\n]*\(([^\n]*)\)\s*$/m.exec(stderr);
   if (no) {
     const isRule = /declined|protected|rule|denied|not allowed|prohibited/i.test(`${no[1]} ${reason}`);
-    return `GitHub refused this change. GitHub says: “${reason || shown(no[1])}”. ${isRule ? "Ask the owner of the repository to look at its rules on GitHub." : "Wait one minute, then try again. If it stays, show this text to the owner of the repository."}`;
+    return `GitHub refused this change. GitHub says: “${reason || withoutAddress(no[1])}”. ${isRule ? "Ask the owner of the repository to look at its rules on GitHub." : "Wait one minute, then try again. If it stays, show this text to the owner of the repository."}`;
   }
-  if (/could not resolve (host|proxy)|unable to access 'https?:|failed to connect|(connection|operation) timed out|connection (refused|reset|closed)|closed by remote host|broken pipe|no route to host|network is (unreachable|down)/i.test(stderr)) return "GitHub cannot be reached. Check the connection, then try again.";
+  if (/could not resolve (host|proxy)|unable to access 'https?:|failed to connect|(connection|operation) timed out|connection (refused|reset|closed)|closed by remote host|the remote end hung up unexpectedly|broken pipe|no route to host|network is (unreachable|down)/i.test(stderr)) return "GitHub cannot be reached. Check the connection, then try again.";
   if (/could not read from remote|access rights/i.test(stderr)) return refused;
   // A Git command that somebody stopped hard leaves its lock, and then each new one stops at once. The last line of Git does not name the file.
   const lock = /Unable to create '(?:.*\/)?(\.git\/[^'\n]+\.lock)': File exists/i.exec(stderr)?.[1];
   if (lock && shown(lock) === lock) return `${UNKNOWN} another Git command works in this folder, or an old one stopped in the middle. Wait one minute, then try again. If it stays and no Git command runs, delete this file: ${lock}`;
-  return `${UNKNOWN} ${reason || shown(stderr.trim().split("\n").at(-1)) || "no reason given"}`;
+  return `${UNKNOWN} ${reason || withoutAddress(stderr.trim().split("\n").at(-1)) || "no reason given"}`;
 }
 
 const remoteOf = new WeakMap(); // One name for each open repository.

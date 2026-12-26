@@ -668,6 +668,24 @@ test("only one clone of the same person wins a simultaneous start", async (t) =>
   assert.equal(Number(await bare("rev-list", "--count", ref)), count + 1);
 });
 
+test("a missing share, a closed connection and a refused write need different next steps", () => {
+  const end = "\nfatal: Could not read from remote repository.\nPlease make sure you have the correct access rights.";
+  for (const path of ["/srv/Team Drive/board.git", "file:///srv/Team%20Drive/board.git", "C:/Team Drive/board.git", "D:\\Team Drive\\board.git"]) {
+    const message = explain({}, "fatal: '" + path + "' does not appear to be a git repository" + end);
+    assert.match(message, /cannot find.*shared repository.*drive/i);
+    assert.doesNotMatch(message, /sign in|Team Drive|board.git/);
+  }
+  for (const tail of ["", end]) assert.match(explain({}, "fatal: the remote end hung up unexpectedly" + tail), /^GitHub cannot be reached/);
+  for (const line of ["remote: Write access to repository not granted.", "remote: Permission to team/app.git denied to someone.", "ERROR: Permission to team/app.git denied to deploy key."]) {
+    const message = explain({}, line + end);
+    assert.match(message, /^GitHub refused the access\..*write access.*owner/);
+    assert.doesNotMatch(message, /sign in|someone|team\/app/);
+  }
+  for (const line of ["error: failed to push some refs to 'https://example.invalid/team/app.git'", "remote: See https://example.invalid/team/app.git for help\n ! [remote rejected] HEAD -> main (pre-receive hook declined)"]) {
+    assert.doesNotMatch(explain({}, line), /example\.invalid|team\/app/);
+  }
+});
+
 test("a Git error gets the right sentence, whatever the names and numbers in it", () => {
   const sshEnd = "\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository exists.";
   const says = (message, ...errors) => { for (const text of errors) assert.match(explain({}, text), message, text); };
