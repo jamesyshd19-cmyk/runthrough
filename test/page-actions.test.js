@@ -45,10 +45,15 @@ test("a repeat gets the same refusal or uncertainty while an older page can stil
   await assert.rejects(run({ id: "invalid" }, message, assert.fail), TeamError);
 });
 
-test("an unexpected failure is uncertain on the first send as well as on a repeat", async () => {
+test("an unexpected failure is uncertain on the first send as well as on a repeat", async (t) => {
+  const log = t.mock.method(console, "error", () => {});
   const { run, check } = pageActions();
   const id = randomUUID();
-  await assert.rejects(run({ id }, message, () => { throw Error("No answer"); }), { code: "MAYBE_SAVED" });
+  const first = run({ id }, message, () => { throw Error("No answer"); });
+  const waiting = run({ id }, message, assert.fail);
+  await Promise.all([first, waiting].map(result => assert.rejects(result, { code: "MAYBE_SAVED" })));
   await assert.rejects(run({ id }, message, assert.fail), { code: "MAYBE_SAVED" });
   assert.deepEqual(check(id), {});
+  assert.equal(log.mock.callCount(), 1);
+  assert.equal(log.mock.calls[0].arguments[0].message, "No answer");
 });

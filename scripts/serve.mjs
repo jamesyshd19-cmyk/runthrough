@@ -126,7 +126,8 @@ function serveTeam(folder, project) {
         board = withLook(await session.view(team, { maxAge: team && action === "say" ? 20_000 : 0 }));
       } catch (error) {
         if (!(error instanceof TeamError)) console.error(error);
-        return send(200, { ok: true, saved: true, stale: true, problem: "Saved. Runthrough could not refresh the board." });
+        // Older windows treat every ok answer as a full board. Show them the confirmation in their message area.
+        return send(200, { ok: Boolean(id), saved: true, stale: true, problem: "Saved. Runthrough could not refresh the board. Do not send this change again." });
       }
       return send(200, board);
     } catch (error) {

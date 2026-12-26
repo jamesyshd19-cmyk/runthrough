@@ -27,7 +27,7 @@ export function pageActions({ limit = 128, now = Date.now } = {}) {
     for (const [key, receipt] of recent) if (receipt.until <= now()) recent.delete(key);
     const before = recent.get(id);
     if (before) {
-      if (before.fingerprint !== fingerprint) throw new TeamError("This number belongs to a different change. Check the board.");
+      if (before.fingerprint !== fingerprint) throw new TeamError("This number belongs to a different change. Check the board.", "MAYBE_SAVED");
       if (before.pending) await before.pending;
       if (before.error) throw before.error;
       return;
@@ -39,14 +39,17 @@ export function pageActions({ limit = 128, now = Date.now } = {}) {
       if (!oldest) throw new TeamError("Runthrough is busy saving changes. Wait for them to finish.");
       recent.delete(oldest[0]);
     }
-    const receipt = { fingerprint, until: Infinity, pending: Promise.resolve().then(save) };
+    const receipt = { fingerprint, until: Infinity };
+    // Everyone waits on this same result, including a repeat that arrived before the first answer.
+    receipt.pending = Promise.resolve().then(save).catch(error => {
+      if (!(error instanceof TeamError)) console.error(error);
+      // Only the message for the page stays in memory, never the original Git output.
+      receipt.error = error instanceof TeamError ? new TeamError(error.message, error.code) : unknown("MAYBE_SAVED");
+      throw receipt.error;
+    });
     recent.set(id, receipt);
     try {
       return await receipt.pending;
-    } catch (error) {
-      // No Git output, command, stack or team data from the original error needs to stay here.
-      receipt.error = error instanceof TeamError ? new TeamError(error.message, error.code) : unknown("MAYBE_SAVED");
-      throw receipt.error;
     } finally {
       receipt.pending = null;
       receipt.until = now() + KEEP_MS;

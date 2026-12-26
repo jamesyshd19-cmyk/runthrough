@@ -14,7 +14,7 @@ async function page(t, folder) {
   const get = async id => (await fetch(address + "?now", id ? { headers: { "X-Runthrough-Check": id } } : {})).json();
   const post = async (body, id = randomUUID(), more = {}) => (await fetch(address, {
     method: "POST", body: JSON.stringify(body),
-    headers: { "Content-Type": "application/json", "X-Runthrough": "1", "X-Runthrough-Project": project, "X-Runthrough-Action": id, ...more },
+    headers: { "Content-Type": "application/json", "X-Runthrough": "1", "X-Runthrough-Project": project, ...(id && { "X-Runthrough-Action": id }), ...more },
   })).json();
   return { get, post };
 }
@@ -33,13 +33,20 @@ test("when Git took a change but the page cannot read the branches, the answer s
   const answer = await post({ do: "due", at });
   assert.equal((await get()).ok, false);
   writeFileSync(config, before);
-  await a.git("config", "--unset", "remote.origin.receivepack");
   assert.equal((await get()).team.dueAt, at);
   assert.equal(answer.ok, true, answer.problem);
   assert.equal(answer.saved, true);
   assert.equal(answer.stale, true);
   assert.equal(answer.team, undefined); // No invented board or guessed merge status.
   assert.match(answer.problem, /saved/i);
+  // An old window replaces the whole board on any ok answer. It can display only the problem text.
+  const old = await post({ do: "due", at: 0 }, null);
+  writeFileSync(config, before);
+  await a.git("config", "--unset", "remote.origin.receivepack");
+  assert.equal((await get()).team.dueAt, 0);
+  assert.equal(old.ok, false);
+  assert.equal(old.saved, true);
+  assert.match(old.problem, /saved.*do not send/i);
 });
 
 test("a real refusal is still a refusal", async (t) => {
@@ -66,7 +73,7 @@ test("two copies of one click send one message, two clicks can send the same wor
   // The first board after "Ready" would hide the message that came later.
   const again = await post(body, id, { "X-Runthrough-Retry": "1" });
   assert.deepEqual(again.team.messages.map(message => message.text), ["Ready", "Next"]);
-  assert.equal((await post({ ...body, text: "Other words" }, id)).ok, false);
+  assert.equal((await post({ ...body, text: "Other words" }, id)).code, "MAYBE_SAVED");
   assert.equal((await post(body)).ok, true);
   assert.deepEqual(await words(), ["Ready", "Next", "Ready"]);
 });
