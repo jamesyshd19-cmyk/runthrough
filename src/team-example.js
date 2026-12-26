@@ -4,7 +4,7 @@ import { emptyTeam, finish, join, say, setPlan, start } from "./team.js";
 const MINUTE = 60_000;
 
 /** A team in the middle of its work. `now` makes the times on the board look recent. */
-export function exampleTeam(now) {
+export function exampleTeam(now, sensorCommit = "") {
   const at = (minutes) => now - minutes * MINUTE;
   let team = emptyTeam();
   for (const [name, agent] of [["Ana", "Claude Code"], ["Ben", "Codex"], ["Chloe", "Claude Code"]]) team = join(team, { name, agent });
@@ -20,7 +20,7 @@ export function exampleTeam(now) {
     ],
   });
   team = start(team, "Ben", "T1", at(95));
-  team = finish(team, "Ben", "T1", { note: "Values come as JSON lines: {\"soil\": 42}.", checked: "The script ran for one minute and printed 60 values.", changed: ["sensor/read.py"] }, at(40));
+  team = finish(team, "Ben", "T1", { commit: sensorCommit, note: "Values come as JSON lines: {\"soil\": 42}.", checked: "The script ran for one minute and printed 60 values.", changed: ["sensor/read.py"] }, at(40));
   team = start(team, "Ana", "T2", at(70));
   team = start(team, "Chloe", "T3", at(65));
   team = say(team, { from: "Ben", to: "Ana", task: "T2", text: "The sensor calls its value “soil”. Use that name in your code." }, at(38));

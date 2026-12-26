@@ -1477,7 +1477,7 @@ export function connectTeam() {
   if (!isLive) {
     $("wordmark").replaceChildren(make("a", { href: "../" }, [...$("wordmark").childNodes])); // The app is one folder below the website.
     const now = Date.now();
-    const team = exampleTeam(now);
+    const team = exampleTeam(now, "b".repeat(40)); // The example shows Ben’s sensor code merged into the project.
     const waits = Object.fromEntries(team.tasks.map((task) => [task.id, waitsFor(team, task)]));
     view = { ok: true, me: "Ana", repository: "", team, merged: ["T1"], waits, next: "T2", checkedAt: now };
   } else {

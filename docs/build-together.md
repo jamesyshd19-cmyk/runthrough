@@ -68,7 +68,7 @@ npx --allow-git=root -y github:jamesyshd19-cmyk/runthrough open plant-pal
 The page opens in your browser. It runs only on your computer. Leave the terminal window open, because the page stops when you close it. Your AI does not need the page. It has three places:
 
 - **Plan** shows the first steps. When there is a plan, it shows all tasks to read.
-- **Build** has one lane for each person, with their tasks. Your own lane comes first. A task that is merged puts a marble into the tube **main**. The messages are below the lanes.
+- **Build** has one lane for each person, with your lane first. A marble moves into **Final** when a task’s code reaches the main branch. A task without code gets its marble as soon as it’s done. The messages are below the lanes.
 - **Demo** is for the [demo](practise-the-demo.md).
 
 The top of the page has one sentence that says what you do now. Most of the time, it has one button for it. Press a task in a lane to open it.
