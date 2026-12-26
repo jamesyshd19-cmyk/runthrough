@@ -144,14 +144,36 @@ page("on a phone, the buttons lead only to things that a phone can do", async (o
   assert.equal(await p.evaluate("location.pathname"), "/");
 });
 
+const observeStart = () => {
+  const { getContext } = HTMLCanvasElement.prototype;
+  HTMLCanvasElement.prototype.getContext = function (...args) {
+    if (this.id === "run") window.triedMarbles = true;
+    return getContext.apply(this, args);
+  };
+};
+
+/** The still image is visible even before the page tries 3D. Check the fallback after that attempt. */
+async function visitWithout3D(open, init, motion = "no-preference") {
+  const p = controls(await open(init, "about:blank"));
+  await p.send("Page.addScriptToEvaluateOnNewDocument", { source: `(${observeStart})()` });
+  await p.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: motion }] });
+  await p.go(p.url);
+  await until(() => p.evaluate("window.triedMarbles"), "The page did not try to start the marble run");
+  // Reuse the exact module URL so this import waits for the same result.
+  const result = await p.evaluate(`import(performance.getEntriesByType("resource")
+    .find(({ name }) => new URL(name).pathname.endsWith("/run.js")).name)
+    .then(() => "It runs", ({ message }) => message)`);
+  assert.equal(result, "No 3D");
+  assert.deepEqual([await p.visible("#still"), await p.visible("#stop"), await p.evaluate(track)], [true, false, "block"]);
+  return p;
+}
+
 page("without 3D or a graphics card the page has one still marble, and with less motion it has no button to stop", async (open) => {
   for (const init of [() => { HTMLCanvasElement.prototype.getContext = () => null; }, () => {
     const real = HTMLCanvasElement.prototype.getContext; // The browser says that the processor must do all the work.
     HTMLCanvasElement.prototype.getContext = function (kind, options) { return options?.failIfMajorPerformanceCaveat ? null : real.call(this, kind, options); };
   }, () => { WebGL2RenderingContext.prototype.getParameter = () => "ANGLE (Google, Vulkan (SwiftShader Device), SwiftShader driver)"; }]) {
-    const p = await visit(open, init);
-    await until(() => p.visible("#still"), "The still marble does not show");
-    assert.equal(await p.visible("#stop"), false);
+    await visitWithout3D(open, init);
   }
   const calm = controls(await open(countPictures, "about:blank"));
   await calm.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
@@ -364,8 +386,7 @@ page("without JavaScript the page shows the plan and a drawn track, and no butto
 });
 
 page("without 3D the drawn track takes the place of the run, and the page keeps its length", async (open) => {
-  const p = await visit(open, () => { HTMLCanvasElement.prototype.getContext = () => null; });
-  await until(() => p.visible("#still"), "The still marble does not show");
+  const p = await visitWithout3D(open, () => { HTMLCanvasElement.prototype.getContext = () => null; });
   for (const width of [390, 1440]) {
     await p.send("Emulation.setDeviceMetricsOverride", { width, height: 800, deviceScaleFactor: 1, mobile: false });
     const high = (isHidden) => p.evaluate(`document.getElementById("still").toggleAttribute("hidden", ${isHidden}), [${track}, document.documentElement.scrollHeight]`);
@@ -376,4 +397,24 @@ page("without 3D the drawn track takes the place of the run, and the page keeps 
   assert.equal((await p.evaluate('document.querySelectorAll("#split li").length')), 4);
   await p.click("#more"); // The buttons of the plan do not need 3D.
   assert.equal((await p.evaluate('document.querySelectorAll("#split li").length')), 5);
+});
+
+page("without 3D the keyboard works, also with less motion, and the page does not take the focus", async (open) => {
+  for (const motion of ["no-preference", "reduce"]) {
+    const p = await visitWithout3D(open, () => { HTMLCanvasElement.prototype.getContext = () => null; }, motion);
+    assert.equal(await p.evaluate("document.activeElement === document.body"), true, motion);
+    const press = async (id) => {
+      await p.evaluate(`document.getElementById("${id}").focus()`);
+      await p.key("Enter");
+      assert.equal(await p.evaluate("document.activeElement.id"), id, motion);
+    };
+    const friends = () => p.evaluate('document.querySelectorAll("#split li").length');
+    await press("more");
+    assert.equal(await friends(), 5);
+    await press("fewer");
+    assert.equal(await friends(), 4);
+    await press("broke");
+    assert.equal(await p.text("#line"), "Plan B: Ben plays the video.");
+    assert.deepEqual([await p.visible("#still"), await p.visible("#stop")], [true, false], motion);
+  }
 });
