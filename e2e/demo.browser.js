@@ -489,16 +489,30 @@ scenario("the print choice counts for each plan in this tab and never changes th
   await p.click("#add-question");
   await p.fill('[id^="question-"]', "Power?");
   await p.fill('[id^="answer-"]', "Solar");
+  await p.click("#add-question");
+  await p.fill('#questions-list > li:last-child [id^="question-"]', "   ");
+  await p.fill('#questions-list > li:last-child [id^="answer-"]', "Unattached answer");
   await p.click('.parts a[href="#demo"]');
   await direct();
   assert.deepEqual(await notes(), ["First cue"]);
 
   await p.click("#share");
-  await p.evaluate('document.querySelector("#print-notes").focus()');
+  assert.equal(await p.evaluate('document.querySelector("#print-notes").checked'), true);
+  assert.equal(await p.evaluate('document.querySelector("#print-notes").labels[0].textContent.trim()'), "Print speaker notes");
+  assert.deepEqual(await p.evaluate('[...document.querySelectorAll("#print, #print-notes")].map(el => el.getAttribute("aria-describedby"))'),
+    ["print-notes-hint", "print-notes-hint"]);
+  assert.match(await p.text("#print-notes-hint"), /all plans in this tab.*Reloading turns notes back on.*Answers to written questions always print/);
+  await p.evaluate('document.querySelector("#copy").focus()');
+  await p.key("Tab");
+  assert.equal(await p.evaluate("document.activeElement.id"), "print-notes");
   await p.key(" ");
-  await p.click("#print");
+  await p.key("Tab");
+  assert.equal(await p.evaluate("document.activeElement.id"), "print");
+  await p.key("Enter");
   assert.deepEqual(await notes(), []);
-  assert.match(await p.evaluate('document.querySelector("#print-sheet").textContent'), /Garden.*Replay.*Power\?.*Solar/);
+  const sheet = await p.evaluate('document.querySelector("#print-sheet").textContent');
+  assert.match(sheet, /Garden.*Replay.*Power\?.*Solar/);
+  assert.doesNotMatch(sheet, /Unattached answer/);
   assert.equal(await p.value(".step-notes textarea"), "First cue");
 
   await p.click("#plans");

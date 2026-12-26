@@ -15,10 +15,10 @@ Open **Demo** at the top of the page. It has four parts: **Steps**, **Practice**
 | --- | --- |
 | The goal | You wrote down the one thing that judges must see |
 | Steps and owners | Each step has a title and an owner |
-| Fits the time limit | The planned time is within the limit |
+| Fits the time limit | Each step has a title and the total planned time is within the limit |
 | A backup plan | You wrote when to switch and what to do |
 | Backup practised | You used the backup in a run of this version that took at least 10 seconds |
-| Two good runs in a row | Both runs worked, were within the limit, took at least half of the planned time and skipped no step |
+| Two good runs in a row | Both runs worked and finished within the limit. Each took at least half of the planned time, with at least 3 seconds per step. |
 
 The two practice checks start again if you change the goal, time limit or backup plan. They also start again if you add, remove or reorder steps, or change a step’s title, owner or time. Editing only your speaker notes keeps both checks.
 
@@ -41,7 +41,7 @@ A different port, browser or device has separate storage. Clearing browser data 
 Use **Share or save → Save file** to keep a JSON copy with runs and answers.
 Use **Your plans → Open file** to restore it. If you have that plan already, you can join the two: the newest edit of each part stays, and so do the newest 50 runs. So two laptops can work on one plan.
 You can also print a run sheet with **Share or save → Print a run sheet**, or with the print command of your browser.
-Clear **Print my speaker notes** to leave the notes off the paper. They stay in your plan. Answers to judges' questions always print.
+Clear **Print speaker notes** to leave the notes off the paper. They stay in your plan. Answers to written questions always print.
 The choice is for all plans in this tab. After a reload, the notes print again.
 
 A share link contains a copy of the demo: the goal, steps, names, times and backup. It leaves out runs and answers.

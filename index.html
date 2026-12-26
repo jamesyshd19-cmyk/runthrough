@@ -579,12 +579,11 @@
       </li>
       <li><button type="button" id="copy">Copy as text</button><p class="hint">The run sheet with your speaker notes, for your team chat.</p></li>
       <li>
-        <button type="button" id="print">Print a run sheet</button>
-        <div>
-          <p class="hint">A sheet to keep next to the laptop.</p>
-          <label class="tick"><input type="checkbox" id="print-notes" autocomplete="off" aria-describedby="print-notes-hint" checked> Print my speaker notes</label>
-          <p id="print-notes-hint" class="hint">Answers to judges’ questions always print.</p>
+        <div class="print-options">
+          <label class="tick"><input type="checkbox" id="print-notes" autocomplete="off" aria-describedby="print-notes-hint" checked> Print speaker notes</label>
+          <button type="button" id="print" aria-describedby="print-notes-hint">Print a run sheet</button>
         </div>
+        <p id="print-notes-hint" class="hint">This choice applies to all plans in this tab. Reloading turns notes back on. Answers to written questions always print.</p>
       </li>
       <li><button type="button" id="export">Save file</button><p class="hint">Everything, with practice runs and answers. Open it on another computer from “Your plans”.</p></li>
     </ul>
