@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import { serve } from "../scripts/serve.mjs";
 import { exampleTeam } from "../src/team-example.js";
 import { scenario, until } from "./browser.js";
-import { controls } from "./controls.js";
+import { controls, delayedCopy } from "./controls.js";
 import { website } from "./website.js";
 
 const page = (name, run) => scenario(name, run, website);
@@ -227,17 +227,6 @@ page("Plant Pal shows the same team, handoff and messages as the public board", 
   assert.match(await p.text("#team-progress"), /1 of 5 tasks done/);
   assert.match(await p.text("#open-T4"), /Waits for T2/);
 });
-
-const delayedCopy = () => {
-  delete Navigator.prototype.share;
-  window.writes = [];
-  Object.defineProperty(navigator, "clipboard", { value: { writeText: text => new Promise((resolve, reject) => {
-    window.writes.push(ok => {
-      if (ok) { window.copied = text; resolve(); }
-      else reject(Error("Blocked"));
-    });
-  }) } });
-};
 
 page("a late invitation or command cannot speak for a new repository", async open => {
   const p = controls(await open(delayedCopy, "about:blank"));

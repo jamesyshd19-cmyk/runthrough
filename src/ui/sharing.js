@@ -1,9 +1,10 @@
 // Copying, saving a file, and links that contain a whole plan.
 import { createPlan, fingerprint, formatTime, isUntouched, totalSeconds } from "../plan.js";
+import { copyText } from "../clipboard.js";
 import { PUBLIC_APP, forTeam, fromLink, toFile, toLink, toText } from "../share.js";
 import { $, download, make } from "./dom.js";
 import { examplePlan } from "../starters.js";
-import { app, readyToLeave, say, switchTo } from "./state.js";
+import { app, onDraw, readyToLeave, say, switchTo } from "./state.js";
 import { openApp, openStart } from "./team.js";
 
 export const EXAMPLE_MESSAGE = "This is an example. Change it to match your demo.";
@@ -13,18 +14,30 @@ const closeWindows = (but = "") => document.querySelectorAll("dialog[open]").for
 
 const isLocal = () => ["127.0.0.1", "localhost", "[::1]"].includes(location.hostname);
 
-async function copy(text, message) {
-  try {
-    await navigator.clipboard.writeText(text);
-    $("share-dialog").close();
-    say(message);
-  } catch {
-    // Let the user copy it by hand.
-    $("copy-fallback").hidden = false;
-    $("copy-text").value = text;
-    $("copy-text").focus();
-    $("copy-text").select();
-  }
+let shareVisit = 0;
+
+function clearCopy() {
+  shareVisit++;
+  $("copy-fallback").hidden = true;
+  $("copy-text").value = "";
+  $("share-status").textContent = "";
+}
+
+function copy(text, message) {
+  clearCopy();
+  const visit = shareVisit, dialog = $("share-dialog");
+  copyText(text, $("share-status"), message, {
+    current: () => visit === shareVisit,
+    visible: () => dialog.open,
+    notice: { element: $("message-text"), close: () => dialog.close(), show: say },
+    blocked() {
+      $("copy-fallback").hidden = false;
+      $("copy-text").value = text;
+      $("copy-text").focus();
+      $("copy-text").select();
+      $("share-status").textContent = "Select Copy in your browser to copy this text.";
+    },
+  });
 }
 
 function copyLink() {
@@ -153,10 +166,12 @@ function drawSharedPlan(plan) {
 
 export function connectSharing() {
   $("share").addEventListener("click", () => {
-    $("copy-fallback").hidden = true;
+    clearCopy();
     $("link-all").checked = false; // Each time, sharing more is a new decision.
     $("share-dialog").showModal();
   });
+  $("link-all").addEventListener("change", clearCopy);
+  onDraw({ results: () => { if ($("share-dialog").open) clearCopy(); } });
   $("copy").addEventListener("click", () => copy(toText(app.plan), "Copied. Paste it into your team chat."));
   $("copy-link").addEventListener("click", copyLink);
   $("export").addEventListener("click", saveFile);

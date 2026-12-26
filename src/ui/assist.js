@@ -1,6 +1,7 @@
 // The dialog for help from the user's own AI. The app writes a prompt, and the user sends it.
 // Then the user pastes the answer here. The app itself sends nothing.
 import { LIMITS, PlanError } from "../plan.js";
+import { copyText } from "../clipboard.js";
 import { ASK, addQuestions, hasContent, makeFix, makePrompt, planFromDraft, questionsFromDraft, readAnswer } from "../assist.js";
 import { openPlan } from "../storage.js";
 import { connectChoice } from "./connect.js";
@@ -23,16 +24,23 @@ function addStatus(row) {
   return status;
 }
 
-/** `select` shows the text and selects it, for a browser that blocks the copy. */
-async function copy(text, status, message, select) {
-  status.textContent = "";
-  try {
-    await navigator.clipboard.writeText(text);
-    status.textContent = message;
-  } catch {
-    select();
-    status.textContent = BLOCKED;
-  }
+let visit = 0;
+
+function copyContext() {
+  const here = visit, plan = app.plan.id;
+  return () => here === visit && plan === app.plan.id && $("ai-dialog").open;
+}
+
+/** A blocked copy only selects the words the person asked for, while they still apply. */
+function copy(text, status, message, select, unchanged = () => true) {
+  const here = copyContext();
+  copyText(text, status, message, {
+    current: () => here() && unchanged(),
+    blocked() {
+      select(text);
+      status.textContent = BLOCKED;
+    },
+  });
 }
 
 function selectPrompt(text) {
@@ -44,6 +52,8 @@ function selectPrompt(text) {
 
 /** The choice between copy and paste, and an assistant that is connected. */
 function drawWay() {
+  visit++;
+  for (const status of $("ai-dialog").querySelectorAll("p.hint[role=status]")) status.textContent = "";
   const isConnect = document.querySelector('[name="ai-way"]:checked').value === "connect";
   $("ai-copy-way").hidden = isConnect;
   $("ai-connect-way").hidden = !isConnect;
@@ -65,6 +75,7 @@ function connectAsk() {
 let promptStatus;
 let fixStatus;
 let prompt = "";
+let promptRevision = 0, fixRevision = 0;
 let planId = ""; // The plan that the description and the answer belong to.
 let problem = ""; // The reason in the message that asks the AI for a repair.
 
@@ -82,6 +93,7 @@ function drawPrompt() {
     built: builtTasks(),
   });
   if (old === prompt && prompt === $("ai-prompt").value) return;
+  promptRevision++;
   $("ai-prompt").value = prompt;
   promptStatus.textContent = ""; // The text on the clipboard is old now.
 }
@@ -95,6 +107,7 @@ function setSends(chosen) {
 
 /** `canFix` is false if the AI cannot repair the problem. */
 function showProblem(text, canFix = false) {
+  fixRevision++;
   problem = canFix ? text : "";
   $("ai-problem").textContent = text;
   $("ai-problem").hidden = !text;
@@ -116,7 +129,7 @@ function openAssistant(chosen = null) {
   if (chosen) {
     chooseWay("copy");
     document.querySelector(`[name="ai-job"][value="${chosen}"]`).checked = true;
-  }
+  } else drawWay();
   $("ai-notes").checked = false; // Notes are private, so the user chooses again each time.
   $("ai-prompt").value = "";
   drawPrompt();
@@ -187,7 +200,7 @@ function useAnswer() {
 export function connectAssistant() {
   promptStatus = addStatus($("ai-copy").parentElement);
   fixStatus = addStatus($("ai-use").parentElement);
-  connectChoice("ai-connect", "ai-desktop");
+  connectChoice("ai-connect", copyContext, "ai-desktop");
   connectAsk();
   document.querySelectorAll('[name="ai-way"]').forEach((choice) => choice.addEventListener("change", drawWay));
   drawWay(); // Some browsers remember the choice after a reload.
@@ -207,11 +220,13 @@ export function connectAssistant() {
   $("ai-copy").addEventListener("click", () => {
     const next = job() === "review" ? "Paste it into your AI, and read the answer there."
       : "Paste it into your AI. Then copy the whole answer and paste it below.";
-    copy(prompt, promptStatus, `Copied. ${next}`, () => selectPrompt(prompt));
+    const revision = promptRevision;
+    copy(prompt, promptStatus, `Copied. ${next}`, selectPrompt, () => promptRevision === revision);
   });
   $("ai-copy-fix").addEventListener("click", () => {
-    const text = makeFix(job(), problem, app.plan);
-    copy(text, fixStatus, "Copied. Send it to your AI, then paste the new answer here.", () => selectPrompt(text));
+    const text = makeFix(job(), problem, app.plan), revision = fixRevision;
+    copy(text, fixStatus, "Copied. Send it to your AI, then paste the new answer here.", selectPrompt,
+      () => fixRevision === revision && text === makeFix(job(), problem, app.plan));
   });
   $("ai-use").addEventListener("click", useAnswer);
 

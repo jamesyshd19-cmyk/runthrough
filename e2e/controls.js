@@ -4,6 +4,18 @@ import { readFile, readdir, rename } from "node:fs/promises";
 import { join as joinPath } from "node:path";
 import { until } from "./browser.js";
 
+// Complete test copies in any order without touching the system clipboard.
+export const delayedCopy = () => {
+  delete Navigator.prototype.share;
+  window.writes = [];
+  Object.defineProperty(navigator, "clipboard", { value: { writeText: text => new Promise((resolve, reject) => {
+    window.writes.push(ok => {
+      if (ok) { window.copied = text; resolve(); }
+      else reject(Error("Blocked"));
+    });
+  }) } });
+};
+
 // This function runs in the page. Use the control name, or a selector for repeated fields.
 function find(selector, name) {
   return [...document.querySelectorAll(selector)].find(el => {

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 import { PUBLIC_APP, fromLink } from "../src/share.js";
 import { scenario, until } from "./browser.js";
-import { controls } from "./controls.js";
+import { controls, delayedCopy } from "./controls.js";
 
 scenario("duplicate a plan, edit the copy and reopen the original", async open => {
   const p = controls(await open());
@@ -42,6 +42,58 @@ scenario("submission tasks and judge questions survive a reload", async open => 
   assert.equal(plan.submission.items[0].done, true);
   assert.equal(plan.questions[0].text, "What does it cost?");
   assert.equal(plan.questions[0].answer, "Five dollars");
+});
+
+scenario("a late share link with notes cannot silently replace the link without them", async open => {
+  const p = controls(await open(delayedCopy));
+  await p.click(/example/i);
+  await p.click(/^Share or save$/i);
+  await p.click("#link-all");
+  await p.click("#copy-link");
+  await p.click("#link-all");
+  await p.click("#copy-link");
+  await p.evaluate("window.writes[1](true)");
+  assert.match(await p.text("#message-text"), /Link copied/);
+  assert.ok(fromLink(new URL(await p.evaluate("window.copied")).hash).steps.every(step => !step.notes));
+  await p.evaluate("window.writes[0](true)");
+  assert.match(await p.text("#message-text"), /clipboard may have changed/);
+  assert.ok(fromLink(new URL(await p.evaluate("window.copied")).hash).steps.some(step => step.notes));
+});
+
+scenario("a late share fallback never exposes a previous link in a reopened dialog", async open => {
+  const p = controls(await open(delayedCopy));
+  await p.click(/example/i);
+  await p.click(/^Share or save$/i);
+  await p.click("#link-all");
+  await p.click("#copy-link");
+  await p.key("Escape");
+  await until(async () => !await p.visible("#share-dialog"), "The dialog stayed open");
+  await p.click(/^Share or save$/i);
+  await p.evaluate("window.writes[0](false)");
+  assert.equal(await p.visible("#copy-text"), false);
+  await p.click("#link-all");
+  await p.click("#copy-link");
+  await p.evaluate("window.writes[1](false)");
+  assert.equal(await p.visible("#copy-text"), true);
+  await p.click("#link-all");
+  assert.equal(await p.visible("#copy-text"), false);
+  assert.equal(await p.evaluate('document.getElementById("copy-text").value'), "");
+});
+
+scenario("a late share write warns someone who had to copy the new link by hand", async open => {
+  const p = controls(await open(delayedCopy));
+  await p.click(/example/i);
+  await p.click(/^Share or save$/i);
+  await p.click("#link-all");
+  await p.click("#copy-link");
+  await p.click("#link-all");
+  await p.click("#copy-link");
+  await p.evaluate("window.writes[1](false)");
+  const selected = await p.value("#copy-text");
+  assert.ok(fromLink(new URL(selected).hash).steps.every(step => !step.notes));
+  await p.evaluate("window.writes[0](true)");
+  assert.match(await p.text("#share-status"), /clipboard may have changed/);
+  assert.equal(await p.value("#copy-text"), selected);
 });
 
 scenario("a share link opens a separate copy without runs or answers", async open => {

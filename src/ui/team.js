@@ -1012,8 +1012,9 @@ let setupVisit = 0, sendRequest = 0;
 function copyContext(status) {
   sendRequest++; // A new copy takes priority over the fallback from an earlier share menu.
   const visit = setupVisit, dialog = status.closest("dialog"), me = view?.me, repository = view?.repository;
-  const task = taskVisit;
+  const task = taskVisit, action = $("team-act").dataset.act;
   return () => visit === setupVisit && (!dialog || dialog.open) && status.closest("dialog") === dialog &&
+    (status !== $("team-copied") || action === $("team-act").dataset.act) &&
     (dialog !== $("task-dialog") || task === taskVisit) &&
     view?.me === me && view?.repository === repository;
 }
@@ -1037,8 +1038,9 @@ function copy(text, status, source, done = "Copied.") {
 
 /** Show a text box for a manual copy only while the person is still here. */
 function copyHidden(text, status, box, next, current = copyContext(status), changed) {
+  const dialog = box.closest("dialog");
   return copyText(text, status, `Copied. ${next}`, {
-    current, changed,
+    current: () => current() && box.closest("dialog") === dialog, changed,
     blocked() {
       if (!status.getClientRects().length) return;
       box.value = text;
@@ -1176,7 +1178,7 @@ function openSetup() {
     clearInvite();
     clearPlanStatus();
   }
-  if (isLive && view?.me) chooseAi(view.team?.people.find(({ name }) => name === view.me)?.agent ?? "");
+  if (isLive) chooseAi(view?.team?.people.find(({ name }) => name === view.me)?.agent ?? "");
   document.querySelectorAll("#setup-dialog .on-website").forEach((step) => { step.hidden = isLive; }); // The page of a team has its own field for the plan.
   document.querySelectorAll("#setup-dialog .on-team").forEach((step) => { step.hidden = !isLive; });
   showSend("setup");
@@ -1390,7 +1392,7 @@ export function connectTeam() {
   connectCopy("copy-run", "setup-run", "setup-status");
   connectCopy("copy-board", "setup-board", "setup-status");
   connectCopy("copy-app", "app-command", "app-status");
-  chooseAi = connectChoice("setup-ai");
+  chooseAi = connectChoice("setup-ai", copyContext);
   $("agents").append(...Object.values(AIS).map(({ name }) => make("option", { value: name })));
   connectCopy("copy-test", "setup-test", "setup-status", TEST);
   connectCopy("copy-setup-next", "setup-next", "setup-status", NEXT);

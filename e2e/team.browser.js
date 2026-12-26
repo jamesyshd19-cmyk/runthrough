@@ -7,7 +7,7 @@ import { invitation, joinCommand, joinPage } from "../src/invite.js";
 import { examplePlan } from "../src/starters.js";
 import { exampleTeam } from "../src/team-example.js";
 import { scenario, until } from "./browser.js";
-import { controls } from "./controls.js";
+import { controls, delayedCopy } from "./controls.js";
 
 const root = new URL("../", import.meta.url);
 
@@ -1597,6 +1597,41 @@ scenario("on a phone, the setup of the website sends its link to a computer firs
   await see(copying, "#send-app-status", /^Copied\. Send it to yourself/);
   assert.equal(await copying.evaluate("window.copied"), `${copying.url}#install`);
 }, visitor.serve);
+
+const connecting = teamServer({ team: exampleTeam(Date.now()), me: "Ben" });
+scenario("a late AI command cannot select a new choice or confirm a different visit", async open => {
+  const p = controls(await open(delayedCopy, "about:blank"));
+  await p.go(p.url);
+  await p.click("#team-connect");
+  const status = "#setup-ai [role=status]";
+  for (const [i, ok] of [true, false].entries()) {
+    await p.click("#setup-ai-copy");
+    await p.fill("#setup-ai-choice", "claude");
+    await p.evaluate(`window.writes[${i}](${ok})`);
+    assert.equal(await text(p, status), "");
+    assert.equal(await p.evaluate("getSelection().toString()"), "");
+    await p.fill("#setup-ai-choice", "codex");
+  }
+  await p.click("#setup-ai-copy");
+  await p.key("Escape");
+  await until(async () => !await p.visible("#setup-dialog"), "Setup stayed open");
+  await p.click("#team-connect");
+  await p.evaluate("window.writes[2](true)");
+  assert.equal(await text(p, status), "");
+}, connecting.serve);
+
+scenario("a late AI command invalidates the newer connection test instruction", async open => {
+  const p = controls(await open(delayedCopy, "about:blank"));
+  await p.go(p.url);
+  await p.click("#team-connect");
+  await p.click("#setup-ai-copy");
+  await p.click("#copy-test");
+  await p.evaluate("window.writes[1](true)");
+  assert.match(await text(p, "#setup-status"), /^Copied/);
+  await p.evaluate("window.writes[0](true)");
+  assert.match(await text(p, "#setup-status"), /clipboard may have changed/);
+  assert.equal(await text(p, "#setup-ai [role=status]"), "");
+}, connecting.serve);
 
 const inviting = teamServer({ folder: "my-copy" });
 scenario("the first step invites friends, and after the plan a button opens the same invitation", async open => {

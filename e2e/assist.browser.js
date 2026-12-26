@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { AIS, connectLine } from "../src/ais.js";
 import { scenario, until } from "./browser.js";
-import { controls } from "./controls.js";
+import { controls, delayedCopy } from "./controls.js";
 
 // Keeps the test text off the system clipboard. It runs in the page.
 const goodClipboard = () => Object.defineProperty(navigator, "clipboard", {
@@ -150,6 +150,39 @@ scenario("questions join the present plan, without copies and with Undo", async 
   await p.click("#ai-use");
   assert.match(await p.text("#ai-problem"), /in your plan already/);
   assert.equal(await p.visible("#ai-copy-fix"), false);
+});
+
+scenario("a late AI prompt cannot confirm removed notes or replace a newer answer", async open => {
+  const p = assistant(await open(delayedCopy));
+  await p.click(/example/i);
+  if (await p.visible("#shared-open")) await p.click("#shared-open");
+  await p.click("#ask-ai");
+  await p.click("#ai-notes");
+  await p.click("#ai-copy");
+  await p.click("#ai-notes");
+  await p.evaluate("window.writes[0](true)");
+  assert.equal(await p.evaluate('document.querySelector("#ai-step-prompt [role=status]").textContent'), "");
+  const prompt = await p.prompt();
+  await p.paste("#ai-answer", '{"steps": [');
+  await p.click("#ai-use");
+  await p.click("#ai-copy-fix");
+  await p.fill("#ai-answer", "A different answer");
+  await p.evaluate("window.writes[1](false)");
+  assert.equal(await p.prompt(), prompt);
+  assert.equal(await p.evaluate("document.activeElement.id"), "ai-answer");
+});
+
+scenario("a late AI command cannot confirm a later visit to the assistant", async open => {
+  const p = assistant(await open(delayedCopy));
+  await p.click("#ask-ai");
+  await p.click('[name="ai-way"][value="connect"]');
+  await p.fill("#ai-connect-choice", "codex");
+  await p.click("#ai-connect-copy");
+  await p.key("Escape");
+  await until(async () => !await p.isOpen("ai-dialog"), "The dialog stayed open");
+  await p.click("#ask-ai");
+  await p.evaluate("window.writes[0](true)");
+  assert.equal(await p.evaluate('document.querySelector("#ai-connect [role=status]").textContent'), "");
 });
 
 scenario("speaker notes stay out of the prompt until the user adds them", async open => {
