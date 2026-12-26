@@ -17,14 +17,16 @@ function drawQuestions(questions) {
 
 function drawSheet() {
   const { plan } = app;
+  const withNotes = $("print-notes").checked;
   let start = 0;
   const rows = plan.steps.map((step, index) => {
-    const what = make("td", {}, [make("b", { text: step.title || "Not decided yet" })]);
-    if (step.notes) what.append(make("p", { text: step.notes }));
+    const what = make("td", {}, [make("b", { text: step.title.trim() || "Not decided yet" })]);
+    const notes = step.notes.trim();
+    if (withNotes && notes) what.append(make("p", { text: notes }));
     const row = make("tr", {}, [
       make("td", {}, [make("span", { className: "tile", text: index + 1 })]),
       make("td", { text: formatTime(start) }),
-      make("td", { text: step.owner || "No owner" }),
+      make("td", { text: step.owner.trim() || "No owner" }),
       what,
       make("td", { text: formatTime(step.seconds) }),
     ]);
@@ -36,14 +38,14 @@ function drawSheet() {
 
   $("print-sheet").classList.toggle("dense", plan.steps.length > 7);
   $("print-sheet").replaceChildren(
-    make("h1", { text: plan.name || "Untitled demo" }),
-    make("p", { className: "print-moment", text: `Judges must see: ${plan.moment || "not decided yet"}` }),
+    make("h1", { text: plan.name.trim() || "Untitled demo" }),
+    make("p", { className: "print-moment", text: `Judges must see: ${plan.moment.trim() || "not decided yet"}` }),
     make("table", {}, [make("thead", {}, [make("tr", {}, head)]), make("tbody", {}, rows)]),
     make("p", { text: `Total ${formatTime(totalSeconds(plan))} of ${formatTime(plan.limitSeconds)}` }),
     make("section", { className: "print-backup" }, [
       make("h2", { text: "If it breaks" }),
-      make("p", { text: `Switch when: ${plan.backup.trigger || "not decided yet"}` }),
-      make("p", { text: `Then: ${plan.backup.action || "not decided yet"}` }),
+      make("p", { text: `Switch when: ${plan.backup.trigger.trim() || "not decided yet"}` }),
+      make("p", { text: `Then: ${plan.backup.action.trim() || "not decided yet"}` }),
     ]),
     ...drawQuestions(plan.questions),
   );

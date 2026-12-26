@@ -475,6 +475,79 @@ for (const movedAway of [false, true]) {
   });
 }
 
+scenario("the print choice counts for each plan in this tab and never changes the notes", async open => {
+  const p = controls(await open(() => {
+    window.print = () => window.dispatchEvent(new Event("beforeprint"));
+  }));
+  const direct = () => p.evaluate('window.dispatchEvent(new Event("beforeprint"))'); // The print command of the browser.
+  const notes = () => p.evaluate('[...document.querySelectorAll("#print-sheet tbody p")].map(el => el.textContent)');
+  await p.fill("#name", "Garden");
+  await p.fill("#backup-action", "Replay");
+  await p.click(".step-notes button");
+  await p.fill(".step-notes textarea", "First cue");
+  await p.click('.parts a[href="#questions"]');
+  await p.click("#add-question");
+  await p.fill('[id^="question-"]', "Power?");
+  await p.fill('[id^="answer-"]', "Solar");
+  await p.click('.parts a[href="#demo"]');
+  await direct();
+  assert.deepEqual(await notes(), ["First cue"]);
+
+  await p.click("#share");
+  await p.evaluate('document.querySelector("#print-notes").focus()');
+  await p.key(" ");
+  await p.click("#print");
+  assert.deepEqual(await notes(), []);
+  assert.match(await p.evaluate('document.querySelector("#print-sheet").textContent'), /Garden.*Replay.*Power\?.*Solar/);
+  assert.equal(await p.value(".step-notes textarea"), "First cue");
+
+  await p.click("#plans");
+  await p.click("#new-plan");
+  await p.click(".step-notes button");
+  await p.fill(".step-notes textarea", "Second cue");
+  await direct();
+  assert.deepEqual(await notes(), []);
+  await p.click("#share");
+  await p.click("#print-notes");
+  await p.click("#print");
+  assert.deepEqual(await notes(), ["Second cue"]);
+
+  await p.click("#share");
+  await p.click("#print-notes");
+  await p.go();
+  await direct();
+  assert.deepEqual(await notes(), ["Second cue"]);
+});
+
+scenario("paper keeps line breaks and long words, and spaces count as empty", async open => {
+  const p = controls(await open());
+  const draw = () => p.evaluate('window.dispatchEvent(new Event("beforeprint"))');
+  const height = selector => p.evaluate(`document.querySelector("#print-sheet ${selector}").getBoundingClientRect().height`);
+  await p.fill("#moment", " \n ");
+  await p.fill("#backup-action", " \n ");
+  await p.click(".step-notes button");
+  await p.fill(".step-notes textarea", " \n ");
+  await draw();
+  assert.equal(await p.evaluate('document.querySelectorAll("#print-sheet tbody p").length'), 0);
+  assert.match(await p.evaluate('document.querySelector("#print-sheet").textContent'), /Judges must see: not decided yet.*Then: not decided yet/);
+
+  await p.send("Emulation.setEmulatedMedia", { media: "print" });
+  const paragraphs = ["tbody p", ".print-moment", ".print-backup p:last-child"];
+  const write = async text => {
+    await p.send("Emulation.setEmulatedMedia", { media: "" });
+    for (const field of [".step-notes textarea", "#moment", "#backup-action"]) await p.fill(field, text);
+    await draw();
+    await p.send("Emulation.setEmulatedMedia", { media: "print" });
+  };
+  await write("One");
+  const single = [];
+  for (const place of paragraphs) single.push(await height(place));
+  await write("One\nTwo\nThree");
+  for (const [index, place] of paragraphs.entries()) assert.ok(await height(place) > 2.5 * single[index], place);
+  await write("https://demo.example/" + "a".repeat(370));
+  assert.equal(await p.evaluate('document.documentElement.scrollWidth <= innerWidth'), true, "A long word leaves the paper");
+});
+
 scenario("speaker notes announce the limit once per crossing below 50 characters", async open => {
   const p = controls(await open());
   await p.click(".step-notes button");

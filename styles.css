@@ -1007,6 +1007,8 @@ dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after {
   body { color: #000; background: #fff; font-size: 11pt; line-height: 1.35; }
   body > *:not(.print-sheet) { display: none !important; }
   .print-sheet { display: block; }
+  .print-sheet p { white-space: pre-line; } /* A line break in a text is a new line, as in a run. */
+  .print-sheet :is(h1, p) { overflow-wrap: anywhere; } /* A long web address stays on the paper. */
   .print-sheet h1 { font-size: 16pt; }
   .print-sheet h2 { font-size: 20pt; }
   .print-moment { margin: 1mm 0 3mm; font-size: 24pt; font-weight: 800; line-height: 1.05; }

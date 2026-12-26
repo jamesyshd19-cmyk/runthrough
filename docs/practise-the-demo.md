@@ -40,7 +40,9 @@ You can keep several plans in one browser. Tabs on the same address share saved 
 A different port, browser or device has separate storage. Clearing browser data can erase your plans. Safari can also delete them after a week without a visit.
 Use **Share or save → Save file** to keep a JSON copy with runs and answers.
 Use **Your plans → Open file** to restore it. If you have that plan already, you can join the two: the newest edit of each part stays, and so do the newest 50 runs. So two laptops can work on one plan.
-You can also print a run sheet.
+You can also print a run sheet with **Share or save → Print a run sheet**, or with the print command of your browser.
+Clear **Print my speaker notes** to leave the notes off the paper. They stay in your plan. Answers to judges' questions always print.
+The choice is for all plans in this tab. After a reload, the notes print again.
 
 A share link contains a copy of the demo: the goal, steps, names, times and backup. It leaves out runs and answers.
 It has your speaker notes, questions and submission only if you tick that.
