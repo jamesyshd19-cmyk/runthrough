@@ -304,7 +304,7 @@ export async function joinCommand(repositoryText, { folder = process.cwd(), inpu
     talk.say(`\n${task ? `Your next task is ${task.id}, ${task.title}.` : team.tasks.length ? "The plan has no task for you that is ready. Tell your team that you are here." : team.people.length === 1 ? "There is no plan yet. When your friends have joined, one of you gives the plan to their AI." : "There is no plan yet. Tell your team that you are here."}`);
     talk.say(`\nThe board of your team opens in the browser ${boardLines(copy.path)}`);
     const { program, begin, note } = AIS[chosen.ai] ?? {};
-    const byHand = begin ? `\nStart your AI in the project at any time ${linesIn(copy.path, [program, ...begin(`"${words}"`)].join(" "))}`
+    const byHand = begin ? `\n${isConnected ? "Start your AI in the project at any time" : "When it is connected, start your AI in the project"} ${linesIn(copy.path, [program, ...begin(`"${words}"`)].join(" "))}`
       : `\nWhen it is connected, open this folder in ${chosen.name}:\n  ${copy.path}\nThen say to it:\n  ${words}`;
     // Each way to start the AI comes after this, also the one by hand.
     if (note) talk.say(`\n${note} Start it only in projects of people you know.`);
