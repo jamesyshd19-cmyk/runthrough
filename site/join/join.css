@@ -74,7 +74,8 @@ h1:focus { outline: 0; }
 .steps h2 button:enabled:hover .number { transform: scale(1.15); }
 .state { flex: none; margin-left: auto; overflow-wrap: normal; padding-left: 1rem; font-size: 1rem; font-weight: 600; letter-spacing: 0; }
 .is-done .number { border-color: #4fb98c; background: #b9efd6; }
-.step > .card { width: auto; margin: 0 0 1rem calc(var(--lane) + 1.25rem); }
+/* The marble passes behind the open card when there is no room for a separate lane. */
+.step > .card { position: relative; z-index: 2; width: auto; margin: 0 0 1rem calc(var(--lane) + 1.25rem); }
 .you { position: absolute; z-index: 1; top: calc((var(--row) - 2.75rem) / 2); left: calc((var(--lane) - 2.75rem) / 2); width: 2.75rem; padding: .125rem; pointer-events: none; transform: translateY(calc(var(--at, 0) * var(--row))) rotate(calc(var(--at, 0) * 360deg)); transition: transform .7s cubic-bezier(.3, 0, .2, 1); }
 
 .card > * + * { margin-top: 1rem; }
