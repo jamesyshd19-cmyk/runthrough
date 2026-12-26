@@ -1,6 +1,6 @@
 // One person, in one repository: joins the rules in src/team.js to Git.
 // The assistant's tools and the page on this computer both use it, so they always agree.
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { basename } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
 import {
@@ -250,9 +250,9 @@ export function openSession(folder = process.cwd()) {
     const wanted = id ? findTask(old, id).id : next?.id;
     if (!wanted) return { team: old, task: null, commands: [], push: "", again: false, before: [] };
     const again = findTask(old, wanted).state === "doing" && findTask(old, wanted).owner === findPerson(old, name).name;
-    const now = Date.now();
-    // A task that cannot start gets the reason of the rule first.
-    const planned = again ? old : start(old, name, wanted, now);
+    // One ID for this start, including every Git retry. Resuming work keeps its ID.
+    const now = Date.now(), workId = again ? undefined : randomUUID();
+    const planned = again ? old : start(old, name, wanted, now, workId);
     checkBranch(planned, wanted);
     // Check the repository too, so that a task is not taken when the work cannot start.
     const { there } = await branches.check(findTask(planned, wanted), look);
@@ -263,9 +263,10 @@ export function openSession(folder = process.cwd()) {
       return { team: old, task: known, stopped: true, ready, before: earlier(old, known), commands: [], push: "", again };
     }
     const team = again ? old : await project.update((current) => {
-      const next = start(theTeam(current), name, wanted, now);
+      const next = start(theTeam(current), name, wanted, now, workId);
       // Another person can start the task and put it back after the look above. Then their work can be missing too.
-      if (startersOf(findTask(current, wanted)).join() !== startersOf(known).join()) throw new TeamError(`Somebody worked on ${wanted} at this moment. Look at team_status, then try again.`);
+      const latest = findTask(current, wanted);
+      if (latest.workId !== known.workId || startersOf(latest).join() !== startersOf(known).join()) throw new TeamError(`Somebody worked on ${wanted} at this moment. Look at team_status, then try again.`);
       return next;
     }, `Start ${wanted}`);
     const task = findTask(team, wanted);

@@ -793,6 +793,29 @@ test("a handoff of all open tasks stops if another copy adds one before the save
   assert.deepEqual((await a.read()).tasks.map(item => item.owner), ["Ben", "Ben", "Ben"]);
 });
 
+test("a repeated start and release needs a fresh choice before removal or handoff", async () => {
+  const { a, clone } = await repo();
+  const b = await clone("Ben");
+  await a.act("join", { name: "Ana" });
+  await b.act("join", { name: "Ben" });
+  await a.plan({ tasks: [task("Ana", "a")] });
+  async function stop() {
+    const { task: started } = await a.startTask("T1");
+    await a.act("release", { task: "T1", note: "Lunch" });
+    const team = await b.read();
+    assert.ok(started.workId);
+    assert.equal(team.tasks[0].workId, started.workId);
+    return { task: "T1", to: "Ben", reviewedBy: "Ben", seen: [seenTask(team, team.tasks[0])] };
+  }
+  const old = await stop(), current = await stop();
+  const before = await a.git("ls-remote", "origin", ref);
+  for (const action of ["remove", "hand"]) await refused(b.act(action, old), /T1 changed/);
+  assert.equal(await a.git("ls-remote", "origin", ref), before);
+  await a.act("say", { text: "Here." });
+  await b.act("hand", current);
+  assert.equal((await b.read()).tasks[0].owner, "Ben");
+});
+
 test("the tasks of a person who leaves move in one step, with one message for each person", async () => {
   const { a, clone } = await repo();
   const [b, c] = [await clone("Ben"), await clone("Cleo")];

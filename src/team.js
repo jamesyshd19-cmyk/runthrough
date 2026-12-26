@@ -293,6 +293,7 @@ export function readTeam(value) {
   const tasks = raw.map((task, index) => ({
     ...readTask(task, index, ids),
     state: ["todo", "doing", "done"].includes(task.state) ? task.state : "todo",
+    ...(matches(task.workId, /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/) && { workId: task.workId }),
     starters: (Array.isArray(task.starters) ? task.starters : []).slice(0, TEAM_LIMITS.people).map((name) => line(name, TEAM_LIMITS.name)).filter(Boolean),
     branch: matches(task.branch, /^[a-z0-9][a-z0-9-]{0,47}$/),
     commit: matches(task.commit, /^[0-9a-f]{40,64}$/),
@@ -356,7 +357,7 @@ export function quietFor(task, pushed = {}, now) {
 }
 
 /** One task at a time, only your own, and only when the work before it is done. */
-export function start(team, name, id, now) {
+export function start(team, name, id, now, workId) {
   const person = findPerson(team, name);
   const task = findTask(team, id);
   if (!same(task.owner, person.name)) refuse(`${task.id} is ${task.owner}'s task. Do not do it. Send ${task.owner} a message if you need it.`);
@@ -368,7 +369,7 @@ export function start(team, name, id, now) {
   if (waits.length) refuse(`${task.id} waits for ${list(waits.map((need) => `${need} (${findTask(team, need).owner})`))}.`);
   // The last one is the present one. The others stay, because their work can still be only on their own computer.
   const starters = [...startersOf(task).filter((other) => !same(other, person.name)), person.name].slice(-TEAM_LIMITS.people);
-  return change(team, task.id, { state: "doing", starters, startedAt: now, branch: task.branch || branchOf(task, team.planned) }); // The note stays: it can say why the task is open again.
+  return change(team, task.id, { state: "doing", starters, startedAt: now, branch: task.branch || branchOf(task, team.planned), ...(workId && { workId }) });
 }
 
 /**
@@ -435,7 +436,7 @@ export function finish(team, name, id, { note = "", checked = "", changed = [], 
   if (taken.length) refuse(`${crossed} Undo those changes. Then ask the owner to make them, or add a task for them that needs the task of the owner.${keep}`);
   // The look at GitHub takes time. Meanwhile somebody can put the task back or replace the plan. Then the work belongs to another task.
   const old = findTask(seen, task.id);
-  if (seen.planned !== team.planned || old.branch !== task.branch || old.startedAt !== task.startedAt) refuse(`Somebody changed ${task.id} or the plan at this moment. Look at team_status, then try again.`);
+  if (seen.planned !== team.planned || old.branch !== task.branch || old.startedAt !== task.startedAt || old.workId !== task.workId) refuse(`Somebody changed ${task.id} or the plan at this moment. Look at team_status, then try again.`);
   return change(team, task.id, { state: "done", starters: commit ? [person.name] : [], finishedAt: now, commit, note: noteWith(note, checked) });
 }
 
@@ -457,9 +458,9 @@ export function release(team, id, note = "") {
   return change(team, task.id, { state: "todo", startedAt: 0, note: block(note) || task.note });
 }
 
-/** What a decision about a task depends on. The branch and the note show work that began and stopped in the meantime. */
-export const seenTask = (team, { id, owner, state, startedAt, branch, note, finishedAt, commit }) => ({
-  id, owner, state, startedAt, branch, note, planned: team.planned,
+/** A person can start and put back the same task twice with the same branch and note. The work ID survives both the stop and a change of owner. */
+export const seenTask = (team, { id, owner, state, startedAt, branch, note, workId, finishedAt, commit }) => ({
+  id, owner, state, startedAt, branch, note, workId, planned: team.planned,
   ...(state === "done" && { finishedAt, commit }), // A task can be reopened and finished again while a person reads it.
 });
 

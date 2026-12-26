@@ -1166,6 +1166,23 @@ test("a decision about a task does not count for a new task with the same number
   refused(() => checkSeen(next, seen), /^T1 changed in the meantime, so nothing is saved/);
 });
 
+test("a second start and stop is new work even with the same person, note and clock", () => {
+  const initial = plan([task({ owner: "Ana" })]);
+  const first = "0a9a2153-0000-4000-8000-111111111111", second = "0a9a2153-0000-4000-8000-222222222222";
+  const attempt = (team, workId) => readTeam(release(start(team, "Ana", "T1", NOW, workId), "T1", "Lunch"));
+  const one = attempt(initial, first), two = attempt(one, second);
+  const choice = team => ({ task: "T1", reviewedBy: "Ben", seen: [seenTask(team, team.tasks[0])] });
+  assert.equal(two.tasks[0].workId, second);
+  assert.deepEqual(one.tasks[0], { ...two.tasks[0], workId: first });
+  refused(() => checkTaskChoice(two, "Ben", choice(one)), /T1 changed/);
+  checkTaskChoice(two, "Ben", choice(two));
+  const older = readTeam({ ...two, tasks: [{ ...two.tasks[0], workId: "bad" }] });
+  assert.equal(older.tasks[0].workId, undefined);
+  refused(() => checkTaskChoice(older, "Ben", choice(two)), /T1 changed/);
+  refused(() => checkTaskChoice(two, "Ben", choice(older)), /T1 changed/);
+  checkTaskChoice(older, "Ben", choice(older));
+});
+
 test("a group handoff checks the whole list and the name that reviewed it", () => {
   const team = plan([task({ owner: "Ana" }), task({ owner: "Ana", files: ["second/"] })]);
   const seen = team.tasks.map(item => seenTask(team, item));
