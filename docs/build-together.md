@@ -118,12 +118,20 @@ A file like this can start a program on the computer of each teammate. So accept
 
 Update together. Finish and save your current task first. Close the old app and stop the old page with Ctrl+C in its terminal. A page left open can keep the new one from using the same address. If you do not see your demo, check the address and port before you start a new one.
 
-In these examples, replace `main` with your default branch, `plant-pal` with your project folder and `ana/plant-pal` with your GitHub repository. Use the new commands below. Old commands from your terminal history can still start an old version.
+In these examples, replace `main` with your default branch, `origin` with your team's remote, `plant-pal` with your project folder and `ana/plant-pal` with your GitHub repository. Old commands from your terminal history can still start an old version.
 
-1. In your project, check `git status`. Save any work on its own branch. If you have personal settings in the two shared files, see [Problems](#problems) first.
-2. If your team uses the shared files, one person runs `git switch main`, then `git pull --ff-only`. Stop if Git reports an error. Go to the parent folder with `cd ..` and run [setup](#connect-the-ai-of-everyone-at-once). Check both versions and type `y` to update. Pressing Enter leaves the old version in place. Share the files with the line that setup prints.
-3. Once the files are on GitHub, everyone else runs `git switch main` and `git pull --ff-only` in the project. Stop on any error. Go to the parent folder with `cd ..`.
-4. Everyone runs the join command from the parent folder. If you use only personal entries, skip steps 2 and 3 and start here after saving your work.
+1. In the project, check `git status` and save any work on its own branch. Run `git status --short --ignored --untracked-files=all -- .mcp.json .codex/config.toml`. If you see changes or ignored files, read [Problems](#problems) first. Teams with only personal entries can skip to step 4.
+2. One person updates the shared files. In the project, run the three commands below in order. **Stop on any error.** These commands protect ignored files from replacement.
+
+   ```sh
+   git fetch origin
+   git switch --no-overwrite-ignore main
+   git merge --ff-only --no-overwrite-ignore origin/main
+   ```
+
+   Go to the parent folder with `cd ..` and run [setup](#connect-the-ai-of-everyone-at-once). Check both versions and type `y` to update. Pressing Enter leaves the old version in place. Check both files for personal settings before you use the line that setup prints to share them.
+3. Once the files are on GitHub, everyone else runs the same three Git commands in the project. Stop on any error.
+4. Everyone runs the join command from the parent folder.
 
 ```sh
 npx --allow-git=root -y github:jamesyshd19-cmyk/runthrough join ana/plant-pal
@@ -176,7 +184,7 @@ If the last branch already has the work of the others, the list shows only that 
 
 When a merge conflicts, repair the files, commit, and go on. Often two people added the same new file, for example `.gitignore`. Give such a file to one task.
 
-**When everything is in the main branch,** each person gets the finished project with `git switch main` and `git pull`. Save work that is not committed first. Try the whole project before the demo.
+**When everything is in the main branch,** save your work. Each person gets the finished project with the [three Git commands in step 2](#get-a-new-version). Try the whole project before the demo.
 
 ### When an AI stops in the middle
 
