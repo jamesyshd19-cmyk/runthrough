@@ -554,7 +554,8 @@ const chosenTime = value => value === dueValue(dueEditor.original) ? dueEditor.o
 function keepDue() {
   const value = $("team-due").value;
   const { seen, original } = dueEditor;
-  const changed = $("due-fold").open && value && chosenTime(value) !== seen;
+  // A missing hour can parse to the existing deadline. Keep the typed value as well.
+  const changed = $("due-fold").open && value && (value !== dueValue(seen) || chosenTime(value) !== seen);
   writeText(tabStorage, dueKey(), changed ? JSON.stringify({ seen, original, value }) : "");
 }
 
@@ -1112,13 +1113,13 @@ function connectForms() {
   $("due-form").addEventListener("submit", (event) => {
     event.preventDefault();
     const { value } = $("team-due"), at = new Date(chosenTime(value));
+    if (!Number.isFinite(+at)) return void showRefusal("due-problem", { do: "due" }, "Check the year and time.");
+    if (toLocalInput(at.toISOString()) !== value) return void showRefusal("due-problem", { do: "due" }, "This time does not exist on that day, because the clocks change. Choose another one.");
     if (+at === dueEditor.seen) {
       if (dueEditor.seen === view.team.dueAt) closeDue();
       else showRefusal("due-problem", { do: "due" }, "The deadline changed. Check the current deadline before you save.");
       return;
     }
-    if (!Number.isFinite(+at)) return void showRefusal("due-problem", { do: "due" }, "Check the year and time.");
-    if (toLocalInput(at.toISOString()) !== value) return void ($("due-problem").textContent = "This time does not exist on that day, because the clocks change. Choose another one.", $("due-problem").hidden = false);
     saveDue(at.getTime());
   });
   $("due-remove").addEventListener("click", () => saveDue(0));

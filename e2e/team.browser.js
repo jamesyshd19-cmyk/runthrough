@@ -1331,6 +1331,25 @@ scenario("keeping a deadline during a repeated hour preserves the exact time the
   assert.deepEqual(state.posts[0].body, { do: "due", at: second, seenDue: first });
 }, repeatedHour.serve);
 
+const missingHour = teamServer({ team: timed.state.team, me: "Maya" });
+scenario("a missing hour must not look like an unchanged deadline after the clocks go forward", async open => {
+  const p = controls(await open(undefined, "about:blank"));
+  await p.send("Emulation.setTimezoneOverride", { timezoneId: "America/Toronto" });
+  const { state } = missingHour;
+  state.team = { ...state.team, dueAt: Date.parse("2027-03-14T03:30:00-04:00") };
+  await p.go(p.url + "#plan");
+  await p.click("#due-title");
+  assert.equal(await p.value("#team-due"), "2027-03-14T03:30");
+  await p.fill("#team-due", "2027-03-14T02:30");
+  await p.click("#due-form button[type=submit]");
+  assert.equal(await p.visible("#due-problem"), true);
+  assert.match(await p.text("#due-problem"), /does not exist/);
+  await p.go(p.url + "?retry#plan");
+  await p.wait("#due-title");
+  assert.equal(await p.value("#team-due"), "2027-03-14T02:30");
+  assert.equal(state.posts.length, 0);
+}, missingHour.serve);
+
 const slowDue = teamServer({ team: timed.state.team, me: "Maya" });
 scenario("a slow deadline save leaves a newer draft in place and keeps focus where the person put it", async open => {
   const p = controls(await open(undefined, "about:blank"));
