@@ -764,29 +764,33 @@ scenario("an identical finish counts once even if the duplicate cannot write the
   assert.deepEqual(saved.runs, runs);
 });
 
+async function keepAfterFailedSave(a, note) {
+  await a.finish();
+  await a.fill("#note", note);
+  await failNextPlanSave(a);
+  await a.click(/^Save this run$/);
+  await a.click(/^Keep in this tab$/);
+  await until(async () => !await a.visible("#stage"), "The kept result stayed in the form");
+  return (await a.download()).plan.runs;
+}
+
+const resultContent = ({ note, presenter, outcome, seconds, steps, fingerprint }) =>
+  ({ note, presenter, outcome, seconds, steps, fingerprint });
+
 for (const editFirst of [false, true]) {
   scenario(`keeping a failed save${editFirst ? " and saving an edit" : ""} before the duplicate finishes counts the same run once`, async open => {
     const tabs = await pausedPair(open, { stayPaused: true });
     const { a, b, plan } = tabs;
     const note = "Same graph";
-    await a.finish();
-    await a.fill("#note", note);
-    await failNextPlanSave(a);
-    await a.click(/^Save this run$/);
-    await a.wait(/^Keep in this tab$/);
-    await a.click(/^Keep in this tab$/);
-    await until(async () => !await a.visible("#stage"), "The kept result stayed in the form");
-    const kept = (await a.download()).plan.runs;
+    const kept = await keepAfterFailedSave(a, note);
     assert.deepEqual(kept.map(run => run.note), [note]);
     assert.deepEqual((await stored(b, plan.id)).runs, []);
 
-    const content = ({ note, presenter, outcome, seconds, steps, fingerprint }) =>
-      ({ note, presenter, outcome, seconds, steps, fingerprint });
     if (editFirst) {
       await a.fill("#name", "Edited before the duplicate finished");
       const saved = await stored(b, plan.id);
       assert.equal(saved.name, "Edited before the duplicate finished");
-      assert.deepEqual(saved.runs.map(content), kept.map(content));
+      assert.deepEqual(saved.runs.map(resultContent), kept.map(resultContent));
     }
     await b.save(note);
 
@@ -794,9 +798,9 @@ for (const editFirst of [false, true]) {
       await checkRuns(tabs, [note]);
       for (const page of [a, b]) {
         assert.equal(await page.evaluate('document.querySelector("#runs").childElementCount'), 1);
-        assert.deepEqual((await page.download()).plan.runs.map(content), kept.map(content));
+        assert.deepEqual((await page.download()).plan.runs.map(resultContent), kept.map(resultContent));
       }
-      assert.deepEqual((await stored(a, plan.id)).runs.map(content), kept.map(content));
+      assert.deepEqual((await stored(a, plan.id)).runs.map(resultContent), kept.map(resultContent));
     }
     await checkOneRun();
     await a.fill("#name", "Edited after both finished");
@@ -804,6 +808,42 @@ for (const editFirst of [false, true]) {
     await checkOneRun();
   });
 }
+
+scenario("a deleted rehearsal stays gone when the first tab still shows an identical kept copy", async open => {
+  const { a, b, plan, runId } = await pausedPair(open, { stayPaused: true });
+  const [kept] = await keepAfterFailedSave(a, "Same graph");
+  assert.equal(kept.keptFrom, runId);
+  assert.notEqual(kept.id, runId);
+  assert.deepEqual((await stored(b, plan.id)).runs, []);
+  await a.start(); // The practising tab defers drawing the saved result.
+  await a.evaluate(`addEventListener("storage", event => {
+    if (event.key !== ${JSON.stringify("runthrough:plan:" + plan.id)} || !event.newValue) return;
+    const { runs, deletedRuns } = JSON.parse(event.newValue);
+    if (runs.some(run => run.id === ${JSON.stringify(runId)})) window.sawSave = true;
+    if (deletedRuns.includes(${JSON.stringify(runId)})) window.sawDeletion = true;
+  })`);
+  await b.save("Same graph");
+  await until(() => a.evaluate("window.sawSave"), "The saved result did not reach the first tab");
+  const { runs } = await stored(a, plan.id);
+  assert.deepEqual(runs.map(run => run.id), [runId]);
+  assert.deepEqual(resultContent(runs[0]), resultContent(kept));
+  await b.click('.parts a[href="#practice"]');
+  await b.click(/^Delete the run from /);
+  await b.click(/^Delete the run$/);
+  await until(() => a.evaluate("window.sawDeletion"), "The deletion did not reach the first tab");
+  assert.equal(await a.visible("#stage"), true);
+  assert.deepEqual((await stored(a, plan.id)).runs, []);
+
+  await a.send("Page.bringToFront");
+  await stopWithoutSaving(a);
+  await a.fill("#name", "After rehearsal");
+  for (const page of [a, b]) {
+    assert.equal(await page.evaluate('document.querySelector("#runs").childElementCount'), 0);
+  }
+  await a.go();
+  assert.equal(await a.value("#name"), "After rehearsal");
+  assert.deepEqual((await a.download()).plan.runs, []);
+});
 
 for (const deleted of [false, true]) {
   scenario(`keeping a failed save asks before adding a run after another tab ${deleted ? "deleted it" : "saved different notes"}`, async open => {

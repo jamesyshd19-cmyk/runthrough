@@ -315,9 +315,17 @@ export function sameResult(one, two) {
 
 // Prefer the original saved result. Between two identical local copies, keep
 // the first by time and ID so the tabs agree regardless of which merged first.
-function distinctResults(runs) {
-  return runs.filter((run, index) => !run.keptFrom || !runs.some((other, i) =>
-    (!other.keptFrom || i < index) && sameResult(run, other)));
+function distinctResults(runs, deleted) {
+  const duplicates = [];
+  const kept = runs.filter((run, index) => {
+    // Even a late save of a deleted result can identify an identical copy below.
+    if (deleted.has(run.id)) return false;
+    if (!run.keptFrom) return true;
+    const duplicate = runs.some((other, i) => (!other.keptFrom || i < index) && sameResult(run, other));
+    if (duplicate) duplicates.push(run.id);
+    return !duplicate;
+  });
+  return { runs: kept.slice(-LIMITS.runs), duplicates };
 }
 
 /**
@@ -361,7 +369,7 @@ export function deleteRun(plan, runId) {
 }
 
 /** Joins the deleted ids of two copies. */
-function mergeDeleted(plan, other) {
+function mergeDeleted(plan, other, duplicates) {
   const known = new Set(plan.deletedRuns);
   const ourRuns = new Set(plan.runs.map((run) => run.id));
   const missing = other.deletedRuns.filter((id) => !known.has(id));
@@ -370,7 +378,9 @@ function mergeDeleted(plan, other) {
   // other's ids forever.
   const news = missing.filter((id) => ourRuns.has(id));
   const older = missing.filter((id) => !ourRuns.has(id));
-  return [...older, ...plan.deletedRuns, ...news].slice(-LIMITS.deletedRuns);
+  // A practising tab can still show a discarded copy after somebody deletes the winner.
+  // Retire only the duplicate ID. The rehearsal itself has not been deleted.
+  return [...older, ...plan.deletedRuns, ...news, ...duplicates].slice(-LIMITS.deletedRuns);
 }
 
 /** Sorts by time, then by id, so every tab gets the same order. */
@@ -388,11 +398,9 @@ export function mergeRuns(plan, other) {
   // A copy that an older version of the app saved lost what the team practised in a run. Then the other copy gives it back.
   const practised = new Map(other.runs.map((run) => [run.id, run.practised]));
   const ours = plan.runs.map((run) => (run.practised || !practised.get(run.id) ? run : { ...run, practised: practised.get(run.id) }));
-  const runs = distinctResults([...ours, ...other.runs.filter((run) => !known.has(run.id))]
-    .filter((run) => !deleted.has(run.id))
-    .sort(byTime))
-    .slice(-LIMITS.runs);
-  const deletedRuns = mergeDeleted(plan, other);
+  const all = [...ours, ...other.runs.filter((run) => !known.has(run.id))].sort(byTime);
+  const { runs, duplicates } = distinctResults(all, deleted);
+  const deletedRuns = mergeDeleted(plan, other, duplicates);
 
   const keptRuns = newestDecisions([...plan.keptRuns, ...other.keptRuns]);
 

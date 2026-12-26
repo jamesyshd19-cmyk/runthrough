@@ -92,7 +92,7 @@ The tab remembers up to two unconfirmed message numbers, including after a reloa
   backup: { trigger: "", action: "" }, // when to switch, and what to do
   steps: [{ id, title, owner, seconds, notes }], // notes: what to say
   runs: [run],         // practice runs, oldest first
-  deletedRuns: [id],   // so a deleted run does not come back from another tab
+  deletedRuns: [id],   // IDs of deleted runs and discarded identical copies
   deletedCopies: { [id]: rehearsalId },  // optional, for deleted local copies only
   keptRuns: [{ from, to, at, kept }], // decisions: the runs of version `from` also count for version `to`
   submission: { dueAt: "", items: [{ id, text, owner, done }] },
@@ -133,6 +133,7 @@ Exports:
 - `fingerprint(plan)` returns a short string. It changes if the moment, time limit, backup, or any step's title, owner, seconds or order changes. It does not change if the project name, ids, notes, submission, questions or runs change. Spaces at the ends of text do not count.
 - `addRun(plan, run, practised = plan)` returns a new plan with the run at the end. It gives the run the `fingerprint` and the `practised` details of the `practised` plan, and a new `id` if it has none. If the plan already has a run with that `id`, it returns the same plan object: a copied browser tab saved the same run twice. If `at` is not later than the run before it, the clock of the computer went back, so `at` becomes one millisecond after that run. It keeps the newest `LIMITS.runs` runs. `practised` is the version the team ran. It differs from `plan` only if another tab changed the plan during the run.
 - `deleteRun(plan, runId)` returns a new plan without that run, and adds its id to `deletedRuns`. An unknown id returns the same plan object.
+- When two tabs save identical results for the same rehearsal, `mergeRuns` keeps one result and adds the other copy’s ID to `deletedRuns`. If someone then deletes the remaining result, a tab that still shows the old copy cannot bring it back. Different notes or times still count as separate results.
 - `mergeRuns(plan, other)` is for two copies of the same project. It returns `plan` with the runs that only `other` has, and with the `deletedRuns` of both. A run deleted in either copy is gone. Runs are matched by `id`, sorted by `at` and then `id`, and cut to the newest `LIMITS.runs`. Merging in the other direction gives the same runs. `deletedRuns` is cut to `LIMITS.deletedRuns`, but an id that has just removed a run is kept. For `keptRuns`, the newest decision about each pair of versions wins. At the same time, `kept: false` wins. It returns the same `plan` object if nothing changes.
 - `keepRuns(plan, { from, to }, kept = true, now)` returns a new plan with the decision that the runs of version `from` count for version `to`. Undo is the same decision with `kept` as `false`. The new time is always later than the time of the decision before. The runs and their `fingerprint` never change.
 - `versionsFor(plan, version)` returns a set with the versions whose runs count for `version`: itself, the ones that the team kept for it, and the ones that the team kept for these. Without `version`, it is the demo as it is now.

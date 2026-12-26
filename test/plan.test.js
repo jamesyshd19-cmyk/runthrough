@@ -633,6 +633,45 @@ test("mergeRuns counts a local result once after reading either copy", () => {
   }
 });
 
+test("deleting the surviving result also removes its stale identical copy", () => {
+  const kept = { ...runAt("kept", 3), keptFrom: "original" };
+  const different = { ...kept, id: "different", note: "Show the graph" };
+  const stale = copyWith([kept, different, runAt("unrelated", 4)]);
+  for (const winner of [runAt("original", 5), { ...runAt("first", 2), keptFrom: "original" }]) {
+    const saved = copyWith([winner]);
+    for (const joined of [mergeRuns(stale, saved), mergeRuns(saved, stale)]) {
+      const known = normalizePlan(joined);
+      assert.equal(known.deletedCopies, undefined); // Nobody has deleted the rehearsal yet.
+      assert.ok(idsOf(known).includes(winner.id));
+      // While the screen is frozen for practice, another tab deletes the winner.
+      const deleted = deleteRun(saved, winner.id);
+      const after = mergeRuns(mergeRuns(stale, deleted), known);
+      assert.deepEqual(idsOf(after), ["different", "unrelated"]);
+      assert.equal(mergeRuns(after, stale), after);
+    }
+  }
+});
+
+test("a late save arriving after its deletion cannot revive the identical local result", () => {
+  const local = copyWith([{ ...runAt("local", 1), keptFrom: "original" }]);
+  const saved = copyWith([runAt("original", 2)]);
+  const deleted = deleteRun(saved, "original");
+  const late = mergeRuns(mergeRuns(local, deleted), saved);
+  assert.deepEqual(late.runs, []);
+  assert.equal(mergeRuns(late, local), late);
+});
+
+test("even a full deletion list remembers a duplicate without marking older runs as deleted", () => {
+  const full = Array.from({ length: LIMITS.deletedRuns }, (_, i) => `deleted-${i}`);
+  const local = copyWith([runAt("older", 0), { ...runAt("kept", 1), keptFrom: "original" }], full);
+  const saved = copyWith([runAt("original", 2), ...Array.from({ length: 49 }, (_, i) => runAt(`r${i}`, i + 3))], full);
+  for (const merged of [mergeRuns(local, saved), mergeRuns(saved, local)]) {
+    assert.deepEqual(idsOf(merged), idsOf(saved));
+    assert.deepEqual(merged.deletedRuns, [...full.slice(1), "kept"]);
+    assert.equal(mergeRuns(merged, local), merged);
+  }
+});
+
 test("mergeRuns keeps different notes, different times and separate rehearsals", () => {
   const local = { ...runAt("local", 1), keptFrom: "original" };
   const changes = copyWith([
