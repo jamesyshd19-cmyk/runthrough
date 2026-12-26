@@ -105,24 +105,21 @@ header nav a:not(.button):hover, footer a:hover { text-decoration: underline; te
 .crew li { display: flex; align-items: center; margin-right: -2rem; padding: .3rem 2.6rem .3rem .3rem; border-radius: 99px 0 0 99px; background: var(--c); }
 .crew .marble { width: 2.9rem; margin-right: .5rem; border-radius: 50%; box-shadow: 0 0 0 3px var(--cream); transition: transform .45s var(--spring); }
 .crew li:hover .marble { transform: rotate(-14deg) scale(1.12); }
-.crew p { flex: 1; min-width: 0; padding: .3rem 3rem .35rem 1.2rem; border-radius: 99px; background: #fff; font-size: 1.05rem; line-height: 1.25; }
-.crew b, .crew span { display: block; }
-.crew b { font-weight: 800; }
-.crew i { flex: none; width: 1.5rem; height: 1.5rem; margin: 0 .9rem 0 -2.4rem; border: 2.5px solid var(--ink); border-radius: 50%; }
-.crew .now { background: linear-gradient(90deg, var(--ink) 50%, #0000 50%); }
-.crew .waits { border-style: dotted; }
-.done, .need li::before { background: var(--ink) url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="m4.5 8.3 2.4 2.4 4.6-5" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>') center / 1.4rem; }
+.crew p { flex: 1; min-width: 0; display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: .12rem .4rem; padding: .45rem 1rem; border-radius: 2rem; background: #fff; font-size: 1rem; line-height: 1.3; }
+.crew b { font-size: 1.08rem; font-weight: 850; letter-spacing: -.02em; }
+.crew strong { grid-column: 1 / -1; font-weight: 500; }
+.crew span { font-weight: 800; font-size: .94rem; color: #006243; }
+.crew .blue span { color: var(--blue); }
+.need li::before { background: var(--ink) url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="m4.5 8.3 2.4 2.4 4.6-5" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>') center / 1.4rem; }
 .tube { position: relative; display: grid; gap: .4rem; align-content: space-between; padding: .7rem; border-radius: 99px; background: var(--ink); }
 .tube > * { width: 2.5rem; height: 2.5rem; border-radius: 50%; }
 .tube i { box-shadow: inset 0 0 0 2.5px rgb(255 255 255 / .28); }
-.board > a { justify-self: start; padding-block: .5rem; font-weight: 800; text-underline-offset: 4px; }
+.board > a { grid-column: 1 / -1; justify-self: start; padding-block: .6rem; font-weight: 800; text-underline-offset: 4px; }
 
-.chat { display: grid; gap: .8rem; width: min(35rem, 100%); }
+.chat { display: grid; gap: 1rem; width: min(33rem, 100%); }
 .chat li { display: flex; gap: .7rem; align-items: end; }
 .chat p { padding: .75rem 1.15rem; border-radius: 22px 22px 22px 6px; background: #fff; line-height: 1.4; }
 .chat b { display: block; font-size: .95rem; font-weight: 800; }
-.chat .me { flex-direction: row-reverse; }
-.chat .me p { border-radius: 22px 22px 6px 22px; background: var(--ink); color: #fff; }
 .chat code { white-space: nowrap; }
 code { font: 600 .92em ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
 
@@ -223,12 +220,12 @@ body:has(#still[hidden]) .still-run { display: none; }
 
 @media (max-width: 30rem) {
   .hero h1 { font-size: 12.9vw; } /* Each of its two sentences keeps one line. */
-  .crew p { padding: .3rem min(.9rem, 3.4vw) .35rem; font-size: min(1rem, 4.1vw); }
-  .crew i { display: none; }
-  .crew li { padding-right: 2.4rem; }
-  .crew .marble { width: 2.8rem; margin-right: .4rem; }
-  .tube { padding: .55rem; }
-  .tube > * { width: 2.2rem; height: 2.2rem; }
+  .crew p { grid-template-columns: 1fr; padding: .6rem .9rem; font-size: .96rem; border-radius: 1.35rem; }
+  .crew b { font-size: 1rem; }
+  .crew li { padding-right: 2.4rem; border-radius: 2rem 0 0 2rem; }
+  .crew .marble { width: 2.25rem; margin-right: .35rem; }
+  .tube { padding: .5rem; }
+  .tube > * { width: 1.9rem; height: 1.9rem; }
   .actions .button { flex: 1 1 auto; justify-content: center; padding: 0 1rem; }
   .plan li { padding-right: .9rem; }
   .plan li span { font-size: 1rem; }

@@ -163,6 +163,24 @@ page("without 3D or a graphics card the page has one still marble, and with less
   assert.equal(await calm.evaluate("window.pictures"), 2); // The words of the page, then one still picture, and no more work.
 });
 
+page("Plant Pal shows the same team, handoff and messages as the public board", async (open) => {
+  const p = await visit(open);
+  const team = exampleTeam(Date.now());
+  assert.deepEqual(await p.evaluate('[...document.querySelectorAll(".crew b")].map(b => b.textContent)'), team.people.map(({ name, agent }) => name + "’s " + agent));
+  assert.deepEqual(await p.evaluate('[...document.querySelectorAll(".chat p")].map(p => p.textContent)'), team.messages.map(({ from, to, text }) => from + " to " + to + " " + text));
+  for (const width of [320, 390, 481, 961, 1440, 3440]) {
+    await p.send("Emulation.setDeviceMetricsOverride", { width, height: 800, deviceScaleFactor: 1, mobile: false });
+    assert.deepEqual(await p.evaluate('[...document.querySelectorAll(".crew span")].filter(s => s.checkVisibility()).map(s => s.textContent)'), ["Working", "Waiting for Ana", "Working"], width);
+    assert.deepEqual(await p.evaluate('[...document.querySelectorAll(".crew p, .chat p")].filter(p => p.scrollWidth > p.clientWidth).map(p => p.textContent)'), [], width);
+  }
+  await p.evaluate('document.querySelector(".board a").focus()');
+  await p.key("Enter");
+  await until(() => p.evaluate('location.hash === "#build" && Boolean(document.querySelector("#open-T4"))').catch(() => false), "The Plant Pal board did not open");
+  assert.equal(await p.evaluate("location.hash"), "#build");
+  assert.match(await p.text("#team-progress"), /1 of 5 tasks done/);
+  assert.match(await p.text("#open-T4"), /Waits for T2/);
+});
+
 page("the app that the browser opens early starts only when the person opens it", async (open) => {
   const p = await visit(open, () => { Object.defineProperty(document, "prerendering", { get: () => !window.isOpen }); });
   await p.go(`${p.url}app/#demo`);
