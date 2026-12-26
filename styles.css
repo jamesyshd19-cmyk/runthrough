@@ -578,12 +578,14 @@ legend { font-weight: 800; }
 dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after { position: sticky; bottom: calc(-1 * var(--pad)); display: block; height: var(--pad); margin: 0 calc(-1 * var(--pad)) calc(-1 * var(--pad)); background: linear-gradient(transparent, var(--cream)); content: ""; pointer-events: none; }
 #task-form .actions { position: static; margin: 0; padding: 0; background: none; } /* Above these buttons is the choice of the person, so nothing may cover it. */
 :is(.task-ways, #save-more) > * + *:not(:empty) { margin-top: .5rem; }
-.task-hand { display: grid; gap: .6rem; }
+.task-hand { display: grid; grid-template-columns: minmax(0, 1fr); gap: .6rem; }
+#task-change, #task-form, .task-hand > * { min-width: 0; }
+#task-saved:empty { display: none; }
 #save-box { flex-wrap: wrap; align-items: start; border-radius: 22px; }
 #save-lines { flex: 1 1 16rem; padding-block: .7rem; white-space: pre-line; }
 #save-place { font: var(--mono); white-space: pre-line; overflow-wrap: anywhere; }
 #save-about, #task-about, .message-top b { overflow-wrap: anywhere; } /* A name of a file or a person can be one long word. */
-#task-to { text-overflow: ellipsis; }
+#task-to { min-width: 0; max-width: 100%; text-overflow: ellipsis; }
 .ways { display: grid; gap: .5rem; }
 
 .plan-list { display: grid; gap: .6rem; }

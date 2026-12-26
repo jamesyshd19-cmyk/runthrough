@@ -6,13 +6,14 @@ import { accessPage, folderCommand, invitation, joinCommand, joinPage, readRepos
 import { hasNoKeys, sendLink } from "../phone.js";
 import { LIMITS, createStep, isUntouched } from "../plan.js";
 import { exampleTeam } from "../team-example.js";
-import { NAME_TAKEN, isAllMerged, list, nobodyStarted, seenTask, waitsFor } from "../team.js";
+import { NAME_TAKEN, isAllMerged, list, nobodyStarted, waitsFor } from "../team.js";
 import { connectChoice } from "./connect.js";
 import { $, BLOCKED, ask, commandWords, isLive, keepFocus, make, makeButton, project } from "./dom.js";
 import { app, memoryOnly, newPlan, onDraw, readText, readyToLeave, replacePlan, storage, tabStorage, writeText } from "./state.js";
 import { fitFields } from "./grow.js";
 import { marble } from "./marble.js";
 import { toLocalInput } from "./submission.js";
+import { reviewTask, taskChange, taskRequest } from "./task-choice.js";
 import { drawBoard, drawMerge, drawMessages, drawPeople, drawPlan, everyone, moodOf, taskFacts, tick } from "./team-board.js";
 import { aloneNote, checked, count, dueWords, nextThing, planWords, progress, savedWords, stateOf, taskIn, theirWork, unread, whoReads } from "./team-words.js";
 import { currentView, nameProject, onView, openView, setTasks, signTitle, stayOnPlan } from "./views.js";
@@ -41,10 +42,9 @@ let timer = null;
 let drawn = "";       // What the board shows now, so that it is built again only after a change.
 let drawnMessages = ""; // The same for the messages: a new one builds no board, and a finished task builds no messages.
 let showAll = false;
-let openTask = "";
+let taskVisit;        // Closing and reopening the same task starts a different decision.
 let work = null;      // Is the work on the open task on GitHub? The last answer about it.
 let looks = 0;        // Each question about the work gets a number, so that an old answer never replaces a newer one.
-let lastLook = 0;
 let looked = {};      // { task, at }: the open task at the last look, and when that was.
 let demoWasOpen = false;
 const DECISION = "-decision"; // In the list of receivers. No name of a person starts with this sign.
@@ -206,10 +206,10 @@ function recoverMessage() {
 const noticeId = (id, body) => id === "task-problem" ? `task-problem-notice-${[body.task].flat()[0]}` : id + "-notice";
 
 /** A person can close the task, fold the deadline or change pages before the answer comes. */
-function showRefusal(id, body, words) {
+function showRefusal(id, body, words, sameVisit = true) {
   const task = id === "task-problem" ? [body.task].flat()[0] : "";
   const place = $(id);
-  if (!task || task === openTask) {
+  if (!task || (sameVisit && task === taskVisit?.id && $("task-dialog").open)) {
     place.textContent = words;
     place.hidden = false;
     if (place.checkVisibility()) return;
@@ -223,8 +223,9 @@ function showRefusal(id, body, words) {
 }
 
 /** Sends one action for a form, and shows a problem next to it. `ok` is true when it worked. */
-async function send(form, problemId, body) {
+async function send(form, problemId, body, stillChosen = () => true) {
   if (sending.has(form)) return { ok: false };
+  const visit = taskVisit;
   const previous = unanswered.get(form);
   // A task mentioned in a message can disappear. The person still sees the same words and receiver.
   const again = previous && (body.do === "say" ? sameDraft(previous.body) : JSON.stringify(previous.body) === JSON.stringify(body));
@@ -234,6 +235,7 @@ async function send(form, problemId, body) {
     const yes = await ask({ title: "Send this change again?", text: "Runthrough lost the answer. If this change is already on the board, sending it again can make a second copy.", yes: "Send again", no: "Go back" });
     if (!yes || unanswered.get(form) !== previous || sending.has(form)) return { ok: false };
   }
+  if (!stillChosen()) return { ok: false };
   // A lost request can still arrive late. Keep its number unless Git itself gave an uncertain answer.
   const id = sameServer && !previous.uncertain ? previous.id : crypto.randomUUID();
   if (retry) body = previous.body; // The server recognizes the exact request, including the old task number.
@@ -267,8 +269,9 @@ async function send(form, problemId, body) {
   if (!answer.ok) {
     const waiting = body.do === "say" && unanswered.get(form);
     const words = waiting === action ? messageWarning(body, answer.problem) : answer.problem + (waiting ? EARLIER : "");
-    showRefusal(problemId, body, words);
-    asksAgain ||= returned || answer.code === "DEADLINE_CHANGED";
+    showRefusal(problemId, body, words, visit === taskVisit);
+    // A refusal can mean the recipient left. Refresh the choices even if the server gave no code.
+    asksAgain ||= returned || answer.code === "DEADLINE_CHANGED" || form === $("task-form");
   } else if (answer.stale) {
     // The answer confirms the change only. Keep the last real board and ask for a new one without repeating the change.
     savedSinceCheck = true;
@@ -790,7 +793,11 @@ function fillDemo() {
 
 /** `wantsChange` is true after “My AI stopped”. */
 function openTaskDialog(id, wantsChange = false) {
-  openTask = id;
+  const review = reviewTask(view, id);
+  if (!review.task) return;
+  taskVisit = { id, review, changed: "", missing: "", edits: 0 };
+  $("task-to").replaceChildren();
+  $("task-saved").textContent = "";
   work = null;
   looked = {};
   $("task-note").value = "";
@@ -811,10 +818,10 @@ function openTaskDialog(id, wantsChange = false) {
 
 /** The server looks at the files of this computer only while a person has the task open, and never for the board. */
 async function checkWork() {
-  const id = openTask, mine = ++looks;
+  const visit = taskVisit, mine = ++looks;
+  const { id } = visit;
   const answer = await request(undefined, `/api/work?task=${encodeURIComponent(id)}`);
-  if (openTask !== id || mine < lastLook) return;
-  lastLook = mine;
+  if (visit !== taskVisit || mine !== looks || !$("task-dialog").open) return;
   work = answer;
   drawWork();
 }
@@ -822,7 +829,7 @@ async function checkWork() {
 const setText = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; }; // A screen reader says it only when it changes.
 
 function drawWork() {
-  const task = view.team?.tasks.find((item) => item.id === openTask);
+  const task = view.team?.tasks.find((item) => item.id === taskVisit?.id);
   const isOpen = task && task.state !== "done";
   const isMyTurn = Boolean(isOpen && task.state === "doing" && task.owner === view.me);
   const isMine = Boolean(isOpen && work?.isMine) || isMyTurn;
@@ -851,84 +858,142 @@ function showSave(isShown) {
   for (const id of ["task-facts", "task-change"]) $(id).classList.toggle("is-away", isShown);
 }
 
-/** The other open tasks of the same person. A person who leaves can give them all in one step. */
-const restOf = (task) => view.team.tasks.filter((item) => item !== task && item.owner === task.owner && item.state !== "done");
-
-/** The board can change while the dialog is open, for example when the owner starts the task. */
+/** A board check can change one task without changing the rest of the window. */
 function drawTaskDialog() {
-  if (!openTask) return;
-  const task = view.team?.tasks.find((item) => item.id === openTask);
-  if (!task) {
-    $("task-dialog").close();
-    return;
+  if (!taskVisit) return;
+  const visit = taskVisit, { id, review } = visit;
+  const now = reviewTask(view, id), { task } = now;
+  const to = $("task-to"), all = $("task-all"), focus = document.activeElement;
+  const hadAction = $("task-actions").contains(focus) || [all, to, $("task-review")].includes(focus);
+  const changed = taskChange(review, now, all.checked);
+  const otherPerson = now.me !== review.me;
+  if (changed) {
+    visit.changed = changed;
+    all.checked = false;
+    if (!task || task.owner !== review.task.owner || review.planned !== now.planned || otherPerson) to.value = "";
   }
-  const { state } = task;
-  const canChange = isLive && Boolean(view.me);
-  setText("task-title", `${task.id}: ${task.title}`);
-  $("task-face").replaceChildren(marble(everyone(view).colours.get(task.owner)));
-  // Not on every check: a person can have a name of a file selected here.
-  const facts = JSON.stringify([task, view.team.tasks.map(({ id, title, owner }) => [id, title, owner])]);
-  if ($("task-facts").dataset.now !== facts) $("task-facts").replaceChildren(...taskFacts(view.team, task));
+  // A new task for the same owner is relevant only after the person chooses the whole list.
+  if (!visit.changed && !all.checked) review.rest = now.rest;
+
+  const canChange = isLive && Boolean(view.me) && !otherPerson && Boolean(task);
+  const state = task?.state;
+  setText("task-title", task ? `${id}: ${task.title}` : `${id} was removed`);
+  const face = $("task-face");
+  face.hidden = !task;
+  if (task) face.replaceChildren(marble(everyone(view).colours.get(task.owner)));
+  // Only rebuild facts that changed. A person can have a file name selected.
+  const facts = task ? JSON.stringify([task, view.team.tasks.map(({ id, title, owner }) => [id, title, owner])]) : "";
+  if ($("task-facts").dataset.now !== facts) $("task-facts").replaceChildren(...(task ? taskFacts(view.team, task) : []));
   $("task-facts").dataset.now = facts;
   const why = {
     todo: "Nobody works on it now, so another person can take it.",
-    doing: task.owner === view.me ? "" : "If the work stopped, for example because an AI has no usage left, give it to another person or put it back. The branch does not change.",
+    doing: task?.owner === view.me ? "" : "If the work stopped, for example because an AI has no usage left, give it to another person or put it back. The branch does not change.",
     done: "Open it again when its check failed.",
   }[state];
-  setText("task-about", `${task.owner}. ${stateOf(view, task, Date.now()).text}. ${canChange ? why : ""}`.trim());
-  $("task-change").hidden = !canChange;
-  // Your own work usually goes well, so you first see only the task, and the rest is one press away. For all other tasks, the choice is why a person opens them.
-  const isFolded = state === "doing" && task.owner === view.me;
-  $("task-change-title").hidden = !isFolded;
-  if (!isFolded) $("task-change").open = true;
-  if (!canChange) return;
-  const others = view.team.people.filter(({ name }) => name !== task.owner).map(({ name }) => [name, name]);
-  fillSelect($("task-to"), others);
-  $("task-hand").hidden = $("task-give").hidden = state === "done" || !others.length;
-  $("way-give").hidden = !others.length;
-  const rest = restOf(task);
-  // The tick is a yes for exactly the tasks that the person sees. If they change on the board, the person decides again.
-  const all = $("task-all"), seen = `${task.owner}: ${[task, ...rest].map((item) => `${item.id} ${item.state} ${item.startedAt}`).join()}`;
-  if (all.dataset.seen !== seen) all.checked = false;
-  all.dataset.seen = seen;
-  const isAll = all.checked && rest.length > 0;
-  $("task-rest").hidden = !rest.length;
-  setText("task-others", `Also give the other open ${rest.length === 1 ? "task" : "tasks"} of ${task.owner}: ${list(rest.map((item) => item.id))}`);
+  setText("task-about", task ? `${task.owner}. ${stateOf(view, task, Date.now()).text}. ${canChange ? why : ""}`.trim() : "");
+  $("task-change").hidden = !isLive || (!canChange && !visit.changed);
+  const folded = state === "doing" && task.owner === view.me && !visit.changed;
+  $("task-change-title").hidden = !folded;
+  if (!folded) $("task-change").open = true;
+  if (!isLive) return;
+
+  const others = canChange ? view.team.people.filter(({ name }) => name !== task.owner).map(({ name }) => [name, name]) : [];
+  if (to.value && !others.some(([name]) => name === to.value)) visit.missing = to.value;
+  const options = JSON.stringify(others);
+  if (to.dataset.options !== options || !to.options.length) {
+    fillSelect(to, [["", "Choose a teammate"], ...others]);
+    to.dataset.options = options;
+  }
+  const blocked = Boolean(visit.changed);
+  const canGive = canChange && state !== "done" && others.length > 0;
+  $("task-hand").hidden = $("task-give").hidden = !canGive;
+  $("way-give").hidden = !canGive;
+  $("task-rest").hidden = !now.rest.length;
+  setText("task-others", task ? `Also give the other open ${now.rest.length === 1 ? "task" : "tasks"} of ${task.owner}: ${list(now.rest.map(item => item.id))}` : "");
+  to.disabled = all.disabled = blocked;
+  const isAll = all.checked && now.rest.length > 0;
   setText("task-give", isAll ? "Give them" : "Give it");
-  $("task-why").hidden = state === "todo" && !(isAll && rest.some((item) => item.state === "doing"));
+  $("task-why").hidden = otherPerson || (!$("task-note").value && (!canChange || state === "todo" && !(isAll && now.rest.some(item => item.state === "doing"))));
+  $("task-note").readOnly = !canChange;
+  $("task-actions").hidden = blocked || !canChange;
   $("task-release").hidden = state !== "doing";
   $("task-reopen").hidden = state !== "done";
   $("task-remove").hidden = state !== "todo";
+  $("task-review").hidden = !blocked || !canChange;
+  if (blocked || visit.missing) {
+    const missing = visit.missing ? `${visit.missing} is no longer available. Choose another teammate.` : "";
+    setText("task-problem", [visit.changed, missing].filter(Boolean).join(" "));
+    $("task-problem").hidden = false;
+  }
+  if (hadAction && (focus.disabled || !focus.checkVisibility()) && $("task-dialog").open) {
+    const target = blocked ? canChange ? $("task-review") : $("task-dialog").querySelector(".close") : to;
+    target.focus();
+  }
+
+  // A previous file check is no evidence about a different task or a fresh start of the same task.
+  const signature = JSON.stringify([now.me, now.planned, task]);
+  if (visit.workFor !== signature) {
+    visit.workFor = signature;
+    work = null;
+    looks++;
+    showSave(false);
+  }
+  if (!canChange) {
+    $("task-save").hidden = $("task-ways").hidden = true;
+    return;
+  }
   drawWork();
-  // This also draws after a tick in the window and after each check of the board. The files need a new look only sometimes: it starts many Git commands.
-  const now = JSON.stringify(task);
-  if (state === "done" || (now === looked.task && Date.now() - looked.at < 30_000)) return;
-  looked = { task: now, at: Date.now() };
+  if (state === "done" || (signature === looked.task && Date.now() - looked.at < 30_000)) return;
+  looked = { task: signature, at: Date.now() };
   checkWork();
+}
+
+/** Review the version now on screen. Reviewing never submits a change. */
+function reviewChanges() {
+  const visit = taskVisit;
+  if (!visit?.changed || !view.me || visit.review.me !== view.me) return;
+  const review = reviewTask(view, visit.id);
+  if (!review.task) return;
+  visit.review = review;
+  visit.changed = "";
+  visit.edits++;
+  $("task-all").checked = false;
+  $("task-problem").hidden = true;
+  $("task-saved").textContent = "";
+  drawTaskDialog();
+  const first = [$("task-to"), $("task-note"), $("task-actions").querySelector("button:not([hidden])")].find(field => field?.checkVisibility());
+  first?.focus();
 }
 
 async function changeTask(event) {
   event.preventDefault();
-  // The Enter key presses the first button of the form, also a hidden one.
-  const action = [event.submitter, ...$("task-form").querySelectorAll("button")].find((button) => button?.checkVisibility()).value;
-  const task = openTask;
-  const { team } = view, item = team.tasks.find(({ id }) => id === task), { branch } = item;
+  // Enter can submit a hidden first button. It must never silently become some other action.
+  const button = event.submitter, visit = taskVisit;
+  if (!button?.checkVisibility() || button.disabled || !visit || visit.changed || !view.me) return;
+  const action = button.value, task = visit.id, { review, edits } = visit;
+  const to = $("task-to").value, all = $("task-all").checked, note = $("task-note").value;
+  if (action === "hand" && !to) {
+    if (!visit.missing) showRefusal("task-problem", { task }, "Choose who should get this work.");
+    $("task-to").focus();
+    return;
+  }
+  const current = () => taskVisit === visit && $("task-dialog").open && !visit.changed && visit.edits === edits
+    && (action !== "hand" || (!visit.missing && $("task-to").value === to));
+  const body = taskRequest(review, action, { to, all, note });
+  const { branch } = review.task;
   if (action === "remove" && !await ask({ title: `Remove ${task}?`, text: `The task goes away for the whole team.${branch ? ` Its work stays on GitHub, on the branch ${branch}, only if somebody pushed it. A new task starts without that work.` : ""}`, yes: "Remove it", no: "Keep it" })) return;
-  const rest = action === "hand" && $("task-all").checked ? restOf(item) : [];
-  const doing = [item, ...rest].filter(({ state }) => state === "doing").map(({ id }) => id);
-  // What the person sees here decides. If a task changes in the meantime, the rule refuses this.
-  const seen = [item, ...rest].map((one) => seenTask(team, one));
-  const more = action === "hand" ? { to: $("task-to").value, ...(rest.length && { task: [task, ...rest.map(({ id }) => id)] }), ...(doing.length && { stopped: rest.length ? doing : true, note: $("task-note").value }) } : action === "remove" ? {} : { note: $("task-note").value };
   const isOpen = branch && !(work?.ok && (work.isSafe || !work.isMine));
-  const others = rest.some((other) => other.branch) ? ` Runthrough looked only at the work on ${task}. Of the other tasks, the next person gets only the work that is on GitHub.` : "";
+  const others = body.allOpen && review.rest.some(other => other.branch) ? ` Runthrough looked only at the work on ${task}. Of the other tasks, the next person gets only the work that is on GitHub.` : "";
   if (["hand", "release"].includes(action) && (isOpen || others)
     && !await ask({ title: "Go on without saving?", text: !isOpen ? others.trim() : work?.ok ? `Work in this folder is not on GitHub. The next person does not get it.${others}` : "Runthrough does not know if the work is on GitHub. The next person gets only the work that is there.", yes: "Go on", no: "Go back" })) return;
-  if (openTask !== task) return;
-  const { ok } = await send($("task-form"), "task-problem", { do: action, task, seen, ...more });
-  if (openTask !== task) return;
-  if (ok) return $("task-dialog").close();
+  if (!current()) return;
+  const { ok } = await send($("task-form"), "task-problem", body, current);
+  if (taskVisit !== visit || !$("task-dialog").open) return;
+  if (ok) {
+    if (edits === visit.edits) return $("task-dialog").close();
+    setText("task-saved", "Your earlier change was saved. Your new edits have not been sent.");
+  }
   if ($("save-more").hidden) return;
-  // The person opened the steps in the meantime, and the problem is in the part that went away.
   showSave(false);
   drawWork();
   $("task-problem").scrollIntoView({ block: "nearest" });
@@ -1251,8 +1316,20 @@ function connectForms() {
     }
   });
   $("task-form").addEventListener("submit", changeTask);
+  $("task-review").addEventListener("click", reviewChanges);
+  $("task-note").addEventListener("keydown", event => {
+    if (event.key === "Enter" && !event.isComposing) event.preventDefault();
+  });
+  $("task-form").addEventListener("input", event => {
+    if (!taskVisit) return;
+    taskVisit.edits++;
+    if (event.target === $("task-to") && !taskVisit.changed && event.target.value) {
+      taskVisit.missing = "";
+      $("task-problem").hidden = true;
+    }
+  });
   $("task-all").addEventListener("change", () => {
-    $("task-problem").hidden = true; // It was about the other choice.
+    if (!taskVisit?.missing && !taskVisit?.changed) $("task-problem").hidden = true;
     drawTaskDialog();
   });
   $("save-show").addEventListener("click", () => {
@@ -1262,7 +1339,7 @@ function connectForms() {
     if (!$("save-more").hidden) $("save-about").focus(); // A screen reader reads it, and the next Tab goes to “Copy”.
   });
   $("copy-save").addEventListener("click", () => copy($("save-lines").textContent, $("save-status"), $("save-lines")));
-  $("task-dialog").addEventListener("close", () => { if (!$("task-dialog").open) openTask = ""; });
+  $("task-dialog").addEventListener("close", () => { if (!$("task-dialog").open) taskVisit = null; });
 }
 
 export function connectTeam() {

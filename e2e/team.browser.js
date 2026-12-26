@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
-import { checkName, checkSeen, emptyTeam, finish, hand, join, nextTask, reopen, release, removeTask, say, seenTask, setDue, setPlan, start, waitsFor } from "../src/team.js";
+import { checkName, checkTaskChoice, emptyTeam, finish, hand, join, leave, nextTask, reopen, release, removeTask, say, seenTask, setDue, setPlan, start, waitsFor } from "../src/team.js";
 import { invitation, joinCommand, joinPage } from "../src/invite.js";
 import { examplePlan } from "../src/starters.js";
 import { exampleTeam } from "../src/team-example.js";
@@ -52,7 +52,7 @@ function teamServer({ team = null, me = "", merged = [], pushed, empty = false, 
         await state.hold;
         try {
           if (state.problem) throw Error(state.problem);
-          checkSeen(state.team, body.seen);
+          checkTaskChoice(state.team, state.me, body);
           actions[body.do](body);
         } catch (error) {
           return send("application/json", JSON.stringify({ ok: false, problem: error.message, code: error.code }));
@@ -523,7 +523,12 @@ scenario("the board has your row first, and only a person can hand over or put b
   // People often find a fault only after the merge.
   await p.click("#open-T1");
   await p.fill("#task-note", "The value is wrong");
-  await p.evaluate('document.querySelector("#task-form").requestSubmit(document.querySelector("#task-give"))'); // The Enter key does this: it presses the first button, also a hidden one.
+  const postCount = busy.state.posts.length;
+  await p.key("Enter");
+  await p.evaluate('document.querySelector("#task-form").requestSubmit(document.querySelector("#task-give"))');
+  assert.equal(await p.visible("#task-dialog"), true);
+  assert.equal(busy.state.posts.length, postCount); // A hidden first button must never reopen finished work.
+  await p.click(/^Open it again$/);
   await until(async () => /Ready/.test(await task(p, "T1")), "The merged task did not open again");
 
   // The end: the page says how to get the finished project.
@@ -952,6 +957,99 @@ scenario("a refused handoff still reaches a person who closed the task while it 
   await see(p, "#task-problem", /T5 changed/);
   assert.equal(closed.state.posts.length, 2);
 }, closed.serve);
+
+const newReader = teamServer({ team: join(exampleTeam(Date.now()), { name: "Dan", agent: "Codex" }), me: "Ben" });
+scenario("a teammate leaving during a handoff does not give the work or the note to somebody else", async open => {
+  const p = controls(await open());
+  const { state } = newReader;
+  await p.go(p.url);
+  await p.click("#open-T2");
+  assert.equal(await p.value("#task-to"), "");
+  await p.fill("#task-to", "Dan");
+  await p.fill("#task-note", "Check the sensor first.");
+  state.team = leave(state.team, "Dan");
+  await p.click("#task-give"); // Dan left while the page still listed him.
+  await see(p, "#task-problem", /Dan is no longer available/);
+  assert.equal(await p.value("#task-to"), "");
+  assert.equal(await p.value("#task-note"), "Check the sensor first.");
+  await p.click("#task-give");
+  assert.equal(await p.evaluate("document.activeElement.id"), "task-to");
+  assert.equal(state.posts.length, 1);
+  assert.equal(state.team.tasks[1].owner, "Ana");
+
+  await p.fill("#task-to", "Chloe");
+  state.afterSave = () => null; // The board got the handoff. The reply did not reach the page.
+  await p.click("#task-give");
+  await see(p, "#task-problem", /T2 changed hands. Chloe has it now/);
+  assert.equal(await p.visible("#task-give"), false);
+  assert.equal(await p.value("#task-to"), "");
+  await p.click("#task-review");
+  assert.equal(await p.value("#task-note"), "Check the sensor first.");
+  await p.click("#task-give");
+  assert.equal(state.posts.length, 2);
+  assert.equal(state.team.tasks[1].owner, "Chloe");
+  assert.equal(state.team.tasks[1].note, "Check the sensor first.");
+}, newReader.serve);
+
+const changing = teamServer({ team: exampleTeam(Date.now()), me: "Ben" });
+scenario("the work changed during a question, so the old answer cannot stop it", async open => {
+  const p = controls(await open());
+  const { state } = changing;
+  state.work = { ...state.work, isMine: true, isSafe: false };
+  await p.go(p.url);
+  await p.click("#open-T3");
+  await p.fill("#task-to", "Ana");
+  await p.fill("#task-note", "Save your files.");
+  await p.click("#task-give");
+  await p.wait("#ask-dialog");
+  state.team = start(release(state.team, "T3"), "Chloe", "T3", Date.now());
+  await p.evaluate('document.querySelector("#team-check").click()');
+  await see(p, "#task-problem", /T3 changed/);
+  await p.click(/^Go on$/);
+  await p.wait("#task-review");
+  assert.equal(state.posts.length, 0);
+  assert.equal(state.team.tasks[2].state, "doing");
+  await p.click("#task-review");
+  assert.equal(await p.value("#task-to"), "Ana");
+
+  state.team = removeTask(release(state.team, "T3"), "T3");
+  await p.evaluate('document.querySelector("#team-check").click()');
+  await see(p, "#task-problem", /no longer on the board/);
+  assert.equal(await p.visible("#task-review"), false);
+  assert.equal(await p.visible("#task-note"), true);
+  assert.equal(await p.value("#task-note"), "Save your files.");
+  assert.equal(await p.evaluate('document.querySelector("#task-note").readOnly'), true);
+  assert.equal(state.posts.length, 0);
+}, changing.serve);
+
+for (const reopen of [false, true]) {
+  const late = teamServer({ team: exampleTeam(Date.now()), me: "Ben" });
+  scenario(`a slow handoff keeps later edits ${reopen ? "in a new visit to the same task" : "in the open window"}`, async open => {
+    const p = controls(await open());
+    const { state } = late;
+    await p.go(p.url);
+    await p.click("#open-T2");
+    await p.fill("#task-to", "Chloe");
+    await p.fill("#task-note", "Please take this one.");
+    let resume;
+    state.hold = new Promise(done => { resume = done; });
+    await p.click("#task-give");
+    await until(() => state.posts.length === 1, "No handoff");
+    if (reopen) {
+      await p.key("Escape");
+      await p.click("#open-T2");
+    }
+    await p.fill("#task-note", "Keep this new note.");
+    resume();
+    await see(p, "#task-problem", /Chloe has it now/);
+    assert.equal(await p.visible("#task-dialog"), true);
+    assert.equal(await p.value("#task-note"), "Keep this new note.");
+    assert.equal(await p.evaluate("document.activeElement.id"), "task-note");
+    assert.equal(await p.visible("#task-saved"), !reopen);
+    assert.equal(state.team.tasks[1].note, "Please take this one.");
+    assert.equal(state.posts.length, 1);
+  }, late.serve);
+}
 
 const slow = teamServer();
 scenario("a check during a slow save does not hide the answer of the save", async open => {
@@ -1822,7 +1920,7 @@ scenario("when an AI stops in the middle, the page shows how to save the work, t
   await p.fill("#task-note", "No usage left");
   await p.click(/^Give it$/);
   await until(() => stopped.state.team.tasks[1].owner === "Ben", "The task was not given");
-  assert.deepEqual(stopped.state.posts.at(-1).body, { do: "hand", task: "T2", to: "Ben", seen: stopped.state.posts.at(-1).body.seen, stopped: true, note: "No usage left" });
+  assert.deepEqual(stopped.state.posts.at(-1).body, { do: "hand", task: "T2", to: "Ben", reviewedBy: "Ana", seen: stopped.state.posts.at(-1).body.seen, stopped: true, note: "No usage left" });
   await until(async () => !await p.visible("#task-dialog"), "The dialog stayed open");
   await until(async () => /Ready/.test(await task(p, "T2")), "The board did not change");
 }, stopped.serve);
@@ -2140,7 +2238,12 @@ scenario("a person who leaves gives all open tasks in one step, and a person who
   // Another person changes the board now. The tick was a yes for the tasks from before, so the person decides again.
   const before = leaving.state.team;
   const change = (team) => { leaving.state.team = team; return p.evaluate('document.querySelector("#team-check").click()'); }; // Without this, the page looks every 15 seconds.
-  const untick = (why) => until(async () => !await p.evaluate('document.querySelector("#task-all").checked'), why);
+  const untick = async (why) => {
+    await p.wait("#task-review");
+    assert.equal(await p.evaluate('document.querySelector("#task-all").checked'), false, why);
+    assert.equal(await p.visible("#task-actions"), false);
+    await p.click("#task-review");
+  };
   await change(start(release(before, "T2"), "Ben", "T3", Date.now())); // The task of this window started, too.
   await untick("The tick stayed after T3 started");
   await p.click("#task-all");
@@ -2151,7 +2254,8 @@ scenario("a person who leaves gives all open tasks in one step, and a person who
   await untick("The tick stayed after only T3 started");
   assert.equal(await p.text("#task-give"), "Give it");
   await change(before);
-  await until(async () => !await p.visible("#task-release"), "The window does not show that T3 stopped");
+  await untick("T3 stopped");
+  assert.equal(await p.visible("#task-release"), false);
   await until(async () => {
     if (!await p.evaluate('document.querySelector("#task-all").checked')) await p.click("#task-all");
     return p.visible("#task-note"); // Only when the page knows that T2 is in progress again.
@@ -2162,7 +2266,7 @@ scenario("a person who leaves gives all open tasks in one step, and a person who
   // Ben starts T2 again while this question is open. An old yes may not stop the new work.
   const again = leaving.state.team = start(release(before, "T2"), "Ben", "T2", Date.now() + 5); // The page has not looked yet.
   await p.click(/^Go on$/);
-  await see(p, "#task-problem", /^T2 changed in the meantime, so nothing is saved\./);
+  await see(p, "#task-problem", /T2 changed in the meantime, so nothing is saved\.|The open tasks for Ben changed\..*T2/);
   assert.equal(leaving.state.team, again);
   await change(again);
   await untick("The tick stayed after T2 started again");
@@ -2170,7 +2274,7 @@ scenario("a person who leaves gives all open tasks in one step, and a person who
   await p.click(/^Give them$/);
   await p.click(/^Go on$/);
   await until(async () => !await p.visible("#task-dialog"), "The dialog stayed open");
-  assert.deepEqual(leaving.state.posts.at(-1).body, { do: "hand", task: ["T3", "T2"], to: "Ana", stopped: ["T2"], note: "Ben went home",
+  assert.deepEqual(leaving.state.posts.at(-1).body, { do: "hand", task: ["T3", "T2"], to: "Ana", reviewedBy: "Chloe", allOpen: true, stopped: ["T2"], note: "Ben went home",
     seen: ["T3", "T2"].map(id => seenTask(again, again.tasks.find(item => item.id === id))) });
   assert.deepEqual(leaving.state.team.tasks.map(({ owner }) => owner), ["Ana", "Ana", "Ana", "Chloe", "Ana"]);
 

@@ -522,8 +522,10 @@
           <label id="task-rest" class="tick task-rest" hidden><input type="checkbox" id="task-all"><span id="task-others"></span></label>
         </div>
         <div id="task-why"><label for="task-note">Why? (optional)</label><input id="task-note" maxlength="400" autocomplete="off"></div>
+        <p id="task-saved" class="hint" role="status"></p>
         <p id="task-problem" class="form-problem" role="alert" hidden></p>
-        <div class="actions">
+        <button type="button" id="task-review" hidden>Review changes</button>
+        <div class="actions" id="task-actions">
           <button type="submit" id="task-give" value="hand">Give it</button>
           <button type="submit" id="task-release" value="release">Put it back</button>
           <button type="submit" id="task-reopen" value="reopen">Open it again</button>
