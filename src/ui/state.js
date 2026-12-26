@@ -2,7 +2,7 @@
 // It saves, keeps one Undo, and stays in step with other tabs.
 import { changedParts, createPlan, fingerprint, markEdits, mergePlans, stampEdits, takeParts } from "../plan.js";
 import { openCopy, openPlan, planKey, readCopy, removePlan, savePlan, startPlan } from "../storage.js";
-import { $, ask, keepFocus } from "./dom.js";
+import { $, ask, focusFirst, keepFocus } from "./dom.js";
 
 const TAB_KEY = "runthrough:tab"; // In sessionStorage, so each tab remembers its own plan.
 const MESSAGE_MS = 8000;
@@ -54,7 +54,7 @@ export const app = { plan: started.plan, running: false };
 
 let undo = null;     // { plan, parts } to put back what an edit changed, { decide, isYes } for a decision, or { deleted } to restore a whole plan.
 let unsaved = false; // The last save failed, so the edits are only on this screen.
-let cameFrom = "";   // Where the keyboard was when the message came.
+let cameFrom = [];   // Where to return the keyboard when the message closes.
 let hiding = null;   // The timer that hides a message.
 let isLate = false;  // Another tab saved while the user was typing here, so this screen is not up to date.
 let metOld = false;  // A tab with an older version of the app saved this plan.
@@ -94,12 +94,24 @@ export function redrawAll() {
 export function say(text, { stay = false } = {}) {
   clearTimeout(hiding);
   if (text && !undo && !stay) hiding = setTimeout(() => say(""), MESSAGE_MS);
-  if ($("message").hidden) cameFrom = document.activeElement?.id;
+  const active = document.activeElement;
+  if ($("message").hidden) cameFrom = active?.id ? [active.id] : [];
+  const inMessage = $("message").contains(active);
   $("message-text").textContent = text;
   $("message").hidden = !text && !undo;
   $("undo").hidden = !undo;
+  if (inMessage && $("message").hidden) focusFirst(cameFrom);
+  else if (!undo && active === $("undo")) $("close-message").focus();
   // On a phone the message can cover the field in use. The page scrolls just enough to show it.
   if (text && document.activeElement?.matches("input, textarea")) document.activeElement.scrollIntoView({ block: "nearest" });
+}
+
+/** The original button is gone. Try the restored field first, then a neighbour. */
+export function focusUndo(...ids) {
+  if (!undo) return focusFirst(ids);
+  undo.focus = ids;
+  cameFrom = ids;
+  $("undo").focus({ preventScroll: true });
 }
 
 // ---------- Saving ----------
@@ -294,12 +306,13 @@ export function undoLast() {
 }
 
 /** Puts back only what the edit changed, so practice runs and other edits stay. Pressing it again goes back. */
-function swapPlans({ plan: before, parts }) {
-  undo = { plan: app.plan, parts };
+function swapPlans({ plan: before, parts, focus }) {
+  undo = { plan: app.plan, parts, focus };
   app.plan = takeParts(app.plan, before, parts);
   redrawAll();
   say("Undone.");
   save();
+  if (focus && document.activeElement === $("undo")) focusFirst(focus);
 }
 
 function restorePlan({ id, text, wasOpen }) {
@@ -366,11 +379,7 @@ export function listenForOtherTabs() {
   $("planner").addEventListener("focusout", catchUpLater);
   window.addEventListener("blur", catchUpLater);
   $("undo").addEventListener("click", undoLast);
-  $("close-message").addEventListener("click", ({ detail }) => {
-    undo = null;
-    say("");
-    if (!detail && cameFrom) $(cameFrom)?.focus({ preventScroll: true }); // Pressed with the keyboard, and the button is gone now.
-  });
+  $("close-message").addEventListener("click", forgetUndo);
 }
 
 export function sayStartProblem() {

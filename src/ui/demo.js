@@ -2,7 +2,7 @@
 import { LIMITS, createStep, formatTime, isUntouched, totalSeconds } from "../plan.js";
 import { examplePlan } from "../starters.js";
 import { $, connectTime, field, isLive, lineBox, make, makeButton, showTime } from "./dom.js";
-import { app, changed, forgetUndo, onDraw, readyToLeave, replacePlan, replaceWithUndo, say, switchTo } from "./state.js";
+import { app, changed, focusUndo, forgetUndo, onDraw, readyToLeave, replacePlan, replaceWithUndo, say, switchTo } from "./state.js";
 import { paint, people } from "./people.js";
 import { EXAMPLE_MESSAGE, showExample } from "./sharing.js";
 import { currentView, nameProject, openView } from "./views.js";
@@ -166,10 +166,12 @@ function moveStep(index, by) {
 }
 
 function deleteStep(index) {
+  const removed = app.plan.steps[index];
   const steps = app.plan.steps.filter((_, other) => other !== index);
+  const next = steps[index] ?? steps[index - 1];
   replaceWithUndo({ ...app.plan, steps }, `Step ${index + 1} deleted.`);
   // Undo is many Tab presses away. Typing into the next title by mistake would also clear it.
-  $("undo").focus({ preventScroll: true });
+  focusUndo(`title-${removed.id}`, `title-${next.id}`, "add-step");
 }
 
 function connectText(id, write) {

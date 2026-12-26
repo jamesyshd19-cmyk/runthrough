@@ -382,13 +382,58 @@ scenario("moving a step keeps it visible, then Delete offers Undo without editin
   await p.click('[aria-label="Move step 1 down"]');
   assert.equal(await p.evaluate("document.activeElement.closest('.step').getAttribute('aria-label')"), "Step 2");
   assert.equal(await p.evaluate("((r) => r.top >= 0 && r.bottom <= innerHeight)(document.activeElement.getBoundingClientRect())"), true);
+  const moved = await p.evaluate('document.querySelector("#steps li:nth-child(2) .step-title textarea").id');
   await p.click('[aria-label="Delete step 2"]');
   assert.equal(await p.evaluate("document.activeElement.id"), "undo");
   await p.key("x");
   assert.equal(await p.visible("#undo"), true);
   await p.key("Enter");
   assert.deepEqual(await titles(), [before[1], before[0], ...before.slice(2)]);
+  assert.equal(await p.evaluate("document.activeElement.id"), moved);
 });
+
+scenario("closing a step deletion by keyboard returns to the next title or the previous one at the end", async open => {
+  const p = controls(await open());
+  await p.click("#add-step");
+  await p.click("#add-step");
+  const [first, , last] = await p.evaluate('[...document.querySelectorAll(".step-title textarea")].map(field => field.id)');
+  for (const expected of [last, first]) {
+    await p.evaluate(`document.querySelector('[aria-label="Delete step 2"]').focus()`);
+    await p.key("Enter");
+    assert.equal(await p.evaluate("document.activeElement.id"), "undo");
+    await p.key("Tab");
+    assert.equal(await p.evaluate("document.activeElement.id"), "close-message");
+    await p.key("Enter");
+    assert.equal(await p.visible("#message"), false);
+    assert.equal(await p.evaluate("document.activeElement.id"), expected);
+  }
+});
+
+for (const movedAway of [false, true]) {
+  scenario(`a step deletion notice expires and ${movedAway ? "leaves focus elsewhere" : "returns focus to the next title"}`, async open => {
+    const p = controls(await open());
+    await p.click("#add-step");
+    const next = await p.evaluate("document.activeElement.id");
+    await p.click('[aria-label="Delete step 1"]');
+    // Undo stays until another edit replaces it with a timed message.
+    await p.evaluate(`{
+      const later = window.setTimeout;
+      window.setTimeout = (fn, ms, ...args) => {
+        if (ms !== 8000) return later(fn, ms, ...args);
+        window.expire = () => fn(...args);
+        window.setTimeout = later;
+      };
+    }`);
+    const other = controls(await open());
+    await other.fill(".step-title textarea", "Edited elsewhere");
+    await until(() => p.evaluate('document.getElementById("undo").hidden'), "Undo stayed after the other edit");
+    assert.equal(await p.evaluate("document.activeElement.id"), "close-message");
+    if (movedAway) await p.evaluate('document.getElementById("moment").focus()');
+    await p.evaluate("window.expire()");
+    assert.equal(await p.visible("#message"), false);
+    assert.equal(await p.evaluate("document.activeElement.id"), movedAway ? "moment" : next);
+  });
+}
 
 scenario("speaker notes announce the limit once per crossing below 50 characters", async open => {
   const p = controls(await open());
