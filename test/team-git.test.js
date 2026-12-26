@@ -793,7 +793,7 @@ test("a handoff of all open tasks stops if another copy adds one before the save
   assert.deepEqual((await a.read()).tasks.map(item => item.owner), ["Ben", "Ben", "Ben"]);
 });
 
-test("a handoff never substitutes a new teammate whose name differs only in case", async () => {
+test("a handoff never substitutes a new teammate whose name differs only in case", async t => {
   const { a, clone } = await repo();
   const b = await clone("Ben");
   await a.act("join", { name: "Ana" });
@@ -805,6 +805,14 @@ test("a handoff never substitutes a new teammate whose name differs only in case
   await b.act("join", { name: "DAN", again: true });
   const before = await a.git("ls-remote", "origin", ref);
   await refused(a.act("hand", choice), /no longer on the board/);
+  const { server, url } = await serve(0, a.folder);
+  t.after(() => server.close());
+  const olderPage = await fetch(`${url}api/team`, {
+    method: "POST",
+    headers: { "X-Runthrough": "1", "X-Runthrough-Project": projectKey(a.folder), "Content-Type": "application/json" },
+    body: JSON.stringify({ do: "hand", ...choice, reviewedBy: undefined }),
+  });
+  assert.match((await olderPage.json()).problem, /no longer on the board/);
   assert.equal(await a.git("ls-remote", "origin", ref), before);
   await a.act("hand", { ...choice, to: "DAN" });
   assert.equal((await b.read()).tasks[0].owner, "DAN");

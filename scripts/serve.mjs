@@ -118,7 +118,9 @@ function serveTeam(folder, project) {
       if (!allowedActions.includes(action)) throw new TeamError("The page cannot do this. Ask your AI.");
       const id = request.headers["x-runthrough-action"], server = request.headers["x-runthrough-server"];
       const retry = request.headers["x-runthrough-retry"] === "1";
-      const team = await run({ id, server, retry }, { do: action, ...values }, () => session.act(action, values));
+      // Older pages selected an exact name too, but did not send reviewedBy.
+      const choice = action === "hand" ? { ...values, fromPage: true } : values;
+      const team = await run({ id, server, retry }, { do: action, ...values }, () => session.act(action, choice));
       // Git already has the change. If the next read fails, asking the person to try again can send a message twice.
       let board;
       try {

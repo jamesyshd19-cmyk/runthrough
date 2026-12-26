@@ -1194,7 +1194,7 @@ test("a group handoff checks the whole list and the name that reviewed it", () =
   check(team, { to: "Cleo" });
   for (const to of ["CLEO", "Ｃleo", ""]) {
     refused(() => check(team, { to }), /no longer on the board/);
-    refused(() => check(team, { to, reviewedBy: undefined }), /no longer on the board/);
+    refused(() => check(team, { to, reviewedBy: undefined, fromPage: true }), /no longer on the board/);
   }
   const more = addTask(team, task({ owner: "Ana", files: ["new/"] }));
   refused(() => check(more), /open tasks for Ana changed/);
