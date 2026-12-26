@@ -2,7 +2,8 @@
 // and the last tests make the real launcher of this system, in a home folder of their own.
 import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { execFile, execFileSync } from "node:child_process";
+import { execFile, execFileSync, spawn } from "node:child_process";
+import { once } from "node:events";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer, get, request } from "node:http";
 import { tmpdir } from "node:os";
@@ -361,6 +362,19 @@ describe("the real launcher of this system", { concurrency: 1 }, () => {
     assert.equal(await findServer(project, first), "");
     assert.ok(existsSync(project));
     assert.match((await run(cli, ["--remove"])).stdout, /Nothing has changed/);
+  });
+
+  test("a page that is still open in a terminal does not hide behind the new app", async (t) => {
+    const page = spawn(process.execPath, [cli, "open"], { cwd: project, env }), end = once(page, "close");
+    t.after(() => page.kill());
+    let text = "";
+    for await (const part of page.stdout) if (/Open Runthrough at \S+\n/.test(text += part)) break;
+    const hint = /\nA page of this project is still open in a terminal[^\n]+Ctrl\+C\. Then open the app\.\n$/;
+    assert.match((await run(cli, [basename(project)], top)).stdout, hint);
+    page.kill();
+    await end;
+    assert.doesNotMatch((await run(cli, [basename(project)], top)).stdout, hint);
+    assert.equal((await run(cli, ["--remove"])).status, 0);
   });
 
   test("a folder without Git gets no app, and the person hears what to do first", async () => {

@@ -78,6 +78,7 @@ The next step is clear:
 
 - When the join command opens the board, it says to start your AI in a new terminal window, with the lines. The page says it too when you copy a plan.
 - The command that opens the page says that the page stops with its terminal window.
+- The command that makes the app says if a page of the project is still open in a terminal, because the app would show that one.
 - **Practice** says how much to cut when each step is only a little late, but the whole demo is too long.
 - If GitHub shows a conflict, the list of branches to merge says what to ask the AI.
 - If your team has a deadline and the tasks need more time than there is, your AI says so before the plan is saved. This is a warning, and you decide.

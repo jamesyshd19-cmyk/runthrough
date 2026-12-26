@@ -444,8 +444,11 @@ export async function appCommand([word, ...more] = []) {
   if (word?.startsWith("-")) throw new TeamError(`Use it like this, with the folder of your project:\n  ${COMMAND} plant-pal\n  ${COMMAND} --remove`);
   const folder = await projectOf(folderOf(word, ...more));
   await clearly(make(places, folder));
+  let page = await findServer(folder);
+  for (let tries = 20; page && tries; tries--) { await delay(100); page = await findServer(folder); } // The server of the app from before needs a moment to stop.
   const where = MAC ? `in ${posix.dirname(places.top)}` : WINDOWS ? "in your Start menu" : "in your list of apps";
   console.log(`Runthrough is now ${where}. It opens this project:\n  ${folder}\n\nWhen you close its window, it stops 2 minutes later. Your AI does not need the window.\nFor a new version or a different project, use the command again: ${COMMAND} plant-pal\nTo take it away: ${COMMAND} --remove`);
+  if (page) return console.log("\nA page of this project is still open in a terminal, and the app would show that one. Close it there with Ctrl+C. Then open the app.");
   if (!process.stdout.isTTY || wantsNoWindow()) return;
   if (MAC) run("open", [places.top]);
   else if (WINDOWS) run("explorer.exe", [places.entry]);
