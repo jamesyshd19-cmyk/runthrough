@@ -112,8 +112,7 @@ export function drawBoard(view, onOpen) {
 export function drawMerge(view) {
   const { team, merged = [], inside = [], repository } = view, { colours } = everyone(view);
   const open = openToMerge(team, merged, inside);
-  $("team-merge").hidden = !open.length;
-  if (!open.length) return;
+  if (!open.length) return $("merge-list").replaceChildren();
   const place = repositoryName(repository);
   keepFocus(() => $("merge-list").replaceChildren(...open.map((task) => make("li", {}, [
     marble(colours.get(task.owner)),

@@ -55,6 +55,7 @@ function teamServer({ team = null, me = "", merged = [], pushed, empty = false, 
         } catch (error) {
           return send("application/json", JSON.stringify({ ok: false, problem: error.message, code: error.code }));
         }
+        if (state.afterSave) return send("application/json", JSON.stringify(state.afterSave()));
         return send("application/json", JSON.stringify(answer()));
       }
       const type = { css: "text/css", js: "text/javascript", svg: "image/svg+xml", woff2: "font/woff2", png: "image/png", webmanifest: "application/manifest+json" }[path.split(".").at(-1)];
@@ -578,6 +579,36 @@ scenario("a failed check keeps the last board and says so, and the page asks aga
   await see(p, ".message-words", /I am back/);
   assert.equal(await p.visible("#team-problem"), false);
 }, weak.serve);
+
+const stale = teamServer({ team: exampleTeam(Date.now()), me: "Ana" });
+scenario("a saved message with a failed refresh keeps the board and checks again without sending twice", async open => {
+  stale.state.team.tasks.find(task => task.id === "T1").commit = "a".repeat(40);
+  const p = controls(await open());
+  await p.go(p.url);
+  await p.wait("#team-build");
+  assert.equal(await p.visible("#team-merge"), true);
+  const before = stale.state.gets, name = await p.text("#team-name");
+  stale.state.afterSave = () => {
+    stale.state.problem = "GitHub did not answer.";
+    return { ok: true, saved: true, stale: true, problem: "Saved. The board could not refresh." };
+  };
+  await p.fill("#say-text", "The demo is ready.");
+  await p.click(/^Send$/);
+  await see(p, "#say-status", /^Sent/);
+  await see(p, "#team-problem", /saved.*GitHub did not answer/i);
+  assert.ok(stale.state.gets > before && stale.state.isNow);
+  assert.equal(await p.value("#say-text"), "");
+  assert.equal(await p.visible("#say-problem"), false);
+  assert.equal(await p.text("#team-name"), name);
+  assert.equal((await people(p)).length, 3);
+  assert.equal(await p.visible("#team-merge"), false);
+  stale.state.problem = "";
+  await p.click("#team-check");
+  await see(p, "#messages", /The demo is ready/);
+  assert.equal(await p.visible("#team-problem"), false);
+  assert.equal(await p.visible("#team-merge"), true);
+  assert.equal(stale.state.posts.length, 1);
+}, stale.serve);
 
 const slow = teamServer();
 scenario("a check during a slow save does not hide the answer of the save", async open => {

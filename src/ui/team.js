@@ -29,6 +29,7 @@ const TEST = "Show the Runthrough team status.";
 let chooseAi;
 let view = null;      // The last answer of the server, or the example.
 let problem = "";     // Why the last check failed. The board stays as it was.
+let savedSinceCheck = false; // A change reached Git, but a fresh board did not reach the page.
 let isChecking = false;
 let asksAgain = false; // A person asked while a check was on its way. Its answer can be too old for them.
 let sending = 0;      // Actions that wait for an answer. A check then could show the team without them.
@@ -92,6 +93,7 @@ function plan() {
 
 function use(answer) {
   if (answer.ok) view = { ...answer, checkedAt: Date.now() }; // This clock, because "12 s ago" uses it too.
+  if (answer.ok) savedSinceCheck = false;
   problem = answer.ok ? "" : answer.problem;
   if (answer.ok && away) tellAway();
   if (isAsked && !asksAgain) {
@@ -170,6 +172,12 @@ async function send(form, problemId, body) {
   if (!answer.ok) {
     $(problemId).textContent = answer.problem;
     $(problemId).hidden = false;
+  } else if (answer.stale) {
+    // The answer confirms the change only. Keep the last real board and ask for a new one without repeating the change.
+    savedSinceCheck = true;
+    problem = "";
+    asksAgain = true;
+    draw();
   } else if (mine === turn) use(answer);
   plan(); // Last, because a new check would make this answer an old one.
   return answer;
@@ -185,8 +193,10 @@ function draw() {
   if (hasTasks && document.activeElement === $("plan-text")) stayOnPlan(); // Somebody else gave a plan while this person was writing.
   setTasks(hasTasks || !view); // Until the first answer, the address decides.
   $("team-tools").hidden = !isLive || !hasTasks; // The first steps have the same buttons.
-  $("team-problem").hidden = !problem;
-  $("team-problem").textContent = problem && view ? `The last check failed, so this board can be old. ${problem}` : problem;
+  $("team-problem").hidden = !problem && !savedSinceCheck;
+  const warning = savedSinceCheck ? `Saved. This board still shows the last check. ${problem}`.trim()
+    : problem && view ? `The last check failed, so this board can be old. ${problem}` : problem;
+  setText("team-problem", warning);
   $("team-empty").hidden = !view?.empty;
   if (isLive) drawFolder(view?.repository, view?.folder);
   const name = team?.name || view?.repository?.split("/").at(-1) || "";
@@ -220,6 +230,8 @@ function draw() {
   const copied = readText(tabStorage, draftKey("copied"));
   if (hasTasks && copied && copied !== planNumber()) forgetDraft("plan-text"); // The AI had it, and the team has new tasks since then.
   if (team) drawTeam(team, hasTasks);
+  // Keep the old board for reference, but do not suggest merges from it.
+  $("team-merge").hidden = !team || Boolean(problem) || savedSinceCheck || !$("merge-list").childElementCount;
   drawNow();
   drawChecked();
   drawTaskDialog();
@@ -410,6 +422,8 @@ function drawNow() {
 
 function whatNext() {
   if (!isLive) return { title: `This is ${view.me}’s page`, hint: "An example: three friends build a plant alarm. Each lane is one person, and their AI does only the tasks in that lane." };
+  if (savedSinceCheck) return { title: "Your change is saved", hint: "Check the board to see the latest work.", act: "check", button: "Check again" };
+  if (problem && view) return { title: "This board may be out of date", hint: "Check again before you start or merge work.", act: "check", button: "Check again" };
   if (view) return nextThing(view, Date.now());
   if (problem) return { title: "The board did not load", hint: "The reason is on the page.", act: "check", button: "Check again" };
   return { title: "Build together", hint: "Reading the team’s board…" };
