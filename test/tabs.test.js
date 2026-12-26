@@ -480,6 +480,32 @@ test("deleting a kept run while its identical copy is on the way also removes th
   }
 });
 
+for (const remove of ["original", "kept copy"]) {
+  test(`deleting the ${remove} before the other save arrives removes only identical results`, async () => {
+    for (const close of [false, true]) for (const change of [{}, { note: "Different" }, { seconds: 61 }, { id: "another" }]) {
+      const { all, result, restore } = await keepWithoutStorage();
+      const [a, b] = all.tabs;
+      restore();
+      assert.equal(run(b, ({ saveFinishedRun }) => saveFinishedRun({ ...result, ...change })), "");
+      if (remove === "original") edit(a, plan => { plan.name = "New name"; });
+      const [here, other] = remove === "original" ? [b, a] : [a, b];
+      const displayed = here.state.app.plan.runs[0];
+      const incoming = other.state.app.plan.runs[0];
+      wait(10); // The browser has received the save, but the tab with the question has not.
+      run(here, ({ deleteResult }) => deleteResult(all.id, displayed));
+      assert.deepEqual(here.state.app.plan.runs, []);
+      if (close) {
+        other.isClosed = true;
+        all.tabs = [here];
+      }
+      const context = JSON.stringify({ remove, close, change });
+      const saved = settle(all, context);
+      assert.deepEqual(ids(saved.runs), Object.keys(change).length ? [incoming.id] : [], context);
+      assert.ok(saved.deletedRuns.includes(displayed.id), context);
+    }
+  });
+}
+
 test("a duplicate never clears the warning for a separate edit or a real deletion", async () => {
   for (const action of ["rename", "delete", "different notes"]) {
     const { all, result, restore } = await keepWithoutStorage();

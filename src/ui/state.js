@@ -100,7 +100,7 @@ let known = seen;    // Everything that this tab knows. It has more than the scr
 let pendingOther = null; // Edits received before we could check that the plan still exists.
 const mayLoseEdits = () => unsaved || pendingOther !== null;
 const localCopies = new Set(); // IDs given to copies in this tab that we have not written yet.
-const recentCopies = new Map(); // Kept results that a simultaneous save can replace before a deletion arrives.
+const recentCopies = new Map(); // Results that a simultaneous save can replace before a deletion arrives.
 
 // ---------- Drawing ----------
 
@@ -170,13 +170,14 @@ function rememberDeletion(id) {
 }
 
 // Keep the evidence in this tab only. A deletion names an ID, but the notes and times must also match.
+function rememberResult(run) {
+  recentCopies.delete(run.id);
+  recentCopies.set(run.id, run);
+  if (recentCopies.size > LIMITS.runs) recentCopies.delete(recentCopies.keys().next().value);
+}
+
 function rememberCopies(plan) {
-  for (const run of plan.runs) {
-    if (!run.keptFrom) continue;
-    recentCopies.delete(run.id);
-    recentCopies.set(run.id, run);
-    if (recentCopies.size > LIMITS.runs) recentCopies.delete(recentCopies.keys().next().value);
-  }
+  for (const run of plan.runs) if (run.keptFrom) rememberResult(run);
 }
 
 /** A late event can be the only copy of an edit. Keep it until a save or a confirmed deletion. */
@@ -279,7 +280,6 @@ function adopt(copy) {
 
 /** Saves the edits on this screen. Call it after each edit. */
 export function save() {
-  if (app.plan.deletedCopies) rememberCopies(seen);
   const newest = [readStored(), pendingOther].filter(Boolean).reduce(mergePlans, known);
   adopt(stampEdits(app.plan, seen, Date.now(), newest));
   answers = 0;
@@ -572,6 +572,7 @@ export function deleteResult(planId, run) {
     say("This run is no longer in the plan.");
     return sync();
   }
+  rememberResult(current);
   replacePlan(deleteRun(latest, current.id), "Run deleted.");
 }
 

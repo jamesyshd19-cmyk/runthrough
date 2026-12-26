@@ -372,12 +372,13 @@ export function deleteRun(plan, runId) {
   return run ? recordDeletions(plan, [runId], { [runId]: run.keptFrom }) : plan;
 }
 
-/** Both tabs may have kept the same result under different IDs. An ID alone cannot prove the notes match. */
+/** A kept result and its original have different IDs. An ID alone cannot prove the notes match. */
 export function matchDeletedCopies(plan, before, local) {
-  const removed = before.runs.filter(run => run.keptFrom && plan.deletedRuns.includes(run.id)
-    && plan.deletedCopies?.[run.id] === run.keptFrom);
+  // Only kept copies can be retired automatically. An original is removed by an explicit deletion.
+  const removed = before.runs.filter(run => plan.deletedRuns.includes(run.id)
+    && (!run.keptFrom || plan.deletedCopies?.[run.id] === run.keptFrom));
   if (!removed.length) return plan;
-  const copies = local.runs.filter(copy => copy.keptFrom && !plan.deletedRuns.includes(copy.id)
+  const copies = local.runs.filter(copy => !plan.deletedRuns.includes(copy.id)
     && removed.some(run => sameResult(copy, run)));
   // The explicit deletion already names the rehearsal. The other IDs are duplicates only.
   return recordDeletions(plan, copies.map(copy => copy.id));

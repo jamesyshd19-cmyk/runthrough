@@ -723,6 +723,17 @@ test("only a confirmed deletion of the same kept result retires a local copy", (
   assert.deepEqual(idsOf(mergeRuns(after, local)), ["another", "different"]);
 });
 
+test("matching a deleted original preserves a separate rehearsal with the same notes and times", () => {
+  const original = runAt("original", 1);
+  const before = copyWith([original]);
+  const local = copyWith([
+    { ...original, id: "kept", keptFrom: original.id },
+    { ...original, id: "separate" },
+  ]);
+  const after = matchDeletedCopies(deleteRun(before, original.id), before, local);
+  assert.deepEqual(idsOf(mergeRuns(after, local)), ["separate"]);
+});
+
 test("mergeRuns removes a run that either copy deleted", () => {
   const withRun = copyWith([runAt("a", 1), runAt("b", 2)]);
   const withoutRun = deleteRun(withRun, "a");
