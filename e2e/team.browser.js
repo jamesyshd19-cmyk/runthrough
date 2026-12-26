@@ -238,6 +238,7 @@ scenario("the address #install shows how to get the app, and closing it shows th
   const p = controls(await open(watchFetch));
   await p.go(`${p.url}?a#install`);
   await p.wait("#app-dialog");
+  assert.match(await p.text("#app-folder-tip"), /Replace plant-pal/);
   assert.equal(await p.text("#app-command"), "npx --allow-git=root -y github:jamesyshd19-cmyk/runthrough app plant-pal");
   await p.click("#copy-app");
   await until(() => p.evaluate('window.copied === "npx --allow-git=root -y github:jamesyshd19-cmyk/runthrough app plant-pal"'), "The command was not copied");
@@ -247,6 +248,28 @@ scenario("the address #install shows how to get the app, and closing it shows th
   await p.click("#get-app");
   assert.equal(await p.visible("#app-dialog"), true);
   assert.equal(await p.evaluate("window.requests"), 0);
+}, getting.serve);
+
+scenario("#start tells the example folder apart from a real repository named plant-pal", async open => {
+  const p = controls(await open(goodClipboard));
+  await p.go(`${p.url}?a#start`);
+  await p.click(/^Open the board of your team$/);
+  const command = "npx --allow-git=root -y github:jamesyshd19-cmyk/runthrough";
+  for (const [repository, name] of [["", ""], ["maya/plant-pal", "plant-pal"], ["maya/", ""], ["maya/garden", "garden"]]) {
+    await p.fill("#setup-repository", repository);
+    for (const tip of [await p.text("#board-folder-tip"), await text(p, "#app-folder-tip")]) {
+      assert.match(tip, name ? /different name/ : /Replace plant-pal/);
+      if (name) assert.doesNotMatch(tip, /example/i);
+    }
+    assert.equal(await p.text("#setup-board"), `${command} open ${name || "plant-pal"}`);
+    assert.equal(await text(p, "#app-command"), `${command} app ${name || "plant-pal"}`);
+  }
+  await p.click("#copy-board");
+  await until(async () => await p.evaluate("window.copied") === `${command} open garden`, "The board command was not copied");
+  await p.key("Escape");
+  await p.click("#get-app");
+  await p.click("#copy-app");
+  await until(async () => await p.evaluate("window.copied") === `${command} app garden`, "The app command was not copied");
 }, getting.serve);
 
 const going = teamServer({ website: true });
@@ -1756,10 +1779,20 @@ scenario("the first step invites friends, and after the plan a button opens the 
   assert.equal(await p.visible("#setup-repository"), false);
   assert.equal(await p.text("#setup-run"), "npx --allow-git=root -y github:jamesyshd19-cmyk/runthrough open my-copy"); // The real folder: not the example, and not the name on GitHub.
   assert.equal(await p.evaluate('document.querySelector("#app-command").textContent'), "npx --allow-git=root -y github:jamesyshd19-cmyk/runthrough app my-copy");
+  for (const tip of ["#run-folder-tip", "#app-folder-tip"]) assert.doesNotMatch(await text(p, tip), /Replace plant-pal/);
   assert.equal(await p.evaluate('document.querySelector("#setup-ai-choice").value'), "claude"); // The page knows which AI Maya said.
   await p.click("#setup-ai-copy");
   await until(() => p.evaluate('/^claude mcp add --scope user runthrough/.test(window.copied)'), "The command was not copied");
 }, inviting.serve);
+
+scenario("a board without a folder or repository marks the folder as an example", async open => {
+  const p = controls(await open());
+  await p.go(p.url);
+  await p.wait("#team-build");
+  await p.click("#team-connect");
+  assert.match(await p.text("#run-folder-tip"), /example/i);
+  assert.match(await text(p, "#app-folder-tip"), /example/i);
+}, teamServer({ team: exampleTeam(Date.now()), me: "Ben", repository: "", folder: "" }).serve);
 
 const elsewhere = teamServer({ team: join(emptyTeam("Garden"), { name: "Maya", agent: "Codex" }), me: "Maya", repository: "" });
 scenario("a project without an address on GitHub says why it has no invitation", async open => {

@@ -1213,10 +1213,17 @@ function writeCommand(id, text) {
   $(id).replaceChildren(...commandWords(text));
 }
 
-/** These commands end with the folder of the project. Without a name, it is the one of the example. */
+/** Only a local board can know the folder. A real project may also be named plant-pal. */
 function drawFolder(repository, folder) {
-  const known = repositoryName(repository) || "ana/plant-pal";
-  for (const [id, word] of [["setup-run", "open"], ["setup-board", "open"], ["app-command", "app"]]) writeCommand(id, folderCommand(word, known, folder));
+  const repo = repositoryName(repository);
+  const local = typeof folder === "string" && folder.trim() ? folder : undefined;
+  const tip = local ? "The command uses your project folder’s name."
+    : !repo ? "This is an example. Replace plant-pal with your project folder’s name."
+    : "Replace the last word if your project folder has a different name.";
+  for (const [id, word, hint] of [["setup-run", "open", "run"], ["setup-board", "open", "board"], ["app-command", "app", "app"]]) {
+    writeCommand(id, folderCommand(word, repo || "ana/plant-pal", local));
+    setText(hint + "-folder-tip", tip);
+  }
 }
 
 function openSetup() {
