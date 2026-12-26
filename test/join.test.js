@@ -2,7 +2,7 @@
 import test, { describe } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
 import { delimiter, dirname, join, sep } from "node:path";
@@ -631,6 +631,13 @@ describe("runthrough setup", () => {
     for (const { text } of [ben, setup, again]) assert.doesNotMatch(text, /curl|evil\.example/);
     execFileSync(again.text.match(/\n {2}(git fetch [^\r\n]+)/)[1], { cwd: join(root, "ben/pnpm"), env, shell: true, stdio: "ignore" });
     assert.match((await run("ben", ["join", "ana/pnpm"], ["", "1", "y", "y"])).text, /✓ Claude Code is connected\n/);
+    // Without a place for the small file, nobody knows if npm starts here. So nothing says that it does, and no folder stays.
+    const place = join(root, "no space"), full = 'import fs from "node:fs"; import { syncBuiltinESMExports } from "node:module"; const write = fs.writeFileSync; fs.writeFileSync = (path, ...more) => { if (/runthrough-\\w+.package\\.json$/.test(path)) throw Object.assign(new Error("full"), { code: "ENOSPC" }); write(path, ...more); }; syncBuiltinESMExports();';
+    mkdirSync(place);
+    const noSpace = await run("ben", ["join", "ana/pnpm"], ["", "1", "y", "y"], { TMPDIR: place, TEMP: place, TMP: place }, ["--import", `data:text/javascript,${encodeURIComponent(full)}`]);
+    assert.ok(noSpace.text.includes(`! No settings of Claude Code changed because Runthrough cannot write a small file for its last check (ENOSPC).\n  Check the space on the disk, and who may write in the folder ${place}. Then run the join command again.`), noSpace.text);
+    assert.doesNotMatch(noSpace.text, /✓ Claude Code/);
+    assert.deepEqual(readdirSync(place), []);
     if (isWindows) return; // There, the join command makes an entry of its own.
     // The files of the team have the entry already, but npm cannot start it here.
     project("engines", { "package.json": file("download"), ".mcp.json": JSON.stringify({ mcpServers: { runthrough: { command: "npx", args: [allow, "-y", RELEASE] } } }) });

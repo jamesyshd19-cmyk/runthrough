@@ -148,15 +148,22 @@ async function hasFiles(path) {
   return isStarted();
 }
 
-/** A folder of its own with only "devEngines" of the project. No other setting of the project counts before the person agrees in the AI. */
-function trialFolder(project) {
+/**
+ * True if npm starts nothing in this project, because its package.json wants a different program in "devEngines", as pnpm 12 writes it. The command
+ * does nothing and needs no internet, so only this part can stop it. It runs in a folder with nothing else, because no other setting of the project
+ * counts before the person agrees in the AI. npm then repeats words of the project. Somebody could hide a false command there, so nobody sees them.
+ */
+async function isRefused(npx, env, project) {
+  let devEngines;
+  try { ({ devEngines } = JSON.parse(readSmall(join(project, "package.json")))); } catch { /* There is no package.json, or nobody can read it. */ }
+  if (!devEngines) return false;
+  const folder = mkdtempSync(join(tmpdir(), "runthrough-"));
   try {
-    const { devEngines } = JSON.parse(readSmall(join(project, "package.json")));
-    if (!devEngines) return "";
-    const folder = mkdtempSync(join(tmpdir(), "runthrough-"));
     writeFileSync(join(folder, "package.json"), JSON.stringify({ devEngines }));
-    return folder;
-  } catch { return ""; } // There is no package.json, or nobody can read it.
+    return !(await runProgram(npx, ["-c", "exit"], { cwd: folder, env, timeout: 30_000 })).ok;
+  } finally {
+    try { rmSync(folder, { recursive: true, force: true, maxRetries: 10 }); } catch { /* Windows can still use it. One small file stays. */ }
+  }
 }
 
 const NEWEST = `Save your work first. Replace main and origin with your default branch and remote. In the project, run:\n  ${updateLine()}\n  Stop on any error. Otherwise, run the join command again from the parent folder.`;
@@ -180,12 +187,13 @@ async function prepare(talk, words, project) {
     const why = /^npm (?:error|ERR!) (?!(?:code|errno|syscall|address|port|path|A complete log)\b|\s)(?:network )?(.*)/m.exec(text)?.[1].replace(/[\p{Cc}\p{Cf}]/gu, "").slice(0, 200);
     return { ok, problem: `the tools did not start on this computer${why ? `: ${why}` : ""}.`, help: "Check your internet connection." };
   }
-  // npm starts nothing in a project whose package.json wants a different program in "devEngines", as pnpm 12 writes it. This command does nothing and
-  // needs no internet, so only the project can stop it. npm then repeats words of the project. Somebody could hide a false command there, so nobody sees them.
-  const folder = trialFolder(project), isRefused = folder && !(await runProgram(npx, ["-c", "exit"], { cwd: folder, env, timeout: 30_000 })).ok;
-  if (folder) try { rmSync(folder, { recursive: true, force: true, maxRetries: 10 }); } catch { /* Windows can still use it. One small file stays. */ }
-  return isRefused ? { ok: false, isProject: true, problem: 'npm starts no tools in this project. The reason is the part "devEngines" in its file package.json.',
-    help: 'In that part, change the word after "onFail" to "warn". If it has no "onFail", add "onFail": "warn" after "name". If it has no "name", or if this does not help, take the part out. Push the file to your main branch.' } : { ok };
+  try {
+    if (!await isRefused(npx, env, project)) return { ok };
+  } catch (error) {
+    return { ok: false, problem: `Runthrough cannot write a small file for its last check (${error.code}).`, help: `Check the space on the disk, and who may write in the folder ${tmpdir()}.` };
+  }
+  return { ok: false, isProject: true, problem: 'npm starts no tools in this project. The reason is the part "devEngines" in its file package.json.',
+    help: 'In that part, change the word after "onFail" to "warn". If it has no "onFail", add "onFail": "warn" after "name". If it has no "name", or if this does not help, take the part out. Push the file to your main branch.' };
 }
 
 const TRIAL = "runthrough-new";
