@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { scenario, until } from "./browser.js";
-import { controls } from "./controls.js";
+import { controls, delayedCopy } from "./controls.js";
 
 scenario("plan, rehearse the backup by keyboard, get ready and change the demo", async open => {
   const p = controls(await open(() => {
@@ -474,6 +474,44 @@ for (const movedAway of [false, true]) {
     assert.equal(await p.evaluate("document.activeElement.id"), movedAway ? "moment" : next);
   });
 }
+
+scenario("Share or save fits at 200% text with Print focused and when copying is blocked", async open => {
+  const p = controls(await open(delayedCopy));
+  await p.evaluate('window.print = () => { throw Error("Unexpected print"); }');
+  await p.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+  await p.send("Page.setFontSizes", { fontSizes: { standard: 32 } });
+  await p.fill("#name", "Garden");
+  const overflow = () => p.evaluate(`[...document.querySelectorAll("#share-dialog, #share-dialog :is(li, label, button, .print-options, .hint, #copy-fallback, textarea)")]
+    .filter(el => el.checkVisibility() && el.scrollWidth > el.clientWidth)
+    .map(el => el.id || el.innerText)`);
+  for (const [width, height] of [[320, 568], [390, 844], [1440, 900]]) {
+    await p.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+    await p.click("#share");
+    await p.evaluate("document.fonts.ready.then(() => true)");
+    assert.equal(await p.evaluate('getComputedStyle(document.querySelector("#print")).fontSize'), "32px");
+    for (const id of ["copy-link", "link-all", "copy", "print-notes", "print"]) {
+      await p.key("Tab");
+      assert.equal(await p.evaluate("document.activeElement.id"), id, width);
+      if (id !== "print-notes" && id !== "print") continue;
+      assert.deepEqual(await overflow(), [], width + " " + id);
+      assert.ok(await p.evaluate(`(() => {
+        const dialog = document.querySelector("#share-dialog");
+        const box = dialog.getBoundingClientRect();
+        const rect = document.activeElement.getBoundingClientRect();
+        const style = getComputedStyle(document.activeElement);
+        const ring = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+        return ring > 0 && dialog.scrollLeft === 0 && rect.left - ring >= box.left && rect.right + ring <= box.right
+          && rect.top - ring >= box.top && rect.bottom + ring <= box.bottom;
+      })()`), width + " " + id + " focus ring");
+    }
+    await p.click("#copy-link");
+    await p.evaluate("window.writes.shift()(false)");
+    await p.wait("#copy-text");
+    assert.deepEqual(await overflow(), [], width + " copy fallback");
+    await p.key("Escape");
+    await until(async () => !await p.visible("#share-dialog"), "Share stayed open");
+  }
+});
 
 scenario("the print choice counts for each plan in this tab and never changes the notes", async open => {
   const p = controls(await open(() => {

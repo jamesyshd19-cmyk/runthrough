@@ -950,6 +950,12 @@ dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after {
   .parts a { min-width: 0; overflow-wrap: anywhere; }
 }
 @media (max-width: 17rem) {
+  /* Leave room for the words and focus rings when the browser doubles the text. */
+  #share-dialog { --pad: 4vw; width: calc(100vw - 24px); max-width: none; overflow-wrap: anywhere; scroll-padding-block: 8px min(9rem, 40dvh); }
+  #share-dialog .close { margin: 0; }
+  #share-dialog :is(.dialog-top, .tick) { gap: 3vw; }
+  #share-dialog .choices :is(li, button) { padding-inline: 3vw; }
+  #share-dialog .print-options { grid-template-columns: minmax(0, 1fr); }
   #app-dialog { max-width: none; --pad: .75rem; }
   #app-dialog .dialog-top { flex-wrap: wrap; gap: .5rem; }
   #app-title { flex-basis: 100%; order: 1; padding: 0; }
