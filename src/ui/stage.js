@@ -4,7 +4,7 @@ import { cueFor, goTo, markBroken, pause, readTimes, resume, startSession } from
 import { checkReadiness, isFullRun } from "../readiness.js";
 import { clearRunInProgress, loadRunInProgress, loadSettings, saveRunInProgress, saveSettings } from "../storage.js";
 import { $, ask, make } from "./dom.js";
-import { app, catchUp, newestPlan, planWithMarks, redrawAll, replacePlan, say, storage, switchTo, tabStorage } from "./state.js";
+import { app, catchUp, hadSavedCopy, newestPlan, planWithMarks, recoverSave, redrawAll, replacePlan, say, storage, switchTo, tabStorage, wasDeleted } from "./state.js";
 import { marble } from "./marble.js";
 import { colourOf, paint } from "./people.js";
 import { lateSteps, overPlan, whatItMeans } from "./practice.js";
@@ -80,7 +80,7 @@ function runClock() {
 function rememberRun() {
   if (!session) return;
   saveRunInProgress(tabStorage, {
-    planId: app.plan.id, plan: planWithMarks(), runId, presenter, session: pause(session, performance.now()), savedAt: new Date().toISOString(),
+    planId: app.plan.id, plan: planWithMarks(), hadCopy: hadSavedCopy(), runId, presenter, session: pause(session, performance.now()), savedAt: new Date().toISOString(),
     outcome: outcomeChosen ? chosenOutcome() : null, note: $("note").value,
   });
 }
@@ -101,10 +101,11 @@ export async function offerLastRun() {
   if (!goOn) return; // After Escape, the page asks again next time.
   presenter = last.presenter;
   runId = last.runId || crypto.randomUUID();
-  switchTo({ ...last.plan, id: last.planId }, "");
+  switchTo({ ...last.plan, id: last.planId }, "", { savedBefore: last.hadCopy });
   soundOn = loadSettings(storage).sound;
   if (soundOn) wakeSound();
   openStage(last.session); // It is paused, so the team can get ready first.
+  recoverSave();
   $("note").value = last.note;
   if (last.outcome) {
     selectOutcome(last.outcome);
@@ -339,7 +340,8 @@ function saveRun() {
   const practised = app.plan;
   leaveStage();
   // Keep edits from another tab, but mark the run with the version the team really practised.
-  replacePlan(addRun(newestPlan(), run, practised), "Run saved.");
+  const message = wasDeleted() ? "Run saved. Another tab had deleted this plan, so the plan is saved again too." : "Run saved.";
+  replacePlan(addRun(newestPlan(), run, practised), message);
   afterRun();
 }
 

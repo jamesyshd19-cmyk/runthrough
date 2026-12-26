@@ -8,6 +8,7 @@ const TAB_KEY = "runthrough:tab"; // In sessionStorage, so each tab remembers it
 const MESSAGE_MS = 8000;
 const MAX_ANSWERS = 50;
 const CANNOT_SAVE = "This browser cannot save your plan. Use “Share or save” to save a file before you close the page.";
+const DELETED = "Another tab deleted this plan. It is still on this screen. Your next edit saves it again.";
 
 const OLD_TAB = "Another tab with an older version of this page keeps changing this plan, so your last edits may not be saved. Reload that tab, and then edit the plan again.";
 const CANNOT_READ = "The saved copy of this plan cannot be read, so it was not replaced. Use “Share or save” to save your changes in a file.";
@@ -54,6 +55,7 @@ export const app = { plan: started.plan, running: false };
 
 let undo = null;     // { plan, parts } to put back what an edit changed, { decide, isYes } for a decision, or { deleted } to restore a whole plan.
 let unsaved = false; // The last save failed, so the edits are only on this screen.
+let hadCopy = Boolean(readStored()); // A plan with no first save is different from one that another tab deleted.
 let cameFrom = [];   // Where to return the keyboard when the message closes.
 let hiding = null;   // The timer that hides a message.
 let isLate = false;  // Another tab saved while the user was typing here, so this screen is not up to date.
@@ -123,6 +125,8 @@ function readStored() {
 
 /** The plan on this screen, for a run that goes on after a reload. */
 export const planWithMarks = () => ({ ...app.plan, marks: seen.marks });
+export const hadSavedCopy = () => hadCopy;
+export const wasDeleted = () => hadCopy && openCopy(storage, app.plan.id).problem === "missing";
 
 /** Finds the marks of a plan that opens now. A plan that is not saved here has none yet. */
 function withMarks(plan) {
@@ -143,7 +147,7 @@ function adopt(copy) {
 export function save() {
   adopt(stampEdits(app.plan, seen, Date.now(), mergePlans(known, readStored() ?? known)));
   answers = 0;
-  sync();
+  sync(null, true);
   rememberInTab();
 }
 
@@ -152,8 +156,14 @@ export function save() {
  * Then it saves, if the saved copy misses something. A tab can write over a save that did not reach it yet,
  * and then each tab finds out here that its own edit is missing. It stops when the saved copy has everything.
  */
-function sync(other = null) {
-  const stored = readStored();
+function sync(other = null, isEdit = false) {
+  const { plan: stored, problem } = openCopy(storage, app.plan.id);
+  if (stored || other) hadCopy = true;
+  // Even a late event from before a deletion must not save the plan again.
+  if (!isEdit && hadCopy && problem === "missing") {
+    if (!app.running) say(DELETED, { stay: true });
+    return;
+  }
   const ours = planWithMarks();
   known = [stored, known, other].filter(Boolean).reduce(mergePlans, ours);
   const { marks, ...plain } = known;
@@ -163,6 +173,7 @@ function sync(other = null) {
   if (metOld && !isSaved) answers += 1;
   const isTooMuch = answers > MAX_ANSWERS;
   unsaved = !isSaved && (isTooMuch || !savePlan(storage, known));
+  if (!unsaved) hadCopy = true;
   isLate = known !== ours && (app.running || isTyping());
   if (known !== ours && !isLate) {
     dropOldUndo(known);
@@ -200,7 +211,7 @@ const rememberInTab = () => writeText(tabStorage, TAB_KEY, app.plan.id); // With
 
 /** Call this before another plan opens. It asks first if this plan could not be saved. */
 export async function readyToLeave() {
-  if (unsaved) save(); // There may be space again.
+  if (unsaved && !wasDeleted()) save(); // There may be space again.
   if (!unsaved) return true;
   return await ask({
     title: "Leave this plan? It is not saved",
@@ -266,13 +277,14 @@ export function joinWithUndo(other, text) {
 }
 
 /** Shows another plan. The plan that was open does not change. */
-export function switchTo(plan, text, { saveNow = false } = {}) {
+export function switchTo(plan, text, { saveNow = false, savedBefore = false } = {}) {
   if (!undo?.deleted) undo = null; // It belongs to the plan we leave. A deleted plan can still come back.
   unsaved = false;
   metOld = false;
   answers = 0;
   adopt(withMarks(plan));
   known = seen;
+  hadCopy = savedBefore || Boolean(readStored());
   isLate = false;
   rememberInTab();
   redrawAll();
@@ -356,9 +368,14 @@ export function newestPlan() {
   return app.plan;
 }
 
+/** A reloaded run can hold the only copy of the plan. Check the save while the stage is open, then show any warning on return. */
+export function recoverSave() {
+  sync();
+}
+
 /** After a run that was not saved, show what another tab did in the meantime. */
 export function catchUp() {
-  if (readStored()) showOtherTab();
+  if (hadCopy || unsaved || readStored()) showOtherTab();
 }
 
 export function listenForOtherTabs() {
@@ -366,7 +383,7 @@ export function listenForOtherTabs() {
     // The key is null when another tab clears everything.
     if (event.storageArea !== storage || (event.key !== null && event.key !== planKey(app.plan.id))) return;
     if (event.newValue === null) {
-      if (!app.running) say("Another tab deleted this plan. It is still on this screen. Your next edit saves it again.", { stay: true });
+      if (!app.running && hadCopy) say(DELETED, { stay: true });
       return;
     }
     // During a run, the screen waits until it ends. But an edit that got lost goes back at once.

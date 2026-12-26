@@ -181,6 +181,7 @@ export function loadRunInProgress(tabStorage, now) {
     const text = (entry, limit) => (typeof entry === "string" ? entry.trim().slice(0, limit) : "");
     return {
       planId: value.planId,
+      ...(value.hadCopy === true && { hadCopy: true }),
       plan,
       runId: text(value.runId, LIMITS.shortText),
       presenter: text(value.presenter, LIMITS.shortText),

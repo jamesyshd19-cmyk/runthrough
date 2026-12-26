@@ -359,6 +359,30 @@ scenario("a reload during practice offers to continue on the same step", async o
   assert.equal(await p.evaluate('sessionStorage.getItem("runthrough:run")'), null);
 });
 
+scenario("a reload and Stop still protect the only copy when storage is blocked", async open => {
+  const p = controls(await open(() => {
+    Object.defineProperty(window, "localStorage", { get() { throw Error("blocked"); } });
+  }));
+  await p.fill("#name", "Lamp");
+  await p.fill('[id^="title-"]', "Switch it on");
+  await p.fill('[id^="owner-"]', "Ana");
+  await p.click(".step-notes button");
+  await p.fill(".step-notes textarea", "Connect the battery first");
+  await p.start();
+  await p.go();
+  await p.click(/^Continue the run$/);
+  await p.click(/^Stop$/);
+  await p.click(/^Stop without saving$/);
+  await p.wait("#message");
+  assert.match(await p.text("#message-text"), /cannot save your plan/);
+  assert.equal(await p.value(".step-notes textarea"), "Connect the battery first");
+  assert.equal(await p.evaluate('!dispatchEvent(new Event("beforeunload", { cancelable: true }))'), true);
+  await p.click("#plans");
+  await p.click("#new-plan");
+  await p.click(/^Stay here$/);
+  assert.equal(await p.value("#name"), "Lamp");
+});
+
 scenario("times read as people write them, and a wrong time says why", async open => {
   const p = controls(await open());
   const leave = () => p.evaluate("document.activeElement.blur()");

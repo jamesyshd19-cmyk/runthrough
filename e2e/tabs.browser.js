@@ -165,6 +165,27 @@ scenario("clearing storage during a run leaves the demo available to save", asyn
   await a.save("Recovered");
   assert.equal(await a.value("#name"), plan.name);
   assert.equal((await stored(a, plan.id)).runs[0].note, "Recovered");
+  assert.match(await a.text("#message-text"), /deleted this plan/);
+});
+
+scenario("continuing and stopping a run leaves a deleted plan off the list until an edit", async open => {
+  const { a, b, plan } = await pair(open);
+  await a.start();
+  await a.go();
+  await a.wait(/^Continue the run$/);
+  await b.click("#plans");
+  await b.click(/^Delete: /);
+  await until(async () => await stored(a, plan.id) === null, "The other tab did not delete the plan");
+  await a.click(/^Continue the run$/);
+  await a.wait(/^Continue$/);
+  assert.equal(await stored(a, plan.id), null);
+  await a.click(/^Stop$/);
+  await a.click(/^Stop without saving$/);
+  await a.wait("#message");
+  assert.match(await a.text("#message-text"), /deleted this plan/);
+  assert.equal(await stored(a, plan.id), null);
+  await a.fill("#name", "Keep this plan");
+  assert.equal((await stored(a, plan.id)).name, "Keep this plan");
 });
 
 // Both tabs type at the same time, in different fields. Some are in the same part of the plan, such as one step. A simple list of what must survive is enough.
