@@ -494,7 +494,7 @@
   <dialog id="task-dialog" aria-labelledby="task-title">
     <div class="dialog-top">
       <div id="task-face"></div>
-      <h2 id="task-title"></h2>
+      <h2 id="task-title" tabindex="-1"></h2>
       <button type="button" class="close icon icon-close" aria-label="Close"></button>
     </div>
     <p id="task-about" class="hint"></p>
@@ -522,10 +522,11 @@
       </section>
       <form id="task-form">
         <div id="task-hand" class="task-hand">
-          <div><label for="task-to">Give it to</label><select id="task-to"></select></div>
+          <div><label for="task-to">Give it to</label><select id="task-to" aria-describedby="task-target"></select></div>
           <label id="task-rest" class="tick task-rest" hidden><input type="checkbox" id="task-all"><span id="task-others"></span></label>
         </div>
-        <div id="task-why"><label for="task-note">Why? (optional)</label><input id="task-note" maxlength="400" autocomplete="off"></div>
+        <div id="task-why"><label for="task-note">Note (optional)</label><textarea id="task-note" class="grow" rows="1" maxlength="400" autocomplete="off"></textarea></div>
+        <p id="task-target" class="hint" hidden></p>
         <p id="task-saved" class="hint" role="status"></p>
         <p id="task-problem" class="form-problem" role="alert" hidden></p>
         <button type="button" id="task-review" hidden>Review changes</button>
@@ -535,6 +536,7 @@
           <button type="submit" id="task-reopen" value="reopen">Open it again</button>
           <button type="submit" id="task-remove" value="remove">Remove the task</button>
         </div>
+        <button type="button" id="task-close" class="close">Close task</button>
       </form>
     </details>
   </dialog>

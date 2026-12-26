@@ -539,7 +539,9 @@ dialog::backdrop { background: rgb(27 20 48 / .55); }
 #finish-dialog::backdrop { background: var(--ink); } /* The run is over, so the clock goes away. */
 dialog form { display: grid; gap: .75rem; }
 dialog form label:has(+ :is(input, textarea)) { margin-bottom: -.45rem; }
-#task-form label:has(+ :is(input, select)) { margin-bottom: .3rem; }
+#task-form label:has(+ :is(textarea, select)) { margin-bottom: .3rem; }
+#task-close { margin: 0; background: transparent; border: 1px solid var(--edge); }
+#task-close:hover { background: var(--soft); }
 /* The buttons stay in view when the window is longer than the screen. */
 dialog .actions { position: sticky; bottom: calc(-1 * var(--pad)); z-index: 1; margin: 0 calc(-1 * var(--pad)) calc(-1 * var(--pad)); padding: 1.5rem var(--pad) var(--pad); background: linear-gradient(transparent, var(--cream) 1.25rem); }
 .dialog-top { display: flex; gap: 1rem; align-items: start; justify-content: space-between; margin-bottom: 1rem; }
@@ -564,13 +566,13 @@ legend { font-weight: 800; }
   #task-dialog[open] { animation-name: slide; }
   @keyframes slide { from { opacity: 0; transform: translateX(4rem); } }
 }
-#task-dialog { margin-top: .75rem; } /* From the top, so that a longer text moves nothing above it. */
+#task-dialog { margin-top: .75rem; scroll-padding-block: min(1rem, 10%) min(2rem, 15%); border-radius: 18px; }
 #task-change { margin-top: .75rem; }
 #task-change:has(> summary[hidden]) { margin-top: 1.25rem; }
 .task-ways { margin-block: .25rem 1.25rem; }
 .is-away { display: none !important; }
 /* The title has space for the longest answer. */
-.task-save { display: grid; grid-template-columns: minmax(0, 1fr) 7.5rem; gap: .6rem 1rem; align-items: center; margin-block: 1rem; padding: .75rem .75rem .75rem 1.2rem; background: #fff; border-radius: 1.75rem; }
+.task-save { display: grid; grid-template-columns: minmax(0, 1fr) 7.5rem; gap: .6rem 1rem; align-items: center; margin-block: 1rem; padding: .75rem .75rem .75rem 1.2rem; background: #fff; border: 1px solid var(--rule); border-radius: 12px; }
 .task-save.is-unsaved { background: var(--sun); }
 #save-words { display: grid; align-items: center; min-height: 2.7rem; }
 /* A long window goes on below its edge, and the last line fades there. */
@@ -579,6 +581,14 @@ dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after {
 :is(.task-ways, #save-more) > * + *:not(:empty) { margin-top: .5rem; }
 .task-hand { display: grid; grid-template-columns: minmax(0, 1fr); gap: .6rem; }
 #task-change, #task-form, .task-hand > * { min-width: 0; }
+#task-form { grid-template-columns: minmax(0, 1fr); }
+#task-others, #task-target { min-width: 0; overflow-wrap: anywhere; }
+.task-rest { align-items: start; }
+.task-rest input { flex: none; margin-top: .1rem; }
+#task-note { max-height: max(6rem, 40dvh); overflow-y: auto; }
+#task-target { color: var(--ink); font-weight: 620; }
+#task-to[aria-invalid="true"] { border-color: var(--bad); }
+#task-to + .form-problem { margin-top: .3rem; }
 #task-saved:empty { display: none; }
 #save-box { flex-wrap: wrap; align-items: start; border-radius: 22px; }
 #save-lines { flex: 1 1 16rem; padding-block: .7rem; white-space: pre-line; }
@@ -929,6 +939,8 @@ dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after {
   #team-left:empty + #team-checked { grid-column: 1; }
   #team-tools button { white-space: normal; }
   .task button { grid-template: "mark number" auto "title title" auto "state state" auto / auto minmax(0, 1fr); }
+  #task-to { padding-inline: .5rem 1.6rem; background-position-x: right .3rem; }
+  #task-note { padding-inline: .5rem; }
   .parts { grid-template-columns: minmax(0, 1fr); }
   .tools button { white-space: normal; overflow-wrap: anywhere; }
   .step { grid-template-columns: var(--control) minmax(0, 1fr); }

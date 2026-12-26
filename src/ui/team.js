@@ -802,6 +802,7 @@ function openTaskDialog(id, wantsChange = false) {
   const back = [from.id, build, plan, ...placesNear($(build)), ...placesNear($(plan))];
   taskVisit = { id, review, back, changed: "", missing: "", edits: 0 };
   $("task-to").replaceChildren();
+  showRecipientProblem(false);
   $("task-saved").textContent = "";
   work = null;
   looked = {};
@@ -819,6 +820,7 @@ function openTaskDialog(id, wantsChange = false) {
   $("task-change").open = wantsChange || refused;
   drawTaskDialog();
   $("task-dialog").showModal();
+  fitFields();
 }
 
 /** The server looks at the files of this computer only while a person has the task open, and never for the board. */
@@ -863,6 +865,29 @@ function showSave(isShown) {
   for (const id of ["task-facts", "task-change"]) $(id).classList.toggle("is-away", isShown);
 }
 
+// Put this error by the field. On a short screen the actions can be a full page below it.
+function showRecipientProblem(invalid) {
+  const to = $("task-to"), problem = $("task-problem");
+  if (invalid) {
+    to.setAttribute("aria-invalid", "true");
+    to.setAttribute("aria-describedby", "task-problem");
+    to.after(problem);
+  } else if (to.hasAttribute("aria-invalid")) {
+    to.removeAttribute("aria-invalid");
+    to.setAttribute("aria-describedby", "task-target");
+    $("task-review").before(problem);
+  }
+}
+
+// The native select can cut off a name. Show the full destination beside the final action.
+function showTaskTarget() {
+  const to = $("task-to"), target = $("task-target");
+  const active = !to.disabled && to.value && !$("task-hand").hidden;
+  target.hidden = !active;
+  const action = $("task-all").checked && !$("task-rest").hidden ? "Give these tasks" : `Give ${taskVisit.id}`;
+  setText("task-target", active ? `${action} to ${to.value}` : "");
+}
+
 /** A board check can change one task without changing the rest of the window. */
 function drawTaskDialog() {
   if (!taskVisit) return;
@@ -895,7 +920,8 @@ function drawTaskDialog() {
     doing: task?.owner === view.me ? "" : "If the work stopped, for example because an AI has no usage left, give it to another person or put it back. The branch does not change.",
     done: "Open it again when its check failed.",
   }[state];
-  setText("task-about", task ? `${task.owner}. ${stateOf(view, task, Date.now()).text}. ${canChange ? why : ""}`.trim() : "");
+  const hint = visit.changed ? "Check the changes below before you decide." : canChange ? why : "";
+  setText("task-about", task ? `${task.owner || "Unassigned"}. ${stateOf(view, task, Date.now()).text}. ${hint}`.trim() : "");
   $("task-change").hidden = !isLive || (!canChange && !visit.changed);
   const folded = state === "doing" && task.owner === view.me && !visit.changed;
   $("task-change-title").hidden = !folded;
@@ -911,6 +937,7 @@ function drawTaskDialog() {
   }
   const blocked = Boolean(visit.changed);
   const canGive = canChange && state !== "done" && others.length > 0;
+  if (blocked || !canGive) showRecipientProblem(false);
   $("task-hand").hidden = $("task-give").hidden = !canGive;
   $("way-give").hidden = !canGive;
   $("task-rest").hidden = !now.rest.length;
@@ -918,6 +945,7 @@ function drawTaskDialog() {
   to.disabled = all.disabled = blocked;
   const isAll = all.checked && now.rest.length > 0;
   setText("task-give", isAll ? "Give them" : "Give it");
+  showTaskTarget();
   $("task-why").hidden = otherPerson || (!$("task-note").value && (!canChange || state === "todo" && !(isAll && now.rest.some(item => item.state === "doing"))));
   $("task-note").readOnly = !canChange;
   $("task-actions").hidden = blocked || !canChange;
@@ -966,8 +994,9 @@ function reviewChanges() {
   $("task-problem").hidden = true;
   $("task-saved").textContent = "";
   drawTaskDialog();
-  const first = [$("task-to"), $("task-note"), $("task-actions").querySelector("button:not([hidden])")].find(field => field?.checkVisibility());
-  first?.focus();
+  // Start at the facts that changed, before the decision at the bottom.
+  $("task-dialog").scrollTop = 0;
+  $("task-title").focus({ preventScroll: true });
 }
 
 async function changeTask(event) {
@@ -978,10 +1007,13 @@ async function changeTask(event) {
   const action = button.value, task = visit.id, { review, edits } = visit;
   const to = $("task-to").value, all = $("task-all").checked, note = $("task-note").value;
   if (action === "hand" && !to) {
-    if (!visit.missing) showRefusal("task-problem", { task }, "Choose who should get this work.");
+    showRecipientProblem(true);
+    if (!visit.missing) showRefusal("task-problem", { task }, "Choose a teammate.");
     $("task-to").focus();
+    $("task-to").parentElement.scrollIntoView({ block: "center", behavior: "instant" });
     return;
   }
+  showRecipientProblem(false);
   const current = () => taskVisit === visit && $("task-dialog").open && !visit.changed && visit.edits === edits
     && (action !== "hand" || (!visit.missing && $("task-to").value === to));
   const body = taskRequest(review, action, { to, all, note });
@@ -1349,19 +1381,21 @@ function connectForms() {
   });
   $("task-form").addEventListener("submit", changeTask);
   $("task-review").addEventListener("click", reviewChanges);
-  $("task-note").addEventListener("keydown", event => {
-    if (event.key === "Enter" && !event.isComposing) event.preventDefault();
-  });
+  $("task-change").addEventListener("toggle", fitFields);
   $("task-form").addEventListener("input", event => {
     if (!taskVisit) return;
     taskVisit.edits++;
+    if (event.target === $("task-to")) {
+      showRecipientProblem(false);
+      showTaskTarget();
+    }
     if (event.target === $("task-to") && !taskVisit.changed && event.target.value) {
       taskVisit.missing = "";
       $("task-problem").hidden = true;
     }
   });
   $("task-all").addEventListener("change", () => {
-    if (!taskVisit?.missing && !taskVisit?.changed) $("task-problem").hidden = true;
+    if (!taskVisit?.missing && !taskVisit?.changed && !$("task-to").hasAttribute("aria-invalid")) $("task-problem").hidden = true;
     drawTaskDialog();
   });
   $("save-show").addEventListener("click", () => {

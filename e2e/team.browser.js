@@ -968,10 +968,12 @@ scenario("a teammate leaving during a handoff does not give the work or the note
   await p.click("#open-T2");
   assert.equal(await p.value("#task-to"), "");
   await p.fill("#task-to", "Dan");
+  assert.equal(await p.text("#task-target"), "Give T2 to Dan");
   await p.fill("#task-note", "Check the sensor first.");
   state.team = join(leave(state.team, "Dan"), { name: "DAN", agent: "Codex" });
   await p.click("#task-give"); // Dan left while the page still listed him.
   await see(p, "#task-problem", /Dan is no longer available/);
+  assert.equal(await p.visible("#task-target"), false);
   assert.equal(await p.value("#task-to"), "");
   assert.equal(await p.value("#task-note"), "Check the sensor first.");
   await p.click("#task-give");
@@ -986,6 +988,8 @@ scenario("a teammate leaving during a handoff does not give the work or the note
   assert.equal(await p.visible("#task-give"), false);
   assert.equal(await p.value("#task-to"), "");
   await p.click("#task-review");
+  assert.equal(await p.evaluate("document.activeElement.id"), "task-title");
+  assert.equal(await p.evaluate('document.querySelector("#task-dialog").scrollTop'), 0);
   assert.equal(await p.value("#task-note"), "Check the sensor first.");
   await p.click("#task-give");
   assert.equal(state.posts.length, 2);
@@ -1013,6 +1017,7 @@ scenario("the work changed during a question, so the old answer cannot stop it",
   assert.equal(state.team.tasks[2].state, "doing");
   await p.click("#task-review");
   assert.equal(await p.value("#task-to"), "Ana");
+  assert.equal(await p.text("#task-target"), "Give T3 to Ana");
 
   state.team = removeTask(release(state.team, "T3"), "T3");
   await p.evaluate('document.querySelector("#team-check").click()');
