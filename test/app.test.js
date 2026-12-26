@@ -6,6 +6,7 @@ import { execFile, execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer, get, request } from "node:http";
+import { createServer as createSilent } from "node:net";
 import { tmpdir } from "node:os";
 import { basename, delimiter, dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -365,12 +366,20 @@ describe("the real launcher of this system", { concurrency: 1 }, () => {
   });
 
   test("a page that is still open in a terminal does not hide behind the new app", async (t) => {
+    // A different program can take a call and never answer. Each question to it waits 2 seconds, and the command does not ask again and again.
+    const silent = createSilent(() => {});
+    t.after(() => silent.close());
+    assert.ok(await listen(silent, first + 5));
     const page = spawn(process.execPath, [cli, "open"], { cwd: project, env }), end = once(page, "close");
     t.after(() => page.kill());
     let text = "";
     for await (const part of page.stdout) if (/Open Runthrough at \S+\n/.test(text += part)) break;
     const hint = /\nA page of this project is still open in a terminal[^\n]+Ctrl\+C\. Then open the app\.\n$/;
+    const start = performance.now();
     assert.match((await run(cli, [basename(project)], top)).stdout, hint);
+    const seconds = (performance.now() - start) / 1000;
+    assert.ok(seconds < 25, `${seconds} seconds`);
+    silent.close(); // The rest needs no wait.
     page.kill();
     await end;
     assert.doesNotMatch((await run(cli, [basename(project)], top)).stdout, hint);
