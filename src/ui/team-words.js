@@ -34,7 +34,7 @@ export function dueWords({ dueAt = 0 } = {}, now) {
 }
 
 /** Git stores the time of a commit. A person can push it to GitHub much later. */
-export const pushWords = (at, now) => (at === undefined ? "" : at ? `, last commit on GitHub ${ago(at, now)}` : ", no new commit on GitHub");
+export const pushWords = (at, now) => (at === undefined ? "" : at ? `, last task commit on GitHub ${ago(at, now)}` : ", no new task commit on GitHub");
 
 /** What a person gives to their AI. The tool in the AI divides the plan, and the page does not. */
 export const planWords = (plan) => [
@@ -52,10 +52,10 @@ const withOwners = (team, ids, self) => list(ids.map((id) => {
 /** The state of a task in words. `kind` is for the look. */
 export function stateOf({ team, merged, newer = [], inside = [], waits = {}, pushed = {} }, task, now) {
   if (task.state === "done") {
-    if (newer.includes(task.id)) return { kind: "pending", text: "Merged, but newer work is not" };
-    if (merged?.includes(task.id)) return { kind: "done", text: "Done and merged" };
     if (!task.commit) return { kind: "done", text: "Done, no code" };
     if (!merged) return { kind: "pending", text: "Done, merge status unknown" };
+    if (newer.includes(task.id)) return { kind: "pending", text: "Merged, but newer work is not" };
+    if (merged.includes(task.id)) return { kind: "done", text: "Done and merged" };
     if (inside.includes(task.id)) return { kind: "pending", text: "Done, included in another branch" };
     return { kind: "pending", text: "Done, waiting for merge" };
   }
@@ -72,6 +72,9 @@ export function stateOf({ team, merged, newer = [], inside = [], waits = {}, pus
 }
 
 export const progress = ({ tasks }) => `${tasks.filter((task) => task.state === "done").length} of ${count(tasks.length, "task")} done`;
+
+/** Only offer a merge after GitHub answered. An empty answer and no answer mean different things. */
+export const mergeOrder = ({ team, merged, inside }) => merged ? openToMerge(team, merged, inside) : [];
 
 /** The one sentence at the top: what this person does now, or what they wait for. `act` is what the button does. */
 export function nextThing(view, now) {
@@ -90,14 +93,15 @@ export function nextThing(view, now) {
     return { ...demo, title: "Everything is in the main branch", hint: `Save your work first. Replace origin if your remote has another name. Run “${updateLine(view.main || "main")}”. Stop on any error. Try the whole project. Then one person writes the demo.` };
   }
   if (team.tasks.every((item) => item.state === "done")) {
-    const { newer = [], inside = [] } = view, branches = openToMerge(team, view.merged, inside);
+    if (!view.merged) return { title: "Can’t confirm merge status", hint: "All tasks are done. Check the main branch on GitHub before you merge any work.", act: "check", button: "Check again" };
+    const { newer = [], inside = [] } = view, branches = mergeOrder(view);
     const more = [
       ...(inside.length ? [` The work of ${list(inside)} is in ${branches.length === 1 ? "this branch" : "these branches"} already.`] : []),
       ...(newer.length ? [` ${list(newer)} ${newer.length === 1 ? "was" : "were"} merged, but newer work came to the branch after that. Merge it again. If nobody needs it, ask your AI for the team status: it says how to go on.`] : []),
     ].join("");
     return { title: `Merge ${count(branches.length, "branch", "branches")}`, hint: `All tasks are done. One person merges the branches in the order on Build.${more} Then practise the demo.`, ...(repositoryName(view.repository) && branches[0]?.branch && { act: "merge", button: `Open ${branches[0].id} on GitHub` }) };
   }
-  const open = openToMerge(team, view.merged, view.inside), names = list(open.map((item) => item.id));
+  const open = mergeOrder(view), names = list(open.map((item) => item.id));
   const take = (item) => `Nobody works on “${item.title}” now. ${item.owner} can open it here and give it to you.`;
   const [help] = helpTasks(team, me, view.merged, now);
   const more = help ? ` ${take(help)}` : "";

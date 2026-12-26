@@ -993,6 +993,7 @@ test("the board distinguishes merged, included and unchecked work from a task wi
   assert.equal(line({}).text, "Done, merge status unknown");
   const paper = finish(busy, "Ana", "T1", {}, NOW);
   assert.equal(taskState({ team: paper }, paper.tasks[0], NOW).text, "Done, no code");
+  assert.equal(taskState({ team: paper, merged: ["T1"] }, paper.tasks[0], NOW).text, "Done, no code");
   const next = nextThing({ team: paper, me: "Ana", merged: [] }, NOW);
   assert.equal(next.title, "All tasks are done");
   assert.equal(next.act, "demo");
@@ -1002,10 +1003,10 @@ test("the board distinguishes merged, included and unchecked work from a task wi
 test("the latest task commit shows on the board, and a quiet task gives other words to the person who waits", () => {
   const MINUTE = 60_000, team = start(working(), "Ana", "T1", NOW), one = findTask(team, "T1"), at = (minutes) => NOW + minutes * MINUTE;
   const words = (pushed, minutes) => taskState({ team, pushed }, one, at(minutes)).text;
-  assert.equal(words({ T1: at(14) }, 20), "Working for 20 min, last commit on GitHub 6 min ago");
-  assert.equal(words({ T1: 0 }, 20), "Working for 20 min, no new commit on GitHub");
+  assert.equal(words({ T1: at(14) }, 20), "Working for 20 min, last task commit on GitHub 6 min ago");
+  assert.equal(words({ T1: 0 }, 20), "Working for 20 min, no new task commit on GitHub");
   assert.equal(words({}, 20), "Working for 20 min"); // Nobody knows it.
-  assert.equal(words({ T1: at(74) }, 80), "Working for 1 h 20 min, planned 30 min, last commit on GitHub 6 min ago");
+  assert.equal(words({ T1: at(74) }, 80), "Working for 1 h 20 min, planned 30 min, last task commit on GitHub 6 min ago");
   assert.deepEqual([quietFor(one, { T1: 0 }, at(44)), quietFor(one, { T1: 0 }, at(45)), quietFor(one, { T1: at(30) }, at(74)), quietFor(one, {}, at(90)), quietFor(findTask(team, "T2"), { T2: 0 }, at(90))], [0, 45, 0, 0, 0]);
   const next = (pushed, minutes) => nextThing({ team, me: "Ben", waits: { T2: ["T1"] }, pushed }, at(minutes));
   assert.match(next({ T1: at(10) }, 60).hint, /^“Server” must be done first\. No new task commit on GitHub for 50 min\. Ask Ana if the AI stopped\./);
@@ -1119,12 +1120,14 @@ test("finished work shows as ready to merge before the last task is done", () =>
   assert.match(see("Ana", { inside: ["T1"] }).hint, /^T2 has finished work/);
   assert.equal(see("Ana", { merged: ["T1", "T2"] }).title, "Your tasks are done");
   assert.equal(see("Ana", { repository: "" }).act, undefined);
+  assert.equal(see("Ana", { merged: undefined }).title, "Your tasks are done");
   assert.equal(see("Dan").title, "Next: Work"); // A person with a task goes on with it.
   // A person who waits has time for it too.
   const waiting = finish(start(working(), "Ana", "T1", NOW), "Ana", "T1", { commit: "c1" }, NOW);
   const later = plan([task({ owner: "Ana" }), task({ owner: "Ben", files: ["b/"] }), task({ owner: "Ana", files: ["c/"], needs: ["T2"] })]);
   const held = finish(start(later, "Ana", "T1", NOW), "Ana", "T1", { commit: "c1" }, NOW);
   assert.match(see("Ana", { waits: { T3: ["T2"] } }, held).hint, /Until then, you can merge T1 in the order on Build\./);
+  assert.doesNotMatch(see("Ana", { merged: undefined, waits: { T3: ["T2"] } }, held).hint, /merge/);
   assert.equal(see("Ben", {}, waiting).title, "Next: Page");
 });
 

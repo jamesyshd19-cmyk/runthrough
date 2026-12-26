@@ -483,6 +483,38 @@ ${plan}
   assert.equal(await p.visible("#team-demo"), false);
 }, empty.serve);
 
+const unchecked = teamServer({ team: exampleTeam(Date.now()), me: "Ana" });
+scenario("Build clears merge advice when the main branch can no longer be checked", async open => {
+  const { state } = unchecked;
+  state.team.tasks = state.team.tasks.map(item => ({ ...item, state: "done", finishedAt: 1, branch: "", commit: "" }));
+  state.merged = undefined; // Omit the field, unlike a successful check that found no merges.
+  const p = controls(await open());
+  await p.go(p.url);
+  await p.wait("#team-build");
+  assert.equal(await p.text("#team-verdict"), "All tasks are done");
+  assert.equal(await p.text("#team-act"), "Go to the demo");
+  assert.equal(await p.visible("#team-merge"), false);
+  assert.match(await task(p, "T1"), /Done, no code/);
+
+  Object.assign(state.team.tasks[0], { branch: "t1-soil", commit: "a".repeat(40) });
+  state.merged = [];
+  await p.click("#team-check");
+  await see(p, "#team-verdict", /^Merge 1 branch$/);
+  assert.equal(await p.text("#team-act"), "Open T1 on GitHub");
+  assert.equal(await p.visible("#merge-T1"), true);
+  assert.match(await task(p, "T1"), /Done, waiting for merge/);
+
+  state.merged = undefined;
+  await p.click("#team-check");
+  await see(p, "#open-T1", /merge status unknown/);
+  assert.match(await task(p, "T2"), /Done, no code/);
+  assert.equal(await p.visible("#team-merge"), false);
+  assert.equal(await p.evaluate('document.querySelectorAll("#merge-list a").length'), 0);
+  assert.equal(await p.text("#team-verdict"), "Can’t confirm merge status");
+  assert.doesNotMatch(await p.text("#team-hint"), /one person merges|git fetch/i);
+  assert.equal(await p.text("#team-act"), "Check again");
+}, unchecked.serve);
+
 const busy = teamServer({ team: exampleTeam(Date.now()), me: "Chloe", merged: ["T1"] });
 scenario("the board has your row first, and only a person can hand over or put back a task", async open => {
   const p = controls(await open());

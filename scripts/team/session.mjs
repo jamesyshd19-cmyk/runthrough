@@ -42,9 +42,10 @@ export function openSession(folder = process.cwd()) {
     if (hasFiles) return false;
     const remote = await findRemote(git);
     const isKnown = await git(["rev-parse", "--verify", "--quiet", `refs/remotes/${remote}/HEAD^{commit}`], { ok: true });
-    const head = isKnown || await git(["ls-remote", remote, "HEAD"]).catch(() => null);
-    hasFiles = Boolean(head);
-    return head === ""; // No answer is not the same as no files.
+    // A missing default does not mean the repository has no branches.
+    const branches = isKnown || await git(["ls-remote", remote, "refs/heads/*"]).catch(() => null);
+    hasFiles = Boolean(branches);
+    return branches === ""; // No answer is not the same as no files.
   }
 
   /**
@@ -94,6 +95,8 @@ export function openSession(folder = process.cwd()) {
     // Without finished work or work that goes on, no branch says anything, and this is no reason to ask GitHub.
     if (!all.length && !team?.tasks.some((task) => task.state === "doing" && task.branch)) return { merged: [], newer: [], inside: [], pushed: {} };
     const { commits, seen } = await lookFor(all, options), isIn = (task) => commits.includes(task.commit);
+    // No main branch to compare with. An empty list would say we know none of the finished work is merged.
+    if (!seen.tip) return { merged: all.length ? undefined : [], newer: [], inside: [], pushed: {} };
     const newer = await branches.newer(all.filter(isIn), seen), merged = all.filter((task) => isIn(task) && !newer.includes(task));
     const inside = await branches.inside(all.filter((task) => !merged.includes(task)), seen);
     const doing = team.tasks.filter((task) => task.state === "doing"), times = await branches.lastPush(doing, seen, all.map((task) => task.commit));

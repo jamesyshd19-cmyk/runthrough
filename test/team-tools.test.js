@@ -276,6 +276,14 @@ test("the assistant hears where work is: not committed, in other tasks, on one c
   assert.match(done, /1 of 3 tasks done\. All your tasks are done\. Finished work is not in the main branch yet\. Tell the user: merge it on GitHub now, in this order, and then try the project: t1-sensor \(T1, Ana\)\./);
   assert.match(done, /These files are not committed, so they are only on this computer: “notes\.txt”\. Tell the user\./);
 
+  // The last known main branch is no proof that a merge is still needed.
+  const main = git("true.git", "rev-parse", "refs/heads/main").trim();
+  git("true.git", "update-ref", "-d", "refs/heads/main");
+  const unknown = (await ana.call("team_status")).text;
+  git("true.git", "update-ref", "refs/heads/main", main);
+  assert.match(unknown, /T1 “Sensor”: done, on branch t1-sensor\. GitHub did not say if it is merged/);
+  assert.doesNotMatch(unknown, /merge it on GitHub|not merged yet|merge this branch again/);
+
   // Ben repairs a file of Ana in a task that needs hers. That file is in a task.
   const third = (await ben.call("start_task", { task: "T3" })).text;
   assert.match(third, /From T1 \(Ana\):\n> Ready\n> Checked: It runs\n/);
@@ -592,7 +600,20 @@ test("a person who joins a finished project hears the real name of the main bran
   const division = /division: "(\w+)"/.exec((await ana.call("plan_work", one)).text)[1];
   await ana.call("plan_work", { ...one, division });
   await ana.call("start_task");
-  await ana.call("finish_task", { task: "T1", note: "Nothing to build", checked: "It runs", withoutCode: true });
+  const finished = await ana.call("finish_task", { task: "T1", note: "Nothing to build", checked: "It runs", withoutCode: true });
+  assert.match(finished.text, /All tasks are done\. There is no task code to merge\./);
+  assert.doesNotMatch(finished.text, /has all the code|merge these branches|git fetch/);
+
+  await ana.call("change_task", { change: "add", new_task: { ...plan.tasks[1], files: ["page.js"] } });
+  await ana.call("start_task");
+  git("trunk", "switch", "-q", "-c", "t2-meal-page");
+  writeFileSync(join(root, "trunk", "page.js"), "meals\n");
+  git("trunk", "add", "page.js");
+  git("trunk", "commit", "-qm", "Page");
+  git("trunk", "push", "-q", "origin", "HEAD");
+  assert.match((await ana.call("team_status")).text, /last task commit on GitHub just now/);
+  assert.match((await ana.call("finish_task", { task: "T2", note: "Page", checked: "It runs" })).text, /merge these branches/);
+  git("trunk", "push", "-q", "origin", "HEAD:trunk");
   assert.match((await ben.call("join_team", { name: "Ben", agent: "Codex" })).text, /switch --no-overwrite-ignore trunk && git merge --ff-only --no-overwrite-ignore origin\/trunk/);
 });
 
@@ -619,11 +640,20 @@ test("the assistant offers work to a person who waits or is finished, and moves 
   const waits = (await ben.call("start_task")).text;
   assert.match(waits, /You wait\. T2 waits for T1 \(Ana\)\. Nobody works on T5 “Video” \(Cem\) now\. Offer the user to help with it, and do not take it yourself\. After the owner agrees, call change_task with give\./);
   assert.doesNotMatch((await ana.call("team_status")).text, /longer than planned|planned 30 min/);
+  // Older teams can lack the start time and the time of a decision.
+  const session = openSession(join(root, "night ana"));
+  await ana.call("send_message", { text: "Use cents", decision: true });
+  await session.update((team) => ({ ...team, tasks: team.tasks.map((task) => ({ ...task, startedAt: 0 })), messages: team.messages.map((message) => ({ ...message, at: 0 })) }), "Test");
+  const undated = (await ben.call("team_status")).text;
+  assert.match(undated, /T1 “Server”: in progress on t1-server/);
+  assert.match(undated, /Teammate Ana to everyone, a decision of the team:\n> Use cents/);
+  assert.doesNotMatch(undated, /started |ago|longer than planned|no new task commit on GitHub for/);
+  assert.match((await ana.call("start_task")).text, /Ana:\n> Use cents/);
   // T1 was planned for 30 minutes and began long ago.
-  await openSession(join(root, "night ana")).update((team) => ({ ...team, tasks: team.tasks.map((task) => (task.id === "T1" ? { ...task, startedAt: Date.now() - 150 * 60_000 } : task)) }), "Test");
+  await session.update((team) => ({ ...team, tasks: team.tasks.map((task) => (task.id === "T1" ? { ...task, startedAt: Date.now() - 150 * 60_000 } : task)) }), "Test");
   const late = (await ana.call("team_status")).text;
   assert.match(late, /You work on T1 “Server”\. It takes longer than planned \(30 min\)\. Push what works\. If you did not ask the user yet, ask: go on, ask a teammate for help, or move a part in other files to a new task\./);
-  assert.match(late, /started 2 h 30 min ago, planned 30 min, no new commit on GitHub\. Files/);
+  assert.match(late, /started 2 h 30 min ago, planned 30 min, no new task commit on GitHub\. Files/);
   assert.doesNotMatch(late, /due in/);
   // The assistant can set the deadline of the team, change it and take it away.
   assert.match((await ana.call("team_status")).text, /\n\nNo deadline is saved yet\. If the user just told you when the project is due, [^\n]* If not, say nothing about it\.\n/);
@@ -635,7 +665,7 @@ test("the assistant offers work to a person who waits or is finished, and moves 
   assert.match(await deadline("2020-01-01T10:00"), /in the past/);
   assert.match((await ana.call("change_task", { change: "deadline" })).text, /^Say the deadline in due/);
   assert.equal(await deadline(""), "The project has no deadline now.");
-  assert.match((await ben.call("team_status")).text, /You wait\. T2 waits for T1 \(Ana\)\. T1 \(Ana\) has no new work on GitHub for 2 h 3\d min\. The user can ask Ana if the AI stopped\./);
+  assert.match((await ben.call("team_status")).text, /You wait\. T2 waits for T1 \(Ana\)\. T1 \(Ana\) has no new task commit on GitHub for 2 h 3\d min\. The user can ask Ana if the AI stopped\./);
   await cem.call("start_task");
   assert.match((await cem.call("finish_task", { task: "T5", note: "ok", checked: "It runs", withoutCode: true })).text, /All your tasks are done\.$/m); // T3 and T4 move only together, so they are no offer.
 

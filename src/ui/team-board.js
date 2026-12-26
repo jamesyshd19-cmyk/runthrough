@@ -1,11 +1,10 @@
 // Draws the team: one lane for each person with their tasks, the plan to read, the order to merge, and the messages.
 // Every word here comes from other people and their AIs, so `make` always sets it as text.
 import { repositoryName } from "../invite.js";
-import { openToMerge } from "../team.js";
 import { $, keepFocus, make } from "./dom.js";
 import { marble } from "./marble.js";
 import { paint, teamColours } from "./people.js";
-import { ago, count, duration, stateOf, unread } from "./team-words.js";
+import { ago, count, duration, mergeOrder, stateOf, unread } from "./team-words.js";
 
 const FEW_MESSAGES = 5;
 
@@ -97,7 +96,7 @@ export function drawBoard(view, onOpen) {
       tasks.length ? make("ul", { className: "tasks" }, tasks.map((task) => drawTask(view, task, onOpen))) : make("p", { className: "tasks no-tasks", text: `No task yet.${view.me && view.me !== person.name && team.tasks.some(({ state }) => state === "todo") ? ` To give ${person.name} one, open a task that nobody started.` : ""}` }),
     ]), person.name, colours.get(person.name));
   })), ["team-build", "team-verdict"]);
-  // One place for each task. It gets its marble when the work is in the main branch.
+  // A task with code gets a marble when merged. A task without code gets one when done.
   const isIn = (task) => merged.includes(task.id) || (task.state === "done" && !task.commit);
   $("team-tube").replaceChildren(...[...team.tasks].sort((a, b) => isIn(b) - isIn(a)).map((task) => {
     if (!isIn(task)) return make("i");
@@ -110,8 +109,8 @@ export function drawBoard(view, onOpen) {
 
 /** As soon as finished work is not in the main branch: which branch comes first. The page of GitHub does the merge. */
 export function drawMerge(view) {
-  const { team, merged = [], inside = [], repository } = view, { colours } = everyone(view);
-  const open = openToMerge(team, merged, inside);
+  const { repository } = view, { colours } = everyone(view);
+  const open = mergeOrder(view);
   if (!open.length) return keepFocus(() => $("merge-list").replaceChildren(), ["team-build", "team-verdict"]);
   const place = repositoryName(repository);
   keepFocus(() => $("merge-list").replaceChildren(...open.map((task) => make("li", {}, [

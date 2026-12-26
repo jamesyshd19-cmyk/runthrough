@@ -331,7 +331,8 @@ export function openBranches(git) {
     const own = name && plain(name, "main branch"); // An empty repository has no name yet. The first push decides it, so nobody keeps a guess.
     if (turn > mainTurn) [main, mainTurn] = [own, turn]; // A slow old look must not bring an old name back.
     const there = new Map(answer.split("\n").map((row) => row.split("\trefs/heads/")).filter((row) => row.length === 2).map(([commit, branch]) => [branch, commit]));
-    return { remote, main: `${remote}/${own ?? "main"}`, there, turn };
+    // A remote may still have a branch named "main" after losing a different default branch.
+    return { remote, main: `${remote}/${own ?? "main"}`, tip: there.get(own) ?? "", there, turn };
   }
 
   /** One look for all steps of an action. It can start before somebody waits for it, so its error stays quiet until then. */
@@ -422,8 +423,9 @@ export function openBranches(git) {
 
   /** Refuses early if this task cannot start: there is nothing to start from, or its work would go straight into the main branch. */
   async function check(task, found = refresh()) {
-    const { remote, main: base, there } = await found;
-    if (!await has(base)) throw new TeamError(`The repository on GitHub is empty. One person pushes a first commit to ${base.slice(remote.length + 1)}, then everyone starts from it.`);
+    const { remote, main: base, tip, there } = await found;
+    if (!there.size) throw new TeamError("The repository on GitHub is empty. One person pushes a first commit to the default branch, then everyone starts from it.");
+    if (!tip || !await has(base)) throw new TeamError("Runthrough cannot confirm the default branch on GitHub. Ask the owner to check the default branch, then try again.");
     if (task && `${remote}/${task.branch}` === base) throw new TeamError(isMainWords(task));
     return { remote, base, there };
   }
@@ -923,11 +925,11 @@ export function openBranches(git) {
   }
 
   async function lookAt(tasks, key, found) {
-    const { remote, main: base, there, turn } = await (found ?? refresh());
+    const { remote, tip, there, turn } = await (found ?? refresh());
     const commits = new Set(), before = git.troubles;
-    // All commits come from the same answer of GitHub: the names on this computer can be a moment newer. They count only for a branch that somebody deleted.
+    // A deleted task branch can still tell us what was merged. Only GitHub can tell us where the main branch is now.
     const known = await knownBranches(remote);
-    const tips = new Map([...known, ...there]), tip = tips.get(base.slice(remote.length + 1)) ?? "", here = [...known.values()];
+    const tips = new Map([...known, ...there]), here = [...known.values()];
     for (const commit of [tip, ...tasks.map(({ branch }) => tips.get(branch))]) {
       if (!commit || here.includes(commit) || await has(commit)) continue;
       await getBranches(remote);
