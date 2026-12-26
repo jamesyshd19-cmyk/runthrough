@@ -90,10 +90,11 @@ page("the marbles are there again after the graphics card was lost, also when th
 
 page("“It broke” shows the backup in its place, and goes back", async (open) => {
   const p = await visit(open);
-  const line = () => p.text("#line"), high = () => p.evaluate("document.documentElement.scrollHeight");
+  const line = () => p.text("#line");
+  const size = () => p.evaluate('[document.documentElement.scrollHeight, document.getElementById("broke").offsetWidth]');
   for (const width of [320, 390, 1440]) {
     await p.send("Emulation.setDeviceMetricsOverride", { width, height: 800, deviceScaleFactor: 1, mobile: false });
-    const before = await high();
+    const before = await size();
     assert.equal(await line(), "“This is our plant. It is dry.”");
     assert.equal(await p.text("#speaker"), "Chloe");
     await p.evaluate('document.getElementById("broke").focus()');
@@ -101,7 +102,7 @@ page("“It broke” shows the backup in its place, and goes back", async (open)
     await until(async () => await line() === "Plan B: Ben plays the video.", "The backup does not show");
     assert.equal(await p.text("#speaker"), "Ben");
     assert.equal(await p.evaluate('document.querySelector("#speaker use").getAttribute("href")'), "#m-blue");
-    assert.equal(await high(), before, `The page jumps at ${width}`);
+    assert.deepEqual(await size(), before, `The page or the button moves at ${width}`);
     assert.equal(await p.evaluate("document.activeElement.textContent"), "It works again");
     await p.key("Enter");
     await until(async () => await line() !== "Plan B: Ben plays the video.", "The first words do not come back");
@@ -147,6 +148,10 @@ page("a phone can pause the track at the top and read the whole example with lar
   await p.send("Emulation.setFocusEmulationEnabled", { enabled: true });
   await isRunning(p);
   await p.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+  await p.click(".messages summary");
+  await p.click("#broke");
+  assert.ok(await p.visible(".chat"));
+  assert.equal(await p.text("#speaker"), "Ben");
   for (const size of [16, 32]) {
     await p.send("Page.setFontSizes", { fontSizes: { standard: size } });
     for (const width of [320, 390]) {
@@ -154,7 +159,7 @@ page("a phone can pause the track at the top and read the whole example with lar
       const check = await p.evaluate(`(() => {
         const pause = document.querySelector("#stop").getBoundingClientRect();
         const logo = document.querySelector(".wordmark").getBoundingClientRect();
-        const clipped = [...document.querySelectorAll(".in button, .button, .plan, .crew li, .chat li, .words")].filter(n =>
+        const clipped = [...document.querySelectorAll(".in button, .button, .plan, .crew li, .changes li, .conflict, .chat li, .review, .stage, .words")].filter(n =>
           n.checkVisibility() && (n.scrollWidth > n.clientWidth + 1 || n.getBoundingClientRect().right > innerWidth + 1));
         return [document.documentElement.scrollWidth, getComputedStyle(document.documentElement).fontSize,
           pause.bottom <= innerHeight && pause.left > logo.right, clipped.map(n => n.textContent.slice(0, 24))];
@@ -548,6 +553,26 @@ page("without 3D the drawn track takes the place of the run, and the page keeps 
   assert.equal((await p.evaluate('document.querySelectorAll("#split li").length')), 4);
   await p.click("#more"); // The buttons of the plan do not need 3D.
   assert.equal((await p.evaluate('document.querySelectorAll("#split li").length')), 5);
+});
+
+page("opening the team messages keeps the focused control in place above the drawn track", async (open) => {
+  const p = await visitWithout3D(open, () => { HTMLCanvasElement.prototype.getContext = () => null; }, "reduce");
+  await p.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 800, deviceScaleFactor: 1, mobile: false });
+  await p.send("Page.setFontSizes", { fontSizes: { standard: 32, fixed: 26 } });
+  await p.evaluate("document.fonts.ready.then(() => true)");
+  await p.evaluate('document.querySelector(".messages summary").focus()');
+  const position = () => p.evaluate(`new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => {
+    const control = document.querySelector(".messages summary");
+    done([control === document.activeElement, Math.round(control.getBoundingClientRect().top)]);
+  })))`);
+  const [focused, top] = await position();
+  assert.ok(focused && top >= 0 && top < 800);
+  for (const expanded of [true, false]) {
+    await p.key("Enter");
+    assert.equal(await p.visible(".chat"), expanded);
+    const [keptFocus, after] = await position();
+    assert.ok(keptFocus && Math.abs(after - top) <= 1, `The messages control moved from ${top} to ${after}`);
+  }
 });
 
 page("without 3D the keyboard works, also with less motion, and the page does not take the focus", async (open) => {
