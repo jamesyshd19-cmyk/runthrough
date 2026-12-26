@@ -572,6 +572,10 @@ scenario("the advice after a run looks at the whole time too", async open => {
   assert.equal(await advice(40, [30, 42, 43, 43, 43]), "The demo is 0:21 over the limit. Shorten the demo.");
   assert.equal(await advice(35, [36, 36, 36, 36, 36]), "Every step is close to its planned time."); // Exactly the limit.
   assert.equal(await advice(36, [35, 36, 35, 36, 38], [36, 35, 36, 35, 38]), "Every step is close to its planned time."); // Both runs too, although the rounded averages of the steps are 182 seconds.
+  // The full runs average 142.5 seconds, rounded to 143. The rounded step averages add up to 145.
+  assert.equal(await advice(30, [25, 30, 30, 30, 30], [24, 29, 29, 29, 29]),
+    "No step takes too long. You finish 0:07 earlier than planned.");
+  assert.match(await p.text("#compare-text"), /\(2:25 and 2:20\)/);
   assert.equal(await advice(36, [38, 38, 38, 38, 38], [36, 36, 36, 36, 36]), "The average is 0:05 over the limit. The last full run that worked took 3:00, within the limit.");
   assert.equal(await advice(35, [50, 35, 35, 35, 35]), "The demo is 0:10 over the limit. Step 1 took 0:15 longer than planned. Try shortening step 1 first.");
   assert.equal(await advice(35, [47, 30, 30, 30, 30]), "Step 1 took 0:12 longer than planned. The demo fits the limit.");

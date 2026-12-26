@@ -67,8 +67,10 @@ function drawCompare() {
   const times = stepTimes(app.plan);
   const late = times.map(({ planned, actual }) => (actual ?? planned) - planned);
   const most = Math.max(...late);
-  const early = -late.reduce((sum, seconds) => sum + seconds, 0);
-  const over = Math.round(compared.reduce((sum, run) => sum + run.seconds, 0) / compared.length) - app.plan.limitSeconds; // Not from the steps, because each of them is rounded.
+  // Round the average once. Adding rounded step times can give a different total.
+  const averageSeconds = Math.round(compared.reduce((sum, run) => sum + run.seconds, 0) / runs);
+  const early = totalSeconds(app.plan) - averageSeconds;
+  const over = averageSeconds - app.plan.limitSeconds;
   const last = compared.at(-1).seconds;
   const lastFits = last <= app.plan.limitSeconds;
   const lastRun = `The last full run that worked took ${formatTime(last)}`;

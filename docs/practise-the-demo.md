@@ -20,7 +20,7 @@ Open **Demo** at the top of the page. It has four parts: **Steps**, **Practice**
 | Backup practised | You used the backup in a run of this version that took at least 10 seconds |
 | Two good runs in a row | Both runs worked, were within the limit, took at least half of the planned time and skipped no step |
 
-If you change the demo, the two practice checks start again. A run of the old version proves nothing about the new one.
+The two practice checks start again if you change the goal, time limit or backup plan. They also start again if you add, remove or reorder steps, or change a step’s title, owner or time. Editing only your speaker notes keeps both checks.
 
 Did you only correct a word in the goal or in the title of a step? Then the top has the button **Only fixed the wording? Keep your earlier runs**. It shows the old and the new words and asks if the demo still works the same way. If you say yes, your runs count for the new words too. **Undo** takes that back. The button does not show if a person, a time, the backup, or the number or order of the steps changed too, or if an older version of Runthrough saved the run.
 
