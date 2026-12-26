@@ -11,7 +11,7 @@ async function page(t, folder) {
   const { server, url } = await serve(0, folder);
   t.after(() => server.close());
   const address = url + "api/team", project = projectKey(folder);
-  const get = async () => (await fetch(address + "?now")).json();
+  const get = async id => (await fetch(address + "?now", id ? { headers: { "X-Runthrough-Check": id } } : {})).json();
   const post = async (body, id = randomUUID(), more = {}) => (await fetch(address, {
     method: "POST", body: JSON.stringify(body),
     headers: { "Content-Type": "application/json", "X-Runthrough": "1", "X-Runthrough-Project": project, "X-Runthrough-Action": id, ...more },
@@ -80,6 +80,9 @@ test("a server that does not know the first send never assumes that it failed", 
   const id = randomUUID(), body = { do: "say", text: "Once" };
   const sender = { "X-Runthrough-Server": serverId };
   assert.equal((await first.post(body, id, sender)).ok, true);
+  assert.equal((await first.get(id)).confirmed, id);
+  assert.equal((await first.get(randomUUID())).confirmed, undefined);
+  assert.equal((await second.get(id)).confirmed, undefined);
   // A browser can repeat a request itself. The new server has no record of the old click.
   assert.equal((await second.post(body, id, sender)).code, "UNKNOWN_ACTION");
   // The page can also reload on the new server before a person presses Send again.

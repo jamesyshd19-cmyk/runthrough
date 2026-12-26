@@ -33,6 +33,8 @@ let savedSinceCheck = false; // A change reached Git, but a fresh board did not 
 let isChecking = false;
 let asksAgain = false; // A person asked while a check was on its way. Its answer can be too old for them.
 const sending = new Set(); // Forms that wait for an answer. A check then could show the team without their changes.
+const unanswered = new Map(); // The last uncertain action of each form. A check never sends it again.
+const UNSURE = "This change may already be saved. Check the board before you send it again.";
 let turn = 0;         // An answer to an old question must not replace a newer one.
 let timer = null;
 let drawn = "";       // What the board shows now, so that it is built again only after a change.
@@ -62,6 +64,8 @@ async function request(body, path = "/api/team", action = {}) {
     Object.assign(headers, { "Content-Type": "application/json", "X-Runthrough": "1", "X-Runthrough-Action": action.id });
     if (view?.serverId) headers["X-Runthrough-Server"] = view.serverId;
     if (action.retry) headers["X-Runthrough-Retry"] = "1";
+  } else if (action.id) {
+    headers["X-Runthrough-Check"] = action.id;
   }
   const response = await fetch(path, {
     signal: AbortSignal.timeout(WAIT_MS),
@@ -70,7 +74,9 @@ async function request(body, path = "/api/team", action = {}) {
     ...(body && { method: "POST", body: JSON.stringify(body) }),
   }).catch(() => null);
   const answer = await response?.json().catch(() => null);
-  if (!answer || typeof answer !== "object") return { ok: false, problem: NO_ANSWER };
+  if (typeof answer?.ok !== "boolean") return body
+    ? { ok: false, problem: UNSURE, code: "NO_REPLY" }
+    : { ok: false, problem: NO_ANSWER };
   return answer.ok ? answer : { ok: false, problem: String(answer.problem || NO_ANSWER), code: answer.code };
 }
 
@@ -84,9 +90,17 @@ async function check(now = false) {
   if (now) looked = {}; // The person comes back from the terminal, or presses the button.
   const mine = ++turn;
   drawChecked();
-  const answer = await request(undefined, now ? "/api/team?now" : undefined);
+  const message = unanswered.get($("say-form"));
+  const answer = await request(undefined, now ? "/api/team?now" : undefined, message);
   isChecking = false;
-  if (mine === turn) use(answer);
+  if (mine === turn) {
+    use(answer);
+    if (answer.ok && message && answer.confirmed === message.id && message.me === answer.me) {
+      remember($("say-form"), null);
+      $("say-problem").hidden = true;
+      sent(message.body);
+    }
+  }
   plan();
 }
 
@@ -98,8 +112,11 @@ function plan() {
 }
 
 function use(answer) {
-  if (answer.ok) view = { ...answer, checkedAt: Date.now() }; // This clock, because "12 s ago" uses it too.
-  if (answer.ok) savedSinceCheck = false;
+  if (answer.ok) {
+    const { confirmed, ...board } = answer; // A receipt belongs to one check. It must not rebuild an unchanged board.
+    view = { ...board, checkedAt: Date.now() }; // This clock, because "12 s ago" uses it too.
+    savedSinceCheck = false;
+  }
   problem = answer.ok ? "" : answer.problem;
   if (answer.ok && away) tellAway();
   if (isAsked && !asksAgain) {
@@ -161,9 +178,37 @@ function tellNews(title, news) {
   if (isNew) $("team-news").textContent = `${news ? `${count(news, "new message", "new messages")}. ` : ""}${title}.`;
 }
 
+/** A message draft survives a reload in this tab. Keep the number of its send with it until there is an answer. */
+function remember(form, action) {
+  if (action) unanswered.set(form, action);
+  else unanswered.delete(form);
+  if (form === $("say-form")) {
+    const keep = action && sameDraft(action.body);
+    writeText(tabStorage, draftKey("say-action"), keep ? JSON.stringify(action) : "");
+  }
+}
+
+function recoverMessage() {
+  let saved;
+  try { saved = JSON.parse(readText(tabStorage, draftKey("say-action"))); } catch { /* The draft is separate. */ }
+  if (!saved || !/^[a-f0-9-]{36}$/.test(saved.id) || saved.body?.do !== "say" || !sameDraft(saved.body, draftTo)) return;
+  unanswered.set($("say-form"), saved);
+  $("say-problem").textContent = UNSURE;
+  $("say-problem").hidden = false;
+}
+
 /** Sends one action for a form, and shows a problem next to it. `ok` is true when it worked. */
 async function send(form, problemId, body) {
   if (sending.has(form)) return { ok: false };
+  const previous = unanswered.get(form);
+  const again = previous && JSON.stringify(previous.body) === JSON.stringify(body);
+  const retry = again && !previous.ask && previous.server && previous.server === view.serverId && previous.me === view.me;
+  if (again && !retry) {
+    const yes = await ask({ title: "Send this change again?", text: "Runthrough lost the answer. If this change is already on the board, sending it again can make a second copy.", yes: "Send again", no: "Go back" });
+    if (!yes || unanswered.get(form) !== previous || sending.has(form)) return { ok: false };
+  }
+  const action = { id: retry ? previous.id : crypto.randomUUID(), server: view.serverId, me: view.me, body, retry: Boolean(retry) };
+  remember(form, action); // Also if the person reloads while a save is still on its way.
   const buttons = form.querySelectorAll("button"), place = document.activeElement;
   buttons.forEach((button) => { button.disabled = true; });
   $(problemId).hidden = true;
@@ -172,8 +217,13 @@ async function send(form, problemId, body) {
   if (sending.size) asksAgain = true; // Neither answer alone has to include the other form's change.
   sending.add(form);
   drawChecked();
-  const answer = await request(body, "/api/team", { id: crypto.randomUUID() });
+  const answer = await request(body, "/api/team", action);
   sending.delete(form);
+  if (["NO_REPLY", "MAYBE_SAVED", "UNKNOWN_ACTION"].includes(answer.code)) {
+    action.ask = answer.code !== "NO_REPLY";
+    remember(form, action);
+    asksAgain = true;
+  } else remember(form, null);
   drawChecked();
   buttons.forEach((button) => { button.disabled = false; });
   if (document.activeElement === document.body && form.contains(place)) place.focus({ preventScroll: true }); // A button that is off loses the keyboard.
@@ -389,6 +439,20 @@ const saveDraft = (id) => { if (isLive) writeText(tabStorage, draftKey(id), $(id
 function forgetDraft(id) {
   writeText(tabStorage, draftKey(id), "");
   if (id === "plan-text") writeText(tabStorage, draftKey("copied"), "");
+}
+
+const sameDraft = (body, to = $("say-to").value) => $("say-text").value === body.text && to === (body.decision ? DECISION : body.to);
+
+/** The person may already be writing a different message when the answer arrives. */
+function sent(body) {
+  if (sameDraft(body)) {
+    $("say-text").value = "";
+    if (body.decision) $("say-to").value = ""; // The next message is mostly not a decision.
+  }
+  fitFields();
+  ["say-text", "say-to"].forEach(saveDraft);
+  if (!$("say-text").value && $("say-to").value === body.to) writeText(tabStorage, draftKey("say-to"), "");
+  $("say-status").textContent = body.decision ? "Sent. Each AI sees this decision when it starts a task." : body.task ? `Sent, about ${body.task}.` : "Sent.";
 }
 
 /** Keeps the choice of the user, if it is still there. */
@@ -911,16 +975,8 @@ function connectForms() {
     const text = $("say-text").value;
     $("say-status").textContent = "";
     const to = $("say-to").value, about = taskIn(text, view.team.tasks), isDecision = to === DECISION;
-    if (!(await send($("say-form"), "say-problem", { do: "say", text, task: about, ...(isDecision ? { decision: true } : { to }) })).ok) return;
-    // The user may have written more in the meantime. Then these words and their receiver stay as they are on the screen.
-    if ($("say-text").value === text && $("say-to").value === to) {
-      $("say-text").value = "";
-      if (isDecision) $("say-to").value = ""; // The next message is mostly not one.
-    }
-    fitFields(); // An empty field is small again, also in an older browser.
-    ["say-text", "say-to"].forEach(saveDraft);
-    if (!$("say-text").value && $("say-to").value === to) writeText(tabStorage, draftKey("say-to"), "");
-    $("say-status").textContent = isDecision ? "Sent. Each AI sees this decision when it starts a task." : about ? `Sent, about ${about}.` : "Sent.";
+    const body = { do: "say", text, task: about, ...(isDecision ? { decision: true } : { to }) };
+    if ((await send($("say-form"), "say-problem", body)).ok) sent(body);
   });
   $("due-form").addEventListener("submit", (event) => {
     event.preventDefault();
@@ -941,7 +997,11 @@ function connectForms() {
     forgetDraft("plan-text");
     saveDraft("plan-text");
   });
-  for (const event of ["input", "change"]) $("say-form").addEventListener(event, () => ["say-text", "say-to"].forEach(saveDraft));
+  for (const event of ["input", "change"]) $("say-form").addEventListener(event, () => {
+    ["say-text", "say-to"].forEach(saveDraft);
+    const action = unanswered.get($("say-form"));
+    if (action) remember($("say-form"), action);
+  });
   $("task-form").addEventListener("submit", changeTask);
   $("task-all").addEventListener("change", () => {
     $("task-problem").hidden = true; // It was about the other choice.
@@ -1003,6 +1063,7 @@ export function connectTeam() {
   } else {
     for (const id of ["plan-text", "say-text"]) $(id).value ||= readText(tabStorage, draftKey(id)) ?? "";
     draftTo = readText(tabStorage, draftKey("say-to")) ?? "";
+    recoverMessage();
     $("team-again").open = Boolean($("plan-text").value); // A draft that nobody sees is a lost one.
   }
   draw();
@@ -1015,6 +1076,12 @@ export function connectTeam() {
   }, 1000);
   if (!isLive) return;
   document.addEventListener("visibilitychange", comeAndGo);
+  const reconnect = () => { asksAgain = true; plan(); };
+  window.addEventListener("online", reconnect);
+  window.addEventListener("focus", () => {
+    if (!isChecking && (problem || savedSinceCheck || unanswered.size)) reconnect();
+  });
+  window.addEventListener("pageshow", event => { if (event.persisted) reconnect(); });
   $("team-bell").addEventListener("click", askToNotify);
-  check();
+  check(unanswered.size > 0);
 }

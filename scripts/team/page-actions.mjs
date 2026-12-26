@@ -10,6 +10,12 @@ const unknown = () => new TeamError("Runthrough cannot confirm this change. Chec
 export function pageActions({ limit = 128, now = Date.now } = {}) {
   const serverId = randomUUID(), recent = new Map();
 
+  /** Only a successful change can clear a draft. Identical words in the history do not prove who sent them. */
+  function confirmed(id) {
+    const receipt = recent.get(id);
+    return Boolean(receipt && !receipt.pending && !receipt.error && receipt.until > now());
+  }
+
   /** The first call gives the team after the change. A repeat gives no team, so the caller reads the latest one. */
   async function run({ id, server, retry }, body, save) {
     if ((server && server !== serverId) || (retry && !id)) throw unknown();
@@ -44,5 +50,5 @@ export function pageActions({ limit = 128, now = Date.now } = {}) {
       receipt.until = now() + KEEP_MS;
     }
   }
-  return { run, serverId };
+  return { run, serverId, confirmed };
 }

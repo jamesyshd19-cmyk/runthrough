@@ -227,7 +227,7 @@ export function openProject(git) {
         const now = await newest({ signal, isNew: true }).catch((problem) => {
           signal?.throwIfAborted();
           // GitHub does not answer now, so nobody knows if it has the change. A second try could save the same task or message two times.
-          throw typeof problem.git === "string" && !NOT_SENT.test(error.git ?? "") ? new TeamError(MAYBE_SAVED) : problem;
+          throw typeof problem.git === "string" && !NOT_SENT.test(error.git ?? "") ? new TeamError(MAYBE_SAVED, "MAYBE_SAVED") : problem;
         });
         if (now.commit && (now.commit === mine || await git(["merge-base", "--is-ancestor", mine, now.commit], { ok: true }))) return now.team;
         if (now.commit === commit) throw error; // Nobody was faster, so the push itself failed.

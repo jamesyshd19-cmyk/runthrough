@@ -40,8 +40,9 @@ function teamServer({ team = null, me = "", merged = [], pushed, empty = false, 
         if (request.method === "GET") {
           state.gets++;
           state.isNow = request.url.endsWith("?now");
+          state.checkId = request.headers["x-runthrough-check"];
           await state.holdLook;
-          return send("application/json", JSON.stringify(answer()));
+          return send("application/json", JSON.stringify({ ...answer(), confirmed: state.confirmed, serverId: state.serverId }));
         }
         let text = "";
         for await (const part of request) text += part;
@@ -636,6 +637,87 @@ scenario("each click has its own number and one form cannot send twice at the sa
   for (const id of sending.state.ids) assert.match(id, /^[a-f0-9-]{36}$/);
   assert.notEqual(sending.state.ids[0], sending.state.ids[1]);
 }, sending.serve);
+
+const lost = teamServer({ team: exampleTeam(Date.now()), me: "Ana" });
+scenario("a lost answer triggers only a read, and only a matching receipt clears an unchanged draft", async open => {
+  const p = controls(await open());
+  await p.go(p.url);
+  await p.wait("#say-text");
+  await p.fill("#say-to", "Ben");
+  await p.fill("#say-text", "Please test the sensor.");
+  lost.state.afterSave = () => null; // Git accepted the words. No usable answer came back.
+  await p.click(/^Send$/);
+  await see(p, "#say-problem", /may already|might already/i);
+  await see(p, "#messages", /Please test the sensor/);
+  assert.equal(lost.state.isNow, true);
+  const [id] = lost.state.ids;
+  assert.equal(lost.state.checkId, id);
+  // Even identical words on the board are not proof.
+  assert.equal(await p.value("#say-text"), "Please test the sensor.");
+  await p.send("Page.reload");
+  await until(() => lost.state.gets >= 3, "No check after reload");
+  await p.wait("#say-text");
+  await see(p, "#say-problem", /may already|might already/i);
+  assert.equal(await p.value("#say-to"), "Ben");
+  assert.equal(lost.state.checkId, id);
+  lost.state.confirmed = "another action";
+  await p.click("#team-check");
+  await see(p, "#team-checked", /ago/);
+  assert.equal(await p.value("#say-text"), "Please test the sensor.");
+  lost.state.confirmed = id;
+  await p.click("#team-check");
+  await see(p, "#say-status", /^Sent/);
+  assert.equal(await p.value("#say-text"), "");
+  assert.equal(await p.visible("#say-problem"), false);
+  assert.equal(lost.state.posts.length, 1);
+}, lost.serve);
+
+const unknown = teamServer({ team: exampleTeam(Date.now()), me: "Ana" });
+scenario("after a restart an uncertain message needs a decision before it goes out again", async open => {
+  const p = controls(await open());
+  unknown.state.serverId = "first";
+  await p.go(p.url);
+  await p.wait("#say-text");
+  await p.fill("#say-text", "Are we ready?");
+  unknown.state.afterSave = () => { unknown.state.serverId = "second"; return null; };
+  await p.click(/^Send$/);
+  await see(p, "#say-problem", /may already|might already/i);
+  await see(p, "#messages", /Are we ready/);
+  await p.click(/^Send$/);
+  await p.wait("#ask-dialog");
+  assert.equal(await p.evaluate("document.activeElement.id"), "ask-safe");
+  await p.click("#ask-safe");
+  assert.equal(unknown.state.posts.length, 1);
+  assert.equal(await p.value("#say-text"), "Are we ready?");
+  unknown.state.afterSave = null;
+  await p.click(/^Send$/);
+  await p.click("#ask-other");
+  await see(p, "#say-status", /^Sent/);
+  assert.equal(unknown.state.posts.length, 2);
+  assert.notEqual(unknown.state.ids[0], unknown.state.ids[1]);
+}, unknown.serve);
+
+const back = teamServer({ team: exampleTeam(Date.now()), me: "Ana" });
+scenario("reconnecting and returning to a stale board check the team without waiting for the timer", async open => {
+  const p = controls(await open());
+  await p.go(p.url);
+  await p.wait("#say-text");
+  await p.fill("#say-text", "Keep my place.");
+  await p.evaluate('document.querySelector("#say-text").setSelectionRange(3, 6)');
+  for (const event of ["online", "focus"]) {
+    back.state.problem = "No connection.";
+    await p.click("#team-check");
+    await see(p, "#team-problem", /No connection/);
+    const before = back.state.gets;
+    back.state.problem = "";
+    await p.evaluate(`window.dispatchEvent(new Event("${event}"))`);
+    await until(() => back.state.gets > before && back.state.isNow, `No fresh board after ${event}`, 3500);
+    await until(async () => !await p.visible("#team-problem"), "The old problem stayed");
+    assert.equal(await p.value("#say-text"), "Keep my place.");
+    assert.deepEqual(await p.evaluate('(() => { const field = document.querySelector("#say-text"); return [field.selectionStart, field.selectionEnd]; })()'), [3, 6]);
+  }
+  assert.equal(back.state.posts.length, 0);
+}, back.serve);
 
 const slow = teamServer();
 scenario("a check during a slow save does not hide the answer of the save", async open => {
