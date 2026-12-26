@@ -773,6 +773,26 @@ test("a person hears that their task is gone, and the team hears who took somebo
   assert.deepEqual((await b.read()).messages.length, all.length);
 });
 
+test("a handoff of all open tasks stops if another copy adds one before the save", async () => {
+  const { a, clone } = await repo();
+  const b = await clone("Ben");
+  await a.act("join", { name: "Ana" });
+  await b.act("join", { name: "Ben" });
+  await a.plan({ tasks: [task("Ana", "a"), task("Ana", "b")] });
+  const before = await b.read(), seen = before.tasks.map(item => seenTask(before, item));
+  const choice = { task: ["T1", "T2"], seen, reviewedBy: "Ben", to: "Ben", allOpen: true };
+  await a.act("add", { task: task("Ana", "c") });
+  const head = () => a.git("ls-remote", "origin", ref), old = await head();
+  await refused(b.act("hand", choice), /open tasks for Ana changed/);
+  await refused(a.act("hand", choice), /name on this board changed/);
+  assert.equal(await head(), old);
+  const now = await b.read();
+  assert.deepEqual(now.tasks.map(item => item.owner), ["Ana", "Ana", "Ana"]);
+  const reviewed = now.tasks.map(item => seenTask(now, item));
+  await b.act("hand", { ...choice, task: reviewed.map(item => item.id), seen: reviewed });
+  assert.deepEqual((await a.read()).tasks.map(item => item.owner), ["Ben", "Ben", "Ben"]);
+});
+
 test("the tasks of a person who leaves move in one step, with one message for each person", async () => {
   const { a, clone } = await repo();
   const [b, c] = [await clone("Ben"), await clone("Cleo")];

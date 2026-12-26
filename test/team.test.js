@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import {
   absentOf,
-  checkBranch, NAME_TAKEN, TEAM_LIMITS, TeamError, addTask, before, branchOf, checkName, checkSeen, crossings, decisions, divide, emptyTeam, findPerson, findTask, finish, hand, helpTasks, inbox, isLate,
+  checkBranch, NAME_TAKEN, TEAM_LIMITS, TeamError, addTask, before, branchOf, checkName, checkSeen, checkTaskChoice, crossings, decisions, divide, emptyTeam, findPerson, findTask, finish, hand, helpTasks, inbox, isLate,
   join, leave, markSeen, minutesOf, nextTask, openToMerge, packagesOfOthers, placesMeet, quietFor, readPlace, readTeam, release, removeTask, reopen, say, seenTask, setDue, setPlan,
   isAllMerged, nobodyStarted, shortestTime, spareTasks, start, strayFiles, under, waitsFor, weakPoints, worthWaiting,
 } from "../src/team.js";
@@ -1164,6 +1164,34 @@ test("a decision about a task does not count for a new task with the same number
   checkSeen(first, seen);
   checkSeen(next); // An AI sends nothing to compare.
   refused(() => checkSeen(next, seen), /^T1 changed in the meantime, so nothing is saved/);
+});
+
+test("a group handoff checks the whole list and the name that reviewed it", () => {
+  const team = plan([task({ owner: "Ana" }), task({ owner: "Ana", files: ["second/"] })]);
+  const seen = team.tasks.map(item => seenTask(team, item));
+  const choice = freeze({ task: ["T2", "T1"], reviewedBy: "Ben", seen, allOpen: true });
+  const check = (board, fields = {}) => checkTaskChoice(board, "Ben", { ...choice, ...fields });
+  check(team);
+  check(say(team, { from: "Ana", text: "A new message" }, NOW));
+  check(addTask(team, task({ owner: "Cleo", files: ["other/"] })));
+  const more = addTask(team, task({ owner: "Ana", files: ["new/"] }));
+  refused(() => check(more), /open tasks for Ana changed/);
+  refused(() => check(leave(team, "Ben")), /name on this board changed/);
+  refused(() => checkTaskChoice(team, "Cleo", choice), /name on this board changed/);
+  for (const part of [[], [seen[0]], [seen[0], seen[0]], undefined]) {
+    refused(() => check(team, { seen: part }), /do not match your selection/);
+  }
+  check(more, { allOpen: false }); // A specific choice and an older client are still valid.
+  checkTaskChoice(more, "Ben", { task: "T1" });
+});
+
+test("a new finish of the same task needs a fresh review before reopening", () => {
+  const initial = plan([task({ owner: "Ana" })]);
+  const team = finish(start(initial, "Ana", "T1", NOW), "Ana", "T1", { commit: "c1" }, NOW + 2);
+  const { finishedAt, commit, ...legacy } = seenTask(team, team.tasks[0]);
+  const again = { ...team, tasks: [{ ...team.tasks[0], commit: "c2", finishedAt: finishedAt + 1 }] };
+  refused(() => checkSeen(again, [{ ...legacy, finishedAt, commit }]), /T1 changed/);
+  checkSeen(team, [legacy]); // Earlier pages did not include the finish.
 });
 
 test("a package file of another person: a warning before the start, and the way out at the end", () => {

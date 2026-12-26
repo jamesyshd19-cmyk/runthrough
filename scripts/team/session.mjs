@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { basename } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
 import {
-  TeamError, addTask, checkBranch, checkName, checkSeen, findPerson, findTask, finish, hand, isAllMerged, isFileOf, join, leave, list, nextTask, isPackageFile, numbersOf, packagesOfOthers, release, removeTask, reopen, say, setDue, setPlan, start, startersOf, strayFiles, under, waitsFor,
+  TeamError, addTask, checkBranch, checkName, checkTaskChoice, findPerson, findTask, finish, hand, isAllMerged, isFileOf, join, leave, list, nextTask, isPackageFile, numbersOf, packagesOfOthers, release, removeTask, reopen, say, setDue, setPlan, start, startersOf, strayFiles, under, waitsFor,
 } from "../../src/team.js";
 import { folderWord, linesTo } from "./connect.mjs";
 import { findRemote, openBranches, openProject, openRepository, repositoryOf } from "./git.mjs";
@@ -170,10 +170,11 @@ export function openSession(folder = process.cwd()) {
         return tell(next, from, [owner], id, `You have a new task, ${id}: ${title}.`, at);
       }, "Add a task");
     },
-    async remove({ task, seen }) {
+    async remove(choice) {
+      const { task } = choice;
       const from = await me(), at = Date.now();
       return project.update((old) => {
-        checkSeen(theTeam(old), seen);
+        checkTaskChoice(theTeam(old), from, choice);
         const { id, title, owner } = findTask(theTeam(old), task);
         return tell(removeTask(old, id), from, [owner], "", `I removed your task ${id}: ${title}.`, at); // No number with it, because the task is gone.
       }, "Remove a task");
@@ -182,10 +183,11 @@ export function openSession(folder = process.cwd()) {
      * `task` is one number, or a list of tasks that move in one step. `stopped` is true only when a person says that the work on a
      * started task stopped, for example because an AI has no usage left. In a list, `stopped` has the numbers of these tasks.
      */
-    async hand({ task, to, note = "", stopped = false, seen }) {
+    async hand(choice) {
+      const { task, to, note = "", stopped = false } = choice;
       const merged = await mergedNow(), from = await me(), at = Date.now();
       return project.update((old) => {
-        checkSeen(theTeam(old), seen);
+        checkTaskChoice(theTeam(old), from, choice);
         const tasks = [...new Set([task].flat().map((id) => findTask(theTeam(old), id)))], ids = tasks.map(({ id }) => id);
         const halted = tasks.filter(({ id }) => stopped === true || [stopped].flat().includes(id));
         const next = hand(halted.reduce((team, { id }) => release(team, id, note), old), ids, to, merged, note), now = findPerson(next, to).name;
@@ -204,18 +206,20 @@ export function openSession(folder = process.cwd()) {
         return gone === from ? next : say(next, { from, text: `I took ${gone} out of the team.` }, at); // For everyone, because a person who is out gets no message.
       }, "Take a person out");
     },
-    async release({ task, note = "", seen }) {
+    async release(choice) {
+      const { task, note = "" } = choice;
       const from = await me(), at = Date.now();
       return project.update((old) => {
-        checkSeen(theTeam(old), seen);
+        checkTaskChoice(theTeam(old), from, choice);
         const { id, owner } = findTask(theTeam(old), task);
         return tell(release(old, id, note), from, [owner], id, `${id} is not in progress any more.${note && ` ${note}`}\n${SAVE_IT(id)}`, at);
       }, "Put a task back");
     },
-    async reopen({ task, note = "", seen }) {
+    async reopen(choice) {
+      const { task, note = "" } = choice;
       const merged = await mergedNow(), from = await me(), at = Date.now();
       return project.update((old) => {
-        checkSeen(theTeam(old), seen);
+        checkTaskChoice(theTeam(old), from, choice);
         const { id, owner } = findTask(theTeam(old), task);
         return tell(reopen(old, id, note, merged), from, [owner], id, `${id} is open again. ${note}`, at);
       }, "Open a task again");

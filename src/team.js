@@ -458,7 +458,10 @@ export function release(team, id, note = "") {
 }
 
 /** What a decision about a task depends on. The branch and the note show work that began and stopped in the meantime. */
-export const seenTask = (team, { id, owner, state, startedAt, branch, note }) => ({ id, owner, state, startedAt, branch, note, planned: team.planned });
+export const seenTask = (team, { id, owner, state, startedAt, branch, note, finishedAt, commit }) => ({
+  id, owner, state, startedAt, branch, note, planned: team.planned,
+  ...(state === "done" && { finishedAt, commit }), // A task can be reopened and finished again while a person reads it.
+});
 
 /**
  * A person decides with the board that they see. `seen` has the tasks as they were on it (`seenTask`). If one is different now,
@@ -468,7 +471,28 @@ export function checkSeen(team, seen = []) {
   for (const old of seen) {
     const task = team.tasks.find((item) => item.id === old.id);
     const now = task ? seenTask(team, task) : {};
-    if (Object.keys(seenTask(team, {})).some((key) => old[key] !== now[key])) refuse(`${old.id} changed in the meantime, so nothing is saved. Look at the board, and decide again.`);
+    const fields = Object.keys(seenTask(team, {}));
+    for (const key of ["finishedAt", "commit"]) if (key in old) fields.push(key); // Older pages send neither.
+    if (!task || fields.some((key) => old[key] !== now[key])) refuse(`${old.id} changed in the meantime, so nothing is saved. Look at the board, and decide again.`, "TASK_CHANGED");
+  }
+}
+
+/** A page reviews one task or all open tasks of one owner. Check the same choice on every Git attempt. */
+export function checkTaskChoice(team, from, { task, seen, reviewedBy, allOpen }) {
+  if (reviewedBy === undefined) return checkSeen(team, seen); // The AI and earlier pages have no reviewer field.
+  if (reviewedBy !== from || !team.people.some(({ name }) => name === from)) {
+    refuse("Your name on this board changed. Check the team before you try again.", "TASK_CHANGED");
+  }
+  const ids = new Set([task].flat());
+  if (!Array.isArray(seen) || !seen.length || seen.length !== ids.size || !seen.every((old) => isObject(old) && ids.delete(old.id))) {
+    refuse("The tasks do not match your selection. Check the board again.", "TASK_CHANGED");
+  }
+  checkSeen(team, seen);
+  if (!allOpen) return;
+  const owner = seen[0].owner;
+  const open = team.tasks.filter((item) => item.owner === owner && item.state !== "done");
+  if (open.length !== seen.length || seen.some((item) => item.owner !== owner || item.state === "done")) {
+    refuse(`The open tasks for ${owner} changed. Check the list before you give them to someone else.`, "TASK_CHANGED");
   }
 }
 
