@@ -2,11 +2,21 @@
 // A slow browser can finish two writes in either order.
 let latest;
 
-// The app has a persistent warning outside all its dialogs. A late write can replace
-// a manual copy too, long after the original button and its instructions disappear.
-function warnOutsideDialog(show) {
+// A modal makes the rest of the page inert. Keep the warning where the person can
+// read and dismiss it without moving their focus or changing what they selected.
+export function placeCopyWarning() {
   const warning = document.getElementById("copy-warning");
-  if (warning) warning.hidden = !show;
+  if (!warning || warning.hidden) return;
+  const parent = document.activeElement?.closest("dialog[open]") ?? document.querySelector("dialog[open]") ??
+    document.getElementById("message").parentElement;
+  if (parent !== warning.parentElement) parent.prepend(warning);
+}
+
+function showWarning(show) {
+  const warning = document.getElementById("copy-warning");
+  if (!warning) return; // The public invitation has inline instructions and no dialogs.
+  warning.hidden = !show;
+  if (show) placeCopyWarning();
 }
 
 /** A failed copy must not replace text the person selected while waiting. */
@@ -36,22 +46,22 @@ export async function copyText(text, status, done, { current, blocked, replaced,
   if (request !== latest) {
     if (copied && latest.text !== text) {
       latest.warn?.();
-      warnOutsideDialog(true);
+      showWarning(true);
     }
     return;
   }
   if (!current()) {
     changed?.(copied);
-    if (copied) warnOutsideDialog(true);
+    if (copied) showWarning(true);
     return;
   }
   // A closed step gets no new confirmation or selection. An existing paste instruction
   // still needs a warning if a late write makes it wrong before the step reopens.
   if (visible && !visible()) {
-    if (copied) warnOutsideDialog(true);
+    if (copied) showWarning(true);
     return;
   }
-  if (copied) warnOutsideDialog(false);
+  if (copied) showWarning(false);
   // Sharing closes its dialog on success. Its warning must outlive the brief confirmation.
   if (copied && notice) {
     notice.show(done);

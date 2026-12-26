@@ -172,6 +172,42 @@ scenario("a late AI prompt cannot confirm removed notes or replace a newer answe
   assert.equal(await p.evaluate("document.activeElement.id"), "ai-answer");
 });
 
+scenario("a late AI prompt warns inside the active dialog, even below the preview", async open => {
+  const p = assistant(await open(delayedCopy));
+  await p.send("Emulation.setDeviceMetricsOverride", { width: 320, height: 568, deviceScaleFactor: 1, mobile: false });
+  await p.click(/example/i);
+  if (await p.visible("#shared-open")) await p.click("#shared-open");
+  await p.click("#ask-ai");
+  await p.click("#ai-notes");
+  await p.click("#ai-copy");
+  await p.click("#ai-notes");
+  await p.click("#ai-see summary");
+  await p.evaluate(`{
+    const prompt = document.getElementById("ai-prompt");
+    prompt.scrollIntoView();
+    prompt.select();
+    window.copied = prompt.value;
+  }`);
+  assert.doesNotMatch(await p.evaluate("window.copied"), /Hold up the dead plant/);
+  await p.evaluate("window.writes[0](true)");
+  assert.match(await p.evaluate("window.copied"), /Hold up the dead plant/);
+  const inFront = () => p.evaluate(`(() => {
+    const warning = document.getElementById("copy-warning");
+    const rect = warning.getBoundingClientRect();
+    return rect.width > 0 && warning.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+  })()`);
+  assert.equal(await inFront(), true);
+  assert.equal(await p.evaluate("document.activeElement.id"), "ai-prompt");
+  await p.key("Escape");
+  await until(async () => !await p.isOpen("ai-dialog"), "The assistant stayed open");
+  assert.equal(await inFront(), true);
+  await p.click(/^Share or save$/i);
+  await until(inFront, "The open share dialog covered the warning");
+  await p.click("#close-copy-warning");
+  assert.equal(await p.visible("#copy-warning"), false);
+  assert.equal(await p.isOpen("share-dialog"), true);
+});
+
 scenario("a late AI prompt with notes warns after the assistant closes", async open => {
   const p = assistant(await open(delayedCopy));
   await p.click(/example/i);

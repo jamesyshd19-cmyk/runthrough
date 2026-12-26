@@ -153,7 +153,7 @@ scenario("a late share link cannot silently replace a manual copy after the wind
   assert.ok(fromLink(new URL(await p.evaluate("window.copied")).hash).steps.some(step => step.notes));
   assert.equal(await p.visible("#copy-warning"), true);
   await p.click(/^Share or save$/i);
-  assert.match(await p.text("#share-status"), /clipboard may have changed/);
+  assert.match(await p.text("#share-dialog #copy-warning"), /clipboard may have changed/);
   await p.click("#copy-link");
   await p.evaluate("window.writes[2](true)");
   assert.equal(await p.visible("#copy-warning"), false);

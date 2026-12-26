@@ -1,6 +1,6 @@
 // Copying, saving a file, and links that contain a whole plan.
 import { createPlan, fingerprint, formatTime, isUntouched, totalSeconds } from "../plan.js";
-import { copyText } from "../clipboard.js";
+import { copyText, placeCopyWarning } from "../clipboard.js";
 import { PUBLIC_APP, forTeam, fromLink, toFile, toLink, toText } from "../share.js";
 import { $, download, make } from "./dom.js";
 import { examplePlan } from "../starters.js";
@@ -20,7 +20,7 @@ function clearCopy() {
   shareVisit++;
   $("copy-fallback").hidden = true;
   $("copy-text").value = "";
-  $("share-status").textContent = $("copy-warning").hidden ? "" : $("copy-warning-text").textContent;
+  $("share-status").textContent = "";
 }
 
 function copy(text, message) {
@@ -35,10 +35,7 @@ function copy(text, message) {
     notice: {
       show(words) { dialog.close(); say(words); },
       clear: clearNotice,
-      warn() {
-        clearNotice();
-        if (dialog.open) $("share-status").textContent = $("copy-warning-text").textContent;
-      },
+      warn: clearNotice,
     },
     blocked() {
       $("copy-fallback").hidden = false;
@@ -181,9 +178,13 @@ export function connectSharing() {
     $("share-dialog").showModal();
   });
   $("link-all").addEventListener("change", clearCopy);
+  window.addEventListener("focusin", placeCopyWarning);
+  window.addEventListener("close", placeCopyWarning, true);
   $("close-copy-warning").addEventListener("click", () => {
+    const dialog = $("copy-warning").closest("dialog[open]");
     $("copy-warning").hidden = true;
-    if ($("share").checkVisibility()) $("share").focus({ preventScroll: true });
+    if (dialog) dialog.focus({ preventScroll: true });
+    else if ($("share").checkVisibility()) $("share").focus({ preventScroll: true });
   });
   onDraw({ results: () => { if ($("share-dialog").open) clearCopy(); } });
   $("copy").addEventListener("click", () => copy(toText(app.plan), "Copied. Paste it into your team chat."));
