@@ -5,8 +5,8 @@ import { setTimeout as delay } from "node:timers/promises";
 import { scenario, until } from "./browser.js";
 import { controls } from "./controls.js";
 
-async function pair(open) {
-  const a = controls(await open());
+async function pair(open, init) {
+  const a = controls(await open(init));
   await a.click(/example/i);
   const { path, plan } = await a.download();
   const b = controls(await open());
@@ -626,6 +626,93 @@ scenario("a duplicate tab needs consent to save different notes for the same pau
   assert.notEqual(second.id, runId);
 });
 
+async function saveGraphSeparately(tabs, runId, restoreReads) {
+  const { a, b, plan } = tabs;
+  const { runs } = await stored(b, plan.id);
+  assert.deepEqual(runs.map(run => [run.id, run.note]), [[runId, "Graph B"]]);
+  await a.click(/^Save this run$/);
+  await until(async () => await a.visible(/^Back to notes$/) || !await a.visible("#stage"), "Save did not respond");
+  assert.equal(await a.visible(/^Back to notes$/), true);
+  assert.equal(await a.visible(/^Save as another run$/), true);
+  if (restoreReads) await restoreReads(); // The conflict check itself must have attempted the read.
+  assert.deepEqual((await stored(b, plan.id)).runs, runs);
+  assert.equal(JSON.parse((await pausedRunEntry(a))[1]).note, "Graph A");
+  await a.click(/^Save as another run$/);
+  await checkRuns(tabs, ["Graph B", "Graph A"]);
+  const [first, second] = (await stored(b, plan.id)).runs;
+  assert.deepEqual(first, runs[0]);
+  assert.ok(second.id);
+  assert.notEqual(second.id, runId);
+}
+
+scenario("a failed save keeps the notes when a duplicate tab saves the paused run", async open => {
+  const tabs = await pausedPair(open);
+  const { a, b, plan, runId } = tabs;
+  await a.finish();
+  await a.fill("#note", "Graph A");
+  await failNextPlanSave(a);
+  await a.click(/^Save this run$/);
+  await until(async () => await a.visible("#note") || !await a.visible("#stage"), "Save did not respond");
+  assert.equal(await a.value("#note"), "Graph A");
+  assert.match(await a.text("#finish-dialog"), /cannot save|could not save|not saved|try again/i);
+  assert.equal(JSON.parse((await pausedRunEntry(a))[1]).note, "Graph A");
+  assert.deepEqual((await stored(b, plan.id)).runs, []);
+
+  await a.evaluate(`addEventListener("storage", event => {
+    if (event.key === ${JSON.stringify("runthrough:plan:" + plan.id)} && event.newValue?.includes("Graph B")) window.sawGraph = true;
+  })`);
+  await b.save("Graph B");
+  await a.send("Page.bringToFront");
+  await until(() => a.evaluate("window.sawGraph"), "The duplicate tab's save did not reach the notes form");
+  assert.equal(await a.value("#note"), "Graph A");
+  await saveGraphSeparately(tabs, runId);
+  await a.fill("#name", "Edited after retry");
+  await a.go();
+  assert.equal(await a.value("#name"), "Edited after retry");
+  await checkRuns(tabs, ["Graph B", "Graph A"]);
+});
+
+scenario("a failed save can stay in this tab for export while the duplicate saves its own result", async open => {
+  const tabs = await pausedPair(open);
+  const { a, b, plan, runId } = tabs;
+  await a.finish();
+  await a.fill("#note", "Check the scale");
+  await failNextPlanSave(a);
+  await a.click(/^Save this run$/);
+  await a.wait(/^Keep in this tab$/);
+  assert.equal(await a.evaluate("document.activeElement.id"), "note");
+  await a.click(/^Keep in this tab$/);
+  await until(async () => !await a.visible("#stage"), "The local result stayed in the form");
+  assert.match(await a.text("#message-text"), /cannot save your plan/);
+  assert.equal(await a.evaluate('!dispatchEvent(new Event("beforeunload", { cancelable: true }))'), true);
+  const exported = (await a.download()).plan;
+  assert.deepEqual(exported.runs.map(run => run.note), ["Check the scale"]);
+  assert.notEqual(exported.runs[0].id, runId);
+  assert.deepEqual((await stored(b, plan.id)).runs, []);
+  await b.save("Graph B");
+  await checkRuns(tabs, ["Graph B", "Check the scale"]);
+});
+
+scenario("the live original asks before saving when it missed the duplicate and one read fails", async open => {
+  const tabs = await pair(open, () => {
+    addEventListener("storage", event => event.stopImmediatePropagation(), true);
+  });
+  const { a, b } = tabs;
+  await a.start();
+  await a.click(/^Pause$/);
+  const { runId } = await duplicatePausedRun(a, b);
+  await b.send("Page.bringToFront");
+  await b.click(/^Continue the run$/);
+  await b.click(/^Continue$/);
+  await b.save("Graph B");
+
+  await a.send("Page.bringToFront");
+  await a.click(/^Continue$/);
+  await a.finish();
+  await a.fill("#note", "Graph A");
+  await saveGraphSeparately(tabs, runId, await blockReads(a, "plan", true));
+});
+
 scenario("simultaneous saves of a duplicated rehearsal keep one result and ask about the other", async open => {
   const tabs = await pausedPair(open);
   const { a, b, plan, runId } = tabs;
@@ -739,7 +826,7 @@ async function importAndDelete(page, path, plan) {
   assert.equal(await stored(page, plan.id), null);
 }
 
-scenario("Continue respects a file imported and deleted in another project on the same port", async open => {
+async function switchProjectAndDelete(open, blocked) {
   const { a, path, plan } = await interruptFirstSave(open);
   await a.click(/^Pause$/);
   // Give the next page a different project key before its modules run. Its team has no board yet.
@@ -759,10 +846,17 @@ scenario("Continue respects a file imported and deleted in another project on th
   const paused = JSON.parse((await pausedRunEntry(a))[1]);
   assert.equal(paused.planId, plan.id);
   assert.equal(paused.hadCopy, false);
+  const restore = blocked ? await blockReads(a, "run", true) : null;
   await importAndDelete(a, path, plan);
+  if (restore) await restore();
   await a.go();
   await continueWithoutRestoring(a, plan);
-});
+}
+
+scenario("Continue respects a file imported and deleted in another project on the same port",
+  open => switchProjectAndDelete(open, false));
+scenario("Continue respects a deletion in another project after one blocked read of the paused run",
+  open => switchProjectAndDelete(open, true));
 
 for (const cancel of [false, true]) {
   scenario("Continue respects a file imported and deleted in the same tab after " + (cancel ? "cancelling Start" : "Escape"), async open => {
@@ -895,6 +989,7 @@ for (const reload of [false, true]) for (const save of [false, true]) {
         await a.wait(/^Continue$/);
         await a.go(); // A second interruption must still remember the failed edit.
         await a.click(/^Continue the run$/);
+        await a.wait(/^Continue$/); // Wait for the dialog's close event before sending timer keys.
       }
       await a.save("Keep this practice");
     } else {

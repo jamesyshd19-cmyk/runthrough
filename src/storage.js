@@ -248,7 +248,9 @@ export function markRunSaved(tabStorage, { planId, runId }, project = "") {
 
 function markCopy(tabStorage, key, planId, runId) {
   return worked(() => {
-    const run = JSON.parse(tabStorage.getItem(key));
+    const text = tabStorage.getItem(key);
+    let run;
+    try { run = JSON.parse(text); } catch { return; } // A broken entry cannot be a paused run.
     if (run?.planId === planId && (runId === undefined || run.runId === runId) && run.hadCopy === false) {
       tabStorage.setItem(key, JSON.stringify({ ...run, hadCopy: true }));
     }
@@ -257,13 +259,15 @@ function markCopy(tabStorage, key, planId, runId) {
 
 /** The same plan can be imported and deleted while this tab is showing another project. */
 export function noteDeletedPlan(tabStorage, planId) {
-  worked(() => {
+  let complete = true;
+  return worked(() => {
     const count = tabStorage.length;
     for (let i = 0; i < count; i++) {
       const key = tabStorage.key(i);
-      if (key === RUN_KEY || key?.startsWith(RUN_KEY + ":")) markCopy(tabStorage, key, planId);
+      if (key !== RUN_KEY && !key?.startsWith(RUN_KEY + ":")) continue;
+      if (!markCopy(tabStorage, key, planId)) complete = false;
     }
-  });
+  }) && complete;
 }
 
 export function clearRunInProgress(tabStorage, project = "") {

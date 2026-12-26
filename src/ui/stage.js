@@ -1,10 +1,10 @@
 // The practice run. The whole screen is the timer: its colour drains as the step's time runs out.
-import { addRun, formatTime } from "../plan.js";
+import { formatTime } from "../plan.js";
 import { cueFor, goTo, markBroken, pause, readTimes, resume, startSession } from "../session.js";
 import { checkReadiness, isFullRun } from "../readiness.js";
 import { clearRunInProgress, loadRunInProgress, loadSettings, markRunSaved, planKey, saveRunInProgress, saveSettings } from "../storage.js";
 import { $, ask, make, project } from "./dom.js";
-import { app, beginRun, catchUp, keepRunEdits, linkedHere, newestPlan, onPlanCopy, planForRun, readyToLeave, redrawAll, replacePlan, runConflict, runSaveState, say, storage, switchTo, tabStorage, wasDeleted } from "./state.js";
+import { app, beginRun, catchUp, keepFinishedRun, keepRunEdits, linkedHere, onPlanCopy, planForRun, readyToLeave, redrawAll, runSaveState, saveFinishedRun, say, storage, switchTo, tabStorage } from "./state.js";
 import { marble } from "./marble.js";
 import { colourOf, paint } from "./people.js";
 import { lateSteps, overPlan, whatItMeans } from "./practice.js";
@@ -388,7 +388,8 @@ function drawResult() {
   $("finish-late").textContent = late;
 }
 
-function openFinishForm() {
+function openFinishForm(failed = false) {
+  $("finish-problem").hidden = $("finish-local").hidden = !failed;
   $("finish-dialog").returnValue = "back";
   $("finish-dialog").showModal();
   document.querySelector('[name="outcome"]:checked').focus();
@@ -398,6 +399,10 @@ async function finishFormClosed() {
   const choice = $("finish-dialog").returnValue;
   if (choice === "save") {
     await saveRun();
+  } else if (choice === "local" && !$("finish-local").hidden) {
+    keepFinishedRun(describeRun());
+    leaveStage();
+    afterRun();
   } else if (choice === "discard") {
     // A full run takes minutes to do again, so ask before it goes.
     const sure = !isFullRun(app.plan, describeRun()) || await ask({
@@ -449,41 +454,35 @@ async function saveRun() {
   rememberRun();
   $("stage").inert = true;
   try {
-    const conflict = await withPlanLock(() => {
-      const reason = runConflict(run, resumedRun);
-      if (!reason) finishSave(run);
-      return reason;
-    });
-    if (!conflict) return;
+    let result = await withPlanLock(() => saveFinishedRun(run, resumedRun));
     const title = {
       different: "Another tab saved a different result",
       deleted: "This run was deleted",
       unknown: "This browser cannot check the saved runs",
-    }[conflict];
-    const saveAnother = await ask({
-      title, text: "Save these times and notes as a separate run? It will count as another rehearsal.",
-      yes: "Save as another run", no: "Back to notes",
-    });
-    if (saveAnother) await withPlanLock(() => finishSave({ ...run, id: crypto.randomUUID() }));
-    else {
-      openFinishForm();
-      $("note").focus();
+    }[result];
+    if (title) {
+      const saveAnother = await ask({
+        title, text: "Save these times and notes as a separate run? It will count as another rehearsal.",
+        yes: "Save as another run", no: "Back to notes",
+      });
+      if (!saveAnother) {
+        openFinishForm();
+        $("note").focus();
+        return;
+      }
+      result = await withPlanLock(() => saveFinishedRun({ ...run, id: crypto.randomUUID() }, false));
     }
+    if (result === "local") keepFinishedRun(run);
+    else if (result) {
+      openFinishForm(true);
+      $("note").focus();
+      return;
+    }
+    leaveStage();
+    afterRun();
   } finally {
     $("stage").inert = false;
   }
-}
-
-function finishSave(run) {
-  const practised = app.plan;
-  leaveStage();
-  // Keep edits from another tab, but mark the run with the version the team really practised.
-  const newest = newestPlan();
-  let message = "Run saved.";
-  if (newest.id !== practised.id) message = "Run and changes saved in a separate plan. The other plan has newer edits.";
-  else if (wasDeleted()) message = "Run saved. Another tab may have deleted this plan, so the plan is saved again too.";
-  replacePlan(addRun(newest, run, practised), message);
-  afterRun();
 }
 
 function leaveWithoutSaving() {

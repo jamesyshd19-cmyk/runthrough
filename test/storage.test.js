@@ -443,10 +443,12 @@ test("a deletion marks only this plan's interrupted runs, including in other pro
     "runthrough:run:garden": raw,
   });
   const before = storage.all();
-  noteDeletedPlan(cannotRead(storage, "runthrough:run:blocked"), run.planId);
+  assert.equal(noteDeletedPlan(cannotRead(storage, "runthrough:run:blocked"), run.planId), false);
   const marked = JSON.stringify({ ...run, hadCopy: true });
   assert.deepEqual(storage.all(), { ...before, "runthrough:run": marked, "runthrough:run:garden": marked });
-  assert.doesNotThrow(() => noteDeletedPlan(blockedStorage(), run.planId));
+  assert.equal(noteDeletedPlan(storage, run.planId), true);
+  assert.equal(storage.getItem("runthrough:run:blocked"), marked);
+  assert.equal(noteDeletedPlan(blockedStorage(), run.planId), false);
 });
 
 test("a run in progress comes back after a reload", () => {

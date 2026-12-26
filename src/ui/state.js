@@ -1,6 +1,6 @@
 // The plan on the screen, and the only code that changes which plan that is.
 // It saves, keeps one Undo, and stays in step with other tabs.
-import { changedParts, createPlan, fingerprint, markEdits, mergePlans, stampEdits, takeParts } from "../plan.js";
+import { addRun, changedParts, createPlan, fingerprint, markEdits, mergePlans, stampEdits, takeParts } from "../plan.js";
 import { demoIds, demoKey, lastKey, noteDeletedPlan, openCopy, openPlan, planKey, readCopy, removePlan, savePlan, startPlan, tabKey, writeDemoIds } from "../storage.js";
 import { $, ask, focusFirst, keepFocus, project } from "./dom.js";
 
@@ -157,6 +157,13 @@ export function onPlanCopy(callback) {
   reportCopy = callback;
 }
 
+// A different project in this tab might resume the plan after we leave.
+const pendingDeletions = new Set();
+function rememberDeletion(id) {
+  if (noteDeletedPlan(tabStorage, id)) pendingDeletions.delete(id);
+  else pendingDeletions.add(id);
+}
+
 /** The saved copy of the plan on the screen, or null if there is nothing we can read. */
 function readStored() {
   return openCopy(storage, app.plan.id).plan;
@@ -166,7 +173,6 @@ function readStored() {
 export const planWithMarks = () => ({ ...app.plan, marks: seen.marks });
 export const planForRun = () => ({ planId: app.plan.id, plan: planWithMarks(), hadCopy, unsaved });
 export const newInThisTab = () => createdHere && !hadCopy;
-export const wasDeleted = () => hadCopy && openCopy(storage, app.plan.id).problem === "missing";
 
 /** Check before asking to continue. Another tab can delete the saved copy while the question is open. */
 export function runSaveState(last) {
@@ -402,7 +408,7 @@ export function deletePlan(id, name) {
     say("This browser could not delete the plan.", { stay: true });
     return;
   }
-  noteDeletedPlan(tabStorage, id);
+  rememberDeletion(id);
   reportCopy(planKey(id));
   undo = { deleted: { id, text, wasOpen } };
   const message = `“${name}” deleted.`;
@@ -474,8 +480,7 @@ function separateRunEdits(ours, joined) {
 }
 
 /** Compare before leaving the stage. A duplicate tab can finish the same paused run. */
-export function runConflict(run, resumed) {
-  const { plan: stored, problem } = openCopy(storage, app.plan.id);
+function runConflict(run, stored) {
   const copies = [app.plan, known, stored].filter(Boolean);
   if (copies.some((plan) => plan.deletedRuns.includes(run.id))) return "deleted";
   for (const plan of copies) {
@@ -486,18 +491,45 @@ export function runConflict(run, resumed) {
       || saved.seconds !== run.seconds || saved.fingerprint !== fingerprint(app.plan)
       || JSON.stringify(saved.steps) !== JSON.stringify(run.steps)) return "different";
   }
-  if (resumed && (problem === "blocked" || problem === "unreadable")) return "unknown";
   return "";
 }
 
-/** The newest copy of this plan, for a run that just ended. */
-export function newestPlan() {
-  const stored = readStored();
-  if (!stored && unsavedRunEdits) return app.plan;
+/** Write before closing the finish form. A failed write must not join a different run by ID. */
+export function saveFinishedRun(run, resumed) {
+  let copy = openCopy(storage, app.plan.id);
+  if (copy.problem === "blocked") copy = openCopy(storage, app.plan.id);
+  const { plan: stored, problem } = copy;
+  const conflict = runConflict(run, stored);
+  if (conflict) return conflict;
+  if (problem === "blocked" || problem === "unreadable") {
+    return resumed ? "unknown" : "local";
+  }
   const ours = planWithMarks();
   const joined = [stored, known].filter(Boolean).reduce(mergePlans, ours);
-  if (!separateRunEdits(ours, joined)) adopt(joined);
-  return app.plan;
+  const separate = unsavedRunEdits && stored && changedParts(joined, ours).length > 0;
+  const plan = separate ? { ...ours, id: crypto.randomUUID() } : joined;
+  const next = addRun(plan, run, app.plan);
+  if (!savePlan(storage, next)) return "failed";
+
+  let message = "Run saved.";
+  if (separate) message = "Run and changes saved in a separate plan. The other plan has newer edits.";
+  else if (hadCopy && !stored) message = "Run saved. Another tab may have deleted this plan, so the plan is saved again too.";
+  if (project) writeText(storage, lastKey(project), next.id);
+  reportCopy(planKey(next.id));
+  undo = null;
+  switchTo(next, message, { savedBefore: true });
+  return "";
+}
+
+/** A new ID keeps a result in memory distinct if a duplicate tab saves the original. */
+export function keepFinishedRun(run) {
+  undo = null;
+  const next = addRun(planWithMarks(), { ...run, id: crypto.randomUUID() });
+  adopt(next);
+  known = mergePlans(next, known);
+  unsaved = true;
+  redrawAll();
+  say(CANNOT_SAVE, { stay: true });
 }
 
 /** Either kind of run can hold the only copy of an edit. Recheck storage after a reload. */
@@ -513,11 +545,12 @@ export function catchUp() {
 }
 
 export function listenForOtherTabs() {
+  window.addEventListener("pagehide", () => pendingDeletions.forEach(rememberDeletion));
   window.addEventListener("storage", (event) => {
     // The key is null when another tab clears everything.
     if (event.storageArea !== storage) return;
     if (event.key?.startsWith(planKey(""))) {
-      if (event.newValue === null) noteDeletedPlan(tabStorage, event.key.slice(planKey("").length));
+      if (event.newValue === null) rememberDeletion(event.key.slice(planKey("").length));
       reportCopy(event.key);
     }
     if (event.key !== null && event.key !== planKey(app.plan.id)) return;

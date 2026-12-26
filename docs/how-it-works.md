@@ -254,6 +254,8 @@ If the tab cannot read a paused run, **Go back** leaves it alone. **Practise wit
 
 Duplicating a tab can give two tabs the same paused rehearsal. Saving the same result twice counts once. If the times, notes or result differ, the app offers **Back to notes** or **Save as another run**. It also asks if someone deleted that run or the browser cannot check the saved runs after you resume. The second choice gives the run a new ID. In browsers with Web Locks, the tabs take turns checking and saving a result. Without a lock, two tabs that save at exactly the same time can miss each other’s change.
 
+If a write fails, the finish form stays open with the notes. You can try again or choose **Keep in this tab**. If a new run cannot read the plan even after a retry, it also stays in the tab. A result kept in the tab gets a new ID so that another tab’s save cannot replace it. Use **Share or save** to keep a file before you leave. A later update can save the result when storage works again.
+
 `plan` is the version the team is practising, with its `marks`, so the page still knows after a reload which edits it has seen. `runId` becomes the `id` of the saved run. `outcome` and `note` are the answers in the finish form. `outcome` is `null` until the user picks one. `savedAt` is an ISO date string; milliseconds also work.
 
 - `saveRunInProgress(tabStorage, value, project = "")` returns `true` or `false`. It always saves the session as paused (`since: null`). The caller must first use `pause`, or the time since the last start is lost.

@@ -737,12 +737,14 @@
       <p id="finish-late" class="run-late" hidden></p>
       <label for="note">What will you fix before the next run?</label>
       <textarea id="note" rows="2" maxlength="400"></textarea>
+      <p id="finish-problem" class="form-problem" role="alert" hidden>This run was not saved. Try again, or keep it in this tab and use “Share or save” to save a file.</p>
       <table>
         <thead><tr><th scope="col">Step</th><th scope="col">Planned</th><th scope="col">Actual</th></tr></thead>
         <tbody id="finish-steps"></tbody>
       </table>
       <div class="actions">
         <button type="submit" value="save" class="primary">Save this run</button>
+        <button type="submit" id="finish-local" value="local" hidden>Keep in this tab</button>
         <button type="submit" value="discard">Do not save</button>
       </div>
     </form>
