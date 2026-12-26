@@ -2297,7 +2297,7 @@ scenario("a person who leaves gives all open tasks in one step, and a person who
   await p.click(/^Give them$/);
   await see(p, "#ask-text", /^Runthrough looked only at the work on T3\. Of the other tasks, the next person gets only the work that is on GitHub\.$/);
   // Ben starts T2 again while this question is open. An old yes may not stop the new work.
-  const again = leaving.state.team = start(release(before, "T2"), "Ben", "T2", Date.now() + 5); // The page has not looked yet.
+  const again = leaving.state.team = start(release(before, "T2"), "Ben", "T2", Date.now() + 5, crypto.randomUUID()); // The page has not looked yet.
   await p.click(/^Go on$/);
   await see(p, "#task-problem", /T2 changed in the meantime, so nothing is saved\.|The open tasks for Ben changed\..*T2/);
   assert.equal(leaving.state.team, again);
@@ -2307,8 +2307,11 @@ scenario("a person who leaves gives all open tasks in one step, and a person who
   await p.click(/^Give them$/);
   await p.click(/^Go on$/);
   await until(async () => !await p.visible("#task-dialog"), "The dialog stayed open");
+  const selected = ["T3", "T2"].map(id => seenTask(again, again.tasks.find(item => item.id === id)));
+  // The wire format omits undefined fields. Only T2 has a work ID.
   assert.deepEqual(leaving.state.posts.at(-1).body, { do: "hand", task: ["T3", "T2"], to: "Ana", reviewedBy: "Chloe", allOpen: true, stopped: ["T2"], note: "Ben went home",
-    seen: ["T3", "T2"].map(id => seenTask(again, again.tasks.find(item => item.id === id))) });
+    seen: JSON.parse(JSON.stringify(selected)) });
+  assert.equal(leaving.state.posts.at(-1).body.seen[1].workId, again.tasks.find(item => item.id === "T2").workId);
   assert.deepEqual(leaving.state.team.tasks.map(({ owner }) => owner), ["Ana", "Ana", "Ana", "Chloe", "Ana"]);
 
   // A new board keeps the place of the keyboard.

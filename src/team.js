@@ -472,6 +472,10 @@ export function checkSeen(team, seen = []) {
   for (const old of seen) {
     const task = team.tasks.find((item) => item.id === old.id);
     const now = task ? seenTask(team, task) : {};
+    if (now.workId && !old.workId) {
+      // A page open during an update can read the board but cannot return the new work ID.
+      refuse(`${old.id} changed in the meantime, so nothing is saved. Check the task again. If this keeps happening, copy your note and reload the page.`, "TASK_CHANGED");
+    }
     const fields = Object.keys(seenTask(team, {}));
     for (const key of ["finishedAt", "commit"]) if (key in old) fields.push(key); // Older pages send neither.
     if (!task || fields.some((key) => old[key] !== now[key])) refuse(`${old.id} changed in the meantime, so nothing is saved. Look at the board, and decide again.`, "TASK_CHANGED");

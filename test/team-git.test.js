@@ -810,6 +810,11 @@ test("a repeated start and release needs a fresh choice before removal or handof
   const old = await stop(), current = await stop();
   const before = await a.git("ls-remote", "origin", ref);
   for (const action of ["remove", "hand"]) await refused(b.act(action, old), /T1 changed/);
+  const pageBeforeUpdate = { ...current.seen[0] };
+  delete pageBeforeUpdate.workId;
+  for (const action of ["remove", "hand"]) {
+    await refused(b.act(action, { task: "T1", to: "Ben", seen: [pageBeforeUpdate] }), /copy your note and reload the page/);
+  }
   assert.equal(await a.git("ls-remote", "origin", ref), before);
   await a.act("say", { text: "Here." });
   await b.act("hand", current);
