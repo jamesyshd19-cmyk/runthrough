@@ -195,7 +195,8 @@ function readForMerge({ retry = false } = {}) {
   if (retry && copy.problem === "blocked") copy = openCopy(storage, app.plan.id);
   if (copy.problem === "missing") {
     pendingOther = null;
-    recentCopies.clear();
+    // A new plan can have local results before its first successful save.
+    if (hadCopy) recentCopies.clear();
   }
   return copy;
 }

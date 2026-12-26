@@ -300,8 +300,13 @@ test("late edits wait for a readable plan and survive the next save", async () =
   }
 });
 
-async function keepWithoutStorage() {
+async function keepWithoutStorage({ fresh = false } = {}) {
   const all = await openTabs(2);
+  if (fresh) {
+    const plan = startingPlan();
+    all.id = plan.id;
+    for (const tab of all.tabs) run(tab, ({ switchTo }) => switchTo(structuredClone(plan), "", { fresh: true }));
+  }
   const [a] = all.tabs;
   const put = a.storage.setItem;
   a.storage.setItem = (key, value) => {
@@ -313,6 +318,23 @@ async function keepWithoutStorage() {
   assert.equal(a.state.planForRun().unsaved, true);
   return { all, result, restore: () => { a.storage.setItem = put; } };
 }
+
+test("a first save cannot restore a matching run deleted before the plan was saved", async () => {
+  for (const full of [true, false]) for (const different of [true, false]) {
+    const { all, result, restore } = await keepWithoutStorage({ fresh: true });
+    const [a, b] = all.tabs;
+    assert.equal(all.browser.saved.has(planKey(all.id)), false);
+    if (!full) restore();
+    run(a, ({ deleteResult, app }) => deleteResult(all.id, app.plan.runs[0]));
+    assert.deepEqual(a.state.app.plan.runs, []);
+    if (different) result.note = "Other notes";
+    assert.equal(run(b, ({ saveFinishedRun }) => saveFinishedRun(result)), "");
+    wait(100);
+    restore();
+    run(a, ({ catchUp }) => catchUp());
+    assert.deepEqual(settle(all).runs.map(run => run.note), different ? ["Other notes"] : [], JSON.stringify({ full, different }));
+  }
+});
 
 test("a saved duplicate clears the warning even if the first tab still cannot write", async () => {
   const { all, result } = await keepWithoutStorage();
