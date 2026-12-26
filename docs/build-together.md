@@ -96,7 +96,17 @@ On Windows and Linux, only automatic tests check the app. [Tell us](https://gith
 
 ### Connect the AI of everyone at once
 
-This is optional. One person runs `npx --allow-git=root -y github:jamesyshd19-cmyk/runthrough setup plant-pal`. It writes an entry into two files, `.mcp.json` for Claude Code and `.codex/config.toml` for Codex. Look at the files, then push them to your main branch. Runthrough shows the lines.
+This step is optional. One person can give the team the same Runthrough command for Claude Code and Codex. Start with an up-to-date copy of the default branch. Keep personal settings out of the two shared files.
+
+Run this from the folder that contains your project. Replace `plant-pal` with the folder name.
+
+```sh
+npx --allow-git=root -y github:jamesyshd19-cmyk/runthrough setup plant-pal
+```
+
+Read the prompt. If you agree, type `y`. Runthrough checks that your branch matches the default branch on GitHub. It stops if Git ignores either file or if you have local changes in them. It does not switch branches for you.
+
+Check the changes in `.mcp.json` for Claude Code and `.codex/config.toml` for Codex. Anyone who gets the files also gets the settings in them. When you are ready, use the line that Runthrough prints to share the files. It stops at the first error. If Git rejects the push, keep the commit and ask your team how to submit it.
 
 After that, each teammate starts their AI in the project. The AI asks if you trust the folder and the server. Look at what it shows, and say yes. Then ask it for the Runthrough team status to see that it is connected. In Claude Code and Codex, `/mcp` shows it too.
 
@@ -106,13 +116,22 @@ A file like this can start a program on the computer of each teammate. So accept
 
 ### Get a new version
 
-The command that opens the page gets the newest version each time. The app and the tools of an AI keep their version, so that a team does not get a different one in the middle of the work. Change them together. First, each person closes the old page, with Ctrl+C in its terminal, and the old app. Then the AIs get the new version:
+Update together. Finish and save your current task first. Close the old app and stop the old page with Ctrl+C in its terminal. A page left open can keep the new one from using the same address. If you do not see your demo, check the address and port before you start a new one.
 
-- **Your project has the two files of `setup`:** one person runs the `setup` command again. It shows both versions, and asks before it changes the files. Push them to your main branch. Then each person finishes the task of now, goes to the main branch and gets the files with `git pull`. If that stops because of `.codex/config.toml`, look at [Problems](#problems). After that, run the join command again. It also finds an older entry of your own, which would keep the old version. Then start your AI again, and say yes to the new command.
-- **You used only the join command:** each person runs it again, and says yes if it asks to replace the entry. Then start your AI again.
+In these examples, replace `main` with your default branch, `plant-pal` with your project folder and `ana/plant-pal` with your GitHub repository. Use the new commands below. Old commands from your terminal history can still start an old version.
 
-If you have the app, run [its command](#get-the-app) again too. The new app takes the place of the old one.
-If somebody had version 0.4.0-alpha.1 or older, tell your AI the deadline and the decisions of the team again at the end. That version removes them when it saves something.
+1. In your project, check `git status`. Save any work on its own branch. If you have personal settings in the two shared files, see [Problems](#problems) first.
+2. If your team uses the shared files, one person runs `git switch main`, then `git pull --ff-only`. Stop if Git reports an error. Go to the parent folder with `cd ..` and run [setup](#connect-the-ai-of-everyone-at-once). Check both versions and type `y` to update. Pressing Enter leaves the old version in place. Share the files with the line that setup prints.
+3. Once the files are on GitHub, everyone else runs `git switch main` and `git pull --ff-only` in the project. Stop on any error. Go to the parent folder with `cd ..`.
+4. Everyone runs the join command from the parent folder. If you use only personal entries, skip steps 2 and 3 and start here after saving your work.
+
+```sh
+npx --allow-git=root -y github:jamesyshd19-cmyk/runthrough join ana/plant-pal
+```
+
+If asked, check the new entry before you agree to replace the old one. Restart your AI and check the command it shows. Ask it to show the Runthrough team status. If you use the desktop app, run [its command](#get-the-app) again.
+
+Wait until everyone has updated before you set the team deadline or mark decisions. Version 0.4.0-alpha.1 can save a change just by marking messages as read. That removes the deadline and turns decisions into ordinary messages. The text stays. Set the deadline and mark the decisions again after everyone updates.
 
 ## Plan the work
 
@@ -319,7 +338,8 @@ To remove the plan for the whole team, run `git push origin --delete refs/runthr
 | The first start takes too long | The first download can be slow. Start your AI again |
 | The command ends after a few seconds and shows nothing | npm did not get Runthrough from GitHub. Check your internet connection. If the command has a `#`, look at the version after it, or leave out both. Then run it again |
 | `GitFetcher requires an Arborist constructor`, or your AI does not start the tools with Node.js 22 | npm 10, which comes with Node.js 22, cannot start a version that is a long number. Run the join command again. If the long number is in the files of the project, use [`setup`](#connect-the-ai-of-everyone-at-once) again. Both write a release in its place |
-| `git pull` stops because of your changes to `.codex/config.toml` | Codex wrote there which tools you always allow. Run `git stash push .codex/config.toml`, then `git pull`, and then `git stash pop` |
+| Changes to `.codex/config.toml` stop setup, a branch switch or a pull | Check `git status` and `git diff -- .codex/config.toml`. A personal “always allow” choice can be in this file. If the file is tracked and only your own changes are present, run `git stash push -- .codex/config.toml`. Continue only if Git confirms it saved a new stash. After the update and any push, use `git stash list` to check that the newest stash is yours before you run `git stash pop`. If there is a conflict, keep the stash and ask your team for help. Do not commit your personal choices |
+| Git reports an untracked or ignored settings file | Keep the file private. Use a clean copy for the shared setup, or ask your team which settings to share. Do not force Git to add the file |
 | `spawn git` and `ENOENT`, or "Git is not installed" | Install [Git](https://git-scm.com), open a new terminal window, and run the command again |
 | `EBADDEVENGINES`, or "npm starts no tools in this project" | The file `package.json` of your project wants a different program than npm, for example because pnpm 12 made it. In its part `devEngines`, write `"onFail": "warn"`, and push the file. pnpm still works then |
 | `EALLOWGIT`, or "Fetching packages of type git have been disabled" | The command is from an older invitation, and npm 12 does not start it. Write `--allow-git=root` after `npx`, and run it again. If the entry of your AI is old, run the join command again. If the old command is in the files of the project, use [`setup`](#connect-the-ai-of-everyone-at-once) again |

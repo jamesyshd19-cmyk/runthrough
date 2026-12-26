@@ -45,8 +45,10 @@ jobs:
           tag="$GITHUB_REF_NAME"
           test "$tag" = "v$(jq -r .version package.json)"
           zip="runthrough-${tag#v}.zip"
-          git archive --format=zip --prefix=Runthrough/ -o "$zip" HEAD LICENSE README.md package.json $(jq -r '.files[]' package.json)
+          # The source README links to pictures and guides that are not in the download.
+          sed "s/@TAG@/$tag/g" .github/download.md > "$RUNNER_TEMP/README.md"
+          git archive --format=zip --prefix=Runthrough/ --add-file="$RUNNER_TEMP/README.md" -o "$zip" HEAD LICENSE package.json $(jq -r '.files[]' package.json)
           unzip -tq "$zip"
           sha256sum "$zip" > SHA256SUMS
           gh release create "$tag" "$zip" SHA256SUMS --verify-tag --draft --prerelease --title "Runthrough ${tag#v}" \
-            --notes "Needs Node.js 22 or later and Git. Unzip it. Then type this in your project: node <path to the Runthrough folder>/scripts/cli.mjs app. It does not update itself. Commit $GITHUB_SHA."
+            --notes "Needs Node.js 22 or later and Git. Unzip the download and follow README.md. It does not update itself. Commit $GITHUB_SHA."

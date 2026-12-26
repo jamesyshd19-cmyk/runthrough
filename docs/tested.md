@@ -14,7 +14,8 @@ All these tests used one computer.
 ## Checked by automatic tests
 
 - The rules, the Git part and the launchers of the app have tests for Linux, Windows and macOS.
-- The entries that the join command and `setup` write for Claude Code start with the real npm on these three. On Linux, npm 10 is also there.
+- The installation tests run the commands for Claude Code with real npm and a local Git repository. A stand-in for Claude Code records the settings. We also checked npm 10, 11 and 12 on macOS.
+- A local test used real 0.4.0-alpha.1 and 0.5.0-alpha.1 team code with sample data. The new code read the old tasks, notes and messages. When the old code saved read marks, it removed the deadline and the decision flags. The message text stayed.
 - The page has tests in a real browser, on Linux.
 
 ## Not tried yet

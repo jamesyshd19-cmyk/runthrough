@@ -13,7 +13,7 @@ The commands work with npm 12:
 The tools of your AI start with npm 10 too:
 
 - npm 10, which comes with Node.js 22, did not start the entries of the join command and of `setup`, because they had a long number for the version. Now they name a release. With npm 11 or newer, your own entry keeps the long number, because it also starts without internet.
-- The join command says “connected” only after the tools started one time on your computer. If they do not start, it says so, and shows the reason if npm gives one.
+- The join command checks the new command before it changes your AI settings. If the check fails, the old entry stays. Runthrough shows the reason when npm provides one.
 - A project of pnpm 12 can stop each tool that starts with npm. The join command and `setup` say so now, and what to change in `package.json`.
 - `setup` first looks if GitHub has the release and if it starts. If not, it changes nothing. It does not put an older release into the files.
 
@@ -54,18 +54,18 @@ Fewer collisions:
 - Before the plan is saved, your AI asks for the names and the form of the data that two tasks share. Runthrough also asks it to name each wish of your plan that is in no task.
 - When you ask your AI for something new that changes the work of a friend, or that needs its own check, Runthrough asks it to put this on the plan first.
 - A task that takes much longer than planned shows its planned time, and your AI offers ways to go on.
-- A decision of the team, for example “prices are in cents”, does not get lost, also after many newer messages. The AI of everyone sees it at the start of each task.
+- The last 12 team decisions stay available after 300 newer messages. Each AI sees them at the start of a task.
 - A new file in your folder is no reason for your AI to stop and ask before it starts a task.
 - “Done” says what the AI checked and what came out. The AI looks for messages after each push.
 - Your AI can wait for a friend’s task and then start yours. You say yes one time.
 - The board shows the last push of a task in work. If you wait for a task without new work for 45 minutes, the page and your AI say so.
 - Your AI does not offer a friend’s task that became ready a moment ago.
-- The team can have one deadline, which the AI of everyone knows. Set it on the page **Plan**, or tell your AI. The demo gets it too.
-- [Update together](docs/build-together.md#get-a-new-version). Version 0.4.0-alpha.1 removes the deadline when it saves, and a decision becomes an ordinary message. Each version until now forgets a decision after 300 newer messages.
+- The team can have one deadline, which the AI of everyone knows. Set it on the page **Plan**, or tell your AI. A new demo gets the team deadline. In an existing demo you can choose to copy it.
+- [Update together](docs/build-together.md#get-a-new-version). Version 0.4.0-alpha.1 removes the deadline and turns decisions into ordinary messages when it saves. This can happen when an AI marks a message as read. The text stays.
 - When your AI cancels a wait, it stops at once.
 - Work on the wrong branch does not get lost. At the end of a task, your AI hears where the work is, and which lines bring it to the right branch. If it is not clear what belongs to the task, it asks you first.
 - If a friend pushed to the same branch, your AI gets the lines that keep the work of both.
-- The lines of `setup` go to the main branch first, so the files do not land on the branch of a task.
+- `setup` checks that you are on the current default branch before it writes the shared files. It stops if either file has local changes or Git ignores it. The command to share the files stops at the first error.
 - If the connection stops during a save, Runthrough says that the change can be saved already. So nobody makes the same task two times.
 - If GitHub refuses a save, you see the reason of GitHub.
 - If a stopped Git command left its lock in your folder, your AI names the file.
