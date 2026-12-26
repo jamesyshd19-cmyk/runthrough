@@ -1,63 +1,77 @@
 /* The page for a friend who joins. Colours, type, buttons and marbles come from site.css. */
 .unseen, .systems input { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.join-page { position: relative; overflow-wrap: anywhere; }
+.join-page { --rim: #c3c9d5; --field: #747888; position: relative; overflow-wrap: anywhere; }
 .join-page header { z-index: 3; }
 .join-page .card, .care { font-size: 1.0625rem; line-height: 1.45; }
-.join-page h2, .join-page h3, #incomplete label { font-size: 1.25rem; font-weight: 700; line-height: 1.25; letter-spacing: -.01em; }
-.join-page h3 { margin-top: 1.25rem; font-size: 1.0625rem; }
+.join-page h2, .join-page h3, #incomplete label { font-size: 1.25rem; font-weight: 680; line-height: 1.25; letter-spacing: -.02em; }
+.join-page h3 { margin-top: 1.25rem; font-size: 1.0625rem; letter-spacing: -.01em; }
 main > div { min-width: 0; }
 kbd, b { font: inherit; font-weight: 700; }
 kbd { white-space: nowrap; }
 /* With large text, the words of a button go on in a new line. */
 .join-page .button { max-width: 100%; padding-block: .5rem; line-height: 1.25; text-align: center; white-space: normal; }
+.join-page .button:not(.plain) { background: var(--blue); }
+@media (hover: hover) { .join-page .button:not(.plain):hover { background: #152dcf; } }
 
 /* ---------- The lanes of the friends ----------
    Four lanes come from the top. Three go to the side, and the lane of the visitor goes on to the steps. */
 .friends { position: absolute; top: 0; right: 0; width: calc((100% - min(80rem, 100% - 2 * var(--edge))) / 2 + 34rem); height: 10rem; }
-.friends path { fill: none; stroke: #fff; stroke-width: 56; }
-.friends .floor path { stroke: var(--c); stroke-width: 44; }
-.friends .ring { fill: #fff; }
+/* Each lane is drawn four times, from the widest line to the thinnest one. Only the stripe has the colour of the friend. */
+.friends use { fill: none; }
+#lanes path { stroke: var(--part, var(--c)); } /* The copies do not know ".friends", but they know "#lanes". */
+.friends .edge { --part: var(--rim); stroke-width: 58; }
+.friends .rail { --part: var(--track-rail); stroke-width: 56; }
+.friends .bed { --part: var(--track-bed); stroke-width: 40; }
+.friends .stripe { stroke-width: 10; }
 
 /* ---------- The invitation ---------- */
-.join-page main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, min(34rem, 55%)); gap: clamp(2rem, 5vw, 5rem); align-content: start; align-items: start; min-height: calc(100svh - 5.75rem); padding-block: 4.5rem 4rem; }
+.join-page main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, min(34rem, 55%)); gap: clamp(2rem, 5vw, 5rem); align-content: start; align-items: start; min-height: calc(100svh - 5.25rem); padding-block: 5rem 4rem; }
 .welcome, .way-in { container-type: inline-size; }
 h1:focus { outline: 0; }
 /* The name of the project is as large as the space lets it be. The script counts the letters of a line. */
-.join-page h1 { font-size: clamp(1.5rem, 100cqi / (var(--letters, 9) * .56), 4.75rem); font-weight: 800; line-height: 1.05; text-wrap: wrap; }
-#name { display: block; }
+.join-page h1 { font-size: clamp(1.5rem, 100cqi / (var(--letters, 9) * .56), 4.75rem); line-height: 1.05; text-wrap: wrap; }
+#name { display: block; color: var(--blue); }
 #name:empty { display: none; }
-.lead { max-width: 21em; margin-top: 1.5rem; font-size: clamp(1.1rem, 1.5vw, 1.25rem); line-height: 1.45; text-wrap: balance; }
+.lead { max-width: 21em; margin-top: 1.5rem; font-size: clamp(1.1rem, 1.5vw, 1.25rem); line-height: 1.48; font-weight: 460; color: var(--muted); text-wrap: balance; }
+.lead .whole { color: var(--ink); font-weight: 640; }
 .whole { white-space: nowrap; }
 /* On a wide screen, the lane goes past it to the steps. */
-.care { margin: 0 0 1rem 4.75rem; }
+.care { margin: .75rem 0 1rem 4.75rem; padding: 1.15rem min(1.25rem, 5cqi) .35rem; border: 1px solid #dcbf6c; border-radius: 12px; background: var(--cream); }
 .care > h2 + p, .phone p { margin-top: .5rem; }
+/* What to compare with the person who sent the link. The owner goes below a long address. */
+.source { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; column-gap: 1.25rem; margin-top: .85rem; padding-block: .25rem; border-top: 1px solid #dcbf6c; }
+.source > * { min-width: 0; }
+.source p { padding-block: .25rem .35rem; }
 .project, .programs a { display: inline-flex; align-items: center; min-height: 2.75rem; font-weight: 700; text-decoration-thickness: 1px; text-underline-offset: 4px; }
 .project { padding-block: .5rem; } /* A long name can need more lines. */
 
 #incomplete { margin-top: 2rem; }
-#incomplete input { display: block; width: 100%; min-height: 3.25rem; margin-top: .75rem; padding-inline: 1rem; border: 1px solid #77738a; border-radius: 9px; color: var(--ink); background: #fff; font: inherit; }
-#incomplete input::placeholder { color: #6b6480; opacity: 1; }
+#incomplete input { display: block; width: 100%; min-height: 3.25rem; margin-top: .75rem; padding-inline: 1rem; border: 1px solid var(--field); border-radius: 9px; color: var(--ink); background: #fff; font: inherit; }
+#incomplete input::placeholder { color: #626576; opacity: 1; }
 .problem:empty { margin-top: 0; }
 .problem:not(:empty) { margin-block: .75rem; color: #b3200a; font-weight: 700; }
 
 .phone { position: relative; z-index: 2; margin-bottom: 1.5rem; }
+.phone h2 { font-size: 1.375rem; }
+.phone h2 + p { color: var(--muted); }
+.phone .quiet + p { padding-top: .85rem; border-top: 1px solid var(--line); }
 .phone .button { justify-content: center; width: 100%; margin-top: 1rem; }
 .phone .link { font-weight: 700; }
 .quiet { display: block; min-height: 2.75rem; margin: .5rem auto 0; padding: 0 1rem; border: 0; color: inherit; background: none; font: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
 
 /* ---------- The steps: a lane, and a marble next to the open one ---------- */
 .steps { --row: 4.75rem; --lane: 3.5rem; position: relative; padding-bottom: 1rem; }
-.steps::before { content: ""; box-sizing: border-box; position: absolute; inset: -40rem auto 0 0; width: var(--lane); border: .375rem solid #fff; border-radius: 99px; background: var(--blue); }
+.steps::before { content: ""; box-sizing: border-box; position: absolute; inset: -40rem auto 0 0; width: var(--lane); border: .5rem solid var(--track-rail); border-radius: 99px; background: linear-gradient(90deg, transparent calc(50% - .3125rem), var(--blue) 0 calc(50% + .3125rem), transparent 0) var(--track-bed); box-shadow: 0 0 0 1px var(--rim); forced-color-adjust: none; }
 .step { position: relative; }
 .steps h2 { font-size: clamp(1.25rem, 2vw, 1.5rem); letter-spacing: -.02em; }
 .steps h2 button { position: relative; display: flex; align-items: center; width: 100%; height: var(--row); padding: 0; border: 0; color: inherit; background: none; font: inherit; letter-spacing: inherit; text-align: left; cursor: pointer; }
 .steps h2 button:disabled { cursor: default; }
-.number { display: grid; place-items: center; flex: none; width: 2.25rem; height: 2.25rem; margin: 0 1.625rem 0 .625rem; border-radius: 50%; background: #fff; font-size: 1.1rem; letter-spacing: 0; transition: transform .2s ease; }
+.number { display: grid; place-items: center; flex: none; width: 2.25rem; height: 2.25rem; margin: 0 1.875rem 0 .625rem; border: 1px solid var(--rim); border-radius: 50%; background: #fff; font-size: 1.0625rem; letter-spacing: 0; transition: transform .2s ease; }
 .steps h2 button:enabled:hover .number { transform: scale(1.15); }
 .state { flex: none; margin-left: auto; overflow-wrap: normal; padding-left: 1rem; font-size: 1rem; font-weight: 600; letter-spacing: 0; }
-.is-done .number { background: #8ce9c0; }
+.is-done .number { border-color: #4fb98c; background: #b9efd6; }
 .step > .card { width: auto; margin: 0 0 1rem calc(var(--lane) + 1.25rem); }
-.you { position: absolute; z-index: 1; top: calc((var(--row) - 2.75rem) / 2); left: calc((var(--lane) - 2.75rem) / 2); width: 2.75rem; padding: .1875rem; border-radius: 50%; background: #fff; pointer-events: none; transform: translateY(calc(var(--at, 0) * var(--row))) rotate(calc(var(--at, 0) * 360deg)); transition: transform .7s cubic-bezier(.3, 0, .2, 1); }
+.you { position: absolute; z-index: 1; top: calc((var(--row) - 2.75rem) / 2); left: calc((var(--lane) - 2.75rem) / 2); width: 2.75rem; padding: .125rem; pointer-events: none; transform: translateY(calc(var(--at, 0) * var(--row))) rotate(calc(var(--at, 0) * 360deg)); transition: transform .7s cubic-bezier(.3, 0, .2, 1); }
 
 .card > * + * { margin-top: 1rem; }
 .on-phone .onward { display: none; }
@@ -72,6 +86,8 @@ h1:focus { outline: 0; }
 .say { font-size: 1.35rem; font-weight: 700; line-height: 1.25; letter-spacing: -.02em; }
 
 details { font-size: 1rem; }
+.card > details { border-top: 1px solid var(--line); }
+.card > details:last-child { margin-bottom: -.75rem; }
 .card > details + details { margin-top: 0; }
 summary { display: flex; align-items: center; min-height: 2.75rem; font-weight: 600; cursor: pointer; list-style: none; }
 summary:hover { text-decoration: underline; text-underline-offset: 4px; }
@@ -86,15 +102,15 @@ details ul { display: grid; gap: .5rem; padding-left: 1.1rem; list-style: disc; 
 .programs li > :first-child { flex: 1 0 auto; min-width: 6rem; max-width: 100%; }
 .programs li > :last-child { min-width: min(9.75rem, 100%); }
 .programs code span { white-space: nowrap; }
-.own label { font-weight: 700; }
-.own select { max-width: 100%; min-height: 2.75rem; padding: 0 2.4rem 0 .9rem; border: 1px solid #77738a; border-radius: 9px; appearance: none; color: inherit; background: linear-gradient(45deg, transparent 50%, var(--ink) 50%) right 1.35rem center / .4rem .4rem no-repeat, linear-gradient(-45deg, transparent 50%, var(--ink) 50%) right 1rem center / .4rem .4rem no-repeat, #fff; font: inherit; font-weight: 600; }
+.own label { margin-right: .35rem; font-weight: 700; }
+.own select { max-width: 100%; min-height: 2.75rem; padding: 0 2.4rem 0 .9rem; border: 1px solid var(--field); border-radius: 9px; appearance: none; color: inherit; background: linear-gradient(45deg, transparent 50%, var(--ink) 50%) right 1.35rem center / .4rem .4rem no-repeat, linear-gradient(-45deg, transparent 50%, var(--ink) 50%) right 1rem center / .4rem .4rem no-repeat, #fff; font: inherit; font-weight: 600; }
 @media (forced-colors: active) { .own select { appearance: auto; } }
 .own span { display: block; }
 .own span:not(:empty) { margin-top: .5rem; }
 
 /* One of three. */
 .systems { display: flex; flex-wrap: wrap; gap: .4rem; min-width: 0; padding: 0; border: 0; }
-.systems label { display: grid; flex: 1; place-items: center; min-height: 2.75rem; padding-inline: .5rem; border: 1px solid #77738a; border-radius: 9px; background: #fff; font-weight: 600; overflow-wrap: normal; cursor: pointer; }
+.systems label { display: grid; flex: 1; place-items: center; min-height: 2.75rem; padding-inline: .5rem; border: 1px solid var(--field); border-radius: 9px; background: #fff; font-weight: 600; overflow-wrap: normal; cursor: pointer; }
 .systems label:hover { background: var(--paper); }
 .systems input:checked + label { color: #fff; background: var(--ink); }
 @media (forced-colors: active) { .systems input:checked + label { forced-color-adjust: none; color: HighlightText; background: Highlight; } }
@@ -105,7 +121,7 @@ details ul { display: grid; gap: .5rem; padding-left: 1.1rem; list-style: disc; 
   .steps:not(:has(#mac:checked)) .for-mac, .steps:not(:has(#windows:checked)) .for-windows, .steps:not(:has(#linux:checked)) .for-linux { display: none; }
 }
 
-.join-page footer { padding-block: 1.5rem 2rem; font-size: .95rem; line-height: 1.45; }
+.join-page footer { padding-block: 1.5rem 2rem; border-top: 1px solid var(--line); font-size: .95rem; line-height: 1.45; color: var(--muted); }
 .join-page footer p { max-width: 44rem; }
 .join-page footer p + p { margin-top: .4rem; }
 .join-page footer a { text-decoration: underline; text-underline-offset: 3px; }
@@ -115,11 +131,12 @@ details ul { display: grid; gap: .5rem; padding-left: 1.1rem; list-style: disc; 
   .friends { width: min(24rem, 200vw - 26rem); transform: scale(.5); transform-origin: top right; }
   .steps { max-width: 40rem; }
   .steps::before { top: 0; }
-  .care { max-width: 40rem; margin-left: 0; }
+  .care { max-width: 40rem; margin-top: 0; margin-left: 0; }
 }
 /* On a phone, the lane goes behind the open step. */
 @media (max-width: 40rem) {
   .join-page main { gap: 1.25rem; padding-top: .75rem; }
+  .join-page h1 { font-size: clamp(1.5rem, 100cqi / (var(--letters, 9) * .56), 3.5rem); }
   .lead { margin-top: 1rem; }
   .step > .card { margin-left: 0; }
 }

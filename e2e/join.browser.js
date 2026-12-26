@@ -329,9 +329,14 @@ page("large text cuts no button and breaks no word of a program or a step", asyn
 
 page("the question of trust is above the first button, also with a long name", async (open) => {
   const p = await visit(open, `#${"a".repeat(39)}/${"plant-pal-".repeat(9)}x`);
-  for (const [width, height] of [[390, 844], [1440, 900]]) {
+  for (const [width, height] of [[320, 568], [390, 844], [1440, 900]]) {
     await resize(p, width, height);
-    assert.ok(await p.evaluate('document.querySelector("#care").getBoundingClientRect().bottom <= document.querySelector("#steps").getBoundingClientRect().top'), width);
+    const checks = await p.evaluate(`(() => {
+      const [care, link, owner, steps] = ["care", "project", "invited", "steps"].map(id => document.getElementById(id).getBoundingClientRect());
+      const inside = box => box.width > 0 && box.left >= care.left && box.right <= care.right && box.bottom <= care.bottom;
+      return [inside(link), inside(owner), link.bottom <= owner.top || link.right <= owner.left, care.bottom <= steps.top];
+    })()`);
+    assert.deepEqual(checks, [true, true, true, true], `The project and owner must fit above the steps at ${width}px`);
     if (width > 1000) assert.ok((await inWindow(p)).care);
   }
 });
