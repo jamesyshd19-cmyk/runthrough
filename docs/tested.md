@@ -14,6 +14,7 @@ All these tests used one computer.
 ## Checked by automatic tests
 
 - The rules, the Git part and the launchers of the app have tests for Linux, Windows and macOS.
+- The entries that the join command and `setup` write for Claude Code start with the real npm on these three. On Linux, npm 10 is also there.
 - The page has tests in a real browser, on Linux.
 
 ## Not tried yet
