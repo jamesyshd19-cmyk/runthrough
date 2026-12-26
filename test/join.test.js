@@ -639,8 +639,9 @@ test("a program that starts another one cannot hold the join command after its t
 });
 
 test("a program that stays after the first signal, as npm does, ends a moment later", { skip: isWindows && "Windows ends it at once" }, async () => {
-  const file = join(root, "stays.txt"), stays = `process.once("SIGTERM", () => {}); require("fs").writeFileSync(${JSON.stringify(file)}, String(process.pid)); setInterval(() => {}, 1000);`;
-  assert.equal((await runProgram(process.execPath, ["-e", stays], { timeout: 2500 })).ok, false);
+  const file = join(root, "stays.txt");
+  const stays = 'process.once("SIGTERM", () => {}); require("fs").writeFileSync(process.argv[1], String(process.pid)); setInterval(() => {}, 1000);';
+  assert.equal((await runProgram(process.execPath, ["-e", stays, file], { timeout: 2500 })).ok, false);
   const pid = Number(readFileSync(file, "utf8")), lives = () => { try { return process.kill(pid, 0); } catch { return false; } };
   for (const end = Date.now() + 5000; lives() && Date.now() < end;) await delay(50);
   assert.equal(lives(), false);
