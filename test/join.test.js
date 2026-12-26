@@ -641,7 +641,15 @@ describe("runthrough setup", () => {
     assert.ok(noSpace.text.includes(`! No settings of Claude Code changed because Runthrough cannot write a small file for its last check (ENOSPC).\n  Check the space on the disk, and who may write in the folder ${place}. Then run the join command again.`), noSpace.text);
     assert.doesNotMatch(noSpace.text, /✓ Claude Code/);
     assert.deepEqual(readdirSync(place), []);
-    if (isWindows) return; // There, the join command makes an entry of its own.
+    if (isWindows) return; // There, the join command makes an entry of its own, and no signal can end a program.
+    // An npx that something stops says nothing about the project.
+    const npx = readFileSync(join(bin, "npx.mjs"), "utf8");
+    writeFileSync(join(bin, "npx.mjs"), 'if (process.argv[2] === "-c") process.kill(process.pid, "SIGKILL");');
+    const stopped = await run("ben", ["join", "ana/pnpm"], ["", "1", "y", "y"], { TMPDIR: place });
+    assert.match(stopped.text, /! No settings of Claude Code changed because npx did not finish the last check\.\n {2}Your computer can be very busy, so wait a moment\. Then run the join command again\./);
+    assert.doesNotMatch(stopped.text, /devEngines|✓ Claude Code/);
+    assert.deepEqual(readdirSync(place), []);
+    writeFileSync(join(bin, "npx.mjs"), npx);
     // The files of the team have the entry already, but npm cannot start it here.
     project("engines", { "package.json": file("download"), ".mcp.json": JSON.stringify({ mcpServers: { runthrough: { command: "npx", args: [allow, "-y", RELEASE] } } }) });
     const team = await run("ben", ["join", "ana/engines"], ["Ben", "1", "y", "y"]);
@@ -731,9 +739,9 @@ describe("runthrough setup", () => {
 test("a program that starts another one cannot hold the join command after its time", async () => {
   const child = "require('child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 4000)'], { stdio: 'inherit' }); setTimeout(() => {}, 4000)";
   const start = Date.now();
-  assert.equal((await runProgram(process.execPath, ["-e", child], { timeout: 700 })).ok, false);
+  assert.deepEqual(await runProgram(process.execPath, ["-e", child], { timeout: 700 }), { ok: false, text: "" }); // It has no code, because it did not end by itself.
   assert.ok(Date.now() - start < 3000);
-  assert.deepEqual(await runProgram(process.execPath, ["-e", "console.log('ok')"], { timeout: 20_000 }), { ok: true, text: "ok\n" });
+  assert.deepEqual(await runProgram(process.execPath, ["-e", "console.log('ok')"], { timeout: 20_000 }), { ok: true, code: 0, text: "ok\n" });
 });
 
 test("a program that stays after the first signal, as npm does, ends a moment later", { skip: isWindows && "Windows ends it at once" }, async () => {

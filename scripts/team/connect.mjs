@@ -309,7 +309,7 @@ export function runProgram(path, args, { cwd, show = false, env = process.env, t
     child.stdout?.on("data", (part) => { text += part; });
     child.stderr?.on("data", (part) => { text += part; });
     child.on("error", (error) => end({ ok: false, text: error.message }));
-    child.on("close", (code) => end({ ok: code === 0, text }));
+    child.on("close", (code) => end({ ok: code === 0, code, text })); // Without a number, the program did not end by itself.
   });
 }
 

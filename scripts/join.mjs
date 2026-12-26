@@ -149,18 +149,18 @@ async function hasFiles(path) {
 }
 
 /**
- * True if npm starts nothing in this project, because its package.json wants a different program in "devEngines", as pnpm 12 writes it. The command
+ * What npx does in this project. npm starts nothing if the package.json wants a different program in "devEngines", as pnpm 12 writes it. The command
  * does nothing and needs no internet, so only this part can stop it. It runs in a folder with nothing else, because no other setting of the project
  * counts before the person agrees in the AI. npm then repeats words of the project. Somebody could hide a false command there, so nobody sees them.
  */
-async function isRefused(npx, env, project) {
+async function startIn(project, npx, env) {
   let devEngines;
   try { ({ devEngines } = JSON.parse(readSmall(join(project, "package.json")))); } catch { /* There is no package.json, or nobody can read it. */ }
-  if (!devEngines) return false;
+  if (!devEngines) return { ok: true };
   const folder = mkdtempSync(join(tmpdir(), "runthrough-"));
   try {
     writeFileSync(join(folder, "package.json"), JSON.stringify({ devEngines }));
-    return !(await runProgram(npx, ["-c", "exit"], { cwd: folder, env, timeout: 30_000 })).ok;
+    return await runProgram(npx, ["-c", "exit"], { cwd: folder, env, timeout: 30_000 });
   } finally {
     try { rmSync(folder, { recursive: true, force: true, maxRetries: 10 }); } catch { /* Windows can still use it. One small file stays. */ }
   }
@@ -187,11 +187,12 @@ async function prepare(talk, words, project) {
     const why = /^npm (?:error|ERR!) (?!(?:code|errno|syscall|address|port|path|A complete log)\b|\s)(?:network )?(.*)/m.exec(text)?.[1].replace(/[\p{Cc}\p{Cf}]/gu, "").slice(0, 200);
     return { ok, problem: `the tools did not start on this computer${why ? `: ${why}` : ""}.`, help: "Check your internet connection." };
   }
-  try {
-    if (!await isRefused(npx, env, project)) return { ok };
-  } catch (error) {
+  let last;
+  try { last = await startIn(project, npx, env); } catch (error) {
     return { ok: false, problem: `Runthrough cannot write a small file for its last check (${error.code}).`, help: `Check the space on the disk, and who may write in the folder ${tmpdir()}.` };
   }
+  if (last.ok) return { ok };
+  if (!last.code) return { ok: false, problem: "npx did not finish the last check.", help: "Your computer can be very busy, so wait a moment." };
   return { ok: false, isProject: true, problem: 'npm starts no tools in this project. The reason is the part "devEngines" in its file package.json.',
     help: 'In that part, change the word after "onFail" to "warn". If it has no "onFail", add "onFail": "warn" after "name". If it has no "name", or if this does not help, take the part out. Push the file to your main branch.' };
 }
