@@ -409,6 +409,20 @@ scenario("closing a step deletion by keyboard returns to the next title or the p
   }
 });
 
+scenario("closing a step deletion by keyboard in Practice returns focus to the workspace", async open => {
+  const p = controls(await open());
+  await p.click("#add-step");
+  await p.click('[aria-label="Delete step 1"]');
+  await p.click(/^Practice/i);
+  await p.wait("#view-practice");
+  await p.evaluate('document.getElementById("undo").focus()');
+  await p.key("Tab");
+  assert.equal(await p.evaluate("document.activeElement.id"), "close-message");
+  await p.key("Enter");
+  assert.equal(await p.visible("#message"), false);
+  assert.equal(await p.evaluate("document.activeElement.id"), "workspace");
+});
+
 for (const movedAway of [false, true]) {
   scenario(`a step deletion notice expires and ${movedAway ? "leaves focus elsewhere" : "returns focus to the next title"}`, async open => {
     const p = controls(await open());

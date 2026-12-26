@@ -110,7 +110,7 @@ export function say(text, { stay = false } = {}) {
 export function focusUndo(...ids) {
   if (!undo) return focusFirst(ids);
   undo.focus = ids;
-  cameFrom = ids;
+  cameFrom = [...ids, "workspace"]; // The user can switch views before closing the message.
   $("undo").focus({ preventScroll: true });
 }
 
