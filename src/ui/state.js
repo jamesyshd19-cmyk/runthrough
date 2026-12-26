@@ -85,7 +85,7 @@ export const app = { plan: started.plan, running: false };
 
 let undo = null;     // { plan, parts } to put back what an edit changed, { decide, isYes } for a decision, or { deleted } to restore a whole plan.
 let unsaved = false; // The last save failed, so the edits are only on this screen.
-let unsavedRunEdits = false; // Edits recovered from a run stay protected after Stop until saved.
+let unsavedRunEdits = false; // Failed edits in a live or resumed run stay protected after Stop until saved.
 let hadCopy = Boolean(readStored()); // A plan with no first save is different from one that another tab deleted.
 let createdHere = !hadCopy;
 let cameFrom = [];   // Where to return the keyboard when the message closes.
@@ -208,7 +208,6 @@ export function save() {
   answers = 0;
   sync(null, true);
   rememberInTab();
-  if (project && !unsaved) writeText(storage, lastKey(project), app.plan.id);
 }
 
 /**
@@ -237,6 +236,8 @@ function sync(other = null, isEdit = false) {
   const isTooMuch = answers > MAX_ANSWERS;
   unsaved = !isSaved && (isTooMuch || !savePlan(storage, known));
   if (!unsaved) {
+    // A recovered first save also has to open in a new tab for this project.
+    if (project && (isEdit || unsavedRunEdits)) writeText(storage, lastKey(project), app.plan.id);
     hadCopy = true;
     unsavedRunEdits = false;
   }
@@ -452,10 +453,11 @@ export function newestPlan() {
   return app.plan;
 }
 
-/** A reloaded run can hold the only copy of the plan. Check the save while the stage is open, then show any warning on return. */
-export function recoverSave() {
+/** Either kind of run can hold the only copy of an edit. Recheck storage after a reload. */
+export function beginRun({ resumed = false } = {}) {
+  app.running = true;
   unsavedRunEdits = unsaved;
-  sync();
+  if (resumed) sync();
 }
 
 /** After a run that was not saved, show what another tab did in the meantime. */

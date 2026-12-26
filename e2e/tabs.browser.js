@@ -324,6 +324,8 @@ scenario("a failed first save can retry when the interrupted run continues", asy
   assert.equal((await stored(a, id)).steps[0].title, "Turn on the light");
   await stopWithoutSaving(a);
   assert.equal(await a.evaluate('!dispatchEvent(new Event("beforeunload", { cancelable: true }))'), false);
+  const b = controls(await open()); // The new tab has no session copy to rely on.
+  assert.equal(await b.value('[id^="title-"]'), "Turn on the light");
 });
 
 scenario("an older run with a plan already missing waits for an edit to restore it", async open => {
@@ -348,21 +350,25 @@ scenario("an older run with a plan already missing waits for an edit to restore 
   assert.equal((await stored(a, plan.id)).name, "Keep this recovered plan");
 });
 
-for (const save of [false, true]) {
-  scenario(`${save ? "saving" : "stopping"} a recovered run keeps a conflicting failed edit in a separate plan`, async open => {
+for (const reload of [false, true]) for (const save of [false, true]) {
+  scenario(`${save ? "saving" : "stopping"} a ${reload ? "recovered" : "live"} run keeps a conflicting failed edit in a separate plan`, async open => {
     const tabs = await pair(open);
     const { a, b, plan } = tabs;
     await startWithFailedEdit(tabs);
-    await a.go();
-    await a.wait(/^Continue the run$/);
+    if (reload) {
+      await a.go();
+      await a.wait(/^Continue the run$/);
+    }
     await b.fill("#name", "Newer text");
     const newer = await stored(a, plan.id);
     await a.send("Page.bringToFront");
-    await a.click(/^Continue the run$/);
+    if (reload) await a.click(/^Continue the run$/);
     if (save) {
-      await a.wait(/^Continue$/);
-      await a.go(); // A second interruption must still remember the failed edit.
-      await a.click(/^Continue the run$/);
+      if (reload) {
+        await a.wait(/^Continue$/);
+        await a.go(); // A second interruption must still remember the failed edit.
+        await a.click(/^Continue the run$/);
+      }
       await a.save("Keep this practice");
     } else {
       await stopWithoutSaving(a);
