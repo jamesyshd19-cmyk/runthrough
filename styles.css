@@ -279,6 +279,8 @@ footer { display: flex; flex-wrap: wrap; gap: .5rem 2rem; align-items: baseline;
 .task.is-doing button::before { border-color: var(--accent); background: linear-gradient(90deg, var(--accent) 50%, transparent 50%); }
 .task.is-doing .task-state { color: #263fa4; }
 .task.is-waits button::before { border-style: dashed; }
+.task.is-pending button::before { border-color: #975d10; border-style: double; border-width: 5px; }
+.task.is-pending .task-state { color: #804907; }
 .task.is-done button::before { background: var(--good); border-color: var(--good); }
 .task.is-done button::after { background: #fff; mask: var(--check) center / .85rem no-repeat; }
 .task.is-done .task-state { color: var(--good); }
@@ -956,7 +958,7 @@ dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after {
   :is(.views, .parts) a[aria-current], .ai-ways label:has(:checked) { forced-color-adjust: none; color: HighlightText; background: Highlight; }
   .tube, .tube i { border-color: CanvasText; }
   .task button:hover { border-color: Highlight; }
-  .task:is(.is-doing, .is-done) button::before, .task button::before { forced-color-adjust: none; border-color: ButtonText; }
+  .task:is(.is-doing, .is-done, .is-pending) button::before, .task button::before { forced-color-adjust: none; border-color: ButtonText; }
   .task.is-done button::before { background: ButtonText; }
   .task.is-done button::after { forced-color-adjust: none; background: ButtonFace; }
   .task.is-doing button::before { background: linear-gradient(90deg, ButtonText 50%, transparent 50%); }

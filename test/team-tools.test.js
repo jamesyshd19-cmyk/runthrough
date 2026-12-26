@@ -623,7 +623,7 @@ test("the assistant offers work to a person who waits or is finished, and moves 
   await openSession(join(root, "night ana")).update((team) => ({ ...team, tasks: team.tasks.map((task) => (task.id === "T1" ? { ...task, startedAt: Date.now() - 150 * 60_000 } : task)) }), "Test");
   const late = (await ana.call("team_status")).text;
   assert.match(late, /You work on T1 “Server”\. It takes longer than planned \(30 min\)\. Push what works\. If you did not ask the user yet, ask: go on, ask a teammate for help, or move a part in other files to a new task\./);
-  assert.match(late, /started 2 h 30 min ago, planned 30 min, nothing pushed yet\. Files/);
+  assert.match(late, /started 2 h 30 min ago, planned 30 min, no new commit on GitHub\. Files/);
   assert.doesNotMatch(late, /due in/);
   // The assistant can set the deadline of the team, change it and take it away.
   assert.match((await ana.call("team_status")).text, /\n\nNo deadline is saved yet\. If the user just told you when the project is due, [^\n]* If not, say nothing about it\.\n/);

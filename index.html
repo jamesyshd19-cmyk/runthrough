@@ -212,7 +212,7 @@
           </section>
         </div>
 
-        <!-- Build: one lane for each person. What is ready goes into the tube, and that is the main branch. -->
+        <!-- Each task gets a marble after its merge, or as soon as it is done without code. -->
         <div id="view-build" class="view">
           <section id="team-merge" aria-labelledby="merge-heading" hidden>
             <h2 id="merge-heading">Merge in this order</h2>
@@ -222,7 +222,7 @@
           <section id="team-build" aria-label="Who does what" tabindex="-1" hidden>
             <div class="board">
               <ol id="team-people" class="lanes"></ol>
-              <div class="tube" aria-hidden="true"><div id="team-tube"></div><b>main</b></div>
+              <div class="tube" aria-hidden="true"><div id="team-tube"></div><b>Final</b></div>
             </div>
             <p id="team-alone" class="hint"></p>
           </section>

@@ -536,6 +536,7 @@ scenario("the board has your row first, and only a person can hand over or put b
   busy.state.merged = ["T1", "T2", "T3"];
   await p.click("#team-check");
   await see(p, "#team-verdict", /^Merge 1 branch$/);
+  assert.match(await task(p, "T4"), /Done, waiting for merge/);
   await p.evaluate('window.opened = ""; document.querySelector("#merge-list a").addEventListener("click", (event) => { event.preventDefault(); window.opened = event.currentTarget.href; })');
   await p.click(/^Open T\d on GitHub$/);
   assert.match(await p.evaluate("window.opened"), /compare\/t4-connect/);
@@ -544,6 +545,7 @@ scenario("the board has your row first, and only a person can hand over or put b
   busy.state.merged = ["T1", "T2", "T3", "T4"];
   await p.click("#team-check");
   await see(p, "#team-verdict", /Everything is in the main branch/);
+  assert.match(await task(p, "T4"), /Done and merged/);
   assert.equal(await rolling(), 1); // Only the new one.
   assert.match(await p.text("#team-hint"), /git fetch origin && git -c checkout\.defaultRemote=origin switch --no-overwrite-ignore main && git merge --ff-only --no-overwrite-ignore origin\/main/);
   // The demo was never planned, so it starts with the goal and one step for each person.

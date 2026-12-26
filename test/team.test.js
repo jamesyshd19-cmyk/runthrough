@@ -970,16 +970,45 @@ test("a wait makes sense only when somebody works on everything that is missing"
   assert.equal(worthWaiting(teamOf("Ana"), "Ana"), null);
 });
 
-test("the last push shows on the board, and a quiet task gives other words to the person who waits", () => {
+test("a free task waits while its owner has another task in progress", () => {
+  const ready = plan([task({ owner: "Ana" }), task({ owner: "Ana", files: ["web/"] })]);
+  const busy = start(ready, "Ana", "T1", NOW);
+  const line = (team, fields = {}) => taskState({ team, ...fields }, findTask(team, "T2"), NOW);
+  assert.equal(line(ready).text, "Ready to start");
+  assert.deepEqual(line(busy), { kind: "waits", text: "Ana is working on T1" });
+  assert.equal(line(busy, { waits: { T2: ["T1"] } }).text, "Waits for T1");
+  assert.equal(line(release(busy, "T1")).kind, "ready");
+  assert.equal(line({ ...ready, people: [] }).text, "Needs a teammate");
+  assert.equal(taskState({ team: busy }, { ...busy.tasks[0], startedAt: 0 }, NOW).text, "In progress");
+});
+
+test("the board distinguishes merged, included and unchecked work from a task without code", () => {
+  const busy = start(plan([task({ owner: "Ana" })]), "Ana", "T1", NOW);
+  const team = finish(busy, "Ana", "T1", { commit: "abc1234" }, NOW);
+  const line = fields => taskState({ team, ...fields }, team.tasks[0], NOW);
+  assert.deepEqual(line({ merged: ["T1"] }), { kind: "done", text: "Done and merged" });
+  assert.deepEqual(line({ merged: [] }), { kind: "pending", text: "Done, waiting for merge" });
+  assert.equal(line({ merged: [], inside: ["T1"] }).text, "Done, included in another branch");
+  assert.equal(line({ merged: [], newer: ["T1"] }).kind, "pending");
+  assert.equal(line({}).text, "Done, merge status unknown");
+  const paper = finish(busy, "Ana", "T1", {}, NOW);
+  assert.equal(taskState({ team: paper }, paper.tasks[0], NOW).text, "Done, no code");
+  const next = nextThing({ team: paper, me: "Ana", merged: [] }, NOW);
+  assert.equal(next.title, "All tasks are done");
+  assert.equal(next.act, "demo");
+  assert.doesNotMatch(next.hint, /git |origin/);
+});
+
+test("the latest task commit shows on the board, and a quiet task gives other words to the person who waits", () => {
   const MINUTE = 60_000, team = start(working(), "Ana", "T1", NOW), one = findTask(team, "T1"), at = (minutes) => NOW + minutes * MINUTE;
   const words = (pushed, minutes) => taskState({ team, pushed }, one, at(minutes)).text;
-  assert.equal(words({ T1: at(14) }, 20), "Working for 20 min, last push 6 min ago");
-  assert.equal(words({ T1: 0 }, 20), "Working for 20 min, nothing pushed yet");
+  assert.equal(words({ T1: at(14) }, 20), "Working for 20 min, last commit on GitHub 6 min ago");
+  assert.equal(words({ T1: 0 }, 20), "Working for 20 min, no new commit on GitHub");
   assert.equal(words({}, 20), "Working for 20 min"); // Nobody knows it.
-  assert.equal(words({ T1: at(74) }, 80), "Working for 1 h 20 min, planned 30 min, last push 6 min ago");
+  assert.equal(words({ T1: at(74) }, 80), "Working for 1 h 20 min, planned 30 min, last commit on GitHub 6 min ago");
   assert.deepEqual([quietFor(one, { T1: 0 }, at(44)), quietFor(one, { T1: 0 }, at(45)), quietFor(one, { T1: at(30) }, at(74)), quietFor(one, {}, at(90)), quietFor(findTask(team, "T2"), { T2: 0 }, at(90))], [0, 45, 0, 0, 0]);
   const next = (pushed, minutes) => nextThing({ team, me: "Ben", waits: { T2: ["T1"] }, pushed }, at(minutes));
-  assert.match(next({ T1: at(10) }, 60).hint, /^“Server” must be done first\. No new work on GitHub for 50 min\. Ask Ana if the AI stopped\./);
+  assert.match(next({ T1: at(10) }, 60).hint, /^“Server” must be done first\. No new task commit on GitHub for 50 min\. Ask Ana if the AI stopped\./);
   assert.equal(next({ T1: at(10) }, 60).to, "Ana");
   assert.match(next({ T1: at(10) }, 30).hint, /Then you can start “Page”\./);
 });

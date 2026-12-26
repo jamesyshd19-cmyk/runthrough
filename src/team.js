@@ -349,12 +349,15 @@ export const startersOf = (task) => (task.branch && !task.starters.length && !ta
 export const isLate = ({ state, startedAt, minutes }, now) => state === "doing" && startedAt > 0 && now - startedAt > Math.max(2 * minutes, minutes + 20) * MINUTE;
 
 const QUIET = 45;
-/** The minutes without new work on GitHub, from the start or the last push on, or 0 if they are few. `pushed` has the time for each task, 0 for no push, and nothing if nobody knows it. */
+/** Minutes since the start or the newest task commit on GitHub. Zero means no new commit in `pushed`, and a missing key means we do not know. */
 export function quietFor(task, pushed = {}, now) {
   if (task.state !== "doing" || !task.startedAt || !Object.hasOwn(pushed, task.id)) return 0;
   const minutes = Math.floor((now - Math.max(pushed[task.id], task.startedAt)) / MINUTE);
   return minutes >= QUIET ? minutes : 0;
 }
+
+/** The same check tells the board and the AI why another task cannot start yet. */
+export const inProgress = (team, name) => team.tasks.find((other) => other.state === "doing" && same(other.owner, name));
 
 /** One task at a time, only your own, and only when the work before it is done. */
 export function start(team, name, id, now, workId) {
@@ -363,7 +366,7 @@ export function start(team, name, id, now, workId) {
   if (!same(task.owner, person.name)) refuse(`${task.id} is ${task.owner}'s task. Do not do it. Send ${task.owner} a message if you need it.`);
   if (task.state === "done") refuse(`${task.id} is done.`);
   if (task.state === "doing") refuse(`${task.id} has already been started. Another session of ${person.name} may be on it.`);
-  const open = team.tasks.find((other) => other.state === "doing" && same(other.owner, person.name));
+  const open = inProgress(team, person.name);
   const waits = waitsFor(team, task);
   if (open) refuse(`Finish ${open.id} first. Each person does one task at a time.${waits.length ? "" : ` If ${task.id} is urgent, for example because others wait for a repair, ask the user. Then push the work on ${open.id}, use put_back for ${open.id}, and start ${task.id}.`}`);
   if (waits.length) refuse(`${task.id} waits for ${list(waits.map((need) => `${need} (${findTask(team, need).owner})`))}.`);

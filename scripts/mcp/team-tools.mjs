@@ -2,7 +2,7 @@
 // what happened, what to do now, and what the teammates said.
 import { updateLine } from "../../src/invite.js";
 import { PlanError } from "../../src/plan.js";
-import { NAME_TAKEN, TEAM_LIMITS, TeamError, decisions, fileName, findTask, helpTasks, inbox, isAllMerged, isFileOf, isLate, isPackageFile, list, markSeen, minutesOf, nextTask, nobodyStarted, openToMerge, quietFor, shortestTime, spareTasks, waitsFor, weakPoints, worthWaiting } from "../../src/team.js";
+import { NAME_TAKEN, TEAM_LIMITS, TeamError, decisions, fileName, findTask, helpTasks, inbox, inProgress, isAllMerged, isFileOf, isLate, isPackageFile, list, markSeen, minutesOf, nextTask, nobodyStarted, openToMerge, quietFor, shortestTime, spareTasks, waitsFor, weakPoints, worthWaiting } from "../../src/team.js";
 import { duration, pushWords } from "../../src/ui/team-words.js";
 import { openSession } from "../team/session.mjs";
 import { callSignal, isCancelled } from "./server.mjs";
@@ -121,7 +121,9 @@ function stateOf(team, task, merged, now, newer = [], pushed = {}) {
   if (task.state === "done") return merged.includes(task.id) ? "done, in the main branch" : `done, on branch ${task.branch}, not merged yet`;
   if (task.state === "doing") return `in progress on ${task.branch}, started ${ago(task.startedAt, now)}${isLate(task, now) ? `, planned ${task.minutes} min` : ""}${pushWords(pushed[task.id], now)}`;
   const waits = waitsFor(team, task);
-  return waits.length ? `waits for ${waits.map((id) => `${id} (${findTask(team, id).owner})`).join(", ")}` : "ready to start";
+  if (waits.length) return `waits for ${waits.map((id) => `${id} (${findTask(team, id).owner})`).join(", ")}`;
+  const current = inProgress(team, task.owner);
+  return current ? `${task.owner} is working on ${current.id}` : "ready to start";
 }
 
 function board(team, me, { merged = [], newer = [], pushed = {} } = {}, now = Date.now()) {
