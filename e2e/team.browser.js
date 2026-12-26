@@ -973,6 +973,8 @@ scenario("a teammate leaving during a handoff does not give the work or the note
   state.team = join(leave(state.team, "Dan"), { name: "DAN", agent: "Codex" });
   await p.click("#task-give"); // Dan left while the page still listed him.
   await see(p, "#task-problem", /Dan is no longer available/);
+  const recipient = () => p.evaluate('["aria-invalid", "aria-describedby"].map(name => document.querySelector("#task-to").getAttribute(name))');
+  assert.deepEqual(await recipient(), ["true", "task-problem"]); // Before the person tries again, too.
   assert.equal(await p.visible("#task-target"), false);
   assert.equal(await p.value("#task-to"), "");
   assert.equal(await p.value("#task-note"), "Check the sensor first.");
@@ -982,6 +984,7 @@ scenario("a teammate leaving during a handoff does not give the work or the note
   assert.equal(state.team.tasks[1].owner, "Ana");
 
   await p.fill("#task-to", "Chloe");
+  assert.deepEqual(await recipient(), [null, "task-target"]);
   state.afterSave = () => null; // The board got the handoff. The reply did not reach the page.
   await p.click("#task-give");
   await see(p, "#task-problem", /T2 changed hands. Chloe has it now/);
@@ -1006,6 +1009,7 @@ scenario("the work changed during a question, so the old answer cannot stop it",
   await p.click("#open-T3");
   await p.fill("#task-to", "Ana");
   await p.fill("#task-note", "Save your files.");
+  await p.evaluate('document.querySelector("#task-give").focus()');
   await p.click("#task-give");
   await p.wait("#ask-dialog");
   state.team = start(release(state.team, "T3"), "Chloe", "T3", Date.now());
@@ -1013,6 +1017,7 @@ scenario("the work changed during a question, so the old answer cannot stop it",
   await see(p, "#task-problem", /T3 changed/);
   await p.click(/^Go on$/);
   await p.wait("#task-review");
+  await until(() => p.evaluate('document.activeElement.id === "task-review"'), "The question gave the keyboard back to a hidden button");
   assert.equal(state.posts.length, 0);
   assert.equal(state.team.tasks[2].state, "doing");
   await p.click("#task-review");
@@ -2307,6 +2312,98 @@ scenario("a late answer about the work moves no button", async open => {
     }
   }
 }, steady.serve);
+
+const reached = teamServer({ team: exampleTeam(Date.now()), me: "Ana", merged: ["T1"] });
+scenario("the task window starts at its title, always ends with Close, and keeps the keyboard when a check changes it", async open => {
+  const p = controls(await open());
+  const { state } = reached, before = state.team;
+  const unsaved = { isMine: true, isThere: false, isSafe: false, here: "", commands: lines };
+  const screen = async (width, height, size) => {
+    await p.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+    await p.send("Page.setFontSizes", { fontSizes: { standard: size, fixed: size } });
+  };
+  const at = () => p.evaluate('document.activeElement.id || document.activeElement.getAttribute("aria-label")');
+  const place = selector => p.evaluate(`(({ top, bottom }) => ({ top, bottom }))(document.querySelector("${selector}").getBoundingClientRect())`);
+  const check = () => p.evaluate('document.querySelector("#team-check").click()');
+  const openOwn = async work => {
+    state.team = before;
+    state.work = work;
+    await check();
+    await until(async () => /Working/.test(await task(p, "T2")), "Ana does not have T2 again", 5000);
+    await p.evaluate('document.querySelector("#open-T2").focus()');
+    await p.key("Enter");
+    await see(p, "#save-title", work.isSafe ? /^Your work is on GitHub$/ : /^Save your work first$/);
+  };
+  await p.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+  await screen(320, 568, 32); // Text at 200% on a small phone.
+  await p.go(p.url);
+  await p.wait("#open-T2");
+  await openOwn(unsaved);
+  assert.equal(await at(), "Close");
+  assert.equal(await p.evaluate('document.querySelector("#task-dialog").scrollTop'), 0);
+  assert.ok((await place("#task-title")).top < 568 / 2, "The title starts too low");
+  // The key that opened the window is still down.
+  await p.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r", autoRepeat: true });
+  assert.equal(await p.visible("#task-dialog"), true);
+  assert.equal(await p.visible("#task-form"), false); // Her own task is folded, and Close is not.
+  assert.equal(await p.visible("#task-close"), true);
+
+  // The lines go away when the work is safe. The keyboard was on their button.
+  await p.click("#save-show");
+  await p.evaluate('document.querySelector("#copy-save").focus()');
+  state.work = { ...unsaved, isThere: true, isSafe: true, commands: [] };
+  await p.evaluate('document.dispatchEvent(new Event("visibilitychange"))');
+  await until(async () => !await p.visible("#save-box"), "The lines stayed");
+  assert.equal(await at(), "Close");
+  assert.equal(await p.visible("#task-close"), true);
+  await p.key("Escape");
+  await until(async () => await at() === "open-T2", "The keyboard did not go back to the task");
+
+  // Another person changes the task. A control that goes away leads to the decision, and any other one stays.
+  for (const [from, to] of [["save-show", "task-review"], ["task-change-title", "task-review"], ["task-close", "task-close"]]) {
+    await openOwn(state.work);
+    await p.evaluate(`document.querySelector("#${from}").focus()`);
+    state.team = hand(release(before, "T2"), "T2", "Ben");
+    await check();
+    await see(p, "#task-changed", /^T2 changed hands\. Ben has it now\.$/);
+    assert.equal(await p.text("#task-problem"), await p.text("#task-changed"));
+    assert.equal(await at(), to, from);
+    await p.click("#task-close");
+    await until(async () => !await p.visible("#task-dialog"), "The dialog stayed open");
+  }
+
+  // The reason stays in view only on a screen with enough space, and never covers the control with the keyboard.
+  for (const [height, size, stays] of [[844, 16, true], [568, 16, false], [844, 32, false]]) {
+    await screen(390, height, size);
+    await openOwn(state.work);
+    await p.evaluate('document.querySelector("#save-show").focus()');
+    state.team = hand(release(before, "T2"), "T2", "Ben", [], "Look at the sensor first. ".repeat(14));
+    await check();
+    await p.wait("#task-review");
+    await p.evaluate('document.querySelector("#task-dialog").scrollTop = 0');
+    assert.ok((await place("#task-dialog .close")).top >= (await place("#task-changed")).bottom, `The reason covers Close: ${height} ${size}`);
+    await p.evaluate('document.querySelector("#task-dialog").scrollTop = 1e6');
+    const [notice, box] = [await place("#task-changed"), await place("#task-dialog")];
+    assert.equal(notice.top >= box.top - 1, stays, `${height} ${size}`);
+    await p.evaluate('document.querySelector("#task-review").focus(); document.querySelector("#save-show").focus()');
+    const top = (await place("#save-show")).top;
+    assert.ok(top >= Math.max(box.top, (await place("#task-changed")).bottom), `The reason covers a button: ${height} ${size}`);
+    await p.click("#task-review");
+    assert.equal(await p.visible("#task-changed"), false);
+    await p.key("Escape");
+    await until(async () => !await p.visible("#task-dialog"), "The dialog stayed open");
+  }
+
+  // Nothing is left to review, so the safe place is Close.
+  await openOwn(state.work);
+  await p.evaluate('document.querySelector("#save-show").focus()');
+  state.team = ["T5", "T4", "T2"].reduce(removeTask, release(before, "T2")); // Later tasks need the earlier ones.
+  await check();
+  await see(p, "#task-changed", /no longer on the board/);
+  assert.equal(await at(), "Close");
+  await p.click("#task-close");
+  await until(async () => !await p.visible("#task-dialog"), "Close at the end did not work");
+}, reached.serve);
 
 const waiting = (() => {
   let team = ["Ana", "Ben", "Chloe"].reduce((all, name) => join(all, { name, agent: "Codex" }), emptyTeam("Garden"));

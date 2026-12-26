@@ -492,10 +492,11 @@
 
   <!-- One task of the team: for what a person decides, and not their AI -->
   <dialog id="task-dialog" aria-labelledby="task-title">
+    <p id="task-changed" class="task-changed" hidden></p>
     <div class="dialog-top">
       <div id="task-face"></div>
       <h2 id="task-title" tabindex="-1"></h2>
-      <button type="button" class="close icon icon-close" aria-label="Close"></button>
+      <button type="button" class="close icon icon-close" aria-label="Close" autofocus></button>
     </div>
     <p id="task-about" class="hint"></p>
     <!-- Is the work on GitHub? The answer comes late, so this line has its place from the start, and what it opens takes the place of the rest. -->
@@ -536,9 +537,9 @@
           <button type="submit" id="task-reopen" value="reopen">Open it again</button>
           <button type="submit" id="task-remove" value="remove">Remove the task</button>
         </div>
-        <button type="button" id="task-close" class="close">Close task</button>
       </form>
     </details>
+    <button type="button" id="task-close" class="close">Close task</button>
   </dialog>
 
   <dialog id="plans-dialog" aria-labelledby="plans-title">

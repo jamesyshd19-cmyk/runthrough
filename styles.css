@@ -540,7 +540,7 @@ dialog::backdrop { background: rgb(27 20 48 / .55); }
 dialog form { display: grid; gap: .75rem; }
 dialog form label:has(+ :is(input, textarea)) { margin-bottom: -.45rem; }
 #task-form label:has(+ :is(textarea, select)) { margin-bottom: .3rem; }
-#task-close { margin: 0; background: transparent; border: 1px solid var(--edge); }
+#task-close { width: 100%; margin: 1rem 0 0; background: transparent; border: 1px solid var(--edge); }
 #task-close:hover { background: var(--soft); }
 /* The buttons stay in view when the window is longer than the screen. */
 dialog .actions { position: sticky; bottom: calc(-1 * var(--pad)); z-index: 1; margin: 0 calc(-1 * var(--pad)) calc(-1 * var(--pad)); padding: 1.5rem var(--pad) var(--pad); background: linear-gradient(transparent, var(--cream) 1.25rem); }
@@ -567,6 +567,12 @@ legend { font-weight: 800; }
   @keyframes slide { from { opacity: 0; transform: translateX(4rem); } }
 }
 #task-dialog { margin-top: .75rem; scroll-padding-block: min(1rem, 10%) min(2rem, 15%); border-radius: 18px; }
+/* Another person changed this task. The reason starts the window, and it is also next to the button for the decision. */
+.task-changed { margin: calc(-1 * var(--pad)) calc(-1 * var(--pad)) 1rem; padding: .75rem var(--pad); font-weight: 620; background: var(--sun); overflow-wrap: anywhere; }
+@media (min-height: 40rem) { /* It stays in view only where it leaves enough space. Large text makes a screen short, too. */
+  .task-changed { position: sticky; top: calc(-1 * var(--pad)); z-index: 1; }
+  #task-dialog:has(> .task-changed:not([hidden])) { scroll-padding-top: 10rem; }
+}
 #task-change { margin-top: .75rem; }
 #task-change:has(> summary[hidden]) { margin-top: 1.25rem; }
 .task-ways { margin-block: .25rem 1.25rem; }

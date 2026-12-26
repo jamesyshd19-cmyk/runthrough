@@ -835,7 +835,7 @@ async function checkWork() {
 
 const setText = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; }; // A screen reader says it only when it changes.
 
-function drawWork() {
+function drawWork(focus = document.activeElement) {
   const task = view.team?.tasks.find((item) => item.id === taskVisit?.id);
   const isOpen = task && task.state !== "done";
   const isMyTurn = Boolean(isOpen && task.state === "doing" && task.owner === view.me);
@@ -857,6 +857,15 @@ function drawWork() {
   setText("save-lines", lines);
   setText("save-place", place);
   $("save-box").hidden = !lines;
+  keepTaskFocus(focus);
+}
+
+/** A check can hide or turn off the control with the keyboard. `from` is that control. A person who can go on is never moved. */
+function keepTaskFocus(from) {
+  const dialog = $("task-dialog"), now = document.activeElement;
+  const canUse = (item) => item.checkVisibility() && !item.disabled;
+  if (!dialog.open || !dialog.contains(from) || canUse(from) || ![from, dialog, document.body].includes(now)) return;
+  [$("task-review"), $("task-to"), dialog.querySelector(".close")].find(canUse).focus();
 }
 
 /** The rest of the window goes away in the meantime: a later answer can then move no button under a finger. */
@@ -865,18 +874,19 @@ function showSave(isShown) {
   for (const id of ["task-facts", "task-change"]) $(id).classList.toggle("is-away", isShown);
 }
 
+function markRecipient(invalid) {
+  const to = $("task-to");
+  if (invalid) to.setAttribute("aria-invalid", "true");
+  else to.removeAttribute("aria-invalid");
+  to.setAttribute("aria-describedby", invalid ? "task-problem" : "task-target");
+}
+
 // Put this error by the field. On a short screen the actions can be a full page below it.
 function showRecipientProblem(invalid) {
   const to = $("task-to"), problem = $("task-problem");
-  if (invalid) {
-    to.setAttribute("aria-invalid", "true");
-    to.setAttribute("aria-describedby", "task-problem");
-    to.after(problem);
-  } else if (to.hasAttribute("aria-invalid")) {
-    to.removeAttribute("aria-invalid");
-    to.setAttribute("aria-describedby", "task-target");
-    $("task-review").before(problem);
-  }
+  markRecipient(invalid);
+  if (invalid) to.after(problem);
+  else if (to.nextElementSibling === problem) $("task-review").before(problem);
 }
 
 // The native select can cut off a name. Show the full destination beside the final action.
@@ -894,7 +904,6 @@ function drawTaskDialog() {
   const visit = taskVisit, { id, review } = visit;
   const now = reviewTask(view, id), { task } = now;
   const to = $("task-to"), all = $("task-all"), focus = document.activeElement;
-  const hadAction = $("task-actions").contains(focus) || [all, to, $("task-review")].includes(focus);
   const changed = taskChange(review, now, all.checked);
   const otherPerson = now.me !== review.me;
   if (changed) {
@@ -907,6 +916,8 @@ function drawTaskDialog() {
 
   const canChange = isLive && Boolean(view.me) && !otherPerson && Boolean(task);
   const state = task?.state;
+  setText("task-changed", visit.changed);
+  $("task-changed").hidden = !visit.changed;
   setText("task-title", task ? `${id}: ${task.title}` : `${id} was removed`);
   const face = $("task-face");
   face.hidden = !task;
@@ -938,6 +949,7 @@ function drawTaskDialog() {
   const blocked = Boolean(visit.changed);
   const canGive = canChange && state !== "done" && others.length > 0;
   if (blocked || !canGive) showRecipientProblem(false);
+  else if (visit.missing) markRecipient(true); // The line stays where the person is, until they try to send.
   $("task-hand").hidden = $("task-give").hidden = !canGive;
   $("way-give").hidden = !canGive;
   $("task-rest").hidden = !now.rest.length;
@@ -958,10 +970,6 @@ function drawTaskDialog() {
     setText("task-problem", [visit.changed, missing].filter(Boolean).join(" "));
     $("task-problem").hidden = false;
   }
-  if (hadAction && (focus.disabled || !focus.checkVisibility()) && $("task-dialog").open) {
-    const target = blocked ? canChange ? $("task-review") : $("task-dialog").querySelector(".close") : to;
-    target.focus();
-  }
 
   // A previous file check is no evidence about a different task or a fresh start of the same task.
   const signature = JSON.stringify([now.me, now.planned, task]);
@@ -973,9 +981,9 @@ function drawTaskDialog() {
   }
   if (!canChange) {
     $("task-save").hidden = $("task-ways").hidden = true;
-    return;
+    return keepTaskFocus(focus);
   }
-  drawWork();
+  drawWork(focus);
   if (state === "done" || (signature === looked.task && Date.now() - looked.at < 30_000)) return;
   looked = { task: signature, at: Date.now() };
   checkWork();
@@ -1013,16 +1021,22 @@ async function changeTask(event) {
     $("task-to").parentElement.scrollIntoView({ block: "center", behavior: "instant" });
     return;
   }
-  showRecipientProblem(false);
+  if (!visit.missing) showRecipientProblem(false);
+  // The task can change behind a question. Its button is then gone when the question closes.
+  const agrees = async (question) => {
+    const yes = await ask(question);
+    keepTaskFocus(button);
+    return yes;
+  };
   const current = () => taskVisit === visit && $("task-dialog").open && !visit.changed && visit.edits === edits
     && (action !== "hand" || (!visit.missing && $("task-to").value === to));
   const body = taskRequest(review, action, { to, all, note });
   const { branch } = review.task;
-  if (action === "remove" && !await ask({ title: `Remove ${task}?`, text: `The task goes away for the whole team.${branch ? ` Its work stays on GitHub, on the branch ${branch}, only if somebody pushed it. A new task starts without that work.` : ""}`, yes: "Remove it", no: "Keep it" })) return;
+  if (action === "remove" && !await agrees({ title: `Remove ${task}?`, text: `The task goes away for the whole team.${branch ? ` Its work stays on GitHub, on the branch ${branch}, only if somebody pushed it. A new task starts without that work.` : ""}`, yes: "Remove it", no: "Keep it" })) return;
   const isOpen = branch && !(work?.ok && (work.isSafe || !work.isMine));
   const others = body.allOpen && review.rest.some(other => other.branch) ? ` Runthrough looked only at the work on ${task}. Of the other tasks, the next person gets only the work that is on GitHub.` : "";
   if (["hand", "release"].includes(action) && (isOpen || others)
-    && !await ask({ title: "Go on without saving?", text: !isOpen ? others.trim() : work?.ok ? `Work in this folder is not on GitHub. The next person does not get it.${others}` : "Runthrough does not know if the work is on GitHub. The next person gets only the work that is there.", yes: "Go on", no: "Go back" })) return;
+    && !await agrees({ title: "Go on without saving?", text: !isOpen ? others.trim() : work?.ok ? `Work in this folder is not on GitHub. The next person does not get it.${others}` : "Runthrough does not know if the work is on GitHub. The next person gets only the work that is there.", yes: "Go on", no: "Go back" })) return;
   if (!current()) return;
   const { ok } = await send($("task-form"), "task-problem", body, current);
   if (taskVisit !== visit || !$("task-dialog").open) return;
@@ -1031,8 +1045,9 @@ async function changeTask(event) {
     setText("task-saved", "Your earlier change was saved. Your new edits have not been sent.");
   }
   if ($("save-more").hidden) return;
+  const focus = document.activeElement;
   showSave(false);
-  drawWork();
+  drawWork(focus);
   $("task-problem").scrollIntoView({ block: "nearest" });
 }
 
@@ -1405,6 +1420,10 @@ function connectForms() {
     if (!$("save-more").hidden) $("save-about").focus(); // A screen reader reads it, and the next Tab goes to “Copy”.
   });
   $("copy-save").addEventListener("click", () => copy($("save-lines").textContent, $("save-status"), $("save-lines")));
+  // The window opens on its Close button. The Enter that opened it can still be down, and may not close it again.
+  $("task-dialog").addEventListener("keydown", (event) => {
+    if (event.repeat && event.key === "Enter" && event.target.matches(".close")) event.preventDefault();
+  });
   $("task-dialog").addEventListener("close", () => {
     if ($("task-dialog").open || !taskVisit) return;
     const { back } = taskVisit;
