@@ -367,6 +367,7 @@ function drawPlanForm(team, isMember, hasTasks, isAlone) {
   }
   const fold = $("plan-fold"), hasDraft = Boolean($("plan-text").value);
   const editing = $("plan-form").contains(document.activeElement);
+  const storageWarning = unreadDrafts.has(planKey()) || memoryOnly(planKey());
   const isStarted = hasTasks && team.tasks.some((task) => task.state !== "todo");
   // A copied draft can be out of date. Leave a manually selected copy and its selection in place.
   if ($("plan-status").textContent && (lastPlan !== team?.planned || (isStarted && !$("copy-plan").disabled))) {
@@ -375,10 +376,10 @@ function drawPlanForm(team, isMember, hasTasks, isAlone) {
   lastPlan = team?.planned;
   const mode = hasTasks ? "shared" : isAlone ? "early" : "ready";
   if (fold.dataset.mode !== mode) {
-    fold.open = mode === "ready" || editing || hasDraft;
+    fold.open = mode === "ready" || editing || hasDraft || storageWarning;
     fold.dataset.mode = mode;
   }
-  const showEditor = isMember && (!isStarted || hasDraft || editing);
+  const showEditor = isMember && (!isStarted || hasDraft || editing || storageWarning);
   $("plan-work").hidden = !view || (hasTasks && !showEditor);
   $("plan-work").classList.toggle("has-plan", hasTasks);
   $("step-plan").hidden = !isMember || (hasTasks && !showEditor);
@@ -496,13 +497,18 @@ const draftKey = (id) => `runthrough:draft:${project}:${id}`;
 const saveDraft = (id) => { if (isLive) writeText(tabStorage, draftKey(id), $(id).value); };
 let draftAuthor, lastPlan, copyAttempt = 0;
 const planKey = () => draftKey("plan-text:" + draftAuthor);
+const UNREAD = Symbol("unread draft");
+const unreadDrafts = new Map(); // New notes only. A failed read must never turn into permission to overwrite a draft.
 
 function selectDraft(name) {
   if (draftAuthor === name) return;
   draftAuthor = name;
   clearPlanStatus();
   // A draft from an earlier version has no owner. Don't attach it to the next person who joins.
-  $("plan-text").value = name && readText(tabStorage, planKey()) || "";
+  const key = planKey();
+  const draft = name && (unreadDrafts.get(key) ?? readText(tabStorage, key, UNREAD));
+  if (draft === UNREAD) unreadDrafts.set(key, "");
+  $("plan-text").value = draft === UNREAD ? "" : draft || "";
   drawDraftStorage();
   delete $("plan-fold").dataset.mode;
 }
@@ -514,6 +520,10 @@ function drawDraftLabel() {
 }
 
 function drawDraftStorage() {
+  if (unreadDrafts.has(planKey())) {
+    setText("plan-storage", "This browser could not read your draft. Any saved copy is unchanged. Copy new text before you reload.");
+    return;
+  }
   const value = $("plan-text").value, saved = !memoryOnly(planKey());
   setText("plan-storage", saved ? (value ? "Draft saved in this tab. Nothing was sent." : "")
     : value ? "This browser could not save your draft. A reload will lose your latest changes."
@@ -523,14 +533,17 @@ function drawDraftStorage() {
 function editPlanDraft() {
   clearPlanStatus();
   if (!isLive || !draftAuthor) return;
-  writeText(tabStorage, planKey(), $("plan-text").value);
+  if (unreadDrafts.has(planKey())) unreadDrafts.set(planKey(), $("plan-text").value);
+  else writeText(tabStorage, planKey(), $("plan-text").value);
   drawDraftStorage();
   drawDraftLabel();
 }
 
 async function discardPlanDraft() {
   const author = draftAuthor, text = $("plan-text").value;
-  if (!text || !await ask({ title: "Discard your local draft?", text: "This removes your draft from this tab. The team plan stays the same.", yes: "Discard draft", no: "Keep draft" })) return;
+  const note = unreadDrafts.has(planKey()) ? "This removes only the new text on this page. Any saved copy stays in this tab."
+    : "This removes your draft from this tab. The team plan stays the same.";
+  if (!text || !await ask({ title: "Discard your local draft?", text: note, yes: "Discard draft", no: "Keep draft" })) return;
   if (author !== draftAuthor || text !== $("plan-text").value) return;
   $("plan-text").value = "";
   editPlanDraft();

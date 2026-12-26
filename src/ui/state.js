@@ -27,12 +27,12 @@ export const tabStorage = findStorage("sessionStorage");
 const memory = new Map(); // What the browser did not take. It is here until the page closes.
 export const memoryOnly = (key) => memory.has(key);
 
-export function readText(store, key) {
+export function readText(store, key, unavailable = null) {
   if (memory.has(key)) return memory.get(key);
   try {
     return store.getItem(key);
   } catch {
-    return null;
+    return unavailable;
   }
 }
 

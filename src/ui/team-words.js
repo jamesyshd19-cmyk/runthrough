@@ -108,7 +108,7 @@ export function aloneNote({ team, me }) {
   if (!me || team?.people.length !== 1 || (team.tasks.length && team.tasks.every((task) => task.state === "done"))) return "";
   if (!team.tasks.length) return "The others are not here yet. You can plan now, but when they join, the work needs a new division.";
   return `You are the only person here, so every task is yours. If friends join, ${nobodyStarted(team)
-    ? "the work needs a new division: use “Give another plan” before anyone starts." : "give them tasks that nobody started, or add new ones."}`;
+    ? "the work needs a new division. Open Plan and give your AI a new draft before anyone starts." : "give them tasks that nobody started, or add new ones."}`;
 }
 
 /** Who can read the board. `isPublic` is the last look at GitHub without a login, and `null` when nobody knows it yet. A repository can change at any time, so nothing here promises that it is private. */

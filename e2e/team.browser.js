@@ -1122,6 +1122,75 @@ scenario("a plan draft in memory still warns its writer after a change of name",
   assert.equal(quota.state.posts.length, 0);
 }, quota.serve);
 
+const unreadDraft = teamServer({ team: planning(), me: "Maya" });
+scenario("a failed read protects a saved plan draft even when the next write would work", async open => {
+  const p = controls(await open(() => {
+    const key = "runthrough:draft:on:plan-text:Maya";
+    if (location.search !== "?failure") return;
+    window.failedReads = 0;
+    sessionStorage.setItem(key, "My saved sketch");
+    const read = Storage.prototype.getItem;
+    Storage.prototype.getItem = function (name) {
+      if (name === key && !window.readAgain) {
+        window.failedReads++;
+        throw Error("Temporary read failure");
+      }
+      return read.call(this, name);
+    };
+  }));
+  await p.go(p.url + "?failure#plan");
+  await p.wait("#plan-text");
+  assert.equal(await p.evaluate("window.failedReads"), 1);
+  assert.equal(await p.value("#plan-text"), "");
+  await p.fill("#plan-text", "New notes");
+  await p.evaluate("window.readAgain = true");
+  const saved = () => p.evaluate('sessionStorage.getItem("runthrough:draft:on:plan-text:Maya")');
+  assert.equal(await saved(), "My saved sketch");
+  await see(p, "#plan-storage", /could not read.*before.*reload/i);
+  unreadDraft.state.me = "Ben";
+  await p.click("#team-check");
+  await see(p, "#step-join-title", /as Ben/);
+  assert.equal(await p.value("#plan-text"), "");
+  unreadDraft.state.me = "Maya";
+  await p.click("#team-check");
+  await see(p, "#step-join-title", /as Maya/);
+  assert.equal(await p.value("#plan-text"), "New notes");
+  await p.click("#discard-plan");
+  await p.click("#ask-other");
+  await until(async () => await p.value("#plan-text") === "", "The new notes stayed");
+  assert.equal(await saved(), "My saved sketch");
+  await p.go(p.url + "?restored#plan");
+  await p.wait("#plan-text");
+  assert.equal(await p.value("#plan-text"), "My saved sketch");
+  assert.equal(unreadDraft.state.posts.length, 0);
+}, unreadDraft.serve);
+
+const failedDiscard = teamServer({ team: planning(), me: "Maya" });
+scenario("a failed discard keeps its warning after a teammate starts work", async open => {
+  const p = controls(await open(() => {
+    const remove = Storage.prototype.removeItem;
+    Storage.prototype.removeItem = function (key) {
+      if (key.includes(":plan-text:")) throw Error("Cannot clear storage");
+      remove.call(this, key);
+    };
+  }));
+  await p.go(p.url + "?discard#plan");
+  await p.fill("#plan-text", "One sensor");
+  const team = setPlan(failedDiscard.state.team, { tasks: [{ title: "Test", files: ["soil/"], done: "One value prints." }] });
+  failedDiscard.state.team = start(team, team.tasks[0].owner, team.tasks[0].id, Date.now());
+  await p.click("#team-check");
+  await p.wait("#team-plan");
+  await p.click("#discard-plan");
+  await p.click("#ask-other");
+  await see(p, "#plan-storage", /could not clear/);
+  await p.evaluate('document.querySelector("#team-check").focus()');
+  failedDiscard.state.team = { ...failedDiscard.state.team, goal: "A new goal" };
+  await p.click("#team-check");
+  await see(p, "#plan-goal", /A new goal/);
+  assert.equal(await p.visible("#plan-storage"), true);
+  assert.equal(await p.evaluate('document.querySelector("#copy-plan").disabled'), true);
+}, failedDiscard.serve);
+
 const delayedPlan = teamServer({ team: planning(), me: "Maya" });
 scenario("a delayed copy respects new typing, a backward selection and a teammate's new plan", async open => {
   const p = controls(await open(() => {
