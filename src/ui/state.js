@@ -188,13 +188,18 @@ function keepOriginal(stored) {
   return true;
 }
 
-/** Retiring a copy that never left this tab does not put the saved result at risk. */
-function hasAllEdits(stored, plan) {
-  if (!localCopies.size) return mergePlans(stored, plan) === stored;
+/** Use the words on stage and the latest decisions about the runs. */
+function separatePlan(ours, joined) {
+  return { ...mergeRuns(ours, joined), id: crypto.randomUUID() };
+}
+
+/** Still try to save the retired IDs for older files, but do not warn about losing a saved result. */
+function missingOnlyLocalCopies(stored, plan) {
+  if (!stored || !localCopies.size) return false;
   // Keep actual deletions, including a user deleting a local copy before it could save.
   const deletedRuns = plan.deletedRuns.filter(id => !localCopies.has(id) || plan.deletedCopies?.[id]
     || stored.runs.some(run => run.id === id));
-  return mergePlans(stored, { ...plan, deletedRuns }) === stored;
+  return deletedRuns.length < plan.deletedRuns.length && mergePlans(stored, { ...plan, deletedRuns }) === stored;
 }
 
 /** The saved copy of the plan on the screen, or null if there is nothing we can read. */
@@ -204,7 +209,8 @@ function readStored() {
 
 /** The plan on this screen, for a run that goes on after a reload. */
 export const planWithMarks = () => ({ ...app.plan, marks: seen.marks });
-export const planForRun = () => ({ planId: app.plan.id, plan: planWithMarks(), hadCopy, unsaved });
+// Recovery keeps the words being practised, but must not bring back a deleted result.
+export const planForRun = () => ({ planId: app.plan.id, plan: mergeRuns(planWithMarks(), known), hadCopy, unsaved });
 export const newInThisTab = () => createdHere && !hadCopy;
 
 /** Check before asking to continue. Another tab can delete the saved copy while the question is open. */
@@ -285,23 +291,28 @@ function sync(other = null, isEdit = false) {
   const ours = planWithMarks();
   const joined = [stored, known, pendingOther, other].filter(Boolean).reduce(mergePlans, ours);
   // A newer field could hide a failed edit. Keep the run intact until we can save it separately.
-  if (app.running && unsaved && changedParts(joined, ours).length) return rememberOther(other);
+  if (app.running && unsaved && changedParts(joined, ours).length) {
+    known = mergeRuns(known, joined);
+    return rememberOther(other);
+  }
   if (!app.running && stored && unsavedRunEdits && changedParts(joined, ours).length) {
     rememberOther(other);
     if (!keepOriginal(stored)) return say(CANNOT_SAVE, { stay: true });
-    switchTo({ ...ours, id: crypto.randomUUID() },
+    switchTo(separatePlan(ours, joined),
       "Your changes are in a separate plan. The other plan has newer edits.", { unsavedBefore: true });
     return save();
   }
   known = joined;
   const { marks, ...plain } = known;
-  const isSaved = stored && hasAllEdits(stored, stored.marks ? known : plain);
+  const mine = stored?.marks ? known : plain;
+  const isSaved = stored && mergePlans(stored, mine) === stored;
   // An older version cannot see which edit of a field is newer. Without a limit, all tabs could answer each other forever.
   if (metOld && !isSaved) answers += 1;
   const isTooMuch = answers > MAX_ANSWERS;
-  unsaved = !isSaved && (isTooMuch || !savePlan(storage, known));
+  const wrote = !isSaved && !isTooMuch && savePlan(storage, known);
+  unsaved = !isSaved && !wrote && !missingOnlyLocalCopies(stored, mine);
   if (!unsaved) {
-    if (!isSaved) localCopies.clear();
+    if (wrote) localCopies.clear();
     pendingOther = null;
     // A recovered first save also has to open in a new tab for this project.
     if (project && (isEdit || unsavedRunEdits || !hadCopy)) writeText(storage, lastKey(project), app.plan.id);
@@ -540,13 +551,15 @@ export function saveFinishedRun(run, { another = false } = {}) {
   const joined = [stored, known, pendingOther].filter(Boolean).reduce(mergePlans, ours);
   const separate = unsavedRunEdits && stored && changedParts(joined, ours).length > 0;
   if (separate && !keepOriginal(stored)) return "failed";
-  const plan = separate ? { ...ours, id: crypto.randomUUID() } : joined;
+  const plan = separate ? separatePlan(ours, joined) : joined;
   const next = addRun(plan, run, app.plan);
   // A duplicate can already have saved this result. A redundant write could fail
   // and offer to keep the same rehearsal under a second ID.
-  const alreadySaved = !separate && stored && next === plan && hasAllEdits(stored, next);
-  if (!alreadySaved && !savePlan(storage, next)) return "failed";
-  if (!alreadySaved) localCopies.clear();
+  const duplicate = !separate && stored && next === plan;
+  if (!duplicate || mergePlans(stored, next) !== stored) {
+    if (savePlan(storage, next)) localCopies.clear();
+    else if (!duplicate || !missingOnlyLocalCopies(stored, next)) return "failed";
+  }
 
   let message = "Run saved.";
   if (separate) message = "Run and changes saved in a separate plan. The other plan has newer edits.";
@@ -574,9 +587,12 @@ export function keepFinishedRun(run, { another = false } = {}) {
   const rehearsals = [stored, known, pendingOther].filter(Boolean).reduce(mergeRuns, planWithMarks());
   const next = addRun(rehearsals, saved || local);
   known = mergePlans(next, known);
-  if (saved && stored && !pendingOther && hasAllEdits(stored, known) && !changedParts(stored, next).length) {
-    switchTo(stored, "Another tab saved this run.", { savedBefore: true });
-    return;
+  if (saved && stored && !pendingOther && !changedParts(stored, next).length) {
+    const merged = mergePlans(stored, known);
+    if (merged === stored || missingOnlyLocalCopies(stored, known)) {
+      switchTo(merged, "Another tab saved this run.", { savedBefore: true });
+      return;
+    }
   }
   if (!saved && !another) {
     for (const id of localCopies) {

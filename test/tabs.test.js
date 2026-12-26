@@ -331,6 +331,64 @@ test("a saved duplicate clears the warning even if the first tab still cannot wr
   assert.deepEqual(ids(JSON.parse(all.browser.saved.get(planKey(all.id))).runs), ["first"]);
 });
 
+test("when writes recover, a file saved before the duplicate cannot restore a deleted run", async () => {
+  for (const recoverEarly of [true, false]) {
+    const { all, result, restore } = await keepWithoutStorage();
+    const [a, b] = all.tabs;
+    const file = fromFile(toFile(a.state.app.plan));
+    const copyId = file.runs[0].id;
+    if (recoverEarly) restore();
+    assert.equal(run(b, ({ saveFinishedRun }) => saveFinishedRun(result)), "");
+    wait(100);
+    if (!recoverEarly) restore();
+    replace(b, plan => deleteRun(plan, "first"));
+    const saved = settle(all);
+    assert.ok(saved.deletedRuns.includes(copyId));
+    const next = await all.browser.open();
+    run(next, ({ joinWithUndo }) => joinWithUndo(file, "Opened"));
+    assert.deepEqual(next.state.app.plan.runs, []);
+  }
+});
+
+async function deleteDuringPractice({ renameFirst }) {
+  const { all, result, restore } = await keepWithoutStorage();
+  const [a, b] = all.tabs;
+  run(a, ({ beginRun }) => beginRun());
+  if (renameFirst) edit(b, plan => { plan.name = "New name"; });
+  assert.equal(run(b, ({ saveFinishedRun }) => saveFinishedRun(result)), "");
+  wait(100);
+  replace(b, plan => deleteRun(plan, "first"));
+  if (!renameFirst) edit(b, plan => { plan.name = "New name"; });
+  wait(100);
+  return { a, all, restore };
+}
+
+test("a recovery copy keeps the practised text but leaves out deleted duplicates", async () => {
+  for (const renameFirst of [false, true]) {
+    const { a } = await deleteDuringPractice({ renameFirst });
+    const { plan } = a.state.planForRun();
+    assert.equal(plan.name, "Plant Pal");
+    assert.deepEqual(plan.runs, [], `renameFirst = ${renameFirst}`);
+  }
+});
+
+for (const finish of [false, true]) {
+  test(`a separate plan after ${finish ? "Finish" : "Stop"} leaves out the deleted duplicate`, async () => {
+    const { a, all, restore } = await deleteDuringPractice({ renameFirst: true });
+    restore();
+    if (finish) assert.equal(run(a, ({ saveFinishedRun }) => saveFinishedRun(practice("second"))), "");
+    a.state.app.running = false;
+    if (!finish) run(a, ({ catchUp }) => catchUp());
+    wait(100);
+    const id = a.state.app.plan.id;
+    assert.notEqual(id, all.id);
+    const saved = JSON.parse(all.browser.saved.get(planKey(id)));
+    assert.equal(saved.name, "Plant Pal");
+    assert.deepEqual(ids(saved.runs), finish ? ["second"] : []);
+    assert.deepEqual(JSON.parse(all.browser.saved.get(planKey(all.id))).runs, []);
+  });
+}
+
 test("a duplicate never clears the warning for a separate edit or a real deletion", async () => {
   for (const action of ["rename", "delete", "different notes"]) {
     const { all, result, restore } = await keepWithoutStorage();

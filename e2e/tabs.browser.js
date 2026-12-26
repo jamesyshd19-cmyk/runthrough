@@ -892,7 +892,7 @@ for (const editFirst of [false, true]) {
   });
 }
 
-scenario("a deleted rehearsal stays gone when the first tab still shows an identical kept copy", async open => {
+async function deleteIdenticalCopy(open, { reload }) {
   const { a, b, plan, runId } = await pausedPair(open, { stayPaused: true });
   const [kept] = await keepAfterFailedSave(a, "Same graph");
   assert.equal(kept.keptFrom, runId);
@@ -905,6 +905,7 @@ scenario("a deleted rehearsal stays gone when the first tab still shows an ident
     if (runs.some(run => run.id === ${JSON.stringify(runId)})) window.sawSave = true;
     if (deletedRuns.includes(${JSON.stringify(runId)})) window.sawDeletion = true;
   })`);
+  if (reload) await failNextPlanSave(a);
   await b.save("Same graph");
   await until(() => a.evaluate("window.sawSave"), "The saved result did not reach the first tab");
   const { runs } = await stored(a, plan.id);
@@ -912,12 +913,20 @@ scenario("a deleted rehearsal stays gone when the first tab still shows an ident
   assert.deepEqual(resultContent(runs[0]), resultContent(kept));
   await b.click('.parts a[href="#practice"]');
   await b.click(/^Delete the run from /);
+  if (reload) await failNextPlanSave(a);
   await b.click(/^Delete the run$/);
   await until(() => a.evaluate("window.sawDeletion"), "The deletion did not reach the first tab");
   assert.equal(await a.visible("#stage"), true);
-  assert.deepEqual((await stored(a, plan.id)).runs, []);
+  const saved = await stored(a, plan.id);
+  assert.deepEqual(saved.runs, []);
+  assert.equal(saved.deletedRuns.includes(kept.id), !reload);
 
   await a.send("Page.bringToFront");
+  if (reload) {
+    await a.go();
+    await a.click(/^Continue the run$/);
+    await a.wait(/^Continue$/);
+  }
   await stopWithoutSaving(a);
   await a.fill("#name", "After rehearsal");
   await until(() => b.evaluate('document.querySelector("#name").value === "After rehearsal"'), "The last edit did not reach the second tab");
@@ -927,7 +936,12 @@ scenario("a deleted rehearsal stays gone when the first tab still shows an ident
   await a.go();
   assert.equal(await a.value("#name"), "After rehearsal");
   assert.deepEqual((await a.download()).plan.runs, []);
-});
+}
+
+scenario("a deleted rehearsal stays gone when the first tab still shows an identical kept copy",
+  open => deleteIdenticalCopy(open, { reload: false }));
+scenario("a deleted rehearsal stays gone after a reload when only the recovery copy can save",
+  open => deleteIdenticalCopy(open, { reload: true }));
 
 for (const deleted of [false, true]) {
   scenario(`keeping a failed save asks before adding a run after another tab ${deleted ? "deleted it" : "saved different notes"}`, async open => {
