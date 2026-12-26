@@ -369,7 +369,8 @@ describe("the real launcher of this system", { concurrency: 1 }, () => {
     // A different program can take a call and never answer. Each question to it waits 2 seconds, and the command does not ask again and again.
     const silent = createSilent(() => {});
     t.after(() => silent.close());
-    assert.ok(await listen(silent, first + 5));
+    for (let port = first + 9; port > first && !silent.listening; port--) await listen(silent, port);
+    if (!silent.listening) return t.skip("This computer keeps all of these ports for itself"); // Windows can do that.
     const page = spawn(process.execPath, [cli, "open"], { cwd: project, env }), end = once(page, "close");
     t.after(() => page.kill());
     let text = "";
