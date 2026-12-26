@@ -670,18 +670,28 @@ test("only one clone of the same person wins a simultaneous start", async (t) =>
 
 test("a missing share, a closed connection and a refused write need different next steps", () => {
   const end = "\nfatal: Could not read from remote repository.\nPlease make sure you have the correct access rights.";
-  for (const path of ["/srv/Team Drive/board.git", "file:///srv/Team%20Drive/board.git", "C:/Team Drive/board.git", "D:\\Team Drive\\board.git"]) {
+  for (const path of ["/srv/Team Drive/board.git", "file:///srv/Team%20Drive/board.git", "C:/Team Drive/board.git", "D:\\Team Drive\\board.git", "../board.git", ".\\board.git"]) {
     const message = explain({}, "fatal: '" + path + "' does not appear to be a git repository" + end);
     assert.match(message, /cannot find.*shared repository.*drive/i);
     assert.doesNotMatch(message, /sign in|Team Drive|board.git/);
   }
   for (const tail of ["", end]) assert.match(explain({}, "fatal: the remote end hung up unexpectedly" + tail), /^GitHub cannot be reached/);
+  for (const reason of ["pack exceeds maximum allowed size", "No space left on device"]) {
+    for (const tail of ["", end]) {
+      const message = explain({}, "remote: fatal: " + reason + "\nfatal: the remote end hung up unexpectedly" + tail);
+      assert.equal(message, "Git could not do this: " + reason);
+    }
+  }
+  for (const reason of ["RPC failed; HTTP 413", "No space left on device", "pack-objects died of signal 9", "write error: Disk quota exceeded"]) {
+    const text = "error: " + reason + "\nfatal: the remote end hung up unexpectedly" + end;
+    assert.equal(explain({}, text), "Git could not do this: " + reason);
+  }
   for (const line of ["remote: Write access to repository not granted.", "remote: Permission to team/app.git denied to someone.", "ERROR: Permission to team/app.git denied to deploy key."]) {
     const message = explain({}, line + end);
     assert.match(message, /^GitHub refused the access\..*write access.*owner/);
     assert.doesNotMatch(message, /sign in|someone|team\/app/);
   }
-  for (const line of ["error: failed to push some refs to 'https://example.invalid/team/app.git'", "remote: See https://example.invalid/team/app.git for help\n ! [remote rejected] HEAD -> main (pre-receive hook declined)"]) {
+  for (const line of ["error: failed to push some refs to 'https://example.invalid/team/app.git'", "error: failed to push some refs to 'git@example.invalid:team/app.git'", "error: failed to push some refs to 'file:///srv/Team Drive/team/app.git'", "remote: See https://example.invalid/team/app.git for help\n ! [remote rejected] HEAD -> main (pre-receive hook declined)"]) {
     assert.doesNotMatch(explain({}, line), /example\.invalid|team\/app/);
   }
 });
