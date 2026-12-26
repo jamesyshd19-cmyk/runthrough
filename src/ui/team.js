@@ -106,6 +106,8 @@ async function check(now = false) {
         if (confirming === message) $("ask-dialog").close();
         if (!messages.pending.length) clearMessageProblem();
         sent(message);
+        // The newest send can settle first. Its warning must follow the remaining draft.
+        if (messages.pending.length && !$("say-problem").hidden) setText("say-problem", messageWarning(messages.pending[0]));
       } else if (answer.missing === message.id) {
         message.ask = true; // No receipt. Ask before a deliberate resend.
         saveMessage();

@@ -1027,6 +1027,10 @@ for (const first of ["older", "newer"]) {
       const status = await p.text("#say-status");
       assert.match(status, /(?:this|current) draft[^.]*unconfirmed/i);
       assert.doesNotMatch(status, /has not been sent|earlier (?:message|send)[^.]*unconfirmed/i);
+      assert.match(await p.text("#say-problem"), /This change may already be saved/);
+    } else {
+      assert.match(await p.text("#say-problem"), /earlier message may already be saved/i);
+      assert.doesNotMatch(await p.text("#say-problem"), /This change may already be saved/i);
     }
     await confirmSend(p, state, first === "older" ? newer : older);
     assert.equal(await p.value("#say-text"), "");
