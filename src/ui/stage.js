@@ -101,12 +101,16 @@ export function hasOlderRun() {
 // While the question is open the editor can be showing a different plan. A duplicate tab
 // can make the first save, then delete it. Record that fact even if the user reloads again.
 let pendingCopy = null;
+function rememberFirstSave() {
+  if (!pendingCopy?.saveState.savedBefore || withoutRecovery) return;
+  const { last, scope } = pendingCopy;
+  if (markRunSaved(tabStorage, last, scope)) pendingCopy = null;
+}
+
 function noteFirstSave(event) {
   if (!pendingCopy || event.storageArea !== storage || event.key !== planKey(pendingCopy.last.planId)) return;
-  const { last, saveState, scope } = pendingCopy;
-  saveState.savedBefore = true;
-  markRunSaved(tabStorage, last, scope);
-  pendingCopy = null;
+  pendingCopy.saveState.savedBefore = true;
+  rememberFirstSave(); // If this fails, retry on the next change or when the page closes.
 }
 
 // Escape hides the question before its close event. Finish handling it before Start asks again.
@@ -136,11 +140,12 @@ async function askAboutRun({ showOlder = false, beforeStart = false } = {}) {
   if (!last || (!current && !showOlder && !linkedHere(last.planId))) return true;
   const saveState = runSaveState(last);
   const scope = current ? project : "";
-  pendingCopy = null;
-  if (last.hadCopy === false) {
-    if (saveState.savedBefore) markRunSaved(tabStorage, last, scope);
-    else pendingCopy = { last, saveState, scope };
+  // Escape can reopen this same question while the tab still cannot save the flag.
+  if (pendingCopy?.scope === scope && pendingCopy.last.planId === last.planId && pendingCopy.last.runId === last.runId) {
+    saveState.savedBefore ||= pendingCopy.saveState.savedBefore;
   }
+  pendingCopy = last.hadCopy === false ? { last, saveState, scope } : null;
+  rememberFirstSave();
   const { total } = readTimes(last.session, 0);
   const question = {
     title: "Continue the run?",
@@ -468,6 +473,7 @@ function pressKey(event) {
 export function connectStage({ onEnd }) {
   afterRun = onEnd;
   window.addEventListener("storage", noteFirstSave);
+  window.addEventListener("pagehide", rememberFirstSave);
   $("start-run").addEventListener("click", openStartForm);
   $("start-dialog").addEventListener("close", () => {
     if ($("start-dialog").returnValue === "start") startRun();

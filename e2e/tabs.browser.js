@@ -314,11 +314,11 @@ async function blockReads(page, kind, once = false) {
   await page.evaluate(once ? "window.blockOnce = true" : "window.blockOnce = false");
   await page.evaluate(`{
     const get = Storage.prototype.getItem;
-    let blocked = false;
-    window.restoreReads = () => { Storage.prototype.getItem = get; return blocked; };
+    window.blockedRead = false;
+    window.restoreReads = () => { Storage.prototype.getItem = get; return window.blockedRead; };
     Storage.prototype.getItem = function (name) {
       if (name === window.blockedKey) {
-        blocked = true;
+        window.blockedRead = true;
         if (window.blockOnce) Storage.prototype.getItem = get;
         throw new DOMException("Blocked", "SecurityError");
       }
@@ -558,6 +558,7 @@ for (const duplicate of [true, false]) {
     await a.wait(/^Continue the run$/);
     assert.equal(await stored(a, plan.id), null);
     const b = controls(await open());
+    const restore = duplicate ? null : await blockReads(a, "run", true);
     if (duplicate) {
       // A duplicated tab gets a copy of the original tab's session storage.
       const paused = await a.evaluate('Object.entries(sessionStorage).find(([key]) => key.startsWith("runthrough:run:"))');
@@ -567,7 +568,11 @@ for (const duplicate of [true, false]) {
       await b.click(/^Continue the run$/);
       await b.wait(/^Continue$/);
       await stopWithoutSaving(b);
-    } else await b.upload(path);
+    } else {
+      await b.upload(path);
+      await until(() => a.evaluate("window.blockedRead"), "The first save did not reach the recovery question");
+      await restore(); // The first attempt to record the save failed. The deletion must retry it.
+    }
     assert.equal((await stored(b, plan.id)).steps[0].title, "Keep this on screen");
     await b.click("#plans");
     await b.click(/^Delete: /);
