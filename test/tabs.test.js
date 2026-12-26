@@ -396,7 +396,7 @@ async function reloadDuringRun(all, tab, between) {
   assert.equal("marks" in next.state.app.plan, false);
   run(next, ({ beginRun }) => beginRun({ resumed: true }));
   wait(100);
-  assert.equal(run(next, ({ saveFinishedRun }) => saveFinishedRun(practice("one"), true)), "");
+  assert.equal(run(next, ({ saveFinishedRun }) => saveFinishedRun(practice("one"))), "");
   next.state.app.running = false;
 }
 

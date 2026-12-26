@@ -433,8 +433,13 @@ for (const save of [false, true]) {
     const { a, plan } = tabs;
     await startWithFailedEdit(tabs);
     const restore = await blockReads(a, "plan");
-    if (save) await a.save("Final cue");
-    else {
+    if (save) {
+      await a.finish();
+      await a.fill("#note", "Final cue");
+      await a.click(/^Save this run$/);
+      await a.click(/^Save as another run$/);
+      await until(async () => !await a.visible("#stage"), "The local result stayed in the form");
+    } else {
       await stopWithoutSaving(a);
       await a.fill("#moment", "Keep this too");
     }
@@ -579,7 +584,7 @@ async function duplicatePausedRun(a, b) {
   return JSON.parse(paused[1]);
 }
 
-async function pausedPair(open) {
+async function pausedPair(open, { stayPaused = false } = {}) {
   const tabs = await pair(open);
   const { a, b } = tabs;
   await a.start();
@@ -590,7 +595,8 @@ async function pausedPair(open) {
   for (const page of [a, b]) {
     await page.send("Page.bringToFront");
     await page.click(/^Continue the run$/);
-    await page.click(/^Continue$/);
+    if (stayPaused) await page.wait(/^Continue$/);
+    else await page.click(/^Continue$/);
   }
   return { ...tabs, runId };
 }
@@ -693,7 +699,7 @@ scenario("a failed save can stay in this tab for export while the duplicate save
   await checkRuns(tabs, ["Graph B", "Check the scale"]);
 });
 
-scenario("the live original asks before saving when it missed the duplicate and one read fails", async open => {
+async function missedDuplicateSave(open) {
   const tabs = await pair(open, () => {
     addEventListener("storage", event => event.stopImmediatePropagation(), true);
   });
@@ -710,7 +716,72 @@ scenario("the live original asks before saving when it missed the duplicate and 
   await a.click(/^Continue$/);
   await a.finish();
   await a.fill("#note", "Graph A");
-  await saveGraphSeparately(tabs, runId, await blockReads(a, "plan", true));
+  return { ...tabs, runId };
+}
+
+scenario("the live original asks before saving when it missed the duplicate and one read fails", async open => {
+  const tabs = await missedDuplicateSave(open);
+  await saveGraphSeparately(tabs, tabs.runId, await blockReads(tabs.a, "plan", true));
+});
+
+scenario("the live original keeps its notes when it missed the duplicate and both reads fail", async open => {
+  const tabs = await missedDuplicateSave(open);
+  const { a, b, plan, runId } = tabs;
+  const restore = await blockReads(a, "plan");
+  await a.click(/^Save this run$/);
+  await until(async () => await a.visible(/^Back to notes$/) || !await a.visible("#stage"), "Save did not respond");
+  assert.equal(await a.text("#ask-title"), "This browser cannot check the saved runs");
+  await a.click(/^Back to notes$/);
+  await a.wait("#note");
+  assert.equal(await a.value("#note"), "Graph A");
+  assert.equal(JSON.parse((await pausedRunEntry(a))[1]).note, "Graph A");
+  assert.deepEqual((await stored(b, plan.id)).runs.map(run => run.note), ["Graph B"]);
+  await restore();
+  await saveGraphSeparately(tabs, runId);
+});
+
+scenario("an identical finish counts once even if the duplicate cannot write the plan", async open => {
+  // Advance both copies while paused so every step has exactly the same time.
+  const tabs = await pausedPair(open, { stayPaused: true });
+  const { a, b, plan, runId } = tabs;
+  await a.save("Graph");
+  const { runs } = await stored(a, plan.id);
+  assert.deepEqual(runs.map(run => [run.id, run.note]), [[runId, "Graph"]]);
+  await b.finish();
+  await b.fill("#note", "Graph");
+  await b.evaluate("window.originalSetItem = Storage.prototype.setItem");
+  await failNextPlanSave(b);
+  await b.click(/^Save this run$/);
+  await until(async () => !await b.visible("#stage") || await b.visible(/^Keep in this tab$/), "Save did not respond");
+  // A browser that skips the redundant write still has the failure armed.
+  await b.evaluate("Storage.prototype.setItem = window.originalSetItem");
+  if (await b.visible(/^Keep in this tab$/)) await b.click(/^Keep in this tab$/);
+  await until(async () => !await b.visible("#stage"), "The duplicate stayed in the form");
+  assert.deepEqual((await b.download()).plan.runs, runs);
+  await b.fill("#name", "Edited after finishing");
+  const saved = await stored(a, plan.id);
+  assert.equal(saved.name, "Edited after finishing");
+  assert.deepEqual(saved.runs, runs);
+});
+
+scenario("a matching result from another tab during a failed save still counts once", async open => {
+  const tabs = await pausedPair(open, { stayPaused: true });
+  const { a, b, plan, runId } = tabs;
+  await a.finish();
+  await a.fill("#note", "Same graph");
+  await failNextPlanSave(a);
+  await a.click(/^Save this run$/);
+  await a.wait(/^Keep in this tab$/);
+  await b.save("Same graph");
+  const { runs } = await stored(b, plan.id);
+  assert.deepEqual(runs.map(run => [run.id, run.note]), [[runId, "Same graph"]]);
+  await a.send("Page.bringToFront");
+  await a.click(/^Keep in this tab$/);
+  await until(async () => !await a.visible("#stage"), "The matching result stayed in the form");
+  assert.match(await a.text("#message-text"), /another tab saved this run/i);
+  assert.deepEqual((await a.download()).plan.runs, runs);
+  await a.fill("#name", "After the other tab saved");
+  assert.deepEqual((await stored(b, plan.id)).runs, runs);
 });
 
 scenario("simultaneous saves of a duplicated rehearsal keep one result and ask about the other", async open => {

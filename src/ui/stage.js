@@ -12,7 +12,6 @@ import { playCue, wakeSound } from "./sound.js";
 
 let session = null;
 let runId = "";             // Set at the start, so a copy of this tab cannot save the same run twice.
-let resumedRun = false;
 let presenter = "";
 let soundOn = false;
 let secondsLeft = 0;       // In the current step, at the last check. Used for the sounds.
@@ -61,7 +60,6 @@ function startRun() {
 
 function openStage(newSession, options) {
   session = newSession;
-  resumedRun = Boolean(options?.resumed);
   beginRun(options);
   outcomeChosen = false;
   $("note").value = "";
@@ -454,7 +452,7 @@ async function saveRun() {
   rememberRun();
   $("stage").inert = true;
   try {
-    let result = await withPlanLock(() => saveFinishedRun(run, resumedRun));
+    let result = await withPlanLock(() => saveFinishedRun(run));
     const title = {
       different: "Another tab saved a different result",
       deleted: "This run was deleted",
@@ -470,7 +468,7 @@ async function saveRun() {
         $("note").focus();
         return;
       }
-      result = await withPlanLock(() => saveFinishedRun({ ...run, id: crypto.randomUUID() }, false));
+      result = await withPlanLock(() => saveFinishedRun({ ...run, id: crypto.randomUUID() }, { another: true }));
     }
     if (result === "local") keepFinishedRun(run);
     else if (result) {

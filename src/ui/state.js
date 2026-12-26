@@ -495,21 +495,25 @@ function runConflict(run, stored) {
 }
 
 /** Write before closing the finish form. A failed write must not join a different run by ID. */
-export function saveFinishedRun(run, resumed) {
+export function saveFinishedRun(run, { another = false } = {}) {
   let copy = openCopy(storage, app.plan.id);
   if (copy.problem === "blocked") copy = openCopy(storage, app.plan.id);
   const { plan: stored, problem } = copy;
   const conflict = runConflict(run, stored);
   if (conflict) return conflict;
   if (problem === "blocked" || problem === "unreadable") {
-    return resumed ? "unknown" : "local";
+    // Even a live tab can have a duplicate. Only the explicit choice permits a new ID.
+    return another ? "local" : "unknown";
   }
   const ours = planWithMarks();
   const joined = [stored, known].filter(Boolean).reduce(mergePlans, ours);
   const separate = unsavedRunEdits && stored && changedParts(joined, ours).length > 0;
   const plan = separate ? { ...ours, id: crypto.randomUUID() } : joined;
   const next = addRun(plan, run, app.plan);
-  if (!savePlan(storage, next)) return "failed";
+  // A duplicate can already have saved this result. A redundant write could fail
+  // and offer to keep the same rehearsal under a second ID.
+  const alreadySaved = !separate && stored && next === plan && mergePlans(stored, next) === stored;
+  if (!alreadySaved && !savePlan(storage, next)) return "failed";
 
   let message = "Run saved.";
   if (separate) message = "Run and changes saved in a separate plan. The other plan has newer edits.";
@@ -521,12 +525,19 @@ export function saveFinishedRun(run, resumed) {
   return "";
 }
 
-/** A new ID keeps a result in memory distinct if a duplicate tab saves the original. */
+/** Another tab can save while the failed finish form is open. Reuse an identical result. */
 export function keepFinishedRun(run) {
   undo = null;
-  const next = addRun(planWithMarks(), { ...run, id: crypto.randomUUID() });
-  adopt(next);
+  const stored = readStored();
+  const saved = !runConflict(run, stored) && [stored, known, app.plan]
+    .map(plan => plan?.runs.find(item => item.id === run.id)).find(Boolean);
+  const next = addRun(planWithMarks(), saved || { ...run, id: crypto.randomUUID() });
   known = mergePlans(next, known);
+  if (saved && stored && mergePlans(stored, known) === stored && !changedParts(stored, next).length) {
+    switchTo(stored, "Another tab saved this run.", { savedBefore: true });
+    return;
+  }
+  adopt(next);
   unsaved = true;
   redrawAll();
   say(CANNOT_SAVE, { stay: true });
