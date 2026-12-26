@@ -7,6 +7,7 @@ import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { RELEASE } from "../scripts/team/connect.mjs";
 
 export const cli = fileURLToPath(new URL("../scripts/cli.mjs", import.meta.url));
 export const isWindows = process.platform === "win32";
@@ -63,10 +64,15 @@ export function run(folder, words, answers = [], change = {}, node = [], whenOpe
 export const people = (name) => JSON.parse(git(`hub/ana/${name}.git`, "show", "refs/runthrough/state:team.json")).people.map((person) => `${person.name}, ${person.agent}`);
 export const address = "github:jamesyshd19-cmyk/runthrough";
 export const allow = "--allow-git=root"; // Without it, npm 12 stops with EALLOWGIT.
-export const start = isWindows ? ["cmd", "/c", "npx", allow, "-y", address] : ["npx", allow, "-y", address];
+/** The own entry of a person. The tests do not start from npx, so it names the release. */
+export const start = [...(isWindows ? ["cmd", "/c"] : []), "npx", allow, "-y", RELEASE];
 
 for (const folder of [bin, join(root, "hub"), join(root, "made")]) mkdirSync(folder);
 writeFileSync(env.GIT_CONFIG_GLOBAL, `[user]\n name = Test\n email = test@example.com\n[init]\n defaultBranch = main\n[url "${pathToFileURL(join(root, "hub")).href}/"]\n insteadOf = https://github.com/\n[core]\n fsync = none\n[gc]\n auto = 0\n[maintenance]\n auto = false\n`);
+// Runthrough itself, with this release.
+const own = "hub/jamesyshd19-cmyk/runthrough.git";
+git(".", "init", "-q", "--bare", own);
+git(own, "update-ref", `refs/tags/${RELEASE.split("#")[1]}`, git(own, "commit-tree", git(own, "mktree"), "-m", "Release"));
 program("claude");
 program("codex");
 program("npx"); // The real one would download Runthrough.

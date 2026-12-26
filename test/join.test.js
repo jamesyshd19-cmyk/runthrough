@@ -2,12 +2,12 @@
 import test, { describe } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, readFileSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { delimiter, dirname, join } from "node:path";
 import { AIS, connectLine } from "../src/ais.js";
 import { OTHER_AIS, accessPage, folderCommand, invitation, joinCommand, joinPage, readRepository, repositoryName } from "../src/invite.js";
-import { boardLines, filesFor, isKnown, runProgram, folderWord, linesTo, packageAddress, readProjectFiles, withoutProjectPrograms, writeProjectFiles } from "../scripts/team/connect.mjs";
+import { RELEASE, boardLines, connectWords, filesFor, isKnown, isNewer, needsNewerNpm, ownAddress, runProgram, folderWord, linesTo, packageAddress, readProjectFiles, withoutProjectPrograms, writeProjectFiles } from "../scripts/team/connect.mjs";
 import { root, bin, calls, env, git, isWindows, program, project, run, people, address, allow, start, cli } from "./join-command.js";
 
 const other = String(Object.keys(AIS).length + 1); // The last number in the list of AIs.
@@ -62,7 +62,7 @@ describe("runthrough join", { concurrency: 1 }, () => {
     assert.deepEqual(people("plant-pal"), ["Ben, Claude Code"]);
     const copy = join(root, "ben", "plant-pal");
     assert.equal(readFileSync(join(copy, "README.md"), "utf8").trim(), "Plants");
-    assert.deepEqual(ben.calls, [["claude", copy, "mcp", "add", "--scope", "local", "runthrough", "--", ...start], ["npx", root, allow, "-y", address, "help"], ["claude", copy, "Show the Runthrough team status."]]);
+    assert.deepEqual(ben.calls, [["claude", copy, "mcp", "add", "--scope", "local", "runthrough", "--", ...start], ["npx", root, allow, "-y", RELEASE, "help"], ["claude", copy, "Show the Runthrough team status."]]);
   });
 
   test("the same command again uses the same copy and remembers the name", async () => {
@@ -108,7 +108,7 @@ describe("runthrough join", { concurrency: 1 }, () => {
     const chloe = await run("chloe", ["join", "ana/other"], ["Chloe", "copilot", "1.5", other, "", "GitHub Copilot", "y"], noAis);
     assert.equal(chloe.code, 0, chloe.text);
     const copy = join(root, "chloe", "other");
-    assert.ok(chloe.text.includes(`You connect GitHub Copilot yourself. Add a local MCP server with the name "runthrough" and this command:\n  npx --allow-git=root -y ${address}\n`), chloe.text);
+    assert.ok(chloe.text.includes(`You connect GitHub Copilot yourself. Add a local MCP server with the name "runthrough" and this command:\n  npx --allow-git=root -y ${RELEASE}\n`), chloe.text);
     assert.ok(chloe.text.includes(OTHER_AIS), chloe.text);
     assert.ok(chloe.text.endsWith(`open this folder in GitHub Copilot:\n  ${copy}\nThen say to it:\n  Show the Runthrough team status.\n`), chloe.text);
     assert.deepEqual(people("other"), ["Chloe, GitHub Copilot"]);
@@ -390,14 +390,15 @@ describe("runthrough setup", () => {
   test("the files of the team connect both AIs, and other entries stay", async () => {
     project("setup", { ".mcp.json": '{ "mcpServers": { "other": { "command": "x" } }, "more": 1 }', ".codex/config.toml": 'model = "m"\n' });
     git("made/setup", "remote", "set-url", "origin", "https://github.com/ana/setup.git");
-    const { text, code } = await run("made/setup", ["setup"], ["y"]);
+    const { text, code, calls: started } = await run("made/setup", ["setup"], ["y"]);
     assert.equal(code, 0, text);
     assert.match(text, /main branch with these lines:\n(?: {2}[A-Z]:\n)? {2}cd ".+"\n {2}git add \.mcp\.json \.codex\/config\.toml\n/);
     assert.ok(text.trimEnd().endsWith(joinPage("ana/setup")), text);
     const folder = join(root, "made", "setup");
-    assert.deepEqual(readProjectFiles(folder), { claude: "connected", codex: "connected", addresses: [address, address], old: [] });
+    assert.deepEqual(readProjectFiles(folder), { claude: "connected", codex: "connected", addresses: [RELEASE, RELEASE], old: [] }); // Each npm starts a release.
+    assert.deepEqual(started, [["npx", root, allow, "-y", RELEASE, "help"]]); // It starts here before the others get it.
     const json = JSON.parse(readFileSync(join(folder, ".mcp.json"), "utf8"));
-    assert.deepEqual([json.more, json.mcpServers.other, json.mcpServers.runthrough], [1, { command: "x" }, { command: "npx", args: [allow, "-y", address] }]);
+    assert.deepEqual([json.more, json.mcpServers.other, json.mcpServers.runthrough], [1, { command: "x" }, { command: "npx", args: [allow, "-y", RELEASE] }]);
     assert.match(readFileSync(join(folder, ".codex/config.toml"), "utf8"), /^model = "m"\n\n\[mcp_servers\.runthrough\]\ncommand = "npx"/);
     const again = await run("made/setup", ["setup"]);
     assert.match(again.text, /already\. Nothing changed/);
@@ -451,14 +452,21 @@ describe("runthrough setup", () => {
   });
 
   test("if one AI is connected already, the other one gets the same version", async () => {
-    const pinned = `${address}#${"b".repeat(40)}`, entry = { mcpServers: { runthrough: { command: "npx", args: [allow, "-y", pinned] } } };
+    const pinned = `${address}#${"b".repeat(40)}`, entry = { mcpServers: { runthrough: { command: "npx", args: [allow, "-y", address] } } };
+    const file = join(root, "made/half/.mcp.json"), codex = join(root, "made/half/.codex/config.toml");
     project("half", { ".mcp.json": JSON.stringify(entry) });
     git("made/half", "remote", "set-url", "origin", "https://github.com/ana/half.git");
-    assert.match((await run("made/half", ["setup"], ["y"])).text, new RegExp(`Both start: npx ${allow} -y ${pinned}[\\s\\S]*Written: \\.codex/config\\.toml\n`));
-    assert.deepEqual(readProjectFiles(join(root, "made/half")).addresses, [pinned, pinned]);
-    entry.mcpServers.runthrough.args[2] = address;
-    writeFileSync(join(root, "made/half/.mcp.json"), JSON.stringify(entry));
+    assert.match((await run("made/half", ["setup"], ["y"])).text, new RegExp(`Both start: npx ${allow} -y ${address}\nThis is not a fixed version[\\s\\S]*Written: \\.codex/config\\.toml\n`));
+    assert.deepEqual(readProjectFiles(join(root, "made/half")).addresses, [address, address]);
+    writeFileSync(codex, readFileSync(codex, "utf8").replace(address, RELEASE));
     assert.match((await run("made/half", ["setup"])).text, /Nothing changed\.\nBut they start different versions/);
+    // An older version is no reason to give it to the other AI too.
+    unlinkSync(codex);
+    entry.mcpServers.runthrough.args[2] = pinned;
+    writeFileSync(file, JSON.stringify(entry));
+    const { text } = await run("made/half", ["setup"], ["y"]);
+    assert.match(text, /connects Claude Code already, with a different version of Runthrough than this one\.\n\nNow in the files:\n- Claude Code: \S+#b{40}\n\nThis version, for both: /);
+    assert.deepEqual(readProjectFiles(join(root, "made/half")).addresses, [RELEASE, RELEASE]);
   });
 
   test("an old command in the files of the team still works, and setup writes the new one", async () => {
@@ -470,16 +478,72 @@ describe("runthrough setup", () => {
     if (!isWindows) { // There, the join command makes an entry of its own.
       const friend = await run("dan", ["join", "ana/old"], ["Dan", "1", "y", "n"]);
       assert.ok(friend.text.includes(`with this command:\n  npx -y ${address}\n`), friend.text);
-      assert.match(friend.text, /npm 12 does not start it, and shows the error EALLOWGIT[^]*npx --allow-git=root -y \S+ setup "old"/);
+      assert.match(friend.text, /npm 12 does not start it, and shows the error EALLOWGIT\.\n[^\n]*go to the main branch, run "git pull", and then the join command again\.\n[^]*npx --allow-git=root -y \S+ setup "old"/);
       assert.deepEqual(friend.calls, [["npx", root, "-y", address, "help"]]); // npm 10 and 11 go on with it.
     }
+    // Both in one step: the new command, and one version for everyone.
     const { text, code } = await run("made/old", ["setup"], ["y"]);
     assert.equal(code, 0, text);
-    assert.match(text, /old entry for Claude Code and Codex gets a new command[^]*They start different versions[^]*Written: \.mcp\.json and \.codex\/config\.toml/);
-    assert.deepEqual(readProjectFiles(folder), { claude: "connected", codex: "connected", addresses: [address, pinned], old: [] }); // Each one keeps its version.
-    assert.equal(readFileSync(join(folder, ".codex/config.toml"), "utf8"), codex(`"${allow}", "-y", "${pinned}"`)); // Only this one word is new.
-    assert.deepEqual(JSON.parse(readFileSync(join(folder, ".mcp.json"), "utf8")), { more: 1, mcpServers: { other: { command: "x" }, runthrough: { command: "npx", args: [allow, "-y", address] } } });
+    assert.match(text, /with a different version[^]*- Claude Code: \S+runthrough\n- Codex: \S+#c{40}\n[^]*The command in the files gets new too[^]*Written: \.mcp\.json and \.codex\/config\.toml/);
+    assert.deepEqual(readProjectFiles(folder), { claude: "connected", codex: "connected", addresses: [RELEASE, RELEASE], old: [] });
+    assert.equal(readFileSync(join(folder, ".codex/config.toml"), "utf8"), codex(`"${allow}", "-y", "${RELEASE}"`)); // Nothing else moves.
+    assert.deepEqual(JSON.parse(readFileSync(join(folder, ".mcp.json"), "utf8")), { more: 1, mcpServers: { other: { command: "x" }, runthrough: { command: "npx", args: [allow, "-y", RELEASE] } } });
     assert.match((await run("made/old", ["setup"])).text, /Nothing changed/);
+    // Entries without a version keep it that way, and get only the new command.
+    writeFileSync(join(folder, ".mcp.json"), JSON.stringify({ mcpServers: { runthrough: { command: "npx", args: ["-y", address] } } }));
+    writeFileSync(join(folder, ".codex/config.toml"), codex(`"-y", "${address}"`));
+    assert.match((await run("made/old", ["setup"], ["y"])).text, /old entry for Claude Code and Codex gets a new command[^]*This is not a fixed version[^]*Written: \.mcp\.json and \.codex\/config\.toml/);
+    assert.deepEqual(readProjectFiles(folder), { claude: "connected", codex: "connected", addresses: [address, address], old: [] });
+    assert.equal(readFileSync(join(folder, ".codex/config.toml"), "utf8"), codex(`"${allow}", "-y", "${address}"`)); // Only this one word is new.
+  });
+
+  test("the files of the team can name a commit, and then a person with npm 10 hears what to do", { skip: isWindows && "There, the join command makes an entry of its own" }, async () => {
+    // npm 10 comes with Node.js 22. It stops with an error for each full commit, also for the one that runs now.
+    const pinned = `${address}#${"e".repeat(40)}`;
+    project("commit", { ".mcp.json": JSON.stringify({ mcpServers: { runthrough: { command: "npx", args: [allow, "-y", pinned] } } }) });
+    const joinWith = (npm) => run("dan", ["join", "ana/commit"], ["Dan", "1", "y", "n"], { npm_config_user_agent: npm });
+    const old = await joinWith("npm/10.9.9 node/v22.24.0 darwin arm64 workspaces/false");
+    assert.match(old.text, /! Your npm does not start this command, because it names a commit\.[^]*npx --allow-git=root -y \S+runthrough setup "commit"\n[^\n]*npm install -g npm@11\n/);
+    assert.doesNotMatch(old.text, /✓ Claude Code|Start Claude Code here now/);
+    assert.deepEqual(old.calls, []);
+    assert.doesNotMatch((await joinWith("npm/11.20.0 node/v24.9.0 darwin arm64 workspaces/false")).text, /names a commit/);
+  });
+
+  test("“connected” comes only after a real start", async () => {
+    project("broken");
+    const says = (...lines) => { program("npx", { fails: 4 }); appendFileSync(join(bin, "npx.mjs"), `\nconsole.error(${JSON.stringify(lines.map((line) => `npm error ${line}`).join("\n"))});`); };
+    says("code EUNKNOWN", "GitFetcher requires an Arborist\u001b[2J constructor", "A complete log of this run can be found in: x"); // Like npm 10 with a full commit.
+    const { text, code } = await run("ben", ["join", "ana/broken"], ["Ben", "1", "y", "y"]);
+    assert.equal(code, 0, text);
+    assert.match(text, /! Claude Code has the entry, but the tools did not start on this computer: GitFetcher requires an Arborist\[2J constructor\.\n {2}Check your internet connection, and run the join command again\./);
+    assert.doesNotMatch(text, /✓ Claude Code is connected|Start Claude Code here now/);
+    // The same in setup, without internet: the files of the team stay as they are.
+    says("code ENOTFOUND", "syscall getaddrinfo", "errno ENOTFOUND", "network request to https://codeload.github.com/x failed, reason: getaddrinfo ENOTFOUND codeload.github.com", "network This is a problem related to network connectivity.");
+    git("made/broken", "remote", "set-url", "origin", "https://github.com/ana/broken.git");
+    const setup = await run("made/broken", ["setup"], ["y"]);
+    assert.equal(setup.code, 1);
+    assert.match(setup.text, /\nNothing changed, because the tools did not start on this computer: request to https:\/\/codeload\.github\.com\/x failed, reason: getaddrinfo ENOTFOUND codeload\.github\.com\.\nCheck your internet connection/);
+    assert.equal(git("made/broken", "status", "--short"), "");
+    program("npx");
+  });
+
+  test("setup never goes back to an older release, and never names one that GitHub does not have", async () => {
+    const files = (version) => ({ ".mcp.json": JSON.stringify({ mcpServers: { runthrough: { command: "npx", args: [allow, "-y", `${address}#${version}`] } } }) });
+    project("later", files("v99.0.0-alpha.1"));
+    git("made/later", "remote", "set-url", "origin", "https://github.com/ana/later.git");
+    const later = await run("made/later", ["setup"], ["y"]);
+    assert.equal(later.code, 1);
+    assert.match(later.text, /name a newer release of Runthrough \(v99\.0\.0-alpha\.1\) than this command \(v[^)]+\)\. Nothing changed\./);
+    // The minutes between a new number and its release.
+    const tag = `refs/tags/${RELEASE.split("#")[1]}`, own = "hub/jamesyshd19-cmyk/runthrough.git", commit = git(own, "rev-parse", tag);
+    project("early");
+    git("made/early", "remote", "set-url", "origin", "https://github.com/ana/early.git");
+    git(own, "update-ref", "-d", tag);
+    const early = await run("made/early", ["setup"], ["y"]);
+    git(own, "update-ref", tag, commit);
+    assert.equal(early.code, 1);
+    assert.match(early.text, /GitHub does not have the release v\S+ of Runthrough yet\. Nothing changed\. Try again in some minutes\./);
+    assert.deepEqual([early.calls, git("made/early", "status", "--short")], [[], ""]);
   });
 
   test("a strange entry in a file of the team is found in every form", () => {
@@ -514,11 +578,21 @@ test("a program that starts another one cannot hold the join command after its t
   assert.deepEqual(await runProgram(process.execPath, ["-e", "console.log('ok')"], { timeout: 20_000 }), { ok: true, text: "ok\n" });
 });
 
-test("the version that npx took from GitHub is the version that the team gets", () => {
+test("an own entry starts the version that npx took from GitHub, if the npm of the person can do that", () => {
   const folder = join(root, "npx", "node_modules");
   mkdirSync(join(folder, "runthrough"), { recursive: true });
   const commit = "a".repeat(40);
   writeFileSync(join(folder, ".package-lock.json"), JSON.stringify({ packages: { "node_modules/runthrough": { resolved: `git+ssh://git@github.com/jamesyshd19-cmyk/runthrough.git#${commit}` } } }));
-  assert.equal(packageAddress(join(folder, "runthrough")), `${address}#${commit}`);
+  const running = packageAddress(join(folder, "runthrough")), agent = (npm) => `${npm} node/v24.9.0 linux x64 workspaces/false`;
+  assert.equal(running, `${address}#${commit}`);
   assert.equal(packageAddress(), address);
+  for (const npm of ["npm/11.0.0", "npm/12.2.3"]) assert.deepEqual([ownAddress(agent(npm), running), needsNewerNpm(running, agent(npm))], [running, false], npm);
+  assert.deepEqual([ownAddress(agent("npm/10.9.9"), running), needsNewerNpm(running, agent("npm/10.9.9"))], [RELEASE, true]);
+  for (const other of ["pnpm/11.1.0", "yarn/1.22.0"]) assert.deepEqual([ownAddress(agent(other), running), needsNewerNpm(running, agent(other))], [RELEASE, false], other); // Nobody knows, and a release works with each one.
+  assert.equal(ownAddress(agent("npm/11.0.0"), address), RELEASE); // From a zip: the release of this number.
+  assert.match(connectWords("codex", running).join(" "), /npx --prefer-offline --allow-git=root -y /);
+  assert.doesNotMatch(connectWords("codex", RELEASE).join(" "), /prefer-offline/); // Without the word, a new start sees if the release is still the same.
+  const order = ["v0.4.0", "v0.5.0-alpha.2", "v0.5.0-alpha.10", "v0.5.0-beta.1", "v0.5.0", "v0.10.0-alpha.1"].map((version) => `${address}#${version}`);
+  for (const [index, one] of order.entries()) for (const [second, two] of order.entries()) assert.equal(isNewer(one, two), index > second, `${one} ${two}`);
+  for (const two of [address, running]) assert.equal(isNewer(order[0], two) || isNewer(two, order[0]), false); // A commit has no order.
 });

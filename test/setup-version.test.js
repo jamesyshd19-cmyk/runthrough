@@ -1,22 +1,17 @@
-// "runthrough setup" in a project that names an older version: it offers the one that runs now, and changes nothing else.
-import { after, test } from "node:test";
+// "runthrough setup" in a project that names an older version: it offers its own release, and changes nothing else.
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { delimiter, join } from "node:path";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { PassThrough, Writable } from "node:stream";
-import { pathToFileURL } from "node:url";
 import { RUNTHROUGH } from "../src/invite.js";
 import { joinCommand, setupCommand } from "../scripts/join.mjs";
-import { readProjectFiles, writeProjectFiles } from "../scripts/team/connect.mjs";
+import { RELEASE as own, readProjectFiles, writeProjectFiles } from "../scripts/team/connect.mjs";
+import { bin, calls, env, root } from "./join-command.js"; // GitHub is a folder there, with the release of this number.
 
-const root = realpathSync.native(mkdtempSync(join(tmpdir(), "runthrough-setup-")));
-Object.assign(process.env, { GIT_CONFIG_GLOBAL: join(root, "gitconfig"), GIT_CONFIG_NOSYSTEM: "1" });
-writeFileSync(process.env.GIT_CONFIG_GLOBAL, "");
-after(() => rmSync(root, { recursive: true, force: true, maxRetries: 10 }));
-
-const [old, own] = ["a1", "b2"].map((part) => `${RUNTHROUGH}#${part.repeat(20)}`);
+for (const [name, value] of Object.entries(env)) if (value === undefined) delete process.env[name]; else process.env[name] = value;
+const old = `${RUNTHROUGH}#v0.1.0`;
 const files = [".mcp.json", ".codex/config.toml"];
 
 /** A project whose two files name these versions, with settings of the team around them. */
@@ -31,15 +26,15 @@ function project(name, claude, codex) {
   const setup = async (answer = "") => {
     const input = new PassThrough(), words = [];
     input.end(answer);
-    await setupCommand({ folder, input, output: new Writable({ write(part, _, done) { words.push(String(part)); done(); } }), own });
+    await setupCommand({ folder, input, output: new Writable({ write(part, _, done) { words.push(String(part)); done(); } }) });
     return words.join("");
   };
   return { folder, read, setup };
 }
 
-test("setup brings the version that runs now into the files of the team, after a yes", async () => {
+test("setup brings its own release into the files of the team, after a yes", async () => {
   const { folder, read, setup } = project("update", old, old), before = read();
-  assert.match(await setup("\n"), /with a different version of Runthrough than this one\.[^]*- Claude Code: \S+#(a1){20}\n- Codex: \S+#(a1){20}\n[^]*for both: \S+#(b2){20}\n[^]*\[y\/N\] Stopped\. Nothing changed\./);
+  assert.match(await setup("\n"), /with a different version of Runthrough than this one\.[^]*- Claude Code: \S+#v0\.1\.0\n- Codex: \S+#v0\.1\.0\n[^]*for both: \S+#v[\w.-]+\n[^]*\[y\/N\] Stopped\. Nothing changed\./);
   assert.deepEqual(read(), before); // Enter alone changes nothing.
   assert.match(await setup("y\n"), /Written: \.mcp\.json and \.codex\/config\.toml[^]*git commit -m "Update Runthrough"[^]*goes to the main branch, runs "git pull" and then the join command again/);
   assert.deepEqual(readProjectFiles(folder), { claude: "connected", codex: "connected", addresses: [own, own], old: [] });
@@ -47,6 +42,15 @@ test("setup brings the version that runs now into the files of the team, after a
   assert.equal(json.replace(/\s/g, ""), before[0].replace(old, own)); // Also a number with more digits than JavaScript can count.
   assert.equal(toml, before[1].replace(old, own)); // Nothing else moves, also not the ends of the lines.
   assert.match(await setup(), /Nothing changed/);
+});
+
+test("files from 0.4.0-alpha.1 get the new command and the new version in one step", async () => {
+  // That version named its full commit, without the word that npm 12 needs.
+  const { folder, read, setup } = project("from-0.4", old, old), before = `${RUNTHROUGH}#393b4f7a04a8de13edfaa20b120b5c84f3de0f51`;
+  for (const [index, file] of files.entries()) writeFileSync(join(folder, file), read()[index].replace('"--allow-git=root",', "").replace(old, before).replace("[ ", "["));
+  assert.deepEqual(readProjectFiles(folder), { claude: "connected", codex: "connected", addresses: [before, before], old: ["claude", "codex"] });
+  assert.match(await setup("y\n"), /- Claude Code: \S+#393b4f7\w+\n- Codex: \S+#393b4f7\w+\n\nThis version, for both: \S+#v[\w.-]+\n\nThe command in the files gets new too, because npm 12 does not start the old one\./);
+  assert.deepEqual(readProjectFiles(folder), { claude: "connected", codex: "connected", addresses: [own, own], old: [] });
 });
 
 test("setup offers nothing if the files name no version, and brings two different ones together", async () => {
@@ -109,18 +113,16 @@ test("the lines that Codex writes for “always allow” are no strange entry", 
 });
 
 test("the join command finds an older entry of the person in Claude Code", { skip: process.platform === "win32" && "On Windows each person has an own entry, and the join command replaces it" }, async () => {
-  const hub = join(root, "hub"), bin = join(root, "bin"), calls = join(root, "calls.txt"), before = process.env.PATH;
   const git = (folder, ...args) => execFileSync("git", args, { cwd: folder, stdio: "pipe", encoding: "utf8" });
-  writeFileSync(process.env.GIT_CONFIG_GLOBAL, `[user]\n name = Test\n email = test@example.com\n[init]\n defaultBranch = main\n[url "${pathToFileURL(hub).href}/"]\n insteadOf = https://github.com/\n`);
-  mkdirSync(bin);
   /** Claude Code with an own entry of the person for this version. */
   const claude = (version) => {
     writeFileSync(join(bin, "claude"), `#!/bin/sh\necho "$*" >> "${calls}"\n[ "$2" = get ] && printf 'runthrough:\\n  Scope: Local config (private to you in this project)\\n  Command: npx\\n  Args: --prefer-offline --allow-git=root -y ${version}\\n'\nexit 0\n`, { mode: 0o755 });
     writeFileSync(calls, "");
   };
-  writeFileSync(join(bin, "npx"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
-  const { folder } = project("plants", old, old);
-  git(root, "init", "-q", "--bare", join(hub, "ana", "plants.git"));
+  const npx = (code) => writeFileSync(join(bin, "npx"), `#!/bin/sh\nexit ${code}\n`, { mode: 0o755 });
+  npx(0);
+  const unknown = `${RUNTHROUGH}#${"a1".repeat(20)}`, { folder } = project("plants", unknown, unknown);
+  git(root, "init", "-q", "--bare", join(root, "hub", "ana", "plants.git"));
   git(folder, "add", "-A");
   git(folder, "commit", "-qm", "First");
   git(folder, "push", "-q", "origin", "HEAD:main");
@@ -130,30 +132,34 @@ test("the join command finds an older entry of the person in Claude Code", { ski
     await joinCommand("ana/plants", { folder, input, output: new Writable({ write(part, _, done) { words.push(String(part)); done(); } }) });
     return { text: words.join(""), calls: readFileSync(calls, "utf8").trim().split("\n") };
   };
-  // The program of the test has no number, so only a version with a name counts as known. "v0.4.0" is one.
+  // The program of the test has no number, so only a release counts as known.
   const [known, other] = ["v0.4.0", "v0.3.0"].map((version) => `${RUNTHROUGH}#${version}`);
-  process.env.PATH = [bin, before].join(delimiter);
-  try {
-    // A version that nobody knows: the command starts nothing here, and only says what to do.
-    claude(old);
-    const strange = await joinAs([]);
-    assert.match(strange.text, /this command has not run it\.[^]*your own entry comes first and keeps its old version\. This removes it, in the folder [^\n]+:\n  claude mcp remove --scope local runthrough\n/);
-    assert.deepEqual(strange.calls, [""]);
-    for (const file of files) writeFileSync(join(folder, file), readFileSync(join(folder, file), "utf8").replace(old, known));
-    claude(known);
-    assert.deepEqual((await joinAs([])).calls, ["mcp get runthrough"]); // The same version: no question.
-    claude(other);
-    const yes = await joinAs(["y"]);
-    assert.match(yes.text, /also has an entry of your own for this project, with a different version\.[^]*✓ Your own entry is gone/);
-    assert.deepEqual(yes.calls, ["mcp get runthrough", "mcp remove --scope local runthrough"]);
-    claude(other);
-    const no = await joinAs(["n"]);
-    assert.match(no.text, /Your own entry is still there\. To remove it, run this in \S+: claude mcp remove --scope local runthrough/);
-    assert.deepEqual(no.calls, ["mcp get runthrough"]);
-    // Codex adds "always allow" of the project to an own entry too. So each friend hears it, also when the file has nothing else.
-    writeFileSync(join(bin, "codex"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
-    writeFileSync(join(folder, files[1]), '[mcp_servers.runthrough.tools.plan_work]\napproval_mode = "approve"\n');
-    assert.deepEqual([readProjectFiles(folder).codex, readProjectFiles(folder).allowed], ["", ["plan_work"]]);
-    assert.match((await joinAs(["y"], "2")).text, /without a question, because somebody in the team chose “always allow”: plan_work\.[^]*✓ Codex is connected/);
-  } finally { process.env.PATH = before; }
+  // A version that nobody knows: the command starts nothing here, and only says what to do.
+  claude(unknown);
+  const strange = await joinAs([]);
+  assert.match(strange.text, /this command has not run it\.[^]*your own entry comes first and keeps its old version\. This removes it, in the folder [^\n]+:\n  claude mcp remove --scope local runthrough\n/);
+  assert.deepEqual(strange.calls, [""]);
+  for (const file of files) writeFileSync(join(folder, file), readFileSync(join(folder, file), "utf8").replace(unknown, known));
+  claude(known);
+  assert.deepEqual((await joinAs([])).calls, ["mcp get runthrough"]); // The same version: no question.
+  // The version of the team does not start here: the own entry, which works, stays without a question.
+  npx(1);
+  claude(other);
+  const broken = await joinAs([]);
+  assert.match(broken.text, /! But the tools did not start on this computer\.\n {2}Check your internet connection, and run the join command again\./);
+  assert.deepEqual(broken.calls, [""]);
+  npx(0);
+  claude(other);
+  const yes = await joinAs(["y"]);
+  assert.match(yes.text, /also has an entry of your own for this project, with a different version\.[^]*✓ Your own entry is gone/);
+  assert.deepEqual(yes.calls, ["mcp get runthrough", "mcp remove --scope local runthrough"]);
+  claude(other);
+  const no = await joinAs(["n"]);
+  assert.match(no.text, /Your own entry is still there\. To remove it, run this in \S+: claude mcp remove --scope local runthrough/);
+  assert.deepEqual(no.calls, ["mcp get runthrough"]);
+  // Codex adds "always allow" of the project to an own entry too. So each friend hears it, also when the file has nothing else.
+  writeFileSync(join(bin, "codex"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+  writeFileSync(join(folder, files[1]), '[mcp_servers.runthrough.tools.plan_work]\napproval_mode = "approve"\n');
+  assert.deepEqual([readProjectFiles(folder).codex, readProjectFiles(folder).allowed], ["", ["plan_work"]]);
+  assert.match((await joinAs(["y"], "2")).text, /without a question, because somebody in the team chose “always allow”: plan_work\.[^]*✓ Codex is connected/);
 });

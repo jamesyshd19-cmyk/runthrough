@@ -10,7 +10,13 @@ import { TeamError } from "../../src/team.js";
 
 const PROJECT_FILES = { claude: ".mcp.json", codex: ".codex/config.toml" };
 
-/** The commit that runs now, if npx got it from GitHub. Then a team can pin exactly the version that the person tried. */
+/**
+ * The release with the number of this program. The files of a team name a release, because each npm starts one, and nobody knows which npm
+ * a teammate has: npm 10, which comes with Node.js 22, cannot start a full commit.
+ */
+export const RELEASE = `${RUNTHROUGH}#v${JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")).version}`;
+
+/** The commit that runs now, if npx got it from GitHub. */
 export function packageAddress(folder = fileURLToPath(new URL("../..", import.meta.url))) {
   try {
     const lock = JSON.parse(readFileSync(join(folder, "..", ".package-lock.json"), "utf8"));
@@ -25,7 +31,19 @@ const isAddress = (address) => address === RUNTHROUGH || typeof address === "str
  * False for a commit that is not the one of this program. GitHub gives a commit from anyone's copy of a project also under the name of the
  * project itself, so the name alone does not say who wrote it. A version such as v0.4.0 is safe: only the project can have one.
  */
-export const isKnown = (address, own = packageAddress()) => address === own || !/#[0-9a-f]{40}$/.test(address);
+export const isKnown = (address, own = packageAddress()) => address === own || !isCommit(address);
+const isCommit = (address) => /#[0-9a-f]{40}$/.test(address);
+/** The first number of the npm that started this program. Not a number if a different program did. */
+const npmOf = (agent = process.env.npm_config_user_agent) => Number(/^npm\/(\d+)\./.exec(agent ?? "")?.[1]);
+/** True if we know that the npm of this person cannot start this version. */
+export const needsNewerNpm = (address, agent) => isCommit(address) && npmOf(agent) < 11;
+/** What the own entry of a person starts: exactly the commit that they tried, because it also starts without internet. Without an npm that can do this, the release. */
+export const ownAddress = (agent, running = packageAddress()) => (isCommit(running) && npmOf(agent) >= 11 ? running : RELEASE);
+/** True if both name a release, and the first one is newer. A number alone, such as v0.5.0, comes after its "alpha" and "beta". */
+export function isNewer(...addresses) {
+  const [first, second] = addresses.map((address) => /#v(.+)$/.exec(address)?.[1].replace(/^[\d.]+$/, "$&-zz"));
+  return Boolean(first && second) && first.localeCompare(second, "en", { numeric: true }) > 0;
+}
 /** "new", "old" or nothing. `words` is the command and its arguments. The old command, until 0.4.0-alpha.1, had no ALLOW. It is ours too, but npm 12 does not start it. */
 function formOf(words) {
   const address = words.at(-1), ours = startWords(address), isSame = (others) => JSON.stringify(words) === JSON.stringify(others);
@@ -126,7 +144,7 @@ function writeAll(folder, texts) {
 }
 
 /** Writes the two files. An old entry of ours gets the new command and keeps its version, but with `isUpdate` each entry gets the version `wanted`. Everything else in the files stays. Gives the files that changed. */
-export function writeProjectFiles(folder, wanted = packageAddress(), { isUpdate = false } = {}) {
+export function writeProjectFiles(folder, wanted = RELEASE, { isUpdate = false } = {}) {
   const texts = [], save = (file, text) => texts.push([file, text]);
   const now = readProjectFiles(folder);
   const address = isUpdate ? wanted : now.addresses[0] ?? wanted; // If one entry is there, the other AI gets the same version.
@@ -232,11 +250,14 @@ export function runProgram(path, args, { cwd, show = false, env = process.env, t
   });
 }
 
-/** The words that connect an AI. Claude Code keeps it for this one folder. The others keep it for all projects. */
-export function connectWords(ai, address = packageAddress()) {
-  const words = startWords(address);
-  // A fixed commit never changes, so npx takes the copy on this computer first. Without internet, npm asks GitHub for more than a minute, and an AI gives up before.
-  if (/#[0-9a-f]{40}$/.test(address)) words.splice(1, 0, "--prefer-offline");
-  // Without "cmd /c", Claude Code on Windows cannot start npx.
-  return AIS[ai].add([...(process.platform === "win32" ? ["cmd", "/c"] : []), ...words]);
+/**
+ * How an own entry starts the tools. A fixed commit never changes, so npx takes the copy on this computer first. Without internet, npm asks
+ * GitHub for more than a minute, and an AI gives up before.
+ */
+export function ownWords(address = ownAddress()) {
+  const [npx, ...rest] = startWords(address);
+  return [npx, ...(isCommit(address) ? ["--prefer-offline"] : []), ...rest];
 }
+
+/** The words that connect an AI. Claude Code keeps it for this one folder. The others keep it for all projects. Without "cmd /c", Claude Code on Windows cannot start npx. */
+export const connectWords = (ai, address = ownAddress()) => AIS[ai].add([...(process.platform === "win32" ? ["cmd", "/c"] : []), ...ownWords(address)]);
