@@ -3,6 +3,7 @@ import { changedParts, createPlan, duplicatePlan, mergeRuns } from "../plan.js";
 import { fromFile } from "../share.js";
 import { listPlans, openPlan, planKey } from "../storage.js";
 import { $, ask, download, make, makeButton } from "./dom.js";
+import { hasOlderRun, offerLastRun } from "./stage.js";
 import { app, deletePlan, joinWithUndo, newPlan, readyToLeave, replaceWithUndo, say, storage, switchTo } from "./state.js";
 
 const MAX_FILE_BYTES = 5_000_000; // The largest plan we can save is smaller than this.
@@ -53,7 +54,7 @@ function drawEntry(entry) {
 async function openSaved(id) {
   if (!await readyToLeave()) return;
   const { plan } = openPlan(storage, id);
-  if (plan) switchTo(plan, `“${nameOf(plan)}” is open.`);
+  if (plan) switchTo(plan, `“${nameOf(plan)}” is open.`, { savedBefore: true });
   else say(CANNOT_OPEN);
 }
 
@@ -89,25 +90,31 @@ async function openFile(file) {
     say("That file is not a Runthrough plan. Your current plan did not change.");
     return;
   }
-  if (plan.id !== app.plan.id && !await readyToLeave()) return;
   const saved = plan.id === app.plan.id ? { plan: app.plan, problem: null } : openPlan(storage, plan.id);
+  const how = saved.plan ? await chooseHow(plan, saved.plan) : "replace";
+  // The other tab can send the only copy of an edit while the question is open.
+  if (!how || (plan.id !== app.plan.id && !await readyToLeave())) return;
   if (saved.plan) {
-    const how = await chooseHow(plan, saved.plan);
-    if (!how) return;
-    if (plan.id !== app.plan.id) switchTo(saved.plan, "");
+    if (plan.id !== app.plan.id) switchTo(saved.plan, "", { savedBefore: true });
     if (how === "join") joinWithUndo(plan, "The two copies are joined.");
     else replaceWithUndo(mergeRuns(plan, app.plan), "Opened the file.");
   } else {
     // Never write over saved data that we could not read.
-    if (saved.problem === "unreadable") plan = { ...plan, id: createPlan().id };
-    switchTo(plan, "Opened the file.", { saveNow: true });
+    const separate = saved.problem !== "missing";
+    if (separate) plan = { ...plan, id: createPlan().id };
+    switchTo(plan, separate ? "Opened the file as a separate plan. This browser could not check for a saved copy." : "Opened the file.", { saveNow: true });
   }
 }
 
 export function connectPlans() {
   $("plans").addEventListener("click", () => {
     drawList();
+    $("older-run").hidden = !hasOlderRun();
     $("plans-dialog").showModal();
+  });
+  $("older-run").addEventListener("click", async () => {
+    $("plans-dialog").close();
+    await offerLastRun({ showOlder: true });
   });
   $("new-plan").addEventListener("click", async () => {
     $("plans-dialog").close();

@@ -356,7 +356,56 @@ scenario("a reload during practice offers to continue on the same step", async o
   await p.wait(/^Continue$/i);
   assert.equal(await p.text("#stage-title"), title);
   await p.save("Resumed");
+  assert.equal(await p.evaluate('Object.keys(sessionStorage).some(key => key.startsWith("runthrough:run"))'), false);
+});
+
+scenario("an interrupted run from before project keys stays available through Your plans", async open => {
+  const p = controls(await open());
+  await p.click(/example/i);
+  await p.fill("#name", "Old pitch");
+  await p.start();
+  await p.key("ArrowRight");
+  const title = await p.text("#stage-title");
+  await p.evaluate(`addEventListener("pagehide", () => {
+    const key = Object.keys(sessionStorage).find(key => key.startsWith("runthrough:run:"));
+    sessionStorage.setItem("runthrough:run", sessionStorage.getItem(key));
+    sessionStorage.removeItem(key);
+    localStorage.clear();
+  })`);
+  await p.go();
+  assert.equal(await p.visible("#ask-dialog"), false);
+  assert.doesNotMatch(await p.text("body"), /Old pitch/);
+  await p.click("#plans");
+  await p.click("#older-run");
+  await p.click(/^Continue the run$/);
+  await p.wait(/^Continue$/);
+  assert.equal(await p.text("#stage-title"), title);
+  await p.save("Recovered");
   assert.equal(await p.evaluate('sessionStorage.getItem("runthrough:run")'), null);
+});
+
+scenario("a reload and Stop still protect the only copy when storage is blocked", async open => {
+  const p = controls(await open(() => {
+    Object.defineProperty(window, "localStorage", { get() { throw Error("blocked"); } });
+  }));
+  await p.fill("#name", "Lamp");
+  await p.fill('[id^="title-"]', "Switch it on");
+  await p.fill('[id^="owner-"]', "Ana");
+  await p.click(".step-notes button");
+  await p.fill(".step-notes textarea", "Connect the battery first");
+  await p.start();
+  await p.go();
+  await p.click(/^Continue the run$/);
+  await p.click(/^Stop$/);
+  await p.click(/^Stop without saving$/);
+  await p.wait("#message");
+  assert.match(await p.text("#message-text"), /cannot save your plan/);
+  assert.equal(await p.value(".step-notes textarea"), "Connect the battery first");
+  assert.equal(await p.evaluate('!dispatchEvent(new Event("beforeunload", { cancelable: true }))'), true);
+  await p.click("#plans");
+  await p.click("#new-plan");
+  await p.click(/^Stay here$/);
+  assert.equal(await p.value("#name"), "Lamp");
 });
 
 scenario("times read as people write them, and a wrong time says why", async open => {

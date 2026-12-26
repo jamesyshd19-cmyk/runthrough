@@ -182,8 +182,10 @@ test("a link for the team has the demo, and leaves the notes, questions and subm
 });
 
 test("the private parts are not anywhere in the link", () => {
-  const data = hashOf(toLink(samplePlan(), BASE)).slice("#plan=".length);
+  const plan = { ...samplePlan(), deletedCopies: { r0: "private-rehearsal" } };
+  const data = hashOf(toLink(plan, BASE)).slice("#plan=".length);
   const json = Buffer.from(data, "base64url").toString();
+  assert.doesNotMatch(json, /deletedCopies|private-rehearsal/);
   assert.doesNotMatch(json, /Private Presenter|Private note"|Private answer|"r0"|"r1"/);
 });
 

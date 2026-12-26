@@ -148,6 +148,7 @@ function cleanPractised({ moment, limitSeconds, backup, stepIds }) {
 function cleanRun(run) {
   return {
     id: run.id,
+    ...(isUsableId(run.keptFrom) && run.keptFrom !== run.id ? { keptFrom: run.keptFrom } : {}),
     at: cleanDate(run.at),
     presenter: cleanText(run.presenter, LIMITS.shortText),
     outcome: run.outcome,
@@ -220,6 +221,7 @@ export function normalizePlan(value) {
   const submission = isObject(value.submission) ? value.submission : {};
   const steps = cleanList(value.steps, LIMITS.steps, cleanStep);
   const deleted = new Set(Array.isArray(value.deletedRuns) ? value.deletedRuns.filter(isUsableId) : []);
+  const deletedRuns = [...deleted].slice(-LIMITS.deletedRuns);
   const keptRuns = objectsIn(value.runs).filter((run) => isUsableRun(run) && !deleted.has(run.id));
   const runs = withoutCopies(keptRuns)
     .slice(-LIMITS.runs)
@@ -237,7 +239,8 @@ export function normalizePlan(value) {
     },
     steps: steps.length > 0 ? steps : [createStep()],
     runs: withUniqueIds(runs),
-    deletedRuns: [...deleted].slice(-LIMITS.deletedRuns),
+    deletedRuns,
+    ...deletedCopies(deletedRuns, value.deletedCopies),
     keptRuns: cleanKept(value.keptRuns),
     submission: {
       dueAt: cleanDate(submission.dueAt),
@@ -252,11 +255,12 @@ export function normalizePlan(value) {
 
 /** Makes another project with the same content. The team has not practised it yet. */
 export function duplicatePlan(plan) {
+  const { deletedCopies: ignored, ...content } = plan;
   const ending = " copy";
   const name = cleanText(plan.name, LIMITS.shortText - ending.length);
   const withNewId = (entry) => ({ ...entry, id: newId() });
   return {
-    ...plan,
+    ...content,
     id: newId(),
     name: name && name + ending,
     backup: { ...plan.backup },
@@ -301,6 +305,29 @@ export function fingerprint(plan) {
 
 // ---------- Practice runs ----------
 
+/** A local fallback has its own ID. Compare results only within the same rehearsal. */
+export function sameResult(one, two) {
+  return (one.keptFrom ?? one.id) === (two.keptFrom ?? two.id)
+    && one.fingerprint === two.fingerprint && one.presenter === two.presenter
+    && one.seconds === two.seconds && one.outcome === two.outcome && one.note === two.note
+    && isEqual(one.steps, two.steps);
+}
+
+// Prefer the original saved result. Between two identical local copies, keep
+// the first by time and ID so the tabs agree regardless of which merged first.
+function distinctResults(runs, deleted) {
+  const duplicates = [];
+  const kept = runs.filter((run, index) => {
+    // Even a late save of a deleted result can identify an identical copy below.
+    if (deleted.has(run.id)) return false;
+    if (!run.keptFrom) return true;
+    const duplicate = runs.some((other, i) => (!other.keptFrom || i < index) && sameResult(run, other));
+    if (duplicate) duplicates.push(run.id);
+    return !duplicate;
+  });
+  return { runs: kept.slice(-LIMITS.runs), duplicates };
+}
+
 /**
  * `practised` is the version the team ran. It differs from `plan` if another tab changed the plan during the run.
  * A run can have an id from when it started. If that id is here already, a copy of the tab saved the same run.
@@ -316,18 +343,49 @@ export function addRun(plan, run, practised = plan) {
     ...run, id, at, fingerprint: fingerprint(practised),
     practised: { moment, limitSeconds, backup: { trigger, action }, stepIds: idsOf(steps) },
   };
+  if (plan.runs.some(item => sameResult(item, saved))) return plan;
   return { ...plan, runs: [...plan.runs, saved].slice(-LIMITS.runs) };
 }
 
-/** Remembers the id too. Without it, another tab that still has the run would bring it back. */
+// A kept copy and its original may contain different notes. Remember which
+// rehearsal needs a question without deleting the other tab's actual result.
+function deletedCopies(ids, ...sources) {
+  const pairs = [];
+  for (const id of ids) {
+    const source = sources.find(map => isObject(map) && Object.hasOwn(map, id) && isUsableId(map[id]));
+    if (source) pairs.push([id, source[id]]);
+  }
+  return pairs.length ? { deletedCopies: Object.fromEntries(pairs) } : {};
+}
+
+/** Remembers the IDs too. Without them, another tab that still has the runs would bring them back. */
+function recordDeletions(plan, ids, from) {
+  if (!ids.length) return plan;
+  const { deletedCopies: previous, ...rest } = plan;
+  const runs = plan.runs.filter(run => !ids.includes(run.id));
+  const deletedRuns = [...plan.deletedRuns, ...ids].slice(-LIMITS.deletedRuns);
+  return { ...rest, runs, deletedRuns, ...deletedCopies(deletedRuns, previous, from) };
+}
+
 export function deleteRun(plan, runId) {
-  const runs = plan.runs.filter((run) => run.id !== runId);
-  if (runs.length === plan.runs.length) return plan;
-  return { ...plan, runs, deletedRuns: [...plan.deletedRuns, runId].slice(-LIMITS.deletedRuns) };
+  const run = plan.runs.find(item => item.id === runId);
+  return run ? recordDeletions(plan, [runId], { [runId]: run.keptFrom }) : plan;
+}
+
+/** A kept result and its original have different IDs. An ID alone cannot prove the notes match. */
+export function matchDeletedCopies(plan, before, local) {
+  // Only kept copies can be retired automatically. An original is removed by an explicit deletion.
+  const removed = before.runs.filter(run => plan.deletedRuns.includes(run.id)
+    && (!run.keptFrom || plan.deletedCopies?.[run.id] === run.keptFrom));
+  if (!removed.length) return plan;
+  const copies = local.runs.filter(copy => !plan.deletedRuns.includes(copy.id)
+    && removed.some(run => sameResult(copy, run)));
+  // The explicit deletion already names the rehearsal. The other IDs are duplicates only.
+  return recordDeletions(plan, copies.map(copy => copy.id));
 }
 
 /** Joins the deleted ids of two copies. */
-function mergeDeleted(plan, other) {
+function mergeDeleted(plan, other, duplicates) {
   const known = new Set(plan.deletedRuns);
   const ourRuns = new Set(plan.runs.map((run) => run.id));
   const missing = other.deletedRuns.filter((id) => !known.has(id));
@@ -336,7 +394,9 @@ function mergeDeleted(plan, other) {
   // other's ids forever.
   const news = missing.filter((id) => ourRuns.has(id));
   const older = missing.filter((id) => !ourRuns.has(id));
-  return [...older, ...plan.deletedRuns, ...news].slice(-LIMITS.deletedRuns);
+  // A practising tab can still show a discarded copy after somebody deletes the winner.
+  // Retire only the duplicate ID. The rehearsal itself has not been deleted.
+  return [...older, ...plan.deletedRuns, ...news, ...duplicates].slice(-LIMITS.deletedRuns);
 }
 
 /** Sorts by time, then by id, so every tab gets the same order. */
@@ -354,16 +414,18 @@ export function mergeRuns(plan, other) {
   // A copy that an older version of the app saved lost what the team practised in a run. Then the other copy gives it back.
   const practised = new Map(other.runs.map((run) => [run.id, run.practised]));
   const ours = plan.runs.map((run) => (run.practised || !practised.get(run.id) ? run : { ...run, practised: practised.get(run.id) }));
-  const runs = [...ours, ...other.runs.filter((run) => !known.has(run.id))]
-    .filter((run) => !deleted.has(run.id))
-    .sort(byTime)
-    .slice(-LIMITS.runs);
-  const deletedRuns = mergeDeleted(plan, other);
+  const all = [...ours, ...other.runs.filter((run) => !known.has(run.id))].sort(byTime);
+  const { runs, duplicates } = distinctResults(all, deleted);
+  const deletedRuns = mergeDeleted(plan, other, duplicates);
 
   const keptRuns = newestDecisions([...plan.keptRuns, ...other.keptRuns]);
 
-  const nothingChanged = isSameList(runs, plan.runs) && isSameList(deletedRuns, plan.deletedRuns) && isEqual(keptRuns, plan.keptRuns);
-  return nothingChanged ? plan : { ...plan, runs, deletedRuns, keptRuns };
+  const copies = deletedCopies(deletedRuns, plan.deletedCopies, other.deletedCopies);
+  const nothingChanged = isSameList(runs, plan.runs) && isSameList(deletedRuns, plan.deletedRuns)
+    && isEqual(keptRuns, plan.keptRuns) && isEqual(copies.deletedCopies, plan.deletedCopies);
+  if (nothingChanged) return plan;
+  const { deletedCopies: previous, ...rest } = plan;
+  return { ...rest, runs, deletedRuns, keptRuns, ...copies };
 }
 
 // ---------- Runs that stay after a change of the words ----------

@@ -5,9 +5,14 @@ import { PlanError, addRun, createPlan, deleteRun, stampEdits } from "../src/pla
 import { toFile, toLink } from "../src/share.js";
 import {
   clearRunInProgress,
+  demoIds,
+  demoKey,
+  lastKey,
   listPlans,
   loadRunInProgress,
   loadSettings,
+  markRunSaved,
+  noteDeletedPlan,
   openCopy,
   openPlan,
   planKey,
@@ -17,6 +22,8 @@ import {
   saveRunInProgress,
   saveSettings,
   startPlan,
+  tabKey,
+  writeDemoIds,
 } from "../src/storage.js";
 
 const NOON = Date.parse("2026-01-10T12:00:00.000Z");
@@ -76,6 +83,21 @@ test("each plan is saved under its own key, with the time", () => {
   const saved = JSON.parse(storage.getItem("runthrough:plan:p1"));
   assert.deepEqual(saved, { ...plan, savedAt: "2026-01-10T12:00:00.000Z" });
   assert.equal(storage.getItem("runthrough:last"), "p1");
+});
+
+test("a failed last-plan shortcut does not undo the first save", () => {
+  const storage = fakeStorage();
+  const write = storage.setItem;
+  storage.setItem = (key, value) => {
+    if (key === "runthrough:last") throw new Error("Cannot remember the last plan");
+    write(key, value);
+  };
+  assert.equal(startPlan(storage).savedBefore, false);
+  assert.equal(savePlan(storage, planNamed("Garden", "p1")), true);
+  assert.equal(storage.getItem("runthrough:last"), null);
+  assert.equal(startPlan(storage).savedBefore, true);
+  assert.equal(startPlan(storage, "p1").savedBefore, true);
+  assert.equal(startPlan(storage).plan.name, "Garden");
 });
 
 test("savePlan uses the current time if no time is given", () => {
@@ -243,6 +265,63 @@ test("removePlan removes one plan only", () => {
 
 // Which plan a page opens
 
+test("the same port can open another folder without opening the first team's pitch", () => {
+  const storage = fakeStorage();
+  savePlan(storage, planNamed("Alpha"), NOON);
+  const before = storage.all();
+  const beta = startPlan(storage, null, { project: "beta", oldTab: "Alpha" });
+  assertNewPlan(beta.plan);
+  assert.equal(beta.otherPlans, true);
+  assert.deepEqual(storage.all(), before);
+  assert.notEqual(tabKey("alpha"), tabKey("beta"));
+  assert.equal(tabKey(""), "runthrough:tab");
+
+  savePlan(storage, planNamed("Beta"), NOON + HOUR);
+  storage.setItem(lastKey("beta"), "Beta");
+  const choose = id => startPlan(storage, id, { project: "beta" }).plan;
+  assert.equal(choose(null).id, "Beta");
+  assert.equal(choose("Alpha").id, "Alpha"); // Opened on purpose in this tab.
+  assert.equal(choose(null).id, "Beta");
+  removePlan(storage, "Beta");
+  assertNewPlan(choose("Beta"));
+  assert.equal(startPlan(storage).plan.id, "Alpha"); // The website has no project key.
+});
+
+test("an older tab can open a linked demo, but not a different team's last plan", () => {
+  const storage = fakeStorage();
+  savePlan(storage, planNamed("first"), NOON);
+  savePlan(storage, planNamed("second"), NOON + HOUR);
+  savePlan(storage, planNamed("unrelated"), NOON + 2 * HOUR);
+  const key = demoKey("alpha");
+  storage.setItem(key, "first second");
+  const options = { project: "alpha", oldTab: "first" };
+  assert.equal(startPlan(storage, null, options).plan.id, "first");
+  assert.equal(startPlan(storage, null, { ...options, oldTab: "unrelated" }).plan.id, "second");
+  const blocked = startPlan(cannotRead(storage, key), null, options);
+  assert.equal(blocked.problem, "choice");
+  assert.equal(blocked.otherPlans, true);
+  assertNewPlan(blocked.plan);
+  assert.equal(storage.getItem(key), "first second");
+  const ids = ["one two", "[another]", "third"];
+  assert.deepEqual(demoIds(writeDemoIds(ids)), ids);
+});
+
+test("this tab and its project still open when older choices cannot be read", () => {
+  const storage = fakeStorage();
+  savePlan(storage, planNamed("Local"), NOON);
+  const options = { project: "alpha" };
+  storage.setItem(lastKey("alpha"), "Local");
+  storage.setItem(demoKey("alpha"), "[broken");
+  const before = storage.all();
+  for (const key of [lastKey("alpha"), demoKey("alpha"), "runthrough:last"]) {
+    const result = startPlan(cannotRead(storage, key), "Local", options);
+    assert.equal(result.plan.id, "Local");
+    assert.equal(result.problem, null);
+  }
+  assert.equal(startPlan(storage, null, options).plan.id, "Local");
+  assert.deepEqual(storage.all(), before);
+});
+
 test("startPlan opens the wanted plan, then the last, then the newest, then a new one", () => {
   const storage = fakeStorage();
   const opened = (wantedId) => startPlan(storage, wantedId);
@@ -314,6 +393,64 @@ const SAVED_RUN = {
 const loadedRun = (changes, now = NOON) =>
   loadRunInProgress(fakeStorage({ "runthrough:run": JSON.stringify({ ...SAVED_RUN, ...changes }) }), now);
 
+test("saving or stopping a practice run in one project leaves the others alone", () => {
+  const storage = fakeStorage();
+  const alpha = { ...SAVED_RUN, hadCopy: true };
+  saveRunInProgress(storage, SAVED_RUN);
+  saveRunInProgress(storage, alpha, "alpha");
+  assert.equal(loadRunInProgress(storage, NOON, "beta"), null);
+  saveRunInProgress(storage, { ...SAVED_RUN, note: "Second" }, "beta");
+  assert.equal(loadRunInProgress(storage, NOON, "beta").note, "Second");
+  clearRunInProgress(storage, "beta");
+  assert.equal(loadRunInProgress(storage, NOON, "beta"), null);
+  assert.deepEqual(loadRunInProgress(storage, NOON, "alpha"), alpha);
+  assert.deepEqual(loadRunInProgress(storage, NOON), SAVED_RUN);
+});
+
+test("a caller can tell a blocked run read from an absent run without changing the original", () => {
+  const storage = fakeStorage(), unread = Symbol("unread");
+  saveRunInProgress(storage, SAVED_RUN, "garden");
+  const blocked = cannotRead(storage, "runthrough:run:garden");
+  assert.equal(loadRunInProgress(blocked, NOON, "garden"), null);
+  assert.equal(loadRunInProgress(blocked, NOON, "garden", unread), unread);
+  assert.equal(loadRunInProgress(blocked, NOON, "another", unread), null);
+  assert.deepEqual(loadRunInProgress(storage, NOON, "garden"), SAVED_RUN);
+});
+
+test("remembering another tab's first save only changes the matching run's flag", () => {
+  const storage = fakeStorage(), key = "runthrough:run:garden";
+  const pending = { ...SAVED_RUN, note: "  Keep this  ", hadCopy: false, unsaved: true };
+  saveRunInProgress(storage, pending, "garden");
+  const before = storage.all();
+  markRunSaved(storage, pending, "other");
+  markRunSaved(storage, { ...pending, planId: "different" }, "garden");
+  markRunSaved(storage, { ...pending, runId: "different" }, "garden");
+  assert.equal(markRunSaved(cannotRead(storage, key), pending, "garden"), false);
+  assert.deepEqual(storage.all(), before);
+  assert.equal(markRunSaved(storage, pending, "garden"), true);
+  assert.deepEqual(JSON.parse(storage.getItem(key)), { ...pending, hadCopy: true });
+});
+
+test("a deletion marks only this plan's interrupted runs, including in other projects", () => {
+  const run = { ...SAVED_RUN, note: "  Keep this  ", unsaved: true, hadCopy: false };
+  const raw = JSON.stringify(run);
+  const storage = fakeStorage({
+    "runthrough:run:broken": "{",
+    "runthrough:run:blocked": raw,
+    "runthrough:run:other": JSON.stringify({ ...run, planId: "p2" }),
+    "runthrough:runner": raw,
+    "runthrough:run": raw,
+    "runthrough:run:garden": raw,
+  });
+  const before = storage.all();
+  assert.equal(noteDeletedPlan(cannotRead(storage, "runthrough:run:blocked"), run.planId), false);
+  const marked = JSON.stringify({ ...run, hadCopy: true });
+  assert.deepEqual(storage.all(), { ...before, "runthrough:run": marked, "runthrough:run:garden": marked });
+  assert.equal(noteDeletedPlan(storage, run.planId), true);
+  assert.equal(storage.getItem("runthrough:run:blocked"), marked);
+  assert.equal(noteDeletedPlan(blockedStorage(), run.planId), false);
+});
+
 test("a run in progress comes back after a reload", () => {
   const storage = fakeStorage();
   assert.equal(loadRunInProgress(storage, NOON), null);
@@ -322,6 +459,23 @@ test("a run in progress comes back after a reload", () => {
   assert.deepEqual(loadRunInProgress(storage, NOON + 1000), SAVED_RUN);
   assert.equal(clearRunInProgress(storage), true);
   assert.equal(loadRunInProgress(storage, NOON), null);
+});
+
+test("a run remembers a failed edit separately from an earlier saved copy", () => {
+  for (const unsaved of [true, false]) {
+    const run = { ...SAVED_RUN, hadCopy: true, unsaved };
+    const storage = fakeStorage();
+    assert.equal(saveRunInProgress(storage, run, "garden"), true);
+    assert.deepEqual(loadRunInProgress(storage, NOON, "garden"), run);
+  }
+  assert.deepEqual(loadedRun({ unsaved: "yes" }), SAVED_RUN);
+  assert.deepEqual(loadedRun({}), SAVED_RUN);
+});
+
+test("a run distinguishes a failed first save from an unknown save history", () => {
+  assert.equal(loadedRun({ hadCopy: false }).hadCopy, false);
+  assert.equal(loadedRun({ hadCopy: "no" }).hadCopy, undefined);
+  assert.equal(loadedRun({}).hadCopy, undefined);
 });
 
 test("a run in progress is always paused", () => {

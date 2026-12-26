@@ -1,10 +1,10 @@
 // The practice run. The whole screen is the timer: its colour drains as the step's time runs out.
-import { addRun, formatTime } from "../plan.js";
+import { formatTime } from "../plan.js";
 import { cueFor, goTo, markBroken, pause, readTimes, resume, startSession } from "../session.js";
 import { checkReadiness, isFullRun } from "../readiness.js";
-import { clearRunInProgress, loadRunInProgress, loadSettings, saveRunInProgress, saveSettings } from "../storage.js";
-import { $, ask, make } from "./dom.js";
-import { app, catchUp, newestPlan, planWithMarks, redrawAll, replacePlan, say, storage, switchTo, tabStorage } from "./state.js";
+import { clearRunInProgress, loadRunInProgress, loadSettings, markRunSaved, planKey, saveRunInProgress, saveSettings } from "../storage.js";
+import { $, ask, make, project } from "./dom.js";
+import { app, beginRun, catchUp, keepFinishedRun, keepRunEdits, linkedHere, onPlanCopy, planForRun, readyToLeave, redrawAll, runSaveState, saveFinishedRun, say, storage, switchTo, tabStorage } from "./state.js";
 import { marble } from "./marble.js";
 import { colourOf, paint } from "./people.js";
 import { lateSteps, overPlan, whatItMeans } from "./practice.js";
@@ -37,7 +37,9 @@ const isPaused = () => session.since === null;
 
 // ---------- Start ----------
 
-function openStartForm() {
+async function openStartForm() {
+  // A new run uses this same slot, even if the user stops it before the first tick.
+  if (!await offerLastRun({ beforeStart: true })) return;
   const lastNote = app.plan.runs.at(-1)?.note;
   $("last-fix").textContent = lastNote ? `After the last run, you wanted to fix: ${lastNote}` : "";
   $("last-fix").hidden = !lastNote;
@@ -56,9 +58,9 @@ function startRun() {
   openStage(startSession(app.plan.steps.length, performance.now()));
 }
 
-function openStage(newSession) {
+function openStage(newSession, options) {
   session = newSession;
-  app.running = true;
+  beginRun(options);
   outcomeChosen = false;
   $("note").value = "";
   $("planner").inert = true;
@@ -77,40 +79,132 @@ function runClock() {
 
 // ---------- A reload during a run ----------
 
+let fromEarlierVersion = false;
+let withoutRecovery = false;
+const UNREAD_RUN = Symbol("paused run unavailable");
+
 function rememberRun() {
-  if (!session) return;
-  saveRunInProgress(tabStorage, {
-    planId: app.plan.id, plan: planWithMarks(), runId, presenter, session: pause(session, performance.now()), savedAt: new Date().toISOString(),
+  if (!session || withoutRecovery) return;
+  const saved = saveRunInProgress(tabStorage, {
+    ...planForRun(), runId, presenter, session: pause(session, performance.now()), savedAt: new Date().toISOString(),
     outcome: outcomeChosen ? chosenOutcome() : null, note: $("note").value,
-  });
+  }, project);
+  if (saved && fromEarlierVersion) fromEarlierVersion = !clearRunInProgress(tabStorage);
 }
 
-/** If the page closed during a run, asks what to do with it. */
-export async function offerLastRun() {
-  const last = loadRunInProgress(tabStorage, Date.now());
-  if (!last) return;
+/** An older page did not record the folder. Let the user look for that run in Your plans. */
+export function hasOlderRun() {
+  const now = Date.now();
+  return project && !loadRunInProgress(tabStorage, now, project, UNREAD_RUN) && loadRunInProgress(tabStorage, now);
+}
+
+// The first save and deletion can happen in either tab, even after Escape.
+let pendingCopy = null;
+let changedWhileUnreadable = null;
+function watchFirstSave(last, scope) {
+  const saveState = runSaveState(last);
+  // Escape can reopen this question before the tab manages to save the flag.
+  const same = pendingCopy?.scope === scope && pendingCopy.last.planId === last.planId && pendingCopy.last.runId === last.runId;
+  if ((same && pendingCopy.saveState.savedBefore) || changedWhileUnreadable?.has(planKey(last.planId))) {
+    saveState.savedBefore = true;
+  }
+  changedWhileUnreadable = null;
+  pendingCopy = last.hadCopy === false ? { last, saveState, scope } : null;
+  return saveState;
+}
+
+function rememberFirstSave() {
+  // Even while a different run has recovery turned off, a deletion still belongs to
+  // the original plan. Only update its matching flag, never the saved rehearsal.
+  if (changedWhileUnreadable?.size) {
+    const last = loadRunInProgress(tabStorage, Date.now(), project, UNREAD_RUN);
+    if (last === UNREAD_RUN) return;
+    if (last) watchFirstSave(last, project);
+    else changedWhileUnreadable = null;
+  }
+  if (!pendingCopy?.saveState.savedBefore) return;
+  const { last, scope } = pendingCopy;
+  if (markRunSaved(tabStorage, last, scope)) pendingCopy = null;
+}
+
+function noteFirstSave(key) {
+  changedWhileUnreadable?.add(key);
+  if (pendingCopy && key === planKey(pendingCopy.last.planId)) pendingCopy.saveState.savedBefore = true;
+  rememberFirstSave(); // If this fails, retry on the next change or when the page closes.
+}
+
+// Escape hides the question before its close event. Finish handling it before Start asks again.
+let lastOffer = Promise.resolve();
+export function offerLastRun(options) {
+  lastOffer = lastOffer.then(() => askAboutRun(options));
+  return lastOffer;
+}
+
+/** Only return true when a new run can safely start. */
+async function askAboutRun({ showOlder = false, beforeStart = false } = {}) {
+  if (session) return false;
+  const now = Date.now();
+  const current = loadRunInProgress(tabStorage, now, project, UNREAD_RUN);
+  withoutRecovery = false;
+  if (current === UNREAD_RUN) {
+    changedWhileUnreadable ??= new Set();
+    if (!beforeStart) return false;
+    withoutRecovery = await ask({
+      title: "Practise without recovery?",
+      text: "This tab cannot check for a paused run. The new run will not replace it. If you reload or close the page, you cannot resume the new run.",
+      yes: "Practise without recovery",
+      no: "Go back",
+    }) === true;
+    return withoutRecovery;
+  }
+  const last = current || (project && loadRunInProgress(tabStorage, now));
+  if (!last || (!current && !showOlder && !linkedHere(last.planId))) {
+    changedWhileUnreadable = null;
+    return true;
+  }
+  const scope = current ? project : "";
+  const saveState = watchFirstSave(last, scope);
+  rememberFirstSave();
   const { total } = readTimes(last.session, 0);
-  const goOn = await ask({
+  const question = {
     title: "Continue the run?",
     text: `The page closed during a practice run of “${last.plan.name || "Untitled plan"}”, at step ${last.session.index + 1}, after ${formatTime(total / 1000)}.`,
     yes: "Continue the run",
     no: "Throw it away",
     safeYes: true,
-  });
-  if (goOn === false) clearRunInProgress(tabStorage);
-  if (!goOn) return; // After Escape, the page asks again next time.
+  };
+  let goOn = await ask(question);
+  while (goOn === false && saveState.unsavedBefore && !keepRunEdits(last)) {
+    const discard = await ask({
+      title: "Discard the run and plan changes?",
+      text: "This run may hold the only copy of some plan changes. If you discard the run, you lose any changes saved only with it.",
+      yes: "Discard run and changes",
+      no: "Cancel",
+    });
+    if (discard) break;
+    goOn = await ask(question);
+  }
+  if (goOn === false) {
+    pendingCopy = null;
+    return clearRunInProgress(tabStorage, scope);
+  }
+  // Restoring a paused run replaces even the current plan. Check edits received during the question.
+  if (!goOn || !await readyToLeave()) return false;
+  pendingCopy = null;
+  fromEarlierVersion = !current;
   presenter = last.presenter;
   runId = last.runId || crypto.randomUUID();
-  switchTo({ ...last.plan, id: last.planId }, "");
+  switchTo({ ...last.plan, id: last.planId }, "", saveState);
   soundOn = loadSettings(storage).sound;
   if (soundOn) wakeSound();
-  openStage(last.session); // It is paused, so the team can get ready first.
+  openStage(last.session, { resumed: true }); // It is paused, so the team can get ready first.
   $("note").value = last.note;
   if (last.outcome) {
     selectOutcome(last.outcome);
     outcomeChosen = true;
   }
   $("pause").focus();
+  return false;
 }
 
 async function keepScreenOn() {
@@ -293,7 +387,8 @@ function drawResult() {
   $("finish-late").textContent = late;
 }
 
-function openFinishForm() {
+function openFinishForm(failed = false) {
+  $("finish-problem").hidden = $("finish-local").hidden = !failed;
   $("finish-dialog").returnValue = "back";
   $("finish-dialog").showModal();
   document.querySelector('[name="outcome"]:checked').focus();
@@ -302,7 +397,9 @@ function openFinishForm() {
 async function finishFormClosed() {
   const choice = $("finish-dialog").returnValue;
   if (choice === "save") {
-    saveRun();
+    await saveRun();
+  } else if (choice === "local" && !$("finish-local").hidden) {
+    await saveRun(true);
   } else if (choice === "discard") {
     // A full run takes minutes to do again, so ask before it goes.
     const sure = !isFullRun(app.plan, describeRun()) || await ask({
@@ -328,19 +425,63 @@ function describeRun() {
     outcome: chosenOutcome(),
     seconds: wholeSeconds(times.total),
     steps: app.plan.steps.map((step, index) => ({
-      title: step.title, owner: step.owner, planned: step.seconds, actual: Math.round(times.steps[index] / 1000),
+      title: step.title.trim(), owner: step.owner.trim(), planned: step.seconds, actual: Math.round(times.steps[index] / 1000),
     })),
     note: $("note").value.trim(),
   };
 }
 
-function saveRun() {
+// Serialize the check and the write in browsers with Web Locks. Never wait for
+// someone to answer a question while holding a lock that another tab needs.
+async function withPlanLock(action) {
+  let started = false;
+  try {
+    if (navigator.locks) return await navigator.locks.request("runthrough:finish:" + app.plan.id, () => {
+      started = true;
+      return action();
+    });
+  } catch (error) {
+    if (started) throw error; // Never repeat a write that already started.
+  }
+  return action(); // Web Locks may be unavailable even when local storage works.
+}
+
+async function saveRun(keepHere = false) {
   const run = describeRun();
-  const practised = app.plan;
-  leaveStage();
-  // Keep edits from another tab, but mark the run with the version the team really practised.
-  replacePlan(addRun(newestPlan(), run, practised), "Run saved.");
-  afterRun();
+  rememberRun();
+  $("stage").inert = true;
+  try {
+    const finish = keepHere ? keepFinishedRun : saveFinishedRun;
+    let result = await withPlanLock(() => finish(run));
+    const title = {
+      different: "Another tab saved a different result",
+      deleted: "This run was deleted",
+      unknown: "This browser cannot check the saved runs",
+    }[result];
+    if (title) {
+      const saveAnother = await ask({
+        title, text: "Keep these times and notes as a separate run? It will count as another rehearsal.",
+        yes: keepHere ? "Keep as another run" : "Save as another run", no: "Back to notes",
+      });
+      if (!saveAnother) {
+        openFinishForm(keepHere);
+        $("note").focus();
+        return;
+      }
+      const separate = { ...run, id: crypto.randomUUID() };
+      result = await withPlanLock(() => finish(separate, { another: true }));
+      if (result === "local") result = keepFinishedRun(separate, { another: true });
+    }
+    if (result) {
+      openFinishForm(true);
+      $("note").focus();
+      return;
+    }
+    leaveStage();
+    afterRun();
+  } finally {
+    $("stage").inert = false;
+  }
 }
 
 function leaveWithoutSaving() {
@@ -356,7 +497,10 @@ function leaveStage() {
   wakeLock?.release();
   wakeLock = null;
   session = null;
-  clearRunInProgress(tabStorage);
+  if (!withoutRecovery) clearRunInProgress(tabStorage, project);
+  withoutRecovery = false;
+  if (fromEarlierVersion) clearRunInProgress(tabStorage);
+  fromEarlierVersion = false;
   app.running = false;
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   $("stage").hidden = true;
@@ -381,7 +525,7 @@ const KEYS = {
 };
 
 function pressKey(event) {
-  if (!session || document.querySelector("dialog[open]") || event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
+  if (!session || $("stage").inert || document.querySelector("dialog[open]") || event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
   const action = KEYS[event.key.length === 1 ? event.key.toLowerCase() : event.key];
   if (!action) return;
   event.preventDefault();
@@ -391,9 +535,12 @@ function pressKey(event) {
 /** `onEnd` runs after every practice run, when the plan is back on the screen. */
 export function connectStage({ onEnd }) {
   afterRun = onEnd;
+  onPlanCopy(noteFirstSave);
+  window.addEventListener("pagehide", rememberFirstSave);
   $("start-run").addEventListener("click", openStartForm);
   $("start-dialog").addEventListener("close", () => {
     if ($("start-dialog").returnValue === "start") startRun();
+    else withoutRecovery = false;
   });
   $("finish-dialog").addEventListener("close", finishFormClosed);
   document.querySelectorAll('[name="outcome"]').forEach((option) => {

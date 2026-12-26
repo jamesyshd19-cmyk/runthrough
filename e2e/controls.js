@@ -51,13 +51,16 @@ export function controls(page) {
       field.dispatchEvent(new Event("change", { bubbles: true }));
     }`);
   }
-  async function upload(path, { join = false } = {}) {
+  async function chooseFile(path) {
     await send("Page.bringToFront"); // A dialog in a hidden tab does not close.
     await click(/^Your plans$/i);
     await evaluate('document.querySelector("#message-text").textContent = ""');
     const { root } = await send("DOM.getDocument");
     const { nodeId } = await send("DOM.querySelector", { nodeId: root.nodeId, selector: 'input[type="file"]' });
     await send("DOM.setFileInputFiles", { nodeId, files: [path] });
+  }
+  async function upload(path, { join = false } = {}) {
+    await chooseFile(path);
     // The app asks what to do if it has another version of the same plan.
     const isOpen = () => evaluate(`/^(Opened the file|The two copies are joined|That file is not)/.test(document.querySelector("#message-text").textContent)`);
     await until(async () => await visible(/^Use the file$/) || await isOpen(), "The file did not open");
@@ -105,5 +108,5 @@ export function controls(page) {
     await click(/Save this run/i);
     await until(async () => !await visible('[role="timer"]'), "Run summary stayed open");
   }
-  return { ...page, visible, wait, text, value, click, fill, upload, download, start, finish, save };
+  return { ...page, visible, wait, text, value, click, fill, chooseFile, upload, download, start, finish, save };
 }

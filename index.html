@@ -255,6 +255,10 @@
         </section>
 
         <!-- The start of a demo from the team -->
+        <div id="demo-other-plans" class="demo-other-plans" hidden>
+          <p>Start a fresh demo here, or open one from Your plans on this computer.</p>
+          <button type="button" id="demo-open-plans">Open a saved demo</button>
+        </div>
         <div id="team-demo" class="notice" hidden>
           <p id="team-demo-text"></p>
           <div class="actions">
@@ -560,6 +564,7 @@
     <div class="actions">
       <button type="button" id="new-plan" class="primary">New plan</button>
       <button type="button" id="import">Open file</button>
+      <button type="button" id="older-run" hidden>Review a run from an earlier version</button>
     </div>
     <input type="file" id="import-file" accept=".json,application/json" aria-label="Plan file" hidden>
   </dialog>
@@ -732,12 +737,14 @@
       <p id="finish-late" class="run-late" hidden></p>
       <label for="note">What will you fix before the next run?</label>
       <textarea id="note" rows="2" maxlength="400"></textarea>
+      <p id="finish-problem" class="form-problem" role="alert" hidden>This run was not saved. Try again, or keep it in this tab and use “Share or save” to save a file.</p>
       <table>
         <thead><tr><th scope="col">Step</th><th scope="col">Planned</th><th scope="col">Actual</th></tr></thead>
         <tbody id="finish-steps"></tbody>
       </table>
       <div class="actions">
         <button type="submit" value="save" class="primary">Save this run</button>
+        <button type="submit" id="finish-local" value="local" hidden>Keep in this tab</button>
         <button type="submit" value="discard">Do not save</button>
       </div>
     </form>

@@ -176,7 +176,7 @@ test("the join command finds an older entry of the person in Claude Code", { ski
   assert.deepEqual(yes.calls, ["mcp get runthrough", "mcp remove --scope local runthrough"]);
   claude(other);
   const no = await joinAs(["n"]);
-  assert.match(no.text, /Your own entry is still there\. To remove it, run this in \S+: claude mcp remove --scope local runthrough/);
+  assert.ok(no.text.includes(`Your own entry is still there. To remove it, run this in ${folder}: claude mcp remove --scope local runthrough`), no.text);
   assert.deepEqual(no.calls, ["mcp get runthrough"]);
   // Codex adds "always allow" of the project to an own entry too. So each friend hears it, also when the file has nothing else.
   writeFileSync(join(bin, "codex"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });

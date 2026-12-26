@@ -8,6 +8,23 @@ const LAST_KEY = "runthrough:last";
 const SETTINGS_KEY = "runthrough:settings";
 const RUN_KEY = "runthrough:run";
 const MAX_RUN_AGE = 12 * 60 * 60 * 1000;
+const scoped = (key, project) => project ? `${key}:${project}` : key;
+export const tabKey = project => scoped("runthrough:tab", project);
+export const lastKey = project => scoped(LAST_KEY, project);
+export const demoKey = project => scoped("runthrough:demos", project);
+
+/** Old lists use spaces. A plan from a file can have a space in its ID, so keep those lists as JSON. */
+export function demoIds(text) {
+  if (!text) return [];
+  if (!text.startsWith("[")) return text.split(" ").filter(Boolean);
+  const ids = JSON.parse(text);
+  if (!Array.isArray(ids) || !ids.every(id => typeof id === "string" && id)) throw new Error("Unreadable demo list");
+  return ids;
+}
+
+export function writeDemoIds(ids) {
+  return ids.some(id => /\s|^\[/.test(id)) ? JSON.stringify(ids) : ids.join(" ");
+}
 
 /** Runs `action` and says if it worked. */
 function worked(action) {
@@ -34,12 +51,14 @@ function writePlan(storage, plan, now) {
  * It does not write over a copy that it cannot read.
  */
 export function savePlan(storage, plan, now = Date.now()) {
-  return worked(() => {
+  const written = worked(() => {
     const saved = openCopy(storage, plan.id);
     if (saved.problem !== null && saved.problem !== "missing") throw new Error(`The saved copy is ${saved.problem}`);
     writePlan(storage, saved.plan ? mergePlans(plan, saved.plan) : plan, now);
-    storage.setItem(LAST_KEY, plan.id);
   });
+  // Losing the shortcut to this plan does not undo the save.
+  if (written) worked(() => storage.setItem(LAST_KEY, plan.id));
+  return written;
 }
 
 /** Reads saved text. Throws a PlanError if the text is not a plan. */
@@ -126,36 +145,55 @@ export function listPlans(storage) {
 // ---------- Which plan a page opens ----------
 
 /** Chooses the plan for a page that opens. It always returns a plan. */
-export function startPlan(storage, wantedId = null) {
-  let lastId;
-  try {
-    lastId = storage.getItem(LAST_KEY);
-  } catch {
-    return { plan: createPlan(), problem: "blocked" };
-  }
-
+export function startPlan(storage, wantedId = null, { project = "", oldTab = null } = {}) {
   let problem = null;
-  for (const id of [wantedId, lastId]) {
-    if (id === null) continue;
+  const tried = new Set();
+  const linked = new Set();
+  // Try this tab first. A failure to read an older choice must not hide a readable plan.
+  function* choices() {
+    yield wantedId;
+    try {
+      yield storage.getItem(lastKey(project));
+    } catch {
+      problem ??= !storage || !project ? "blocked" : "choice";
+    }
+    if (!project) return;
+    try {
+      // The port can belong to a different folder now. Old choices need a link to this team.
+      for (const id of demoIds(storage.getItem(demoKey(project)))) linked.add(id);
+      if (linked.has(oldTab)) yield oldTab;
+      if (linked.size) {
+        const last = storage.getItem(LAST_KEY);
+        if (linked.has(last)) yield last;
+      }
+    } catch {
+      problem ??= "choice";
+    }
+  }
+  for (const id of choices()) {
+    if (!id || tried.has(id)) continue;
+    tried.add(id);
     const opened = openPlan(storage, id);
-    if (opened.plan) return { plan: opened.plan, problem };
+    if (opened.plan) return { plan: opened.plan, savedBefore: true, problem };
     if (opened.problem !== "missing") problem ??= opened.problem;
   }
 
-  const newest = listPlans(storage).find((entry) => entry.readable);
+  const plans = listPlans(storage);
+  const newest = plans.find(entry => entry.readable && (!project || linked.has(entry.id)));
   const plan = newest ? openPlan(storage, newest.id).plan : null;
-  return { plan: plan ?? createPlan(), problem };
+  const others = project && !plan && plans.some(entry => entry.readable);
+  return { plan: plan ?? createPlan(), savedBefore: Boolean(plan), problem, ...(others && { otherPlans: true }) };
 }
 
 // ---------- A run in progress ----------
 // This uses sessionStorage, which belongs to one tab. So a reload does not lose the run, and
 // two tabs do not share one.
 
-export function saveRunInProgress(tabStorage, value) {
+export function saveRunInProgress(tabStorage, value, project = "") {
   return worked(() => {
     // Always paused: the time while the page is closed is not practice time.
     const session = { ...value.session, since: null };
-    tabStorage.setItem(RUN_KEY, JSON.stringify({ ...value, session }));
+    tabStorage.setItem(scoped(RUN_KEY, project), JSON.stringify({ ...value, session }));
   });
 }
 
@@ -168,9 +206,16 @@ function cleanSession(session, stepCount) {
   return fits ? { index, spent, since: null, broke: broke === true } : null;
 }
 
-export function loadRunInProgress(tabStorage, now) {
+export function loadRunInProgress(tabStorage, now, project = "", unavailable = null) {
+  let raw;
   try {
-    const value = JSON.parse(tabStorage.getItem(RUN_KEY));
+    raw = tabStorage.getItem(scoped(RUN_KEY, project));
+  } catch {
+    return unavailable; // A blocked read does not mean it is safe to overwrite the slot.
+  }
+  if (raw === null) return null;
+  try {
+    const value = JSON.parse(raw);
     // With the marks, the page still knows after a reload which edits it has seen.
     const plan = addMarks(normalizePlan(value.plan), value.plan.marks);
     const session = cleanSession(value.session, plan.steps.length);
@@ -181,6 +226,8 @@ export function loadRunInProgress(tabStorage, now) {
     const text = (entry, limit) => (typeof entry === "string" ? entry.trim().slice(0, limit) : "");
     return {
       planId: value.planId,
+      ...(typeof value.hadCopy === "boolean" && { hadCopy: value.hadCopy }),
+      ...(typeof value.unsaved === "boolean" && { unsaved: value.unsaved }),
       plan,
       runId: text(value.runId, LIMITS.shortText),
       presenter: text(value.presenter, LIMITS.shortText),
@@ -190,12 +237,41 @@ export function loadRunInProgress(tabStorage, now) {
       savedAt: savedAt.toISOString(),
     };
   } catch {
-    return null; // blocked storage, no saved run, or data that is not a run
+    return null; // Data that is not a run.
   }
 }
 
-export function clearRunInProgress(tabStorage) {
-  return worked(() => tabStorage.removeItem(RUN_KEY));
+/** Keep the original note, times and fields when a different tab saves the plan during the question. */
+export function markRunSaved(tabStorage, { planId, runId }, project = "") {
+  return markCopy(tabStorage, scoped(RUN_KEY, project), planId, runId);
+}
+
+function markCopy(tabStorage, key, planId, runId) {
+  return worked(() => {
+    const text = tabStorage.getItem(key);
+    let run;
+    try { run = JSON.parse(text); } catch { return; } // A broken entry cannot be a paused run.
+    if (run?.planId === planId && (runId === undefined || run.runId === runId) && run.hadCopy === false) {
+      tabStorage.setItem(key, JSON.stringify({ ...run, hadCopy: true }));
+    }
+  });
+}
+
+/** The same plan can be imported and deleted while this tab is showing another project. */
+export function noteDeletedPlan(tabStorage, planId) {
+  let complete = true;
+  return worked(() => {
+    const count = tabStorage.length;
+    for (let i = 0; i < count; i++) {
+      const key = tabStorage.key(i);
+      if (key !== RUN_KEY && !key?.startsWith(RUN_KEY + ":")) continue;
+      if (!markCopy(tabStorage, key, planId)) complete = false;
+    }
+  }) && complete;
+}
+
+export function clearRunInProgress(tabStorage, project = "") {
+  return worked(() => tabStorage.removeItem(scoped(RUN_KEY, project)));
 }
 
 // ---------- Settings ----------
