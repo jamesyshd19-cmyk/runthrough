@@ -143,7 +143,18 @@ page("one button copies the command, and a blocked copy selects it", async (open
 const resize = (p, width, height) => p.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
 const jump = (p) => p.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] }); // No smooth scroll, so the place is final.
 const largeText = (p) => p.evaluate('document.documentElement.style.fontSize = "200%"; undefined');
-const isInWindow = (p, selector) => p.evaluate(`(({ top, bottom }) => top >= -1 && bottom <= innerHeight + 1)(document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect())`);
+const inWindow = p => p.evaluate(`(() => {
+  function fits(part) {
+    const { top, bottom } = part.getBoundingClientRect();
+    return top >= -1 && bottom <= innerHeight + 1;
+  }
+  return {
+    steps: [...document.querySelectorAll("#steps h2")].map(fits),
+    command: fits(document.querySelector("#command")),
+    status: fits(document.querySelector("#copy-status")),
+    care: fits(document.querySelector("#care")),
+  };
+})()`);
 
 page("the name of each step that opens is in the window, also in a small window and with large text", async (open) => {
   for (const [width, height, isLarge] of [[320, 256], [320, 568], [768, 800, true]]) {
@@ -155,7 +166,7 @@ page("the name of each step that opens is in the window, also in a small window 
       await p.evaluate(`document.querySelector(".step:nth-child(${step - 1}) .onward").scrollIntoView({ block: "end" })`); // As a person who presses it.
       await p.click(`.step:nth-child(${step - 1}) .onward`);
       assert.deepEqual(await isOpen(p), [step]);
-      assert.ok(await isInWindow(p, `.step:nth-child(${step}) h2`), `Step ${step} at ${width} to ${height}`);
+      assert.ok((await inWindow(p)).steps[step - 1], `Step ${step} at ${width} to ${height}`);
     }
   }
 });
@@ -174,12 +185,13 @@ page("after a blocked copy, the text and the reason are in the window, and the s
   };
   await press();
   await see(p, "#copy-status", /blocked the copy/);
-  assert.deepEqual([await isInWindow(p, "#command"), await isInWindow(p, "#copy-status")], [true, true]);
+  const { command, status } = await inWindow(p);
+  assert.deepEqual([command, status], [true, true]);
   assert.deepEqual(await main(), ["Copy the command"]);
   await p.evaluate("window.allowed = true; undefined"); // The person allows it and tries again.
   await press();
   await see(p, "#copy-status", /^Copied/);
-  assert.equal(await isInWindow(p, "#copy-status"), true);
+  assert.equal((await inWindow(p)).status, true);
   assert.equal(await p.evaluate("window.copied"), joinCommand("ana/plant-pal"));
   await until(async () => (await main()).join() === "I am in the team", "The next button is not the main one");
 });
@@ -320,7 +332,7 @@ page("the question of trust is above the first button, also with a long name", a
   for (const [width, height] of [[390, 844], [1440, 900]]) {
     await resize(p, width, height);
     assert.ok(await p.evaluate('document.querySelector("#care").getBoundingClientRect().bottom <= document.querySelector("#steps").getBoundingClientRect().top'), width);
-    if (width > 1000) assert.ok(await isInWindow(p, "#care"));
+    if (width > 1000) assert.ok((await inWindow(p)).care);
   }
 });
 
