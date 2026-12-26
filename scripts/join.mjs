@@ -155,7 +155,9 @@ async function hasFiles(path) {
  */
 async function startIn(project, npx, env) {
   let devEngines;
-  try { ({ devEngines } = JSON.parse(readSmall(join(project, "package.json")))); } catch { /* There is no package.json, or nobody can read it. */ }
+  try { ({ devEngines } = JSON.parse(readSmall(join(project, "package.json")).replace(/^\uFEFF/, ""))); } catch (error) {
+    if (error instanceof TeamError) return { ok: true, note: 'Runthrough did not check the file package.json of this project, because it is no normal file or larger than 1 MB. If the tools do not start here, look for the part "devEngines" in it.' };
+  } // There is no package.json, or it has no JSON in it. Then npm starts the tools.
   if (!devEngines) return { ok: true };
   const folder = mkdtempSync(join(tmpdir(), "runthrough-"));
   try {
@@ -191,6 +193,7 @@ async function prepare(talk, words, project) {
   try { last = await startIn(project, npx, env); } catch (error) {
     return { ok: false, problem: `Runthrough cannot write a small file for its last check (${error.code}).`, help: `Check the space on the disk, and who may write in the folder ${tmpdir()}.` };
   }
+  if (last.note) talk.say(last.note);
   if (last.ok) return { ok };
   if (!last.code) return { ok: false, problem: "npx did not finish the last check.", help: "Your computer can be very busy, so wait a moment." };
   return { ok: false, isProject: true, problem: 'npm starts no tools in this project. The reason is the part "devEngines" in its file package.json.',
@@ -235,7 +238,7 @@ async function connect(talk, { ai, name, program }, { path, isNew }) {
     }
     if (isOld) talk.say(`! This command is old${isTooNew ? ", and your npm does not start it" : ". npm 12 does not start it, and shows the error EALLOWGIT"}.\n  Your team may have updated already. ${NEWEST}\n  If this comes again, one person of the team gets the new command ${boardLines(path, "setup")}`);
     else if (isTooNew) talk.say(`! Your npm does not start this command, because it names a commit. npm 11 and newer can do that.\n  One person of the team writes a release into the files, which each npm starts, ${boardLines(path, "setup")}\n  Or get a newer npm for yourself: npm install -g npm@11`);
-    else if (isSafe && !ok) talk.say(`! But ${start.problem}\n  ${beforeNext(start, isNew)}`);
+    if (isSafe && !isTooNew && !ok && (!isOld || start.isProject)) talk.say(`! But ${start.problem}\n  ${beforeNext(start, isNew || isOld)}`);
     return ok;
   }
   const address = ownAddress(), words = connectWords(ai, address);

@@ -663,6 +663,12 @@ describe("runthrough setup", () => {
     const team = await run("ben", ["join", "ana/engines"], ["Ben", "1", "y", "y"]);
     assert.match(team.text, new RegExp(`\\nClaude Code connects through the team's repository[^]*\\n! But ${reason}  ${repair}join command again\\.`));
     assert.doesNotMatch(team.text, /✓ Claude Code|Start Claude Code here now|curl/);
+    // An old entry is a second reason, and it does not hide the first one.
+    project("both", { "package.json": `\uFEFF${file("download")}`, ".mcp.json": JSON.stringify({ mcpServers: { runthrough: { command: "npx", args: ["-y", RELEASE] } } }) });
+    assert.match((await run("ben", ["join", "ana/both"], ["Ben", "1", "y", "y"])).text, new RegExp(`\\n! This command is old\\.[^]*\\n! But ${reason}  ${repair}join command again\\.`));
+    // Nobody waits for a file without an end, and the person hears that nobody looked at it.
+    project("large", { "package.json": JSON.stringify({ devEngines: part("download"), keywords: ["x".repeat(1_000_000)] }) });
+    assert.match((await run("ben", ["join", "ana/large"], ["Ben", "1", "y", "y"])).text, /\nRunthrough did not check the file package\.json of this project, [^]*✓ Claude Code is connected\n/);
   });
 
   test("the start check of an old team command has the same npm options as the AI", { skip: isWindows && "Windows uses a personal entry" }, async () => {
