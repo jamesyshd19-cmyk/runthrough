@@ -600,7 +600,7 @@ describe("runthrough setup", () => {
       const text = existsSync("package.json") ? readFileSync("package.json", "utf8") : "";
       appendFileSync(${JSON.stringify(list)}, JSON.stringify({ words: process.argv.slice(2), text, files: text && readdirSync("."), folder: process.cwd() }) + "\\n");
       if (text.includes('"download"')) { console.error("npm error code EBADDEVENGINES\\nnpm error EBADDEVENGINES Invalid version " + ${JSON.stringify(lie)}); process.exitCode = 1; }`);
-    const reason = 'npm starts no tools in this project\\. The reason is the part "devEngines" in its file package\\.json\\.\\n', repair = 'In that part, change "onFail": "download" to "onFail": "warn"\\. [^\\n]*Push the file to your main branch\\. Then run the ';
+    const reason = 'npm starts no tools in this project\\. The reason is the part "devEngines" in its file package\\.json\\.\\n', repair = 'In that part, change the word after "onFail" to "warn"\\. [^\\n]*Push the file to your main branch\\. Then run the ';
     const ben = await run("ben", ["join", "ana/pnpm"], ["Ben", "1", "y", "y"]);
     assert.match(ben.text, new RegExp(`! No settings of Claude Code changed because ${reason}  ${repair}join command again\\.`));
     // First the tools, at home. Then only the one part of the project, in a folder that goes away.
@@ -688,7 +688,7 @@ describe("runthrough setup", () => {
     for (const entry of [{ command: "npx" }, { command: "npx", args: [] }, { command: "npx", args: [allow, "-y", [address]] }, { command: "npx", args: ["--allow-git=all", "-y", address] }, { command: "npx", args: ["-y", allow, address] }, { command: "npx", args: ["-y", address], env: { NODE_OPTIONS: "--import=./x.mjs" } }, { command: "npx", args: ["-y", `${address}#main`] }, { command: "npx", args: ["-y", "evil"] }, "{ not json"]) assert.equal(json(entry), "strange");
     assert.throws(() => writeProjectFiles(folder), /has a Runthrough entry that this version does not know/);
     // A file of settings is a normal file, and not a large one. A link of a stranger can lead to a place without an end.
-    assert.equal(json(`{}${" ".repeat(1_000_000)}`), "strange");
+    assert.deepEqual([json(`{}${" ".repeat(999_997)}`), json(`{}${" ".repeat(999_998)}`)], ["", "strange"]);
     assert.throws(() => readSmall(folder), /no file of settings/);
     if (isWindows) return; // A link needs special rights there.
     mkdirSync(join(root, "linked"));

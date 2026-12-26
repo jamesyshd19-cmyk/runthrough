@@ -188,7 +188,7 @@ async function prepare(talk, words, project) {
   const folder = trialFolder(project), isRefused = folder && !(await runProgram(npx, ["-c", "exit"], { cwd: folder, env, timeout: 30_000 })).ok;
   if (folder) try { rmSync(folder, { recursive: true, force: true, maxRetries: 10 }); } catch { /* Windows can still use it. One small file stays. */ }
   return isRefused ? { ok: false, isProject: true, problem: 'npm starts no tools in this project. The reason is the part "devEngines" in its file package.json.',
-    help: 'In that part, change "onFail": "download" to "onFail": "warn". If it has no "onFail", add "onFail": "warn" after "name". If it has no "name", or if this does not help, take the part out. Push the file to your main branch.' } : { ok };
+    help: 'In that part, change the word after "onFail" to "warn". If it has no "onFail", add "onFail": "warn" after "name". If it has no "name", or if this does not help, take the part out. Push the file to your main branch.' } : { ok };
 }
 
 const TRIAL = "runthrough-new";

@@ -58,7 +58,7 @@ const tomlEntry = (address) => `[mcp_servers.runthrough]\ncommand = "npx"\nargs 
 /** The text of a file, also through a link. A project can lead to a place without an end, such as /dev/zero, and no file of settings is this long. */
 export function readSmall(path) {
   const file = statSync(path);
-  if (!file.isFile() || file.size > 1_000_000) throw new TeamError("This is no file of settings.");
+  if (!file.isFile() || file.size >= 1_000_000) throw new TeamError("This is no file of settings.");
   return readFileSync(path, "utf8");
 }
 
