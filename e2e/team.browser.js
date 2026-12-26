@@ -1142,15 +1142,38 @@ scenario("a check during a slow save does not hide the answer of the save", asyn
 
 const eight = teamServer({ me: "Person 1" });
 eight.state.team = Array.from({ length: 8 }, (_, n) => n + 1).reduce((team, n) => join(team, { name: `Person ${n}`, agent: "Claude Code" }), emptyTeam("Big"));
-eight.state.team = setPlan(eight.state.team, { goal: "G".repeat(200), tasks: Array.from({ length: 16 }, (_, n) => ({ title: `Task${"x".repeat(100)}`, files: [`folder${n}/${"y".repeat(80)}`], done: "z".repeat(200) })) });
+eight.state.team = setPlan(eight.state.team, { goal: "G".repeat(200), tasks: Array.from({ length: 40 }, (_, n) => ({ title: `Task${"x".repeat(100)}`, files: [`folder${n}/${"y".repeat(80)}`], done: "z".repeat(200) })) });
 scenario("the Build page fits phones, tablets and desktops, with long words and eight people", async open => {
   const p = controls(await open());
   await p.go(p.url);
   await p.wait("#team-build");
-  for (const width of [320, 390, 768, 1024, 1440]) {
+  for (const width of [320, 390, 768, 961, 1024, 1440]) {
     await p.send("Emulation.setDeviceMetricsOverride", { width, height: 800, deviceScaleFactor: 1, mobile: false });
     assert.equal(await p.evaluate("document.documentElement.scrollWidth"), width);
+    assert.equal(await p.evaluate(`[...document.querySelectorAll(".task-title")].filter(title =>
+      title.clientWidth > 100 && title.scrollWidth <= title.clientWidth + 1 && title.scrollHeight <= title.clientHeight + 1
+    ).length`), 40, `Task names have room at ${width}px`);
   }
+  // Hover used to put the title of a blue task on a background almost the same colour.
+  const point = await p.evaluate(`(() => {
+    const button = document.querySelector('.person[data-owner="1"] .task button');
+    button.scrollIntoView({ block: "center", behavior: "instant" });
+    const box = button.getBoundingClientRect();
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  })()`);
+  await p.send("Input.dispatchMouseEvent", { type: "mouseMoved", ...point });
+  await p.wait('.person[data-owner="1"] .task button:hover');
+  await p.evaluate('Promise.all(document.querySelector(".task button:hover").getAnimations().map(a => a.finished))');
+  const [paper, title, state] = await p.evaluate(`(() => {
+    const b = document.querySelector(".task button:hover");
+    return [getComputedStyle(b).backgroundColor, ...[".task-title", ".task-state"].map(s => getComputedStyle(b.querySelector(s)).color)];
+  })()`);
+  const light = rgb => {
+    assert.match(rgb, /^rgb\(/); // The paper must be opaque over every person's colour.
+    const [r, g, b] = rgb.match(/\d+/g).map(n => n / 255).map(c => c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4);
+    return .2126 * r + .7152 * g + .0722 * b + .05;
+  };
+  for (const ink of [title, state]) assert.ok(light(paper) / light(ink) >= 4.5, `${ink} on ${paper}`);
   await p.click('.views a[href="#demo"]'); // One step for each person, and still in the time.
   assert.match(await p.text("#timeline-text"), /^2:40 planned of 3:00/);
 }, eight.serve);
