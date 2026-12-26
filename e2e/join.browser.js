@@ -341,6 +341,9 @@ page("the question of trust is above the first button, also with a long name", a
   }
 });
 
+// Allow the browser to measure the project after the typeface or the column width changes.
+const layout = (p) => p.evaluate("document.fonts.ready.then(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))");
+
 page("the project name stays beside a long step and scrolls away on one column", async (open) => {
   const p = await visit(open, "#ana/plant-pal");
   await jump(p);
@@ -348,6 +351,7 @@ page("the project name stays beside a long step and scrolls away on one column",
   await goTo(p, 2);
   for (const width of [1280, 768, 390]) {
     await resize(p, width, 720);
+    await layout(p);
     const [top, bottom, right, stepLeft] = await p.evaluate(`(() => {
       const step = document.querySelector(".step:nth-child(2)");
       step.scrollIntoView({ block: "start", behavior: "instant" });
@@ -358,6 +362,22 @@ page("the project name stays beside a long step and scrolls away on one column",
     if (width === 1280) assert.ok(top >= 0 && bottom <= 720 && right < stepLeft, "Keep the project beside the instructions");
     else assert.ok(bottom <= 0, "Do not cover the instructions at " + width);
   }
+});
+
+page("a tall project name scrolls far enough to read the introduction beside the steps", async (open) => {
+  const p = await visit(open, "#ana/" + "HackathonProject_".repeat(6).slice(0, 100));
+  await jump(p);
+  await resize(p, 1280, 544);
+  await goTo(p, 2);
+  await layout(p);
+  const bottom = await p.evaluate(`(() => {
+    scrollTo({ top: 0, behavior: "instant" });
+    const lead = document.getElementById("lead");
+    const end = lead.getBoundingClientRect().bottom;
+    scrollTo({ top: end - innerHeight + 16, behavior: "instant" });
+    return lead.getBoundingClientRect().bottom;
+  })()`);
+  assert.ok(bottom > 0 && bottom <= 544, `The introduction ends at ${bottom}px in a 544px window`);
 });
 
 page("the keyboard goes through every step in order, with a visible focus", async (open) => {

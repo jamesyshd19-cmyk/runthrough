@@ -202,3 +202,10 @@ $("ai").addEventListener("change", chooseAi);
 chooseSystem();
 chooseAi();
 draw();
+
+// A tall project name must scroll up until the last line of the introduction fits in the window.
+if (typeof ResizeObserver !== "undefined") {
+  new ResizeObserver(([entry]) => {
+    entry.target.style.setProperty("--welcome-height", entry.contentRect.height + "px");
+  }).observe(document.querySelector(".welcome"));
+}

@@ -29,7 +29,7 @@ kbd { white-space: nowrap; }
 .welcome, .way-in { container-type: inline-size; }
 /* Keep the project in view next to a long step. Leave the single column and the link form free to scroll. */
 @media (width > 62rem) and (min-height: 34rem) {
-  .welcome:has(#incomplete[hidden]) { position: sticky; top: min(12svh, 6rem); }
+  .welcome:has(#incomplete[hidden]) { position: sticky; top: min(12svh, 6rem, 96svh - var(--welcome-height)); }
 }
 h1:focus { outline: 0; }
 /* The name of the project is as large as the space lets it be. The script counts the letters of a line. */
