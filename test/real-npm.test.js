@@ -37,9 +37,9 @@ describe("with the real npm", { concurrency: 1, skip: !hasNpx && "There is no np
     child.stdin.end(input);
   });
   /** Starts the tools as an AI does. */
-  const startAsAi = async (words) => {
+  const startAsAi = async (words, folder) => {
     const hello = { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "1" } } };
-    const { code, text } = await run(words, { input: `${JSON.stringify(hello)}\n` });
+    const { code, text } = await run(words, { folder, input: `${JSON.stringify(hello)}\n` });
     assert.equal(code, 0, `${words.join(" ")}\n${text}`);
     assert.match(text, /"serverInfo":\{"name":"runthrough"/);
   };
@@ -75,11 +75,23 @@ describe("with the real npm", { concurrency: 1, skip: !hasNpx && "There is no np
   });
 
   test("in a project of pnpm 12, npm starts nothing, and setup says why", async () => {
-    project("pnpm", { "package.json": JSON.stringify({ devEngines: { packageManager: { name: "pnpm", version: "^12.30.1", onFail: "download" } } }) });
-    git(".", "clone", "-q", "https://github.com/ana/pnpm.git", "pnpm");
-    const { code, text } = await run(["npx", allow, "-y", address, "setup", "pnpm"], { input: "y\n" });
-    assert.match(text, /\nNothing changed, because npm starts no tools in this project\. The reason is "devEngines" in its file package\.json: Invalid name "pnpm" does not match "npm" for "packageManager"\.\n/);
-    assert.equal(code, 1);
+    // As pnpm 12 writes it, and a form from before npm knew this part.
+    for (const [name, devEngines] of Object.entries({ pnpm: { packageManager: { name: "pnpm", version: "^12.30.1", onFail: "download" } }, early: { node: ">=14.x", npm: ">=7.x" } })) {
+      project(name, { "package.json": JSON.stringify({ devEngines }) });
+      git(".", "clone", "-q", `https://github.com/ana/${name}.git`, name);
+      const { code, text } = await run(["npx", allow, "-y", address, "setup", name], { input: "y\n" });
+      assert.match(text, /\nNothing changed, because npm starts no tools in this project\. The reason is the part "devEngines" in its file package\.json\.\n/);
+      assert.equal(code, 1);
+    }
+  });
+
+  test("after the repair, npm starts the tools in a project of pnpm 12", async () => {
+    project("repaired", { "package.json": JSON.stringify({ devEngines: { packageManager: { name: "pnpm", version: "^12.30.1", onFail: "warn" } } }) });
+    git(".", "clone", "-q", "https://github.com/ana/repaired.git", "repaired");
+    const { code, text } = await run(["npx", allow, "-y", address, "setup", "repaired"], { input: "y\n" });
+    assert.equal(code, 0, text);
+    const { command, args } = JSON.parse(readFileSync(join(root, "repaired", ".mcp.json"), "utf8")).mcpServers.runthrough;
+    await startAsAi([command, ...args], "repaired");
   });
 
   test("the own entry of a person starts the tools", async () => {

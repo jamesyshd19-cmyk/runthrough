@@ -155,6 +155,10 @@ function trialFolder(project) {
   } catch { return ""; } // There is no package.json, or nobody can read it.
 }
 
+const NEWEST = `Save your work first. Replace main and origin with your default branch and remote. In the project, run:\n  ${updateLine()}\n  Stop on any error. Otherwise, run the join command again from the parent folder.`;
+/** What to do before the next try. The copy of a friend can be older than the repair of the team. */
+const beforeNext = ({ help, isProject }, isNew) => `${isProject && !isNew ? `Your team may have repaired it already. ${NEWEST}\n  If this comes again: ` : ""}${help} Then run the join command again.`;
+
 /**
  * Starts the tools one time, as an AI will do it. An AI waits only some seconds, and on slow Wi-Fi the first download takes longer, so it comes now.
  * It also shows if they start at all, on this computer and in this project. If not, `problem` says why, and `help` what to do before the next try.
@@ -166,16 +170,19 @@ async function prepare(talk, words, project) {
   // The outer npx passes its --allow-git option to child processes. An AI that starts later does not inherit it.
   const env = { ...process.env };
   for (const key of Object.keys(env)) if (key.toLowerCase() === "npm_config_allow_git") delete env[key];
-  const folder = trialFolder(project), { ok, text } = await runProgram(npx, [...words, "help"], { cwd: folder || homedir(), env, timeout: 120_000 });
-  if (folder) rmSync(folder, { recursive: true, force: true });
-  if (ok) return { ok };
-  const engines = /^npm (?:error|ERR!) EBADDEVENGINES (Invalid .* does not match .*)$/m.exec(text)?.[1];
-  if (engines) return { ok, problem: `npm starts no tools in this project. The reason is "devEngines" in its file package.json: ${plain(engines)}.`, help: 'Write "onFail": "warn" in that part of the file, and push it to your main branch.' };
-  // The first line of npm with a sentence. The lines before it have only codes. Without internet, npm can say nothing at all.
-  const why = /^npm (?:error|ERR!) (?!(?:code|errno|syscall|address|port|path|A complete log)\b|\s)(?:network )?(.*)/m.exec(text)?.[1];
-  return { ok, problem: `the tools did not start on this computer${why ? `: ${plain(why)}` : ""}.`, help: "Check your internet connection." };
+  const { ok, text } = await runProgram(npx, [...words, "help"], { cwd: homedir(), env, timeout: 120_000 });
+  if (!ok) {
+    // The first line of npm with a sentence. The lines before it have only codes. Without internet, npm can say nothing at all.
+    const why = /^npm (?:error|ERR!) (?!(?:code|errno|syscall|address|port|path|A complete log)\b|\s)(?:network )?(.*)/m.exec(text)?.[1].replace(/[\p{Cc}\p{Cf}]/gu, "").slice(0, 200);
+    return { ok, problem: `the tools did not start on this computer${why ? `: ${why}` : ""}.`, help: "Check your internet connection." };
+  }
+  // npm starts nothing in a project whose package.json wants a different program in "devEngines", as pnpm 12 writes it. This command does nothing and
+  // needs no internet, so only the project can stop it. npm then repeats words of the project. Somebody could hide a false command there, so nobody sees them.
+  const folder = trialFolder(project), isRefused = folder && !(await runProgram(npx, ["-c", "exit"], { cwd: folder, env, timeout: 30_000 })).ok;
+  if (folder) try { rmSync(folder, { recursive: true, force: true, maxRetries: 10 }); } catch { /* Windows can still use it. One small file stays. */ }
+  return isRefused ? { ok: false, isProject: true, problem: 'npm starts no tools in this project. The reason is the part "devEngines" in its file package.json.',
+    help: 'In that part, change "onFail": "download" to "onFail": "warn". If it has no "onFail", add "onFail": "warn" after "name". If it has no "name", or if this does not help, take the part out. Push the file to your main branch.' } : { ok };
 }
-const plain = (text) => text.replace(/[\p{Cc}\p{Cf}]/gu, "").slice(0, 200);
 
 const TRIAL = "runthrough-new";
 /**
@@ -206,16 +213,16 @@ async function connect(talk, { ai, name, program }, { path, isNew }) {
     const address = ai === "claude" ? files.addresses[0] : files.addresses.at(-1);
     const isOld = files.old.includes(ai), [npx, ...rest] = startWords(address).filter((word) => !isOld || word !== ALLOW);
     const isSafe = isKnown(address), isTooNew = needsNewerNpm(address); // Nothing of a teammate runs before the person agrees in the AI.
-    const { ok = false, problem, help } = isSafe && !isTooNew ? await prepare(talk, rest, path) : {};
+    const { ok = false, ...start } = isSafe && !isTooNew ? await prepare(talk, rest, path) : {};
     talk.say(`${ok ? "✓ " : ""}${name} connects through the team's repository, with this command:\n  ${[npx, ...rest].join(" ")}\n  At the first start, it asks if you trust the folder and what it starts.`);
     if (!isSafe) talk.say(`  The project names this version, and this command has not run it. If you do not know who chose it, ask your team before you say yes in ${name}.${isOld || isTooNew ? "" : `\n  The first start gets it from GitHub, which can be slow. If the tools are not there, start ${name} again.`}`);
     if (ai === "claude" && !isNew) {
       if (ok) await removeOwnEntry(talk, { name, program }, path, address);
       else if (!isSafe) talk.say(`  If you joined before the project had this file, your own entry comes first and keeps its old version. This removes it, in the folder ${path}:\n  ${AIS.claude.program} ${remove.join(" ")}`);
     }
-    if (isOld) talk.say(`! This command is old${isTooNew ? ", and your npm does not start it" : ". npm 12 does not start it, and shows the error EALLOWGIT"}.\n  Your team may have updated already. Save your work first. Replace main and origin with your default branch and remote. In the project, run:\n  ${updateLine()}\n  Stop on any error. Otherwise, run the join command again from the parent folder.\n  If this comes again, one person of the team gets the new command ${boardLines(path, "setup")}`);
+    if (isOld) talk.say(`! This command is old${isTooNew ? ", and your npm does not start it" : ". npm 12 does not start it, and shows the error EALLOWGIT"}.\n  Your team may have updated already. ${NEWEST}\n  If this comes again, one person of the team gets the new command ${boardLines(path, "setup")}`);
     else if (isTooNew) talk.say(`! Your npm does not start this command, because it names a commit. npm 11 and newer can do that.\n  One person of the team writes a release into the files, which each npm starts, ${boardLines(path, "setup")}\n  Or get a newer npm for yourself: npm install -g npm@11`);
-    else if (isSafe && !ok) talk.say(`! But ${problem}\n  ${help} Then run the join command again.`);
+    else if (isSafe && !ok) talk.say(`! But ${start.problem}\n  ${beforeNext(start, isNew)}`);
     return ok;
   }
   const address = ownAddress(), words = connectWords(ai, address);
@@ -225,7 +232,7 @@ async function connect(talk, { ai, name, program }, { path, isNew }) {
     // Some AIs replace an existing entry on the first add. Check the exact command before changing any settings.
     const start = await prepare(talk, ownWords(address).slice(1), path);
     if (!start.ok) {
-      talk.say(`! No settings of ${name} changed because ${start.problem}\n  ${start.help} Then run the join command again. You are still in the team.`);
+      talk.say(`! No settings of ${name} changed because ${start.problem}\n  ${beforeNext(start, isNew)} You are still in the team.`);
       return false;
     }
     // All others run outside the project, so that they read no settings of the repository.
