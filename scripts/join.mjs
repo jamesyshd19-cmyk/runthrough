@@ -166,7 +166,9 @@ async function prepare(talk, words, project) {
   const npx = findProgram("npx");
   if (!npx) return { ok: false, problem: "the tools did not start on this computer: there is no npx.", help: "It comes with Node.js, so install that again." };
   talk.say("Getting the tools for your AI. On slow Wi-Fi this takes a minute.");
-  const { npm_config_allow_git: _, ...env } = process.env; // The npx that started this command gives its permission to each npx in it. An AI has no such help.
+  // The outer npx passes its --allow-git option to child processes. An AI that starts later does not inherit it.
+  const env = { ...process.env };
+  for (const key of Object.keys(env)) if (key.toLowerCase() === "npm_config_allow_git") delete env[key];
   const folder = trialFolder(project), { ok, text } = await runProgram(npx, [...words, "help"], { cwd: folder || homedir(), env, timeout: 120_000 });
   if (folder) rmSync(folder, { recursive: true, force: true });
   if (ok) return { ok };
@@ -217,12 +219,18 @@ async function connect(talk, { ai, name, program }, { path, isNew }) {
     if (isOld) talk.say(`! This command is old${isTooNew ? ", and your npm does not start it" : ". npm 12 does not start it, and shows the error EALLOWGIT"}.\n  Your team can have the new one already: go to the main branch, run "git pull", and then the join command again.\n  If this comes again, one person of the team gets the new command ${boardLines(path, "setup")}`);
     else if (isTooNew) talk.say(`! Your npm does not start this command, because it names a commit. npm 11 and newer can do that.\n  One person of the team writes a release into the files, which each npm starts, ${boardLines(path, "setup")}\n  Or get a newer npm for yourself: npm install -g npm@11`);
     else if (isSafe && !ok) talk.say(`! But ${problem}\n  ${help} Then run the join command again.`);
-    return isSafe && !isTooNew ? ok : !isOld && !isTooNew; // The old command still works with npm 11, and with npm 10 if it names no commit.
+    return ok;
   }
-  const words = connectWords(ai);
+  const address = ownAddress(), words = connectWords(ai, address);
   let how = "";
   talk.say(`\nThis connects Runthrough to ${name}, ${where}:\n  ${AIS[ai].program} ${words.join(" ")}${replaces ? '\nIt replaces an older entry with the name "runthrough".' : ""}`);
   if (await talk.agree("Run it now?")) {
+    // Some AIs replace an existing entry on the first add. Check the exact command before changing any settings.
+    const start = await prepare(talk, ownWords(address).slice(1), path);
+    if (!start.ok) {
+      talk.say(`! No settings of ${name} changed because ${start.problem}\n  ${start.help} Then run the join command again. You are still in the team.`);
+      return false;
+    }
     // All others run outside the project, so that they read no settings of the repository.
     const tell = (what) => runProgram(program, what, { cwd: ai === "claude" ? path : homedir() });
     let { ok, text } = await tell(words);
@@ -238,11 +246,13 @@ async function connect(talk, { ai, name, program }, { path, isNew }) {
         if (ok) await tell(undo);
         else [ok, how] = [true, `, with an entry that has the name "${TRIAL}"`];
       } else talk.say(`Nothing has changed. The old entry of ${name} is still there. To replace it yourself, first run: ${AIS[ai].program} ${remove.join(" ")}\nThen run: ${AIS[ai].program} ${words.join(" ")}`);
-    } else if (isThere) { talk.say(`✓ ${name} keeps its entry with the name "runthrough". To see what it starts: ${look}`); return true; }
+    } else if (isThere) {
+      talk.say(`${name} keeps its entry with the name "runthrough". Runthrough did not check that entry. To see what it starts: ${look}`);
+      return false;
+    }
     if (ok) {
-      const { ok, problem, help } = await prepare(talk, ownWords().slice(1), path);
-      talk.say(ok ? `✓ ${name} is connected${how}` : `! ${name} has the entry${how}, but ${problem}\n  ${help} Then run the join command again. You stay in the team, and the copy of the project stays too.`);
-      return ok;
+      talk.say(`✓ ${name} is connected${how}`);
+      return true;
     }
     talk.say(`! ${name} did not take it: ${text.trim().split("\n").at(-1).slice(0, 200)}`);
   }

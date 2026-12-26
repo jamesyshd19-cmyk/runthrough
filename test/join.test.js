@@ -63,7 +63,7 @@ describe("runthrough join", { concurrency: 1 }, () => {
     assert.deepEqual(people("plant-pal"), ["Ben, Claude Code"]);
     const copy = join(root, "ben", "plant-pal");
     assert.equal(readFileSync(join(copy, "README.md"), "utf8").trim(), "Plants");
-    assert.deepEqual(ben.calls, [["claude", copy, "mcp", "add", "--scope", "local", "runthrough", "--", ...start], ["npx", root, allow, "-y", RELEASE, "help"], ["claude", copy, "Show the Runthrough team status."]]);
+    assert.deepEqual(ben.calls, [["npx", root, allow, "-y", RELEASE, "help"], ["claude", copy, "mcp", "add", "--scope", "local", "runthrough", "--", ...start], ["claude", copy, "Show the Runthrough team status."]]);
   });
 
   test("the same command again uses the same copy and remembers the name", async () => {
@@ -76,7 +76,7 @@ describe("runthrough join", { concurrency: 1 }, () => {
   });
 
   test("Codex gets its command outside the project, so that it reads no settings of the repository", async () => {
-    const { calls: [call] } = await run("ben", ["join", "ana/plant-pal"], ["", "2", "y", "y", "n"]);
+    const { calls: [, call] } = await run("ben", ["join", "ana/plant-pal"], ["", "2", "y", "y", "n"]);
     assert.deepEqual(call, ["codex", root, "mcp", "add", "runthrough", "--", ...start]);
     const { calls: started, text } = await run("ben", ["join", "ana/plant-pal"], ["", "2", "y", "y", "y"]);
     assert.deepEqual(started.at(-1), ["codex", join(root, "ben", "plant-pal"), "-c", "mcp_optional_startup_grace_ms=0", "Show the Runthrough team status."]); // It waits for the tools of the team.
@@ -154,7 +154,8 @@ describe("runthrough join", { concurrency: 1 }, () => {
     assert.deepEqual(people("many"), more.map((id) => `${id}, ${AIS[id].name}`));
   });
 
-  test("an AI that has an entry already gets the new command, if the person agrees", async () => {
+  test("an AI that has an entry already gets the new command, if the person agrees", async (t) => {
+    t.after(() => program("claude"));
     // Like the real Claude Code: it takes no second entry with the same name.
     const file = join(root, "entries.json"), names = () => JSON.parse(readFileSync(file, "utf8")), add = AIS.claude.add(start);
     const second = add.map((word) => (word === "runthrough" ? "runthrough-new" : word)), remove = (name) => ["mcp", "remove", "--scope", "local", name];
@@ -173,6 +174,7 @@ if (words[1] === "add") { if (names.includes(name)) stop("MCP server " + name + 
     const no = await answer("n");
     assert.match(no.text, /has an entry with the name "runthrough" already\. Replace it[^]*Claude Code keeps its entry/);
     assert.deepEqual([said(no), names()], [[add], ["runthrough"]]);
+    assert.doesNotMatch(no.text, /✓ Claude Code|Start Claude Code here now/);
     const yes = await answer("y");
     assert.match(yes.text, /✓ Claude Code is connected\n/);
     assert.deepEqual([said(yes), names()], [[add, second, remove("runthrough"), add, remove("runthrough-new")], ["runthrough"]]);
@@ -186,7 +188,6 @@ if (words[1] === "add") { if (names.includes(name)) stop("MCP server " + name + 
     const other = await answer("y");
     assert.match(other.text, /✓ Claude Code is connected, with an entry that has the name "runthrough-new"/);
     assert.deepEqual(names(), ["runthrough-new"]);
-    program("claude");
   });
 
   test("settings of the repository for an AI stop its start", () => {
@@ -373,7 +374,7 @@ if (words[1] === "add") { if (names.includes(name)) stop("MCP server " + name + 
     for (const name of ["git", "claude", "codex"]) program(name, { folder: own, label: `the ${name} of the repository` });
     const { text, calls } = await run("ben/plant-pal", ["join", "ana/plant-pal"], ["Ben", "1", "y", "y", "y"], { PATH: [own, "node_modules/.bin", env.PATH].join(delimiter) });
     assert.match(text, /You are in the team/);
-    assert.deepEqual(calls.map(([name]) => name), ["claude", "npx", "claude"]);
+    assert.deepEqual(calls.map(([name]) => name), ["npx", "claude", "claude"]);
     const place = (...names) => join(root, ...names, "node_modules", ".bin");
     const kept = [place("cache", "_npx", "1"), join(root, "bin")];
     assert.equal(withoutProjectPrograms([place("ben", "plant-pal"), place("ben"), ".", "", ...kept].join(delimiter), join(root, "ben", "plant-pal")), kept.join(delimiter));
@@ -534,13 +535,16 @@ describe("runthrough setup", () => {
     assert.match((await joinWith("npm/12.2.3 node/v24.9.0 darwin arm64 workspaces/false")).text, /! This command is old\. npm 12 does not start it, and shows the error EALLOWGIT\.\n/);
   });
 
-  test("“connected” comes only after a real start", async () => {
+  test("“connected” comes only after a real start", async (t) => {
+    t.after(() => program("npx"));
     project("broken");
     const says = (...lines) => { program("npx", { fails: 4 }); appendFileSync(join(bin, "npx.mjs"), `\nconsole.error(${JSON.stringify(lines.map((line) => `npm error ${line}`).join("\n"))});`); };
     says("code EUNKNOWN", "GitFetcher requires an Arborist\u001b[2J constructor", "A complete log of this run can be found in: x"); // Like npm 10 with a full commit.
-    const { text, code } = await run("ben", ["join", "ana/broken"], ["Ben", "1", "y", "y"]);
+    const { text, code, calls } = await run("ben", ["join", "ana/broken"], ["Ben", "1", "y", "y"]);
     assert.equal(code, 0, text);
-    assert.match(text, /! Claude Code has the entry, but the tools did not start on this computer: GitFetcher requires an Arborist\[2J constructor\.\n {2}Check your internet connection\. Then run the join command again\./);
+    assert.deepEqual(calls.map(([name]) => name), ["npx"]); // No call to replace an existing entry.
+    assert.match(text, /the tools did not start on this computer: GitFetcher requires an Arborist\[2J constructor\./);
+    assert.match(text, /No settings of Claude Code changed/);
     assert.doesNotMatch(text, /✓ Claude Code is connected|Start Claude Code here now/);
     // The same in setup, without internet: the files of the team stay as they are.
     says("code ENOTFOUND", "syscall getaddrinfo", "errno ENOTFOUND", "network request to https://codeload.github.com/x failed, reason: getaddrinfo ENOTFOUND codeload.github.com", "network This is a problem related to network connectivity.");
@@ -552,10 +556,10 @@ describe("runthrough setup", () => {
     // An AI starts the tools without the permission that the npx of this command gives to its children.
     writeFileSync(join(bin, "npx.mjs"), "process.exitCode = process.env.npm_config_allow_git ? 1 : 0;");
     assert.match((await run("ben", ["join", "ana/broken"], ["Ben", "1", "y", "y"], { npm_config_allow_git: "root" })).text, /✓ Claude Code is connected\n/);
-    program("npx");
   });
 
-  test("a project of pnpm 12 hears why npm starts nothing in it", async () => {
+  test("a project of pnpm 12 hears why npm starts nothing in it", async (t) => {
+    t.after(() => program("npx"));
     const devEngines = { packageManager: { name: "pnpm", version: "^12.30.1", onFail: "download" } };
     project("pnpm", { "package.json": JSON.stringify({ name: "plants", scripts: { preinstall: "x" }, devEngines }), ".npmrc": "git=x\n" });
     git("made/pnpm", "remote", "set-url", "origin", "https://github.com/ana/pnpm.git");
@@ -564,12 +568,26 @@ describe("runthrough setup", () => {
     writeFileSync(join(bin, "npx.mjs"), `import { readFileSync, readdirSync, writeFileSync } from "node:fs"; writeFileSync(${JSON.stringify(file)}, readdirSync(".") + readFileSync("package.json", "utf8")); console.error(${JSON.stringify(says.map((line) => `npm error ${line}`).join("\n"))}); process.exitCode = 1;`);
     const reason = 'npm starts no tools in this project\\. The reason is "devEngines" in its file package\\.json: Invalid name "pnpm" does not match "npm" for "packageManager"\\.\n *Write "onFail": "warn" in that part of the file, and push it to your main branch\\. Then run the ';
     const ben = await run("ben", ["join", "ana/pnpm"], ["Ben", "1", "y", "y"]);
-    assert.match(ben.text, new RegExp(`! Claude Code has the entry, but ${reason}join command again\\.`));
+    assert.match(ben.text, new RegExp(`! No settings of Claude Code changed because ${reason}join command again\\.`));
     assert.equal(readFileSync(file, "utf8"), `package.json${JSON.stringify({ devEngines })}`);
     const setup = await run("made/pnpm", ["setup"], ["y"]);
     assert.match(setup.text, new RegExp(`Nothing changed, because ${reason}same command again\\.`));
     assert.deepEqual([setup.code, git("made/pnpm", "status", "--short")], [1, ""]);
+  });
+
+  test("the start check of an old team command has the same npm options as the AI", { skip: isWindows && "Windows uses a personal entry" }, async () => {
+    project("legacy", { ".mcp.json": JSON.stringify({ mcpServers: { runthrough: { command: "npx", args: ["-y", RELEASE] } } }) });
+    // npm 12 passes the permission of the outer join command to its children. A separate AI will not get it.
     program("npx");
+    try {
+      appendFileSync(join(bin, "npx.mjs"), '\nif (!process.argv.includes("--allow-git=root") && !process.env.npm_config_allow_git) { console.error("npm error code EALLOWGIT"); process.exitCode = 1; }');
+      const old = await run("ty", ["join", "ana/legacy"], ["Ty", "1", "y", "n"], { npm_config_allow_git: "root", npm_config_user_agent: "npm/12.2.3 node/v26.13.1" });
+      assert.match(old.text, /EALLOWGIT/);
+      assert.doesNotMatch(old.text, /✓ Claude Code|Start Claude Code here now/);
+      assert.ok(!old.calls.some(([name]) => name === "claude"));
+    } finally {
+      program("npx");
+    }
   });
 
   test("setup never goes back to an older release, and never names one that GitHub does not have", async () => {

@@ -11,8 +11,10 @@ import { RELEASE, findProgram, readProjectFiles } from "../scripts/team/connect.
 import { address, allow, calls, env, git, gitFolder, isWindows, program, project, root, system } from "./join-command.js";
 
 const source = fileURLToPath(new URL("..", import.meta.url));
-const PATH = [join(root, "tools"), dirname(process.execPath), gitFolder, ...system].join(delimiter); // Not the folder with the pretended npx.
+// The optional folder lets us run the same tests with another installed npm, without changing the computer's npm.
+const PATH = [join(root, "tools"), process.env.RUNTHROUGH_NPX_DIR, dirname(process.execPath), gitFolder, ...system].filter(Boolean).join(delimiter);
 const hasNpx = Boolean(findProgram("npx", { ...process.env, PATH }));
+if (process.env.CI || process.env.RUNTHROUGH_NPX_DIR) assert.ok(hasNpx, "These checks need npx");
 
 describe("with the real npm", { concurrency: 1, skip: !hasNpx && "There is no npx beside Node.js on this computer" }, () => {
   // GitHub is a folder. npm first asks for an archive of a commit on the internet, and this server says no to all of it.
@@ -23,6 +25,7 @@ describe("with the real npm", { concurrency: 1, skip: !hasNpx && "There is no np
     const child = spawn(...isWindows && command === "npx" ? ["cmd", ["/c", command, ...args]] : [command, args], { cwd: join(root, folder), env: real, timeout: 90_000 });
     let text = "";
     for (const pipe of [child.stdout, child.stderr]) pipe.on("data", (part) => { text += part; });
+    child.on("error", (error) => resolve({ code: -1, text: error.message }));
     child.on("close", (code) => resolve({ code, text }));
     child.stdin.end(input);
   });
@@ -38,7 +41,10 @@ describe("with the real npm", { concurrency: 1, skip: !hasNpx && "There is no np
     await new Promise((done) => internet.listen(0, "127.0.0.1", done));
     const proxy = `http://127.0.0.1:${internet.address().port}`;
     real = { ...env, PATH, npm_config_cache: join(root, "npm"), npm_config_registry: "https://registry.example", npm_config_https_proxy: proxy, npm_config_proxy: proxy, npm_config_noproxy: "", npm_config_update_notifier: "false", npm_config_user_agent: undefined };
-    npm = Number((await run(["npx", "--version"])).text.trim().split(".")[0]);
+    const version = await run(["npx", "--version"]);
+    assert.equal(version.code, 0, version.text);
+    npm = Number(/^(\d+)\./m.exec(version.text)?.[1]);
+    assert.ok(npm, version.text);
     // Runthrough as it is now is the release with its number, and also the newest commit.
     const own = "made/runthrough", hub = "hub/jamesyshd19-cmyk/runthrough.git";
     for (const file of ["package.json", ...JSON.parse(readFileSync(join(source, "package.json"), "utf8")).files]) cpSync(join(source, file), join(root, own, file), { recursive: true });
@@ -79,5 +85,16 @@ describe("with the real npm", { concurrency: 1, skip: !hasNpx && "There is no np
     const [, , ...words] = JSON.parse(readFileSync(calls, "utf8").split("\n")[0]), entry = words.slice(words.indexOf("npx"));
     assert.deepEqual(entry, npm >= 11 ? ["npx", "--prefer-offline", allow, "-y", `${address}#${commit}`] : ["npx", allow, "-y", RELEASE]);
     await startAsAi(entry);
+  });
+
+  test("join checks the old team command as a separate AI would run it", { skip: isWindows && "Windows uses a personal entry" }, async () => {
+    program("claude", { folder: join(root, "tools") });
+    project("old", { ".mcp.json": JSON.stringify({ mcpServers: { runthrough: { command: "npx", args: ["-y", RELEASE] } } }) });
+    mkdirSync(join(root, "kim"));
+    const outside = await run(["npx", "-y", RELEASE, "help"]);
+    const { code, text } = await run(["npx", allow, "-y", address, "join", "ana/old"], { folder: "kim", input: "Kim\n1\ny\nn\n" });
+    assert.equal(code, 0, text);
+    assert.equal(text.includes("✓ Claude Code connects"), outside.code === 0, `npm ${npm}: ${outside.text}\n${text}`);
+    assert.equal(text.includes("Start Claude Code here now"), outside.code === 0, text);
   });
 });
