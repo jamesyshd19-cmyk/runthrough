@@ -3,14 +3,14 @@
 // It says what it will do and asks first, never overwrites a folder, and looks for Git and the AI outside of the repository.
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { basename, join, resolve } from "node:path";
+import { basename, delimiter, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { AIS } from "../src/ais.js";
 import { ALLOW, OTHER_AIS, RUNTHROUGH, joinPage, readRepository, repositoryName, startLine, startWords, updateLine } from "../src/invite.js";
 import { NAME_TAKEN, TEAM_LIMITS, TeamError, nextTask } from "../src/team.js";
 import { RELEASE, boardLines, connectWords, filesFor, findProgram, isKnown, isNewer, linesIn, linesTo, needsNewerNpm, ownAddress, ownWords, packageAddress, readProjectFiles, readSmall, runProgram, writeProjectFiles } from "./team/connect.mjs";
 import { open } from "./serve.mjs";
-import { findRemote, openRepository } from "./team/git.mjs";
+import { findRemote, openRepository, shown } from "./team/git.mjs";
 import { openSession } from "./team/session.mjs";
 import { checkAccess } from "./team/sign-in.mjs";
 
@@ -60,12 +60,18 @@ async function addressOf(folder) {
   } catch { return null; }
 }
 
+/** A terminal starts programs from the folders in its PATH, and Linux adds "bin" at home when it is there. In such a place, a project could replace any program. */
+const hasPrograms = (path) => [...(process.env.PATH ?? "").split(delimiter).filter(Boolean), join(homedir(), "bin")].some((place) => resolve(place).toLowerCase() === path.toLowerCase());
+
 /** The person's copy of the project: this folder, the folder with its name, or a new copy. */
 async function findCopy(repository, folder) {
   const here = await addressOf(folder);
   if (here && isSame(here.address, repository)) return { path: here.top, isNew: false, name: here.name };
   const path = resolve(folder, repository.name);
-  if (!existsSync(path)) return { path, isNew: true };
+  if (!existsSync(path)) {
+    if (hasPrograms(path)) throw new TeamError(`A terminal can start programs from the folder ${path}. So Runthrough copies no project to it. Nothing changed. Run the same command in a different folder, for example on your desktop.`);
+    return { path, isNew: true };
+  }
   const there = await addressOf(path);
   if (there && resolve(there.top) === path && isSame(there.address, repository)) return { path, isNew: false, name: there.name };
   throw new TeamError(`The folder ${path} exists already, and it is not a copy of ${repository.full}. Run this in a different folder.`);
@@ -80,9 +86,10 @@ async function isHalf(path) {
 
 async function clone(repository, address, path, folder) {
   // The person can push already, so Git has nothing to ask. A question for a password would not help: GitHub does not take it.
-  const { ok } = await runProgram(findProgram("git") || "git", ["clone", "--quiet", "--", address, basename(path)], { cwd: folder, show: true, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } });
+  // Git shows the names of some files as they are, and a stranger can hide a false screen in a name. So its words get a mark and lose such characters.
+  const { ok, text } = await runProgram(findProgram("git") || "git", ["clone", "--quiet", "--", address, basename(path)], { cwd: folder, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } });
   if (!ok) {
-    throw new TeamError([`Git did not copy ${repository.full}. Its lines above say why. Check these points, then run the same command again:`,
+    throw new TeamError([`Git did not copy ${repository.full}. It says:`, ...text.trim().split("\n").slice(-6).map((line) => `  git: ${shown(line)}`), "Check these points, then run the same command again:",
       `- Accept the invitation: https://github.com/${repository.full}/invitations`,
       "- Look at the name for typing mistakes.",
       `- Make sure that you can write in this folder: ${folder}`].join("\n"));

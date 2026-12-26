@@ -17,6 +17,8 @@ export function readRepository(value = "") {
   const found = /^(?:(?:https:\/\/)?(?:www\.)?github\.com\/|git@github\.com:)?([A-Za-z0-9][A-Za-z0-9_-]{0,38})\/([A-Za-z0-9_][A-Za-z0-9_.-]{0,99}?)(?:\.git)?\/?$/.exec(String(value).trim());
   // GitHub allows no name that ends with ".git". With two of them, the page and the command would show different projects.
   if (!found || /\.git$/i.test(found[2])) throw new TeamError('Write the repository as owner/name, for example "ana/plant-pal".');
+  // The copy gets this name, and npx looks in such a folder first. So a stranger could start their own program in place of ours. Windows leaves out dots at the end.
+  if (/^node_modules\.*$/i.test(found[2])) throw new TeamError("npx starts programs from a folder with the name node_modules. So Runthrough copies no project with this name. Give the repository a different name on GitHub first.");
   return { owner: found[1], name: found[2], full: `${found[1]}/${found[2]}` };
 }
 

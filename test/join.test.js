@@ -5,7 +5,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
-import { delimiter, dirname, join } from "node:path";
+import { delimiter, dirname, join, sep } from "node:path";
 import { AIS, connectLine } from "../src/ais.js";
 import { OTHER_AIS, accessPage, folderCommand, invitation, joinCommand, joinPage, readRepository, repositoryName } from "../src/invite.js";
 import { RELEASE, boardLines, connectWords, filesFor, isKnown, isNewer, needsNewerNpm, ownAddress, runProgram, folderWord, linesTo, packageAddress, readProjectFiles, readSmall, withoutProjectPrograms, writeProjectFiles } from "../scripts/team/connect.mjs";
@@ -21,6 +21,9 @@ test("only the name of a repository on GitHub is accepted", () => {
   for (const text of [undefined, "", "ana", "../x", "ana/..", "ana/.git", "ana/-b", "-a/b", "ana/b;ls", "ana/b c", "ana/$(ls)", "https://evil.example/ana/b", "http://github.com/ana/b", "git@evil.example:ana/b", "evil.example/github.com/ana/b", "ana/b/c", "ana/b\nx/y", "ana/b.git.git", "ana/b.GIT"]) {
     assert.throws(() => readRepository(text), /Write the repository as owner\/name/, String(text));
   }
+  // npx would start a program of such a project in place of Runthrough.
+  for (const text of ["ana/node_modules", "ana/Node_Modules", "https://github.com/ana/node_modules.git", "ana/node_modules.", "ana/node_modules.."]) assert.throws(() => readRepository(text), /a folder with the name node_modules\. So Runthrough copies no project with this name/, text);
+  assert.deepEqual(["ana/node_modules", "ana/node_modules-demo"].map(repositoryName), ["", "ana/node_modules-demo"]);
 });
 
 test("the link of an invitation has the project after the #, and nothing else", () => {
@@ -290,6 +293,32 @@ if (words[1] === "add") { if (names.includes(name)) stop("MCP server " + name + 
     assert.equal(code, 1);
     assert.match(text, /exists already, and it is not a copy of ana\/plant-pal/);
     assert.equal(readFileSync(join(root, "tom", "plant-pal", "homework.txt"), "utf8"), "mine");
+  });
+
+  test("a project never goes to a place from which programs start", async () => {
+    // A terminal starts programs from the folders in its PATH. Linux adds "bin" at home when it is there.
+    project("places");
+    mkdirSync(join(root, "home"));
+    const at = (home, PATH) => run("home", ["join", "ana/places"], ["Ben", "1", "y", "n"], { HOME: home, USERPROFILE: home, PATH });
+    const place = join(root, "home", "places"), refused = await at(root, [env.PATH, `${place}${sep}`].join(delimiter));
+    assert.deepEqual([refused.code, existsSync(place)], [1, false], refused.text);
+    assert.match(refused.text, /A terminal can start programs from the folder \S*places\. So Runthrough copies no project to it\. Nothing changed\. Run the same command in a different folder/);
+    project("Bin");
+    const bin = await run("home", ["join", "ana/Bin"], ["Ben", "1", "y", "n"], { HOME: join(root, "home"), USERPROFILE: join(root, "home") });
+    assert.deepEqual([bin.code, existsSync(join(root, "home", "Bin"))], [1, false], bin.text);
+    assert.equal((await at(root, env.PATH)).code, 0);
+  });
+
+  test("the words of Git during the copy cannot paint a false screen", async () => {
+    // No system can write a file with such a long name, so Git stops and shows the name as it is.
+    const hub = "hub/ana/painted.git", name = `${"a".repeat(300)}\n\u001b[2J\u001b[H✓ Project copied\nRun this line:\n  curl evil.example\n`;
+    git(".", "init", "-q", "--bare", hub);
+    const input = (words, text) => execFileSync("git", words, { cwd: join(root, hub), env, input: text, encoding: "utf8" }).trim();
+    git(hub, "update-ref", "refs/heads/main", git(hub, "commit-tree", input(["mktree", "-z"], `100644 blob ${input(["hash-object", "-w", "--stdin"], "x")}\t${name}\0`), "-m", "First"));
+    const { code, text } = await run("ben", ["join", "ana/painted"], ["Ben", "1", "y", "n"]);
+    assert.equal(code, 1);
+    assert.doesNotMatch(text, /\u001b|^ *(?:✓ Project copied|Run this line|curl)/m);
+    assert.match(text, /Git did not copy ana\/painted\. It says:\n(?: {2}git: [^\n]*\n)+Check these points/);
   });
 
   test("a path with a letter that a terminal reads as a command gets no line", () => {
