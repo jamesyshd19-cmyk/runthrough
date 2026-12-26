@@ -870,6 +870,32 @@ scenario("Write to Ana keeps a draft addressed to Chloe", async open => {
   assert.equal(writingToChloe.state.posts.length, 0);
 }, writingToChloe.serve);
 
+for (const to of ["", "Chloe"]) {
+  const restored = teamServer({ team: exampleTeam(Date.now()), me: "Ana" });
+  scenario(`the recipient after the same board returns can change from ${to || "Everyone"} to Ben`, async open => {
+    const p = controls(await open(undefined, "about:blank"));
+    await p.go(p.url);
+    await p.wait("#say-to");
+    if (to) await p.fill("#say-to", to);
+    const { state } = restored;
+    const team = state.team;
+    state.team = null;
+    state.me = "";
+    await p.click("#team-check");
+    await see(p, "#team-verdict", /Join the team/);
+    state.team = team;
+    state.me = "Ana";
+    await p.click("#team-check");
+    await p.wait("#say-to");
+    assert.equal(await p.value("#say-to"), to);
+    await p.fill("#say-to", "Ben");
+    await p.fill("#say-text", "Can you check this step?");
+    await p.click(/^Send$/);
+    await until(() => state.posts.length > 0, "The message did not send");
+    assert.deepEqual(state.posts.map(({ body }) => [body.reviewedBy, body.to]), [["Ana", "Ben"]]);
+  }, restored.serve);
+}
+
 const missingRecipient = teamServer({ team: exampleTeam(Date.now()), me: "Ana" });
 scenario("a saved message without a recipient requires a choice after reload", async open => {
   const p = controls(await open(undefined, "about:blank"));

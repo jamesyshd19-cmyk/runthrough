@@ -517,7 +517,8 @@ function drawTeam(team, hasTasks) {
   const { messages, ...board } = team, colours = [...everyone(view).colours];
   const now = JSON.stringify([{ ...rest, team: board }, colours]);
   const nowMessages = JSON.stringify([messages, view.me, colours, showAll, newFrom]);
-  if (now === drawn && nowMessages === drawnMessages) return;
+  // A team can disappear and return unchanged. Apply its restored draft before using the cached board.
+  if (now === drawn && nowMessages === drawnMessages && draftTo === null) return;
   if (now !== drawn) {
     $("team-progress").textContent = hasTasks ? progress(team) : "";
     $("team-meter").hidden = !hasTasks;
