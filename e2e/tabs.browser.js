@@ -1417,8 +1417,7 @@ for (const reload of [false, true]) for (const save of [false, true]) {
       await a.go();
       await a.wait(/^Continue the run$/);
     }
-    await b.fill("#name", "Newer text");
-    const newer = await stored(a, plan.id);
+    const newer = await editNameAndReadCopy(b, a, plan.id, "Newer text");
     await a.send("Page.bringToFront");
     if (reload) await a.click(/^Continue the run$/);
     if (save) {
@@ -1432,7 +1431,6 @@ for (const reload of [false, true]) for (const save of [false, true]) {
     } else {
       await stopWithoutSaving(a);
     }
-    assert.equal(newer.name, "Newer text");
     assert.deepEqual(await stored(a, plan.id), newer);
     assert.equal(await a.value("#name"), "Only in the run");
     const copy = await a.evaluate('localStorage.getItem("runthrough:last")');
@@ -1480,9 +1478,7 @@ scenario("undoing a deletion after Stop keeps the recovered edit and the restore
   await startWithFailedEdit(tabs);
   await a.go();
   await a.wait(/^Continue the run$/);
-  await b.fill("#name", "Newer text");
-  const newer = await stored(a, plan.id);
-  assert.equal(newer.name, "Newer text");
+  const newer = await editNameAndReadCopy(b, a, plan.id, "Newer text");
   await deleteDuringRecovery(tabs);
   assert.equal(await a.value("#name"), "Only in the run");
   await b.send("Page.bringToFront");
