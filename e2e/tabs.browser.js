@@ -830,6 +830,19 @@ scenario("the live original keeps its notes when it missed the duplicate and bot
   await saveGraphSeparately(tabs, runId);
 });
 
+async function editNameAndReadCopy(writer, reader, id, name) {
+  await writer.fill("#name", name);
+  // The writing tab must save at once. The other tab can still see the previous copy.
+  const written = await stored(writer, id);
+  assert.equal(written.name, name);
+  const copy = await until(async () => {
+    const saved = await stored(reader, id);
+    return saved?.name === name && saved;
+  }, "The new plan name did not reach the other tab");
+  assert.deepEqual(copy.runs, written.runs);
+  return copy;
+}
+
 scenario("an identical finish counts once even if the duplicate cannot write the plan", async open => {
   // Advance both copies while paused so every step has exactly the same time.
   const tabs = await pausedPair(open, { stayPaused: true });
@@ -848,9 +861,7 @@ scenario("an identical finish counts once even if the duplicate cannot write the
   if (await b.visible(/^Keep in this tab$/)) await b.click(/^Keep in this tab$/);
   await until(async () => !await b.visible("#stage"), "The duplicate stayed in the form");
   assert.deepEqual((await b.download()).plan.runs, runs);
-  await b.fill("#name", "Edited after finishing");
-  const saved = await stored(a, plan.id);
-  assert.equal(saved.name, "Edited after finishing");
+  const saved = await editNameAndReadCopy(b, a, plan.id, "Edited after finishing");
   assert.deepEqual(saved.runs, runs);
 });
 
@@ -877,9 +888,7 @@ for (const editFirst of [false, true]) {
     assert.deepEqual((await stored(b, plan.id)).runs, []);
 
     if (editFirst) {
-      await a.fill("#name", "Edited before the duplicate finished");
-      const saved = await stored(b, plan.id);
-      assert.equal(saved.name, "Edited before the duplicate finished");
+      const saved = await editNameAndReadCopy(a, b, plan.id, "Edited before the duplicate finished");
       assert.deepEqual(saved.runs.map(resultContent), kept.map(resultContent));
     }
     await b.save(note);
@@ -893,8 +902,7 @@ for (const editFirst of [false, true]) {
       assert.deepEqual((await stored(a, plan.id)).runs.map(resultContent), kept.map(resultContent));
     }
     await checkOneRun();
-    await a.fill("#name", "Edited after both finished");
-    assert.equal((await stored(b, plan.id)).name, "Edited after both finished");
+    await editNameAndReadCopy(a, b, plan.id, "Edited after both finished");
     await checkOneRun();
   });
 }
