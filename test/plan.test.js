@@ -824,6 +824,19 @@ test("changedParts names the parts that people edited, but not runs, ids or spac
   assert.deepEqual(changedParts(plan, plan), []);
 });
 
+test("editing one field does not clean every rehearsal step again", () => {
+  const before = samplePlan();
+  const steps = sampleRun().steps;
+  let reads = 0;
+  before.runs = [{ ...sampleRun(), get steps() { reads += 1; return steps; } }];
+  const edit = stampEdits({ ...before, name: "New " }, before, 100);
+  const joined = mergePlans(edit, before);
+  assert.deepEqual(changedParts(joined, before), ["name"]);
+  assert.equal(joined, edit);
+  assert.equal(joined.name, "New ");
+  assert.equal(reads, 0);
+});
+
 test("stampEdits sets the time of the parts that changed since the last save", () => {
   const saved = { ...samplePlan(), edited: { name: 5, moment: 900 } };
   const stamped = stampEdits({ ...saved, name: "New", moment: "New" }, saved, 100);

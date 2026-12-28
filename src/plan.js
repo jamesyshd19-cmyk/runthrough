@@ -211,8 +211,8 @@ const cleanKept = (value) => newestDecisions(objectsIn(value)
 
 const isUsableRun = (run) => OUTCOMES.includes(run.outcome) && isDate(run.at);
 
-/** Builds a clean plan from a file or saved data. Never trust what is inside `value`. */
-export function normalizePlan(value) {
+/** Only these parts take part in field comparisons. Saved rehearsals have their own merge rules. */
+function editableParts(value) {
   if (!isObject(value)) throw new PlanError("A plan must be an object.");
   if (value.version !== 1) throw new PlanError("This plan version is not supported.");
   if (!Array.isArray(value.steps)) throw new PlanError("A plan must have a list of steps.");
@@ -220,16 +220,7 @@ export function normalizePlan(value) {
   const backup = isObject(value.backup) ? value.backup : {};
   const submission = isObject(value.submission) ? value.submission : {};
   const steps = cleanList(value.steps, LIMITS.steps, cleanStep);
-  const deleted = new Set(Array.isArray(value.deletedRuns) ? value.deletedRuns.filter(isUsableId) : []);
-  const deletedRuns = [...deleted].slice(-LIMITS.deletedRuns);
-  const keptRuns = objectsIn(value.runs).filter((run) => isUsableRun(run) && !deleted.has(run.id));
-  const runs = withoutCopies(keptRuns)
-    .slice(-LIMITS.runs)
-    .map(cleanRun);
-
   return {
-    version: 1,
-    id: isUsableId(value.id) ? value.id : newId(),
     name: cleanText(value.name, LIMITS.shortText),
     moment: cleanText(value.moment, LIMITS.longText),
     limitSeconds: cleanNumber(value.limitSeconds, LIMITS.minLimitSeconds, LIMITS.maxLimitSeconds, DEFAULT_LIMIT_SECONDS),
@@ -238,16 +229,31 @@ export function normalizePlan(value) {
       action: cleanText(backup.action, LIMITS.longText),
     },
     steps: steps.length > 0 ? steps : [createStep()],
-    runs: withUniqueIds(runs),
-    deletedRuns,
-    ...deletedCopies(deletedRuns, value.deletedCopies),
-    keptRuns: cleanKept(value.keptRuns),
     submission: {
       dueAt: cleanDate(submission.dueAt),
       items: cleanList(submission.items, LIMITS.items, cleanItem),
     },
     questions: cleanList(value.questions, LIMITS.questions, cleanQuestion),
     edited: cleanEdited(value.edited),
+  };
+}
+
+/** Builds a clean plan from a file or saved data. Never trust what is inside `value`. */
+export function normalizePlan(value) {
+  const { submission, questions, edited, ...demo } = editableParts(value);
+  const deleted = new Set(Array.isArray(value.deletedRuns) ? value.deletedRuns.filter(isUsableId) : []);
+  const deletedRuns = [...deleted].slice(-LIMITS.deletedRuns);
+  const keptRuns = objectsIn(value.runs).filter((run) => isUsableRun(run) && !deleted.has(run.id));
+  const runs = withoutCopies(keptRuns).slice(-LIMITS.runs).map(cleanRun);
+  return {
+    version: 1,
+    id: isUsableId(value.id) ? value.id : newId(),
+    ...demo,
+    runs: withUniqueIds(runs),
+    deletedRuns,
+    ...deletedCopies(deletedRuns, value.deletedCopies),
+    keptRuns: cleanKept(value.keptRuns),
+    submission, questions, edited,
   };
 }
 
@@ -479,7 +485,7 @@ export function changedWords(plan, run) {
 
 /** Names the parts that differ. Spaces at the ends of text do not count. */
 export function changedParts(plan, other) {
-  const [one, two] = [normalizePlan(plan), normalizePlan(other)];
+  const [one, two] = [editableParts(plan), editableParts(other)];
   return PARTS.filter((part) => !isEqual(one[part], two[part]));
 }
 
@@ -543,7 +549,7 @@ export function cleanMarks(value, plan) {
 /** What the functions below need to know about one copy. */
 function lookAt(plan) {
   const { base, times, gone } = marksOf(plan);
-  const clean = normalizePlan(plan);
+  const clean = editableParts(plan);
   const baseOf = (part) => base[part] ?? 0;
   const timeOf = (key) => times[key] ?? baseOf(partOf(key));
   return { plan, clean, fields: fieldsOf(clean), lists: listsOf(clean), base, gone, baseOf, timeOf };
@@ -680,7 +686,7 @@ export function mergePlans(plan, other) {
   const fields = Object.fromEntries(Object.keys(FIELDS).map((key) => [key, choose(key, raw[key], ours.fields[key], theirs.fields[key])]));
   const lists = Object.fromEntries(Object.keys(LISTS).map((list) => [list, mergeList(list)]));
   const joined = contentOf(fields, lists);
-  const clean = normalizePlan({ ...plan, ...joined });
+  const clean = editableParts({ ...plan, ...joined });
 
   /** A file or an older version only sees this time. So a part that is not the same as the newest copy of it is newer than both. */
   function editedTime(part) {
