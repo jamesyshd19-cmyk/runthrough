@@ -31,9 +31,9 @@ function difference(planned, actual) {
 }
 
 /** Says why a run is too short for the checks, or returns "". */
-function whyTooShort(plan, run) {
+function whyTooShort(plan, run, versions) {
   if (run.outcome === "worked") {
-    return isFullRun(plan, run) ? "" : `Too short to count: a good run takes at least half of the planned time, and at least ${MIN_STEP_PRACTICE} seconds in each step.`;
+    return isFullRun(plan, run, versions) ? "" : `Too short to count: a good run takes at least half of the planned time, and at least ${MIN_STEP_PRACTICE} seconds in each step.`;
   }
   return run.seconds >= MIN_BACKUP_SECONDS ? ""
     : `Too short to count: backup practice takes at least ${MIN_BACKUP_SECONDS} seconds.`;
@@ -54,8 +54,8 @@ export function whatItMeans(plan, run) {
 
 // ---------- Planned and actual times ----------
 
-function drawCompare() {
-  const compared = comparedRuns(app.plan);
+function drawCompare(versions) {
+  const compared = comparedRuns(app.plan, versions);
   const runs = compared.length;
   $("compare").hidden = runs === 0;
   if (runs === 0) return;
@@ -64,7 +64,7 @@ function drawCompare() {
   const totals = compared.map(run => formatTime(run.seconds)).join(" and ");
   $("compare-text").textContent = `${source} that worked for this plan (${totals}). The outline is the plan. The solid bar is the actual time.`;
 
-  const times = stepTimes(app.plan);
+  const times = stepTimes(app.plan, compared);
   const late = times.map(({ planned, actual }) => (actual ?? planned) - planned);
   const most = Math.max(...late);
   // Round the average once. Adding rounded step times can give a different total.
@@ -116,7 +116,7 @@ function drawCompare() {
     return row;
   }));
 
-  const suggested = useActualTimes(app.plan);
+  const suggested = useActualTimes(app.plan, times);
   const close = late.every(seconds => Math.abs(seconds) < CLOSE);
   $("use-actual-box").hidden = close || suggested.steps.every((step, index) => step.seconds === app.plan.steps[index].seconds);
   const tooMuch = totalSeconds(suggested) - app.plan.limitSeconds;
@@ -131,8 +131,7 @@ export const runsHeading = () => (app.plan.runs.length ? "all-runs-heading" : "r
 
 let drawn = ""; // What the list shows now. This also runs at each letter in the demo, and a long list takes time to build.
 
-function drawRuns() {
-  const versions = versionsFor(app.plan);
+function drawRuns(versions) {
   const { runs, limitSeconds, steps } = app.plan;
   const now = JSON.stringify([runs, runs.map((run) => versions.has(run.fingerprint)), limitSeconds, steps.map((step) => step.seconds)]);
   if (now === drawn) return;
@@ -142,14 +141,15 @@ function drawRuns() {
   $("all-runs").hidden = runs.length === 0;
   // Remember which runs were open, so a redraw does not close them.
   const open = new Set([...document.querySelectorAll("#runs details[open]")].map((element) => element.dataset.run));
-  $("runs").replaceChildren(...runs.toReversed().map((run) => drawRun(run, !versions.has(run.fingerprint), open.has(run.id))));
+  $("runs").replaceChildren(...runs.toReversed().map((run) => drawRun(run, versions, open.has(run.id))));
 }
 
-function drawRun(run, old, open) {
+function drawRun(run, versions, open) {
+  const old = !versions.has(run.fingerprint);
   const when = new Date(run.at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
   const limit = run.practised?.limitSeconds || (old ? null : app.plan.limitSeconds);
   const over = limit === null ? 0 : run.seconds - limit;
-  const tooShort = old ? "" : whyTooShort(app.plan, run); // An older version can have had fewer steps.
+  const tooShort = old ? "" : whyTooShort(app.plan, run, versions); // An older version can have had fewer steps.
   const isGood = run.outcome === "worked" && over <= 0 && !tooShort && !old;
   const outcome = isGood ? `Good run, ${formatTime(-over)} to spare`
     : `${OUTCOME_TEXT[run.outcome]}${over > 0 ? `, ${formatTime(over)} over the limit` : ""}`;
@@ -195,7 +195,11 @@ async function askToDelete(run, when) {
 }
 
 export function connectPractice() {
-  onDraw({ results: () => { drawCompare(); drawRuns(); } });
+  onDraw({ results: () => {
+    const versions = versionsFor(app.plan);
+    drawCompare(versions);
+    drawRuns(versions);
+  } });
   $("use-actual").addEventListener("click", () => {
     replaceWithUndo(useActualTimes(app.plan), "The plan now uses the actual times. Practise this version again.");
     $(runsHeading()).focus();

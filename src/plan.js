@@ -714,9 +714,9 @@ export function mergePlans(plan, other) {
 export const MIN_STEP_PRACTICE = 3;
 
 /** Someone who only clicks through the steps did not practise. A full run takes at least half of the planned time, and skips no step. */
-export function isFullRun(plan, run) {
+export function isFullRun(plan, run, currentVersions) {
   // A file made by hand can have a run without all the steps. An older version can really have had fewer.
-  const isOld = Boolean(run.fingerprint) && !versionsFor(plan).has(run.fingerprint);
+  const isOld = Boolean(run.fingerprint) && !(currentVersions ?? versionsFor(plan)).has(run.fingerprint);
   const skipsNothing = run.steps.length >= (isOld ? 1 : plan.steps.length) && run.steps.every((step) => step.actual >= MIN_STEP_PRACTICE);
   const planned = isOld ? run.steps.reduce((sum, step) => sum + step.planned, 0) : totalSeconds(plan);
   return skipsNothing && run.seconds >= planned / 2;
@@ -726,16 +726,17 @@ export function isFullRun(plan, run) {
 const RUNS_TO_COMPARE = 2;
 
 /** The last complete runs of this version that worked. A run that broke or stopped early has steps with no real time, so it would teach us wrong times. */
-export function comparedRuns(plan) {
-  const versions = versionsFor(plan);
-  return plan.runs
-    .filter((run) => run.outcome === "worked" && versions.has(run.fingerprint) && isFullRun(plan, run))
-    .slice(-RUNS_TO_COMPARE);
+export function comparedRuns(plan, versions = versionsFor(plan)) {
+  const good = [];
+  for (let i = plan.runs.length - 1; i >= 0 && good.length < RUNS_TO_COMPARE; i -= 1) {
+    const run = plan.runs[i];
+    if (run.outcome === "worked" && versions.has(run.fingerprint) && isFullRun(plan, run, versions)) good.unshift(run);
+  }
+  return good;
 }
 
 /** Compares each planned time with the average time in these runs. */
-export function stepTimes(plan) {
-  const goodRuns = comparedRuns(plan);
+export function stepTimes(plan, goodRuns = comparedRuns(plan)) {
   return plan.steps.map((step, index) => {
     const times = goodRuns.map((run) => run.steps[index].actual);
     const total = times.reduce((sum, time) => sum + time, 0);
@@ -748,8 +749,7 @@ export function stepTimes(plan) {
 }
 
 /** Rounds up to 5 seconds, because a plan that is a little too long is safer than one that is too short. */
-export function useActualTimes(plan) {
-  const times = stepTimes(plan);
+export function useActualTimes(plan, times = stepTimes(plan)) {
   if (times.every((time) => time.actual === null)) return plan;
   const roundUp = (seconds) =>
     cleanNumber(Math.ceil(seconds / 5) * 5, LIMITS.minStepSeconds, LIMITS.maxStepSeconds, DEFAULT_STEP_SECONDS);

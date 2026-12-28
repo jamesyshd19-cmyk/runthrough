@@ -51,6 +51,25 @@ function getCheck(plan, id) {
   return checkReadiness(plan).checks.find((check) => check.id === id);
 }
 
+test("readiness and timing check the current version once per calculation, even with a long history", () => {
+  const saved = practise(samplePlan(), ["drill", ...Array(40).fill("worked")]);
+  let reads = 0;
+  const plan = { ...saved, get keptRuns() { reads += 1; return saved.keptRuns; } };
+  assert.equal(goodRunStreak(plan), 40);
+  assert.equal(reads, 1);
+  reads = 0;
+  assert.equal(stepTimes(plan)[0].runs, 2);
+  assert.equal(reads, 1);
+  reads = 0;
+  assert.equal(checkReadiness(plan).ready, true);
+  assert.ok(reads <= 2); // The accepted versions and the list of earlier decisions.
+
+  plan.moment = "A different demo";
+  assert.equal(checkReadiness(plan).ready, false);
+  assert.equal(goodRunStreak(plan), 0);
+  assert.equal(stepTimes(plan)[0].runs, 0);
+});
+
 test("the checks come back in the order of the spec", () => {
   const ids = checkReadiness(samplePlan()).checks.map((check) => check.id);
   assert.deepEqual(ids, ["moment", "steps", "time", "backup", "drill", "runs"]);
