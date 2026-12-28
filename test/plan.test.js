@@ -824,6 +824,12 @@ test("changedParts names the parts that people edited, but not runs, ids or spac
   assert.deepEqual(changedParts(plan, plan), []);
 });
 
+test("a plan with saved runs is not empty without reading all their details", () => {
+  const plan = createPlan();
+  plan.runs.push({ ...sampleRun(), get note() { assert.fail("Reading a rehearsal note to test for an empty plan"); } });
+  assert.equal(isUntouched(plan), false);
+});
+
 test("editing one field does not clean every rehearsal step again", () => {
   const before = samplePlan();
   const steps = sampleRun().steps;
