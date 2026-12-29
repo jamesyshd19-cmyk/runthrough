@@ -101,9 +101,15 @@ function drawNotes(step, number) {
   return box;
 }
 
+let lastTimeline = "";
+
 /** Each block is one step. Its width is its share of the time. */
 function drawTimeline() {
   const { steps, limitSeconds } = app.plan;
+  // A change to the words does not need new blocks or another layout to measure the names.
+  const key = JSON.stringify([limitSeconds, steps.map(({ seconds, owner }) => [seconds, owner])]);
+  if (key === lastTimeline) return;
+  lastTimeline = key;
   const total = totalSeconds(app.plan);
   const scale = Math.max(total, limitSeconds);
   const blocks = steps.map((step, index) => {

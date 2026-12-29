@@ -93,9 +93,9 @@ function drawCheck({ id, ok, stale }) {
 let offer = null; // From `runsToKeep`: the versions, and the words that changed.
 let asked = null; // The offer in the window.
 
-function drawOffer() {
+function drawOffer(checks) {
   const before = JSON.stringify(offer);
-  offer = runsToKeep(app.plan);
+  offer = runsToKeep(app.plan, checks);
   // Another tab changed the demo, so the words in the window are old.
   if ($("keep-dialog").open && JSON.stringify(offer) !== before) $("keep-dialog").close("");
   if (!offer && document.activeElement === $("keep-runs")) $("start-run").focus({ preventScroll: true });
@@ -130,7 +130,7 @@ function drawTop() {
   const isNew = isNewVisitor();
   const { title, hint = "", button = "" } = isNew ? EXAMPLE : nextThing(next);
 
-  drawOffer(); // It can move the focus to "Start a run".
+  drawOffer(checks); // It can move the focus to "Start a run".
   // The run that made the demo ready just ended, or the team kept its runs, and the focus is back on "Start a run". Show the good news.
   const isNews = ready && !$("top").classList.contains("demo-ready") && document.activeElement === $("start-run");
   $("top").classList.toggle("demo-ready", ready);

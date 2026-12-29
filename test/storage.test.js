@@ -198,6 +198,19 @@ test("an opened plan has the id of its key, so a save cannot reach another proje
   assert.equal(openPlan(storage, "three").plan.id, "three");
 });
 
+test("reading a plan and its edit marks or save date parses the text only once", (t) => {
+  const before = planNamed("First");
+  const plan = stampEdits({ ...before, name: "Renamed" }, before, NOON);
+  const storage = fakeStorage();
+  assert.ok(savePlan(storage, plan, NOON));
+  const parse = t.mock.method(JSON, "parse");
+  const copy = openCopy(storage, plan.id);
+  assert.deepEqual(copy.plan.marks, plan.marks);
+  assert.equal(parse.mock.callCount(), 1);
+  assert.equal(listPlans(storage)[0].savedAt, new Date(NOON).toISOString());
+  assert.equal(parse.mock.callCount(), 2);
+});
+
 test("readSaved returns a clean plan or throws PlanError", () => {
   const plan = planNamed("Plant Pal");
   assert.deepEqual(readSaved(JSON.stringify({ ...plan, savedAt: "2026-01-10T12:00:00.000Z" })), plan);

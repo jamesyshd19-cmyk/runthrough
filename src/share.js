@@ -42,15 +42,20 @@ export function toFile(plan) {
   return `${JSON.stringify(withoutMarks(plan), null, 2)}\n`;
 }
 
-/** Reads a plan from text that this browser saved, or from a file. */
-export function fromText(text) {
+/** Read the browser's extra fields from the same text as the plan. Only storage uses them. */
+export function readPlanText(text) {
   let value;
   try {
     value = JSON.parse(text);
   } catch {
     throw new PlanError("The file is not valid JSON.");
   }
-  return normalizePlan(value);
+  return { plan: normalizePlan(value), marks: value.marks, savedAt: value.savedAt };
+}
+
+/** Reads a plan from text that this browser saved, or from a file. */
+export function fromText(text) {
+  return readPlanText(text).plan;
 }
 
 const DAY = 24 * 60 * 60 * 1000;

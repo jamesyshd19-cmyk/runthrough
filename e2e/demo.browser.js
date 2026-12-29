@@ -4,6 +4,19 @@ import { join } from "node:path";
 import { scenario, until } from "./browser.js";
 import { controls, delayedCopy } from "./controls.js";
 
+scenario("typing a title keeps the timeline in place and editing the speaker updates it", async open => {
+  const p = controls(await open());
+  await p.fill('[id^="owner-"]', "Ana");
+  await p.evaluate('window.firstBlock = document.querySelector("#timeline .block"); true');
+  await p.fill("#name", "Garden");
+  await p.fill('[id^="title-"]', "Open the map");
+  assert.ok(await p.evaluate('window.firstBlock === document.querySelector("#timeline .block")'));
+  await p.fill('[id^="owner-"]', "Jo");
+  assert.equal(await p.evaluate('document.querySelector("#timeline b").title'), "Jo");
+  await p.click("#add-step");
+  assert.equal(await p.evaluate('document.querySelectorAll("#timeline .block").length'), 2);
+});
+
 scenario("plan, rehearse the backup by keyboard, get ready and change the demo", async open => {
   const p = controls(await open(() => {
     // Advance the practice clock without waiting for a real 30-second step.

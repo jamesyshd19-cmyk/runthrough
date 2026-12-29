@@ -1,7 +1,7 @@
 // Saving plans in the browser. The caller passes the storage in, so a test can use a fake one.
 // Any call to the storage can throw: the browser can block it, or it can be full.
 import { LIMITS, OUTCOMES, cleanMarks, createPlan, mergePlans, normalizePlan } from "./plan.js";
-import { fromText } from "./share.js";
+import { fromText, readPlanText } from "./share.js";
 
 const PLAN_START = "runthrough:plan:";
 const LAST_KEY = "runthrough:last";
@@ -71,7 +71,8 @@ export function readSaved(text) {
  * An older version of the app saves no marks. Then the copy has none.
  */
 export function readCopy(text) {
-  return addMarks(readSaved(text), JSON.parse(text).marks);
+  const { plan, marks } = readPlanText(text);
+  return addMarks(plan, marks);
 }
 
 const addMarks = (plan, marks) => (marks ? { ...plan, marks: cleanMarks(marks, plan) } : plan);
@@ -113,8 +114,8 @@ function savedIds(storage) {
 
 function describePlan(id, text) {
   try {
-    const { name, moment } = readSaved(text);
-    const time = Date.parse(JSON.parse(text).savedAt);
+    const { plan: { name, moment }, savedAt: date } = readPlanText(text);
+    const time = Date.parse(date);
     const savedAt = Number.isFinite(time) ? new Date(time).toISOString() : null;
     return { id, name, moment, savedAt, readable: true };
   } catch {
