@@ -35,12 +35,18 @@ const onTrack = async (y) => {
     }
     if (hits > 40) found.add(part.textContent.trim().slice(0, 40));
   }
-  return [...found];
+  // The track can leave a narrow screen for a while. It must appear somewhere in the section.
+  let visible = false;
+  for (let i = 3; i < data.length; i += 4) {
+    if (data[i] > 128) { visible = true; break; }
+  }
+  return { overlaps: [...found], visible };
 };
 
-// One test for each size, with its own time: a computer without a graphics card needs more than a second for each picture.
-for (const [width, height, people = 4] of [[1024, 768], [1280, 720], [1366, 640], [1440, 500, 6], [1440, 789], [1440, 900], [844, 390], [390, 844], [320, 640, 6]]) {
-  scenario(`no words, names or buttons lie on the track at ${width}x${height} with ${people} friends`, async (open) => {
+// A short, wide window needs many large pictures. Test it in sections so slow software rendering has time for each one.
+function checkTrack(width, height, people, part, parts) {
+  const section = parts === 1 ? "" : `, part ${part + 1}/${parts}`;
+  scenario(`no words, names or buttons lie on the track at ${width}x${height} with ${people} friends${section}`, async (open) => {
     const p = controls(await open(undefined, "about:blank"));
     await p.send("Page.bringToFront");
     await p.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
@@ -50,9 +56,27 @@ for (const [width, height, people = 4] of [[1024, 768], [1280, 720], [1366, 640]
     for (let i = 4; i < people; i++) await p.click("#more");
     if (people === 6) await p.click(".messages summary");
     await p.evaluate("new Promise((done) => setTimeout(done, 400))"); // The card is higher now, so the page builds the run once more.
+    assert.equal(await p.text("#people"), String(people));
     const end = await p.evaluate("document.documentElement.scrollHeight - innerHeight");
+    // Split the full sequence, including the last partial step, so the sections meet without a gap.
+    const positions = [];
     for (let y = 1; y <= end; y = y < end ? Math.min(end, y + Math.round(height / 2)) : end + 1) {
-      assert.deepEqual(await p.evaluate(`(${onTrack})(${y})`), [], `at ${y}`);
+      positions.push(y);
     }
+    const boundary = (index) => Math.floor(positions.length * index / parts);
+    let sawTrack = false;
+    for (const y of positions.slice(boundary(part), boundary(part + 1))) {
+      const { overlaps, visible } = await p.evaluate(`(${onTrack})(${y})`);
+      assert.deepEqual(overlaps, [], `at ${y}`);
+      sawTrack ||= visible;
+    }
+    assert.ok(sawTrack, "No solid track appeared in any picture");
   }, website);
+}
+
+for (const [width, height, people = 4, parts = 1] of [
+  [1024, 768], [1280, 720], [1366, 640, 4, 2], [1440, 500, 6, 3], [1440, 789], [1440, 900],
+  [844, 390], [390, 844], [320, 640, 6],
+]) {
+  for (let part = 0; part < parts; part++) checkTrack(width, height, people, part, parts);
 }
