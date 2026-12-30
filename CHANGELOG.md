@@ -8,7 +8,7 @@ A new license:
 
 The team page:
 
-- If the answer to an action gets lost and your browser repeats the same request, Runthrough saves it once. If it cannot confirm the action, for example after a restart, it says so. Check the board before you send it again.
+- If the answer to an action gets lost and your browser repeats the same request within ten minutes, Runthrough usually recognizes it and saves it once. If it cannot confirm the action, for example after a restart, it says so. Check the board before you send it again.
 - Drafts of messages, plans and the deadline stay when a teammate changes the project or when you change who writes. Before a message goes out, the page checks the person that you chose.
 - If a task changed while its handoff was open, you see the new task first.
 - **Build** says what stops a task: another task, a busy person or work that is not merged. **No task blockers** replaces **Ready to start**.
@@ -19,7 +19,7 @@ Demo and practice:
 
 - Typing in a demo is faster, especially after many rehearsals. Each edit still saves at once and checks for changes from other tabs.
 - If a save fails or two tabs change the same plan, Runthrough keeps your edits and practice runs on the open page. If you see a save warning, use **Share or save** to save a file before you close the page.
-- A plan or run that you deleted does not come back when another tab of this version saves the same plan.
+- A practice run that you deleted does not come back when another tab of this version saves the same plan. If you deleted the whole plan, an edit or a finished run in another open tab saves it again.
 - You can print the run sheet with or without speaker notes.
 - After practice, you see which steps took too long, and which runs the times come from.
 - Runthrough opens the demo of the right project when two projects used the same port.
