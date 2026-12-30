@@ -23,7 +23,7 @@ Runthrough is free and open source. You do not need an account with us. Runthrou
 - Use a GitHub repository with at least one commit. A README is enough. The owner gives everyone write access under **Settings → Collaborators**. Each teammate accepts the GitHub invitation.
 - On each computer, install [Node.js](https://nodejs.org/) 22 or newer, [Git](https://git-scm.com/) and [a coding assistant](#which-ai-can-i-use).
 
-**Choose a version together.** The commands below use the default branch, which can include unreleased changes. To pin the release on **every computer**, add the tag after `runthrough` so the package name reads `github:jamesyshd19-cmyk/runthrough#v0.5.0-alpha.1`. [See the full join command](docs/connect-your-ai.md#terminal-setup-for-claude-code-or-codex).
+**Choose a version together.** The commands below use the default branch, which can include unreleased changes. To pin the release on **every computer**, add the tag after `runthrough` so the package name reads `github:jamesyshd19-cmyk/runthrough#v0.5.0-alpha.2`. [See the full join command](docs/connect-your-ai.md#terminal-setup-for-claude-code-or-codex).
 
 Invitations and generated commands omit the tag. If you chose the release, add it each time you copy a `join`, `open` or `app` command.
 
@@ -119,7 +119,7 @@ npm run example
 
 Runthrough is open source under the [Apache License 2.0](LICENSE). You can use, change, share and sell it. If you share a copy or a changed version, keep the copyright notices, include the license, keep the credit from [NOTICE](NOTICE), and mark the files that you changed. The easiest way to keep the credit is to include the NOTICE file. The license does not let you use the Runthrough name as your own brand.
 
-The release `v0.5.0-alpha.1` still has the PolyForm Shield license. Each older version keeps the license that it came with.
+Version `v0.5.0-alpha.2` is the first release with this license. Each older version keeps the license that it came with.
 
 [Third-party components](THIRD-PARTY.md) have their own licenses. [Ask a question](https://github.com/jamesyshd19-cmyk/runthrough/issues).
 

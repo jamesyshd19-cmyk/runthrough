@@ -1,9 +1,29 @@
 # Changes
 
-## Not released yet
+## 0.5.0-alpha.2
+
+A new license:
 
 - Runthrough is open source now, under the [Apache License 2.0](LICENSE) in place of PolyForm Shield. You can use, change, share and sell it. If you share it, follow the [short list in the README](README.md#license). It includes the credit from the new [NOTICE](NOTICE) file. Version 0.5.0-alpha.1 and older versions keep the license that they came with.
+
+The team page:
+
+- If you sent an action twice, for example because the answer was lost, Runthrough saves it once. If it is not sure that a message arrived, it checks again and says so.
+- Drafts of messages, plans and the deadline stay when a teammate changes the project or when you change who writes. Before a message goes out, the page checks the person that you chose.
+- If a task changed while its handoff was open, you see the new task first.
+- **Build** says what stops a task: another task, a busy person or work that is not merged. **No task blockers** replaces **Ready to start**.
+- If GitHub cannot confirm the default branch, Runthrough gives no advice to merge and starts no task.
+- If you change the project or your choice while a text is copied, the page warns you that the copy is old.
+
+Demo and practice:
+
 - Typing in a demo is faster, especially after many rehearsals. Each edit still saves at once and checks for changes from other tabs.
+- If a save fails or two tabs change the same plan, your edits and practice runs stay. A plan or run that you deleted does not come back.
+- You can print the run sheet with or without speaker notes.
+- After practice, you see which steps took too long, and which runs the times come from.
+- Runthrough opens the demo of the right project when two projects used the same port.
+
+Joining and setup:
 
 - If the join command could not connect your AI, it does not say any more that you can start it at any time.
 - In a project of pnpm 12, the join command and `setup` name the exact words to change in `package.json`, and they know the older forms of that part too. If a teammate repaired the file already, the join command shows the line that gets the repair. It does not show words of the project there any more, because somebody could write a false command into them.
@@ -12,6 +32,8 @@
 - The join command does not show the words of Git directly any more. The name of a file could paint a false screen.
 - A project file that is too large, or a link to a place without an end, does not fill the memory of your computer any more.
 - The app command does not wait almost a minute any more if another program on your computer does not answer.
+
+The website has a new look, and pages work better on small screens, with large text and with a keyboard.
 
 ## 0.5.0-alpha.1
 

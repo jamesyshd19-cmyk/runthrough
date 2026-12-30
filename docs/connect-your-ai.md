@@ -41,7 +41,7 @@ From version 12, npm needs `--allow-git=root` to get a package from GitHub. With
 To [pin a version](https://docs.npmjs.com/cli/v11/configuring-npm/package-json/#git-urls-as-dependencies), write one of the [releases](https://github.com/jamesyshd19-cmyk/runthrough/releases) after `github:jamesyshd19-cmyk/runthrough`, with a `#` between them. The join command takes it too:
 
 ```sh
-npx --allow-git=root -y github:jamesyshd19-cmyk/runthrough#v0.5.0-alpha.1 join ana/plant-pal
+npx --allow-git=root -y github:jamesyshd19-cmyk/runthrough#v0.5.0-alpha.2 join ana/plant-pal
 ```
 
 In place of the release, you can write the full commit hash that you reviewed. This needs npm 11 or newer: npm 10, which comes with Node.js 22, cannot start it.

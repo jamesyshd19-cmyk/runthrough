@@ -112,7 +112,7 @@ Check the changes in `.mcp.json` for Claude Code and `.codex/config.toml` for Co
 
 After that, each teammate starts their AI in the project. The AI asks if you trust the folder and the server. Look at what it shows, and say yes. Then ask it for the Runthrough team status to see that it is connected. In Claude Code and Codex, `/mcp` shows it too.
 
-Both files name one release of Runthrough after the `#`, for example `v0.5.0-alpha.1`, so everyone uses the same version. If a file names a different version already, `setup` shows both and asks first. An entry without a `#` stays like that: each person gets the newest version. An entry with the old command, without `--allow-git=root`, gets the new one, because npm 12 does not start the old one. To change the version later, see [Get a new version](#get-a-new-version).
+Both files name one release of Runthrough after the `#`, for example `v0.5.0-alpha.2`, so everyone uses the same version. If a file names a different version already, `setup` shows both and asks first. An entry without a `#` stays like that: each person gets the newest version. An entry with the old command, without `--allow-git=root`, gets the new one, because npm 12 does not start the old one. To change the version later, see [Get a new version](#get-a-new-version).
 
 A file like this can start a program on the computer of each teammate. So accept changes to it only from people you trust. On Windows, the join command uses `cmd /c npx`. Try that if `npx` does not start.
 
