@@ -5,8 +5,8 @@
   "description": "One plan for your hackathon team and everyone's own AI. Plan, build and practise together.",
   "type": "module",
   "bin": { "runthrough": "scripts/cli.mjs" },
-  "files": ["scripts/app.mjs", "scripts/cli.mjs", "scripts/join.mjs", "scripts/mcp.mjs", "scripts/serve.mjs", "scripts/mcp/", "scripts/team/", "src/", "assets/", "index.html", "styles.css", "THIRD-PARTY.md", "licenses/"],
-  "license": "SEE LICENSE IN LICENSE",
+  "files": ["scripts/app.mjs", "scripts/cli.mjs", "scripts/join.mjs", "scripts/mcp.mjs", "scripts/serve.mjs", "scripts/mcp/", "scripts/team/", "src/", "assets/", "index.html", "styles.css", "NOTICE", "THIRD-PARTY.md", "licenses/"],
+  "license": "Apache-2.0",
   "engines": { "node": ">=22" },
   "scripts": {
     "start": "node scripts/cli.mjs open",

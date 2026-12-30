@@ -96,7 +96,7 @@ Check open issues first. For a new feature, open an idea before you start coding
 
 ## License of your contribution
 
-You keep the copyright of your work. Runthrough has the [PolyForm Shield license](LICENSE): everyone can use and change it, but not to offer something that competes with it.
+You keep the copyright of your work. Runthrough has the [Apache License 2.0](LICENSE): everyone can use, change, share and sell it, if they keep the notices.
 
 When you send a pull request, you say yes to this: James Yoshida may use, change and publish your work as a part of Runthrough, under this license or a different one, now and later, for free. Without this, one old change could stop a new license for the whole project.
 

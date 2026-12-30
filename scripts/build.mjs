@@ -8,7 +8,7 @@ import { buildBundle } from "./bundle.mjs";
 const root = new URL("../", import.meta.url);
 const app = ["index.html", "styles.css", "src", "assets"];
 const pages = ["index.html", "404.html", "join/index.html"];
-const licenses = ["THIRD-PARTY.md", "LICENSE", "licenses"]; // The website gives away parts of other projects, so their licenses go with it.
+const licenses = ["THIRD-PARTY.md", "LICENSE", "NOTICE", "licenses"]; // The website gives away Runthrough and parts of other projects, so their licenses go with it.
 
 /** Replaces the folder. Its address must end with "/". */
 export async function build(dist = new URL("dist/", root)) {

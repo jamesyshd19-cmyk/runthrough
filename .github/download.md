@@ -14,4 +14,4 @@ To open the page without installing the app, replace `app` with `open`. Stop the
 
 This download stays at this version. The AI tools use npm and GitHub. Follow the [team guide](https://github.com/jamesyshd19-cmyk/runthrough/blob/@TAG@/docs/build-together.md) to connect them. [Update everyone together](https://github.com/jamesyshd19-cmyk/runthrough/blob/@TAG@/docs/build-together.md#get-a-new-version) before you set a deadline or mark team decisions.
 
-[Changes](https://github.com/jamesyshd19-cmyk/runthrough/blob/@TAG@/CHANGELOG.md) · [License](LICENSE) · [Third-party notices](THIRD-PARTY.md)
+[Changes](https://github.com/jamesyshd19-cmyk/runthrough/blob/@TAG@/CHANGELOG.md) · [License](LICENSE) · [Notice](NOTICE) · [Third-party notices](THIRD-PARTY.md)

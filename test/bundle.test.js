@@ -10,7 +10,7 @@ import { fromLink } from "../src/share.js";
 import { buildBundle } from "../scripts/bundle.mjs";
 
 const root = new URL("../", import.meta.url);
-const sources = ["LICENSE", "scripts/mcp.mjs", "scripts/mcp/links.mjs", "scripts/mcp/server.mjs", "scripts/mcp/tools.mjs",
+const sources = ["LICENSE", "NOTICE", "scripts/mcp.mjs", "scripts/mcp/links.mjs", "scripts/mcp/server.mjs", "scripts/mcp/tools.mjs",
   "src/assist.js", "src/plan.js", "src/readiness.js", "src/share.js"];
 
 // Read local ZIP headers independently of the central directory used by unzip.
@@ -71,7 +71,7 @@ test("the Desktop bundle is reproducible and runs from a different folder", asyn
   assert.ok(manifest.description.trim());
   assert.equal(manifest.author.name, "James Yoshida");
   assert.deepEqual(manifest.repository, { type: "git", url: "https://github.com/jamesyshd19-cmyk/runthrough" });
-  assert.equal(manifest.license, "SEE LICENSE IN LICENSE");
+  assert.equal(manifest.license, "Apache-2.0");
   assert.deepEqual(manifest.compatibility.platforms, ["darwin", "win32", "linux"]);
   assert.equal(manifest.compatibility.runtimes.node, pkg.engines.node);
   assert.equal(files.get(manifest.icon).subarray(0, 8).toString("hex"), "89504e470d0a1a0a");

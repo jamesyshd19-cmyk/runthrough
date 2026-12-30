@@ -22,10 +22,10 @@ test("the license texts are the official ones", () => {
   for (const [file, sum] of Object.entries(official)) assert.equal(createHash("sha256").update(read(root, file)).digest("hex"), sum, file);
 });
 
-test("the license of Runthrough is the official text, under the line with the copyright", () => {
-  const [notice, ...text] = read(root, "LICENSE").split("\n\n");
-  assert.match(notice, /^Required Notice: Copyright 2026 James Yoshida \(https:.*\)$/); // Each copy must keep a line that starts like this.
-  assert.equal(createHash("sha256").update(text.join("\n\n")).digest("hex"), "67530f8e9adfcc5d2e9d72b804500cebb7472ff84c34a6729a80a2a9be901ee6");
+test("the license of Runthrough is the official Apache text, and NOTICE names the author", () => {
+  assert.equal(read(root, "LICENSE"), read(root, "licenses/model-viewer.txt")); // The test above checks this text.
+  assert.equal(JSON.parse(read(root, "package.json")).license, "Apache-2.0");
+  assert.match(read(root, "NOTICE"), /^Runthrough\nCopyright 2026 James Yoshida\n/); // Each shared copy must keep these lines.
 });
 
 test("the list names each font and each file in site/vendor, and its links work", () => {
@@ -38,7 +38,7 @@ test("the list names each font and each file in site/vendor, and its links work"
 
 test("the package, and so the app too, has the font only with its license", () => {
   const { files } = JSON.parse(read(root, "package.json"));
-  for (const file of ["assets/", "THIRD-PARTY.md", "licenses/"]) assert.ok(files.includes(file), file);
+  for (const file of ["assets/", "NOTICE", "THIRD-PARTY.md", "licenses/"]) assert.ok(files.includes(file), file);
   assert.ok(!files.some((file) => file.startsWith("site")), "Three.js needs its licenses in the package too");
 });
 
@@ -52,7 +52,7 @@ describe("the website", () => {
 
   test("has the license of each part", () => {
     for (const [, link] of read(dist, "THIRD-PARTY.md").matchAll(/\]\((?!https:)([^)]+)\)/g)) assert.ok(existsSync(join(dist, link)), link);
-    for (const file of ["LICENSE", "licenses/three.txt", "licenses/model-viewer.txt"]) assert.equal(read(dist, file), read(root, file), file);
+    for (const file of ["LICENSE", "NOTICE", "licenses/three.txt", "licenses/model-viewer.txt"]) assert.equal(read(dist, file), read(root, file), file);
     assert.equal(read(dist, "app/assets/figtree-LICENSE.txt"), read(root, "assets/figtree-LICENSE.txt"));
   });
 

@@ -14,7 +14,7 @@ Each person on your hackathon team can use a different coding assistant. Runthro
 
 *Ben’s sensor code (T1) is merged. His next task (T4) depends on Ana’s alert (T2).*
 
-You can use Runthrough for free without creating an account with us. Runthrough saves your team’s plan and messages in your GitHub repository.
+Runthrough is free and open source. You do not need an account with us. Runthrough saves your team’s plan and messages in your GitHub repository.
 
 ## Quick start
 
@@ -117,7 +117,9 @@ npm run example
 
 ## License
 
-Runthrough uses the [PolyForm Shield License 1.0.0](LICENSE). See the license for permitted uses, limits on competing products and the notices to include when sharing a copy. Versions released under MIT keep that license.
+Runthrough is open source under the [Apache License 2.0](LICENSE). You can use, change, share and sell it. If you share a copy or a changed version, keep the copyright notices, include the license and the [NOTICE](NOTICE) file, and mark the files that you changed. The license does not let you use the Runthrough name as your own brand.
+
+Older versions keep the license that they came with.
 
 [Third-party components](THIRD-PARTY.md) have their own licenses. [Ask a question](https://github.com/jamesyshd19-cmyk/runthrough/issues).
 
