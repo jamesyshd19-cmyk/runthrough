@@ -117,7 +117,7 @@ npm run example
 
 ## License
 
-Runthrough is open source under the [Apache License 2.0](LICENSE). You can use, change, share and sell it. If you share a copy or a changed version, keep the copyright notices, include the license, keep the credit from [NOTICE](NOTICE), and mark the files that you changed. The easiest way to keep the credit is to include the NOTICE file. The license does not let you use the Runthrough name as your own brand.
+Runthrough is open source under the [Apache License 2.0](LICENSE). You can use, change, share and sell it. If you share a copy or a changed version, include the license, mark the files that you changed, keep the copyright, patent, trademark and attribution notices in the source code, and keep the credit from [NOTICE](NOTICE). Section 4 of the license has the full conditions. The easiest way to keep the credit is to include the NOTICE file. The license does not let you use the Runthrough name as your own brand.
 
 Version `v0.5.0-alpha.2` is the first release with this license. Each older version keeps the license that it came with.
 

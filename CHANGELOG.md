@@ -8,7 +8,7 @@ A new license:
 
 The team page:
 
-- If you sent an action twice, for example because the answer was lost, Runthrough saves it once. If it is not sure that a message arrived, it checks again and says so.
+- If the answer to an action gets lost and your browser repeats the same request, Runthrough saves it once. If it cannot confirm the action, for example after a restart, it says so. Check the board before you send it again.
 - Drafts of messages, plans and the deadline stay when a teammate changes the project or when you change who writes. Before a message goes out, the page checks the person that you chose.
 - If a task changed while its handoff was open, you see the new task first.
 - **Build** says what stops a task: another task, a busy person or work that is not merged. **No task blockers** replaces **Ready to start**.
@@ -18,7 +18,8 @@ The team page:
 Demo and practice:
 
 - Typing in a demo is faster, especially after many rehearsals. Each edit still saves at once and checks for changes from other tabs.
-- If a save fails or two tabs change the same plan, your edits and practice runs stay. A plan or run that you deleted does not come back.
+- If a save fails or two tabs change the same plan, Runthrough keeps your edits and practice runs on the open page. If you see a save warning, use **Share or save** to save a file before you close the page.
+- A plan or run that you deleted does not come back when another tab of this version saves the same plan.
 - You can print the run sheet with or without speaker notes.
 - After practice, you see which steps took too long, and which runs the times come from.
 - Runthrough opens the demo of the right project when two projects used the same port.
@@ -37,7 +38,7 @@ The website has a new look, and pages work better on small screens, with large t
 
 Before you change the version:
 
-- Finish or close a paused practice run, and then [update together](docs/build-together.md#get-a-new-version). Version 0.5.0-alpha.1 cannot continue a run that this version paused on a team page. Deadlines, decisions, tasks and messages stay when a team uses both versions for a short time.
+- If you see a save warning, save a file with **Share or save** first. Finish or close a paused practice run. Then close all old Runthrough pages and the old app, and [update together](docs/build-together.md#get-a-new-version). Version 0.5.0-alpha.1 cannot continue a run that this version paused on a team page. An old page that saves the same demo can also bring back a copy of a practice run. Deadlines, decisions, tasks and messages stay when a team uses both versions for a short time.
 
 ## 0.5.0-alpha.1
 
