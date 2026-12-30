@@ -35,6 +35,10 @@ Joining and setup:
 
 The website has a new look, and pages work better on small screens, with large text and with a keyboard.
 
+Before you change the version:
+
+- Finish or close a paused practice run, and then [update together](docs/build-together.md#get-a-new-version). Version 0.5.0-alpha.1 cannot continue a run that this version paused on a team page. Deadlines, decisions, tasks and messages stay when a team uses both versions for a short time.
+
 ## 0.5.0-alpha.1
 
 The commands work with npm 12:
