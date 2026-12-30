@@ -2,7 +2,7 @@
 
 ## Not released yet
 
-- Runthrough is open source now, under the [Apache License 2.0](LICENSE) in place of PolyForm Shield. You can use, change, share and sell it. If you share it, keep the notices, and include the license and the new [NOTICE](NOTICE) file. Older versions keep the license that they came with.
+- Runthrough is open source now, under the [Apache License 2.0](LICENSE) in place of PolyForm Shield. You can use, change, share and sell it. If you share it, follow the [short list in the README](README.md#license). It includes the credit from the new [NOTICE](NOTICE) file. Version 0.5.0-alpha.1 and older versions keep the license that they came with.
 - Typing in a demo is faster, especially after many rehearsals. Each edit still saves at once and checks for changes from other tabs.
 
 - If the join command could not connect your AI, it does not say any more that you can start it at any time.

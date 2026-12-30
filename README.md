@@ -117,9 +117,9 @@ npm run example
 
 ## License
 
-Runthrough is open source under the [Apache License 2.0](LICENSE). You can use, change, share and sell it. If you share a copy or a changed version, keep the copyright notices, include the license and the [NOTICE](NOTICE) file, and mark the files that you changed. The license does not let you use the Runthrough name as your own brand.
+Runthrough is open source under the [Apache License 2.0](LICENSE). You can use, change, share and sell it. If you share a copy or a changed version, keep the copyright notices, include the license, keep the credit from [NOTICE](NOTICE), and mark the files that you changed. The easiest way to keep the credit is to include the NOTICE file. The license does not let you use the Runthrough name as your own brand.
 
-Older versions keep the license that they came with.
+The release `v0.5.0-alpha.1` still has the PolyForm Shield license. Each older version keeps the license that it came with.
 
 [Third-party components](THIRD-PARTY.md) have their own licenses. [Ask a question](https://github.com/jamesyshd19-cmyk/runthrough/issues).
 
