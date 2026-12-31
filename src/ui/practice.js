@@ -194,11 +194,56 @@ async function askToDelete(run, when) {
   $(runsHeading()).focus();
 }
 
+function focusRun(index, previous) {
+  const row = $("runs").children[index];
+  if (!row) return $(runsHeading()).focus();
+  row.tabIndex = -1;
+  const control = previous?.matches("summary, button") && row.querySelector(previous.localName);
+  const target = control || row;
+  target.focus({ preventScroll: true });
+  target.scrollIntoView({ block: previous ? "nearest" : "start" });
+}
+
+// Keep short histories as a plain list. A long list stays searchable, including the notes.
+const SHORT_OUTCOME = { worked: "Worked", broke: "Broke", drill: "Drill" };
+
+function drawJump(active, focusedRun) {
+  const { runs } = app.plan;
+  const jump = $("run-jump");
+  const selected = jump.value;
+  const show = runs.length > 10;
+  $("run-navigation").hidden = $("back-to-runs").hidden = !show;
+  const choices = show ? runs.toReversed() : [];
+  const dates = show && new Intl.DateTimeFormat([], { month: "short", day: "numeric" });
+  jump.replaceChildren(...choices.map((run, index) => make("option", {
+    value: run.id, selected: run.id === selected,
+    text: `Run ${runs.length - index} · ${formatTime(run.seconds)} · ${SHORT_OUTCOME[run.outcome]} · ${dates.format(new Date(run.at))}`,
+  })));
+
+  // Another tab can remove the focused row or shorten the list enough to hide the controls.
+  if (focusedRun && !active.isConnected) {
+    focusRun(runs.toReversed().findIndex(run => run.id === focusedRun), active);
+  } else if (($("run-navigation").contains(active) && selected !== jump.value) || (!show && active === $("back-to-runs"))) {
+    $(runsHeading()).focus();
+  }
+}
+
 export function connectPractice() {
+  $("go-to-run").addEventListener("click", () => focusRun($("run-jump").selectedIndex));
+  $("back-to-runs").addEventListener("click", () => $("all-runs-heading").focus());
+  const list = $("runs");
   onDraw({ results: () => {
     const versions = versionsFor(app.plan);
     drawCompare(versions);
+    const first = list.firstElementChild;
+    const active = document.activeElement;
+    let focusedRun;
+    if (list.contains(active)) {
+      const index = [...list.children].indexOf(active.closest(".run"));
+      focusedRun = $("run-jump").options[index]?.value;
+    }
     drawRuns(versions);
+    if (first !== list.firstElementChild) drawJump(active, focusedRun);
   } });
   $("use-actual").addEventListener("click", () => {
     replaceWithUndo(useActualTimes(app.plan), "The plan now uses the actual times. Practise this version again.");

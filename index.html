@@ -339,7 +339,13 @@
           </section>
           <section id="all-runs" aria-labelledby="all-runs-heading">
             <h2 id="all-runs-heading" tabindex="-1">Your runs</h2>
+            <div id="run-navigation" hidden>
+              <label for="run-jump">Jump to a run</label>
+              <select id="run-jump"></select>
+              <button type="button" id="go-to-run" aria-label="Go to selected run">Go</button>
+            </div>
             <ol id="runs" class="rows runs"></ol>
+            <button type="button" id="back-to-runs" hidden>Back to the top of the list</button>
           </section>
         </div>
 

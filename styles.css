@@ -515,6 +515,24 @@ th, td { padding: .6rem .6rem .6rem 0; text-align: left; vertical-align: top; bo
 #use-actual-box { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; }
 #use-actual-box .hint { flex: 1 1 18rem; }
 #use-actual-box #use-actual-over { flex-basis: 100%; color: var(--bad); font-weight: 700; }
+#all-runs { container-type: inline-size; }
+#run-navigation { display: grid; grid-template-columns: auto minmax(0, 22rem) auto; justify-content: start; align-items: center; gap: .5rem; margin-top: 1rem; }
+#run-navigation label { margin: 0; }
+#run-jump { font-size: 1rem; font-variant-numeric: tabular-nums; text-overflow: ellipsis; }
+#go-to-run { color: var(--accent); }
+#runs > li:focus { scroll-margin-top: .625rem; outline: 3px solid var(--accent); outline-offset: 3px; }
+@container (max-width: 38rem) {
+  #run-navigation { grid-template-columns: minmax(0, 1fr) auto; }
+  #run-navigation label { grid-column: 1 / -1; }
+}
+@container (max-width: 17rem) {
+  #run-navigation { grid-template-columns: minmax(0, 1fr); }
+  #run-jump { padding-inline: .4rem 1.75rem; background-position-x: right .3rem; }
+}
+@container (max-width: 12rem) {
+  #runs .run { gap: .25rem; padding: .5rem; }
+  #runs .run-time { font-size: max(1rem, 14cqi); }
+}
 .runs { margin-top: 1rem; }
 .run { display: grid; grid-template-columns: 7rem minmax(0, 1fr) var(--control); gap: .875rem; align-items: start; padding: 1rem; background: var(--paper); border: 1px solid var(--rule); border-left: 4px solid var(--edge); border-radius: 11px; }
 .run-time { font-size: 1.875rem; font-weight: 720; overflow-wrap: anywhere; line-height: 1.1; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
@@ -925,6 +943,7 @@ dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after {
 }
 
 @media (max-width: 28rem) {
+  .top { container-type: inline-size; }
   .views { justify-self: stretch; gap: 0; }
   .views a { flex: 1; padding-inline: .25rem; }
   .team-line { gap: 0 .5rem; }
@@ -939,6 +958,12 @@ dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after {
   .plan-people ul li { gap: .25rem .5rem; }
   .plan-people li h4 { text-wrap: pretty; }
   .now .actions button { padding-inline: .55rem; font-size: .9375rem; }
+}
+
+/* Enlarging just the text can leave too little room for the navigation beside the mark. */
+@container (max-width: 14rem) {
+  .top .wordmark, .top .views { grid-column: 1 / -1; justify-content: center; }
+  .top .views a { min-width: 0; padding: 0; overflow-wrap: anywhere; }
 }
 
 @media (max-width: 22.5rem) {
