@@ -1,0 +1,97 @@
+# Team version consistency
+
+A team can lose data when one person asks for the team status. In a local trial, v0.4.0-alpha.1 saved a read mark and removed the deadline, the decision flag and the ID of a task start. The message text stayed. The previous Git commit still held the data.
+
+## Why this happened
+
+Two separate choices were lost.
+
+- A tag and the default branch can point to the same commit. The package version says which version the code declares. The npm lock records the resolved commit. Neither says what the person typed. Commands and invitation links often started again with the bare package name.
+- A save writes the whole `team.json` at `refs/runthrough/state`. The reader builds a clean view of the fields it understands. Saving only that view removed fields that a later writer added. Saving a read mark uses the same path as a plan edit.
+
+## What changed
+
+| Files | What to check |
+| --- | --- |
+| `src/invite.js`, `src/ais.js`, `scripts/team/connect.mjs` | Read the request from the npx cache package's `dependencies.runthrough`. Check the package source in the npm lock and compare the requested release with the running package version. Validate repository, release, command and folder before building a line of shell text. |
+| `scripts/cli.mjs`, `scripts/join.mjs`, `scripts/mcp/team-tools.mjs`, `scripts/team/session.mjs` | Keep the tag in help, setup, join and AI commands. Check the project settings before joining or using team tools. Require confirmation for a pin change. |
+| `scripts/serve.mjs`, `scripts/app.mjs` | Give the board the selected address. Recheck the project settings before changes. Remember the launcher address and refuse to reuse a server for a different project, release or address. |
+| `index.html`, `styles.css`, `src/ui/{dom,connect,team}.js`, `site/join/{index.html,join.js,join.css}` | Offer a release field on the website. Keep the release after the hash, as in `#ana/plant-pal?version=v0.5.0-alpha.2`. Label a link without a tag **Unpinned**. Clear the commands if a link is invalid. |
+| `scripts/team/{git,state}.mjs` | Retain optional fields on the team and each surviving person, task and message. Restore them only for Git. Keep them out of the page, tool replies and approval codes. Retry with the latest state if another writer wins. Stop before replacing an unsupported format or tree. |
+| `test/{team-version,version-commands,setup-version,real-npm,join,app}.test.js`, `e2e/{join,team}.browser.js` | Test ordinary saves, concurrent edits, launcher reuse, command safety and both kinds of invitation. |
+| `README.md`, `CHANGELOG.md`, `.github/download.md`, `docs/{build-together,connect-your-ai,other-ais,how-it-works,tested}.md` | Explain the choice, the checks and how to recover. |
+
+## Reproduce locally
+
+Run these commands in the checkout with Node.js 22 or newer, npm and Git. The tests create temporary repositories and use fictional people. The npm tests use a local copy of the package and a stand-in for the AI.
+
+```sh
+node --test test/version-commands.test.js test/real-npm.test.js test/setup-version.test.js
+node --test test/team-version.test.js
+node --test --test-concurrency=2 e2e/join.browser.js e2e/team.browser.js
+```
+
+The npm test puts the tag and default branch on the same commit. With no project pin, only the tagged request should produce a tagged invitation. The Git tests check task ownership and inspect the saved file in the bare remote after a read mark, a lost race, a retry and repeated starts and stops. A rejected save must leave the remote commit unchanged.
+
+### See the old read mark remove fields
+
+This optional example needs a full checkout with the v0.4.0-alpha.1 commit and `tar`. Run it at the project root in a POSIX shell. It runs that historical code only against the test fixture. The fixture creates a local bare remote and two clones. It restricts Git to local files and removes its temporary directory at the end.
+
+```sh
+node --input-type=module <<'NODE'
+import { execFileSync } from "node:child_process";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { home, ref, twoTasks } from "./test/git-team.js";
+
+const old = "393b4f7a04a8de13edfaa20b120b5c84f3de0f51";
+const input = execFileSync("git", ["archive", old, "package.json", "scripts", "src"]);
+execFileSync("tar", ["-x", "-C", home], { input });
+const { a, b, bare } = await twoTasks();
+await a.act("due", { at: Date.now() + 3600000 });
+await a.act("say", { text: "Use cents", decision: true });
+const before = await bare("rev-parse", ref);
+process.env.RUNTHROUGH_REPOSITORY = b.folder;
+const tools = await import(pathToFileURL(join(home, "scripts/mcp/team-tools.mjs")));
+const reply = await tools.callTeamTool("team_status");
+if (reply.isError) throw new Error(reply.content[0].text);
+console.log(await bare("diff", before, ref, "--", "team.json"));
+NODE
+```
+
+Look for Ben in `seen` and the loss of `dueAt`, `decision` and `workId`. A plain read alone leaves the ref unchanged. For the current client's behaviour, see the read-mark test in `test/team-version.test.js`.
+
+## Check results
+
+Automated tests ran on one macOS arm64 host with Node.js 26.13.1 and npm 11.20.0. The browser suite used headless Chrome. The build used tracked inputs in a temporary folder.
+
+| Check | Passed | Failed | Skipped |
+| --- | ---: | ---: | ---: |
+| `npm test` | 798 | 0 | 1 |
+| `npm run test:browser` | 314 | 0 | 0 |
+| `npm run build:site` (build command) | 1 | 0 | 0 |
+| Command and real npm tests on Node.js 22.23.5 with npm 10.9.9 | 22 | 0 | 0 |
+| Separate historical comparison with local clones | 40 | 0 | 0 |
+
+The skipped test exercises a failed Linux menu entry and a second install. The site, app, join page and desktop extension built. The extension passed a ZIP integrity check. The historical comparison read a plan written by v0.4.0-alpha.1. The current client kept optional fields at four levels and a long integer through six saves. The released v0.5.0-alpha.2 dropped those fields on a message save. The historical checks include these expected losses.
+
+GitHub Actions reports the Windows, macOS and Ubuntu jobs on the pull request. These checks do not cover a team with separate accounts, a physical device trial or a live AI session.
+
+## Limits and recovery
+
+- The invitation accepts exact `vX.Y.Z` tags, optionally followed by `-alpha.N`, `-beta.N` or `-rc.N`. It checks syntax. Confirm that the release exists and that the team chose it. A personal commit ID does not belong in a shared invitation.
+- The tested npm cache layout is an implementation detail. A direct source or ZIP start has no npx request. A recognized cache with inconsistent metadata stops. A bare command can pick up a matching project release for later commands. It cannot prove that the code already running is identical to the tag. A personal AI entry can override project settings. Settings in another clone can be stale.
+- Format 1 can keep optional fields on a surviving record. Replacing a plan, deleting a person or expiring a message also removes that record's fields. Existing rules still apply to known values. New required behaviour or changed meanings need a new format. This client stops on an unknown format, incompatible field types, unknown task states, discarded records or an unexpected Git tree.
+- No local check can block an older client or a direct Git push. Releases through v0.5.0-alpha.2 can omit pins. Stop team changes, copy drafts, and [update together](build-together.md#get-a-new-version). Restart the AI and the app. If data is already missing, have the owner compare the plan history and reapply the missing decisions and deadline after checking task ownership. Do not overwrite later work.
+
+## Manual team trial still needed
+
+Use a disposable project with two people on separate accounts after they agree to the trial.
+
+- [ ] Pick one release that contains the fix. Check both project settings and each AI's effective command.
+- [ ] Send the invitation. Compare the release in the link, join command, board and installed app on both computers.
+- [ ] Assign a task, set a deadline and send a decision. Have the other person read it while the owner stops and starts the task again.
+- [ ] Close and reopen both apps. Verify ownership, deadline, decision, message text and read marks on both sides.
+- [ ] Try conflicting settings in the disposable project. Confirm the warning, check that the plan commit did not change and restore the agreed settings.
+
+Related to [issue #7](https://github.com/jamesyshd19-cmyk/runthrough/issues/7). The real team trial is still open.

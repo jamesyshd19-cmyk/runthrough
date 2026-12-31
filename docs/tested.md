@@ -17,6 +17,7 @@ All these tests used one computer.
 - The rules, the Git part and the launchers of the app have tests for Linux, Windows and macOS.
 - The installation tests run the commands for Claude Code with real npm and a local Git repository. A stand-in for Claude Code records the settings. We also checked npm 10, 11 and 12 on macOS.
 - A local test used real 0.4.0-alpha.1 and 0.5.0-alpha.1 team code with sample data. The new code read the old tasks, notes and messages. When the old code saved read marks, it removed the deadline and the decision flags. The message text stayed.
+- [Team version checks](team-version-consistency-review.md) used two temporary clones, a local bare repository and fictional people on one computer. The current writer kept optional fields during a read mark, a task restart and competing saves. A released 0.4.0-alpha.1 client could still erase the deadline, a decision flag and the ID of a task start. A released 0.5.0-alpha.2 client could still erase new optional fields.
 - The page has tests in a real browser, on Linux.
 
 ## Not tried yet

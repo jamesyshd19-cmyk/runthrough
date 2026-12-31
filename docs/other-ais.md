@@ -24,14 +24,16 @@ Did you try one? [Tell us how it went](https://github.com/jamesyshd19-cmyk/runth
 
 ## The steps
 
-1. Run the join command of your team, for example `npx --allow-git=root -y github:jamesyshd19-cmyk/runthrough join ana/plant-pal`.
+The examples below are unpinned. They follow the default branch, which can include unreleased changes. If your team chose a release, keep the `#` and its tag in every command.
+
+1. Run the join command from your team's invitation.
 2. It shows a list of AIs. Type the number of yours. It copies the project, adds you to the team and asks before it connects your AI.
 3. Is your AI not in the list? Choose **a different one**, and connect it with one of the parts below.
 4. Open the project folder in your AI and say: **Show the Runthrough team status.** The answer must have your name.
 5. When a task is ready for you, say: **Do my next Runthrough task.** The sentence is the same for each AI.
 
 The first start downloads Runthrough and can be slow. If it fails, start your AI again.
-Use the start line from your team's join command. Check the release after `#` against the invitation. The examples below are unpinned. They follow the default branch, which can include unreleased changes. If your team chose a release, add its tag to the package name in each example you use.
+For manual setup, use the start line from your team's join command. Check the release after `#` against the invitation.
 
 ## GitHub Copilot in VS Code
 
@@ -189,8 +191,8 @@ So first trust the project and ask for the team status. If that works, you do no
 | You see | Do this |
 | --- | --- |
 | "This folder is not a Git repository", or a different team | Your AI starts Runthrough in a different folder. Add an environment variable to the server: `RUNTHROUGH_REPOSITORY`, with the full path of your project folder |
-| The server does not start on Windows | On Windows, the join command uses `cmd /c npx`. Try that if `npx` does not start: the command is `cmd`, and the arguments are `/c`, `npx`, `--allow-git=root`, `-y` and `github:jamesyshd19-cmyk/runthrough`. The commands on this page and in the app start `npx` directly |
-| The server does not start, and `EALLOWGIT` is in its log | Your entry has the old command, and npm 12 does not start it. Put `--allow-git=root` before `-y` in the arguments, or connect Runthrough again with the command on this page. If your AI says that the name exists already, remove the server first |
+| The server does not start on Windows | On Windows, the join command uses `cmd /c npx`. If `npx` does not start, use `cmd` with the arguments `/c`, `npx`, `--allow-git=root`, `-y` and the full package name from your invitation. Keep the release tag |
+| The server does not start, and `EALLOWGIT` is in its log | npm 12 does not start the old command. Put `--allow-git=root` before `-y` in the arguments. Keep the package name and release tag. If you reconnect the server, check the tag against the invitation before replacing the old entry |
 | Your AI answers without a tool | Say the name: "Use the tool team_status of Runthrough" |
 | "Join the team first" | Run the join command first, or say "Join the Runthrough team as" and your name |
 

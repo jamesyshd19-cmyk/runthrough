@@ -398,7 +398,7 @@ function sendFiles(folder, changed, { main, remote }, isUpdate) {
   return `Check the files for personal settings before you share them. Stay on ${main}.\nRun this line${way.length ? "" : ` in the folder ${folder}`}:\n  ${commands.join(" && ")}\nIf Git stops, check git status. If only the push failed, keep the commit and ask your team for help.`;
 }
 
-const BEHIND = "This command has newer code than the last release. A team gets the release.";
+const DIFFERENT_COMMIT = "This command runs a different commit from the release shown here. The team gets the release.";
 
 /** Stops if GitHub does not have this release yet, for example in the minutes before it is published. Gives its commit. */
 async function commitOf(release, folder) {
@@ -428,17 +428,19 @@ export async function setupCommand({ folder = process.cwd(), input, output, requ
     const newer = now.addresses.find((address) => isNewer(address, own));
     if (newer) throw new TeamError(`The files of your team name a newer release of Runthrough (${newer.split("#")[1]}) than this command (${own.split("#")[1]}). Nothing changed. Confirm the release with your team and use its tag in the setup command.`);
     const target = isUpdate ? own : first;
-    const isBehind = target === own && !packageAddress().endsWith(await commitOf(own, here.top)) && packageAddress() !== RUNTHROUGH;
+    const running = packageAddress();
+    const differs = target === own && !running.endsWith(await commitOf(own, here.top)) && running !== RUNTHROUGH;
     talk.say((isUpdate ? [`The repository connects ${there.map((ai) => AIS[ai].name).join(" and ")} already, with a different version of Runthrough than this one.`, "",
       "Now in the files:", ...there.map((ai, index) => `- ${AIS[ai].name}: ${now.addresses[index]}`), "", `This version, for both: ${own}`, "",
-      ...isBehind ? [BEHIND, ""] : [],
+      ...differs ? [DIFFERENT_COMMIT, ""] : [],
       ...now.old.length ? ["The command in the files gets new too, because npm 12 does not start the old one.", ""] : [],
-      "Everyone in the team gets this version. If you started the command without a number behind the name of Runthrough, it is the newest release.", ""] : ["Connect the AI of each teammate through the repository", "",
+      requested === RUNTHROUGH ? "You named no release. The proposed tag uses the version number of this copy." : "This is the release you requested.",
+      "Confirm the tag with your team before you continue.", ""] : ["Connect the AI of each teammate through the repository", "",
       "Each of these two files gets an entry. At the first start, the AI of each teammate asks if they trust it.",
       "- .mcp.json for Claude Code", "- .codex/config.toml for Codex", "",
       ...now.old.length ? [`The old entry for ${now.old.map((ai) => AIS[ai].name).join(" and ")} gets a new command, because npm 12 does not start the old one.`, ""] : [],
       `Both start: ${startLine(first)}`,
-      isRelease(first) ? `That is one release. It stays the same until somebody runs this command again.${isBehind ? ` ${BEHIND}` : ""}` : "This is not a fixed version. The default branch can change.", ""]).join("\n"));
+      isRelease(first) ? `That is one release. It stays the same until somebody runs this command again.${differs ? ` ${DIFFERENT_COMMIT}` : ""}` : "This is not a fixed version. The default branch can change.", ""]).join("\n"));
     if (!await (isUpdate ? talk.agree("Write this version into the files?", false) : talk.agree("Write the files?"))) return talk.say("Stopped. Nothing changed.");
     const { ok, problem, help } = await prepare(talk, startWords(target).slice(1), here.top); // The AI of each teammate will start exactly this.
     if (!ok) throw new TeamError(`Nothing changed, because ${problem}\n${help} Then run the same command again.`);

@@ -51,6 +51,15 @@ test("setup brings its own release into the files of the team, after a yes", asy
   assert.match(await setup(), /Nothing changed/);
 });
 
+test("setup explains the source of its proposed release without claiming it is the newest", async () => {
+  const { setup, read } = project("choice", old, old), before = read();
+  const bare = await setup("\n"), pinned = await setup("\n", own);
+  assert.doesNotMatch(bare + pinned, /newest release|last release/i);
+  assert.match(bare, /version number of this copy/i);
+  assert.match(pinned, /release you requested/i);
+  assert.deepEqual(read(), before);
+});
+
 test("files from 0.4.0-alpha.1 get the new command and the new version in one step", async () => {
   // That version named its full commit, without the word that npm 12 needs.
   const { folder, read, setup, share } = project("from-0.4", old, old), before = `${RUNTHROUGH}#393b4f7a04a8de13edfaa20b120b5c84f3de0f51`;

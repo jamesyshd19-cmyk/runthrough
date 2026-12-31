@@ -149,7 +149,7 @@ In these examples, replace `main` with your default branch, `origin` with your t
 npx --allow-git=root -y github:jamesyshd19-cmyk/runthrough join ana/plant-pal
 ```
 
-If asked, check the new entry before you agree to replace the old one. Restart your AI and check the command it shows. Ask it to show the Runthrough team status. If you use the desktop app, run [its command](#get-the-app) again.
+If asked, check the new entry before you agree to replace the old one. Restart your AI and check the command it shows. Ask it to show the Runthrough team status. If you use the desktop app, run [its command](#get-the-app) again with the agreed tag.
 
 Wait until everyone has updated before you set the deadline or mark decisions. Version 0.4.0-alpha.1 can remove the deadline, the decision flags and the ID of a task start just by marking messages as read. The text stays. Set the deadline and mark the decisions again after everyone updates. Check ownership before resuming work. A current client cannot block an older program or a direct Git write.
 
@@ -217,7 +217,7 @@ Take passwords and keys out of the files first. Then open a new terminal window 
 
 - **Wait.** When your AI works again, say "Do my next Runthrough task." It goes on with the same task.
 - **Go on by hand.** Change the files of the task yourself, and save them with the same lines. An AI must mark the task as done later.
-- **Use the other AI.** If you also have Codex or Claude Code, run the join command again where you joined, and choose the other one. It gets the same task and the same files.
+- **Use the other AI.** If you also have Codex or Claude Code, run the same join command from the invitation where you joined. Keep the release tag and choose the other AI. It gets the same task and the same files.
 - **Give it to a teammate** who has usage left. Choose the person in the same window, next to **Give it to**, and press **Give it**. The AI of the teammate gets the branch, and hears that it must look at your work before it goes on.
 
 If the person is asleep and the work is not on GitHub, nobody else can get it. A teammate can still press the task on **Build**, and give it to themselves. Their AI does not start it by itself. It asks for the work first, and offers another ready task. It begins again only when the teammate says so. Runthrough never moves a task by itself.
@@ -362,12 +362,12 @@ To remove the plan for the whole team, run `git push origin --delete refs/runthr
 | The first start takes too long | The first download can be slow. Start your AI again |
 | The command ends after a few seconds and shows nothing | Check your internet connection and confirm the release tag with your team. Check that the release exists before trying again |
 | The commands name different versions or the launcher cannot reuse a server | Copy drafts and close old windows. Stop the old terminal with Ctrl+C. Check the tag in the invitation, both project files and your own AI settings. [Update together](#get-a-new-version), restart the AI and reopen the app |
-| `GitFetcher requires an Arborist constructor`, or your AI does not start the tools with Node.js 22 | npm 10, which comes with Node.js 22, cannot start a version that is a long number. Run the join command again. If the long number is in the files of the project, use [`setup`](#connect-the-ai-of-everyone-at-once) again. Both write a release in its place |
+| `GitFetcher requires an Arborist constructor`, or your AI does not start the tools with Node.js 22 | npm 10, which comes with Node.js 22, cannot start a full commit ID. Choose a release with your team. If the ID is in the project files, use [`setup`](#connect-the-ai-of-everyone-at-once) with that tag first. Then run `join` with the same tag |
 | Changes to `.codex/config.toml` stop setup, a branch switch or a pull | Check `git status` and `git diff -- .codex/config.toml`. A personal “always allow” choice can be in this file. If the file is tracked and only your own changes are present, run `git stash push -- .codex/config.toml`. Continue only if Git confirms it saved a new stash. After the update and any push, use `git stash list` to check that the newest stash is yours before you run `git stash pop`. If there is a conflict, keep the stash and ask your team for help. Do not commit your personal choices |
 | Git reports an untracked or ignored settings file | Keep the file private. Use a clean copy for the shared setup, or ask your team which settings to share. Do not force Git to add the file |
 | `spawn git` and `ENOENT`, or "Git is not installed" | Install [Git](https://git-scm.com), open a new terminal window, and run the command again |
 | `EBADDEVENGINES`, or "npm starts no tools in this project" | The part `devEngines` in the file `package.json` of your project wants a different program than npm, for example because pnpm 12 wrote it. In that part, change the word after `"onFail"` to `"warn"`. If it has no `"onFail"`, add `"onFail": "warn"` after `"name"`. If it has no `"name"`, or if this does not help, npm cannot read this form, so take the part out. Push the file to your main branch. Each teammate then runs the three Git commands of [Get a new version](#get-a-new-version) and the join command again. pnpm still works. But after a change in the part `runtime`, pnpm does not get that Node.js any more, so each person installs it |
-| `EALLOWGIT`, or "Fetching packages of type git have been disabled" | The command is from an older invitation, and npm 12 does not start it. Write `--allow-git=root` after `npx`, and run it again. If the entry of your AI is old, run the join command again. If the old command is in the files of the project, use [`setup`](#connect-the-ai-of-everyone-at-once) again |
+| `EALLOWGIT`, or "Fetching packages of type git have been disabled" | npm 12 does not start the old command. Write `--allow-git=root` after `npx` and run it again. Use [`setup`](#connect-the-ai-of-everyone-at-once) to update project files or `join` to update a personal entry. Keep the agreed tag in each command |
 | The first start fails in Claude Code on Windows | Use `cmd /c npx` in place of `npx` in the command |
 | PowerShell on Windows refuses a command, or says "unknown option" | Run the same command in Command Prompt (`cmd`) |
 | Git Bash on Windows shows nothing after the command that opens the page | Stop it with Ctrl+C. The command needs the word `open` there, as in [Open the page of your team](#join-once-for-each-person) |
@@ -376,7 +376,7 @@ To remove the plan for the whole team, run `git push origin --delete refs/runthr
 | "This repository is not on GitHub yet" | Push the repository to GitHub first |
 | "The repository on GitHub has no files yet" or "is empty" | One person adds a README on GitHub, or pushes a first commit |
 | A name "is in the team already" | Use another name. If it is you on another computer, say so to your AI, or press **I am …, on another computer** on the page |
-| "GitHub refused the access" | Run the join command again in a terminal. It checks the access and helps you to sign in |
+| "GitHub refused the access" | Run the same join command from the invitation in a terminal. Keep the release tag. The command checks access and helps you sign in |
 | "Join the team first" | Say "Join the Runthrough team as" and your name. Each copy of the repository needs this once |
 | Your AI has no usage left | See [When an AI stops in the middle](#when-an-ai-stops-in-the-middle) |
 | A task "has already been started" | Another chat of yours can be on it. If not, ask your AI to put the task back |
