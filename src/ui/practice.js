@@ -138,35 +138,47 @@ function drawCompare(versions) {
 /** The title that shows now: the one of the list, or before the first run, the one that says how a run works. */
 export const runsHeading = () => (app.plan.runs.length ? "all-runs-heading" : "runs-heading");
 
-let drawn = ""; // What the list shows now. This also runs at each letter in the demo, and a long list takes time to build.
+let lastRuns = "", lastStatus = "";
+let rows = [];
 
 function drawRuns(versions) {
   const { runs, limitSeconds, steps } = app.plan;
-  const now = JSON.stringify([runs, runs.map((run) => versions.has(run.fingerprint)), limitSeconds, steps.map((step) => step.seconds)]);
-  if (now === drawn) return;
-  drawn = now;
-  $("practice-count").textContent = runs.length || "";
-  $("no-runs").hidden = runs.length > 0;
-  $("all-runs").hidden = runs.length === 0;
-  // Remember which runs were open, so a redraw does not close them.
-  const open = new Set([...document.querySelectorAll("#runs details[open]")].map((element) => element.dataset.run));
-  $("runs").replaceChildren(...runs.toReversed().map((run) => drawRun(run, versions, open.has(run.id))));
+  const saved = JSON.stringify(runs);
+  const status = JSON.stringify([runs.map(run => versions.has(run.fingerprint)), limitSeconds, steps.map(step => step.seconds)]);
+  if (saved === lastRuns && status === lastStatus) return;
+  // Editing the demo changes which runs count. The recorded times, notes and open rows stay in place.
+  if (saved !== lastRuns) {
+    $("practice-count").textContent = runs.length || "";
+    $("no-runs").hidden = runs.length > 0;
+    $("all-runs").hidden = runs.length === 0;
+    const open = new Set([...document.querySelectorAll("#runs details[open]")].map(element => element.dataset.run));
+    const dates = runs.length ? new Intl.DateTimeFormat([], { dateStyle: "medium", timeStyle: "short" }) : null;
+    rows = runs.toReversed().map(run => drawRun(run, dates.format(new Date(run.at)), open.has(run.id)));
+    $("runs").replaceChildren(...rows.map(({ row }) => row));
+    lastRuns = saved;
+  }
+  for (const row of rows) showStatus(row, versions);
+  lastStatus = status;
 }
 
-function drawRun(run, versions, open) {
+function showStatus({ row, run, when, result, hint }, versions) {
   const old = !versions.has(run.fingerprint);
-  const when = new Date(run.at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
   const limit = run.practised?.limitSeconds || (old ? null : app.plan.limitSeconds);
   const over = limit === null ? 0 : run.seconds - limit;
   const tooShort = old ? "" : whyTooShort(app.plan, run, versions); // An older version can have had fewer steps.
   const isGood = run.outcome === "worked" && over <= 0 && !tooShort && !old;
-  const outcome = isGood ? `Good run, ${formatTime(-over)} to spare`
+  row.className = `run${old ? " old" : ""}${isGood ? " good" : ""}`;
+  result.textContent = isGood ? `Good run, ${formatTime(-over)} to spare`
     : `${OUTCOME_TEXT[run.outcome]}${over > 0 ? `, ${formatTime(over)} over the limit` : ""}`;
-  const details = make("div", { className: "run-text" }, [
-    make("p", { className: "run-outcome", text: outcome }),
-    make("p", { className: "hint", text: `${run.presenter ? `${run.presenter}, ` : ""}${when}${old ? ". Before the last change" : ""}` }),
-  ]);
-  if (tooShort) details.append(make("p", { className: "too-short", text: tooShort }));
+  hint.textContent = `${run.presenter ? `${run.presenter}, ` : ""}${when}${old ? ". Before the last change" : ""}`;
+  row.querySelector(".too-short")?.remove();
+  if (tooShort) hint.after(make("p", { className: "too-short", text: tooShort }));
+}
+
+function drawRun(run, when, open) {
+  const result = make("p", { className: "run-outcome" });
+  const hint = make("p", { className: "hint" });
+  const details = make("div", { className: "run-text" }, [result, hint]);
   const late = lateSteps(run.steps);
   if (late) details.append(make("p", { className: "run-late", text: late }));
   if (run.note) details.append(make("p", { text: `To fix: ${run.note}` }));
@@ -181,13 +193,14 @@ function drawRun(run, versions, open) {
     steps.dataset.run = run.id;
     details.append(steps);
   }
-  return make("li", { className: `run${old ? " old" : ""}${isGood ? " good" : ""}` }, [
+  const row = make("li", {}, [
     make("span", { className: "run-time", text: formatTime(run.seconds) }),
     details,
     make("div", { className: "row-buttons" }, [
       makeButton("", () => askToDelete(run, when), { className: "icon icon-delete", "aria-label": `Delete the run from ${when}` }),
     ]),
   ]);
+  return { row, run, when, result, hint };
 }
 
 async function askToDelete(run, when) {

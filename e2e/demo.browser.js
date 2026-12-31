@@ -161,6 +161,24 @@ scenario("renaming a project keeps the checks and comparison in place until the 
   assert.match(await p.evaluate('document.getElementById("checks").textContent'), /The demo changed/);
 });
 
+scenario("changing the demo updates run warnings without replacing the open step times", async open => {
+  const p = await openReady(open);
+  await p.evaluate("performance.now = () => 1000; true");
+  await p.start();
+  await p.save("Stopped early");
+  const goal = await p.evaluate('document.getElementById("moment").value');
+  await p.evaluate('window.times = document.querySelector("#runs details"); window.times.open = true');
+  const history = () => p.evaluate(`[
+    document.querySelectorAll("#runs .old").length, document.querySelectorAll("#runs .good").length,
+    document.querySelectorAll("#runs .too-short").length, window.times.isConnected && window.times.open,
+  ]`);
+  assert.deepEqual(await history(), [0, 2, 1, true]);
+  await p.fill("#moment", "Show the soil reading");
+  assert.deepEqual(await history(), [4, 0, 0, true]);
+  await p.fill("#moment", goal);
+  assert.deepEqual(await history(), [0, 2, 1, true]);
+});
+
 scenario("after a corrected word, the team can keep its runs by keyboard, and undo it", async open => {
   const p = await openReady(open);
   await p.fill("#moment", "Show the dry soil alert");
