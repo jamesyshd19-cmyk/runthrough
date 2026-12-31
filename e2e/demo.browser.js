@@ -7,14 +7,23 @@ import { controls, delayedCopy } from "./controls.js";
 scenario("typing a title keeps the timeline in place and editing the speaker updates it", async open => {
   const p = controls(await open());
   await p.fill('[id^="owner-"]', "Ana");
-  await p.evaluate('window.firstBlock = document.querySelector("#timeline .block"); true');
+  await p.evaluate(`window.firstBlock = document.querySelector("#timeline .block");
+    window.firstPerson = document.querySelector("#people option"); true`);
   await p.fill("#name", "Garden");
   await p.fill('[id^="title-"]', "Open the map");
   assert.ok(await p.evaluate('window.firstBlock === document.querySelector("#timeline .block")'));
+  assert.ok(await p.evaluate('window.firstPerson === document.querySelector("#people option")'));
   await p.fill('[id^="owner-"]', "Jo");
   assert.equal(await p.evaluate('document.querySelector("#timeline b").title'), "Jo");
+  assert.ok(await p.evaluate('window.firstBlock === document.querySelector("#timeline .block")'));
   await p.click("#add-step");
   assert.equal(await p.evaluate('document.querySelectorAll("#timeline .block").length'), 2);
+  const colours = () => p.evaluate('[...document.querySelectorAll("#timeline .block")].map(block => block.dataset.owner)');
+  await p.fill('#steps > li:last-child [id^="owner-"]', "Ana");
+  assert.deepEqual(await colours(), ["0", "1"]);
+  await p.fill('[id^="owner-"]', "ana ");
+  assert.deepEqual(await colours(), ["0", "0"]);
+  assert.deepEqual(await p.evaluate('[...document.querySelectorAll("#people option")].map(option => option.value)'), ["ana"]);
 });
 
 scenario("plan, rehearse the backup by keyboard, get ready and change the demo", async open => {

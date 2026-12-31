@@ -3,7 +3,7 @@ import { LIMITS, createStep, formatTime, isUntouched, totalSeconds } from "../pl
 import { examplePlan } from "../starters.js";
 import { $, connectTime, field, isLive, lineBox, make, makeButton, showTime } from "./dom.js";
 import { app, changed, focusUndo, forgetUndo, onDraw, readyToLeave, replacePlan, replaceWithUndo, say, switchTo } from "./state.js";
-import { paint, people } from "./people.js";
+import { people, rowPainter } from "./people.js";
 import { EXAMPLE_MESSAGE, showExample } from "./sharing.js";
 import { currentView, nameProject, openView } from "./views.js";
 
@@ -24,13 +24,28 @@ function drawInputs() {
 
 function drawResults() {
   drawTimeline();
-  document.querySelectorAll("#steps > li").forEach((row, index) => paint(row, app.plan.steps[index].owner));
-  $("people").replaceChildren(...people().map((name) => make("option", { value: name })));
+  drawSpeakers();
   nameProject("demo", app.plan.name);
   const empty = isUntouched(app.plan);
   $("draft-ai").hidden = app.plan.steps.some((step) => step.title.trim()); // Also with the goal and the people of the team.
   $("example").classList.toggle("link", !empty); // A real button for a new visitor, and a quiet link later.
   $("example").hidden = isNewVisitor(); // The top has the same button.
+}
+
+function drawSpeakers() {
+  const names = people();
+  const paint = rowPainter(names);
+  const blocks = $("timeline").children;
+  document.querySelectorAll("#steps > li").forEach((row, index) => {
+    const { owner } = app.plan.steps[index];
+    paint(row, owner);
+    paint(blocks[index], owner);
+  });
+  fitNames();
+  const list = $("people");
+  if (list.options.length !== names.length || names.some((name, i) => list.options[i].value !== name)) {
+    list.replaceChildren(...names.map(name => make("option", { value: name })));
+  }
 }
 
 /** The visitor of the website comes from the example on Build, and has no demo plan yet. So the top shows the way to the example first. */
@@ -106,19 +121,18 @@ let lastTimeline = "";
 /** Each block is one step. Its width is its share of the time. */
 function drawTimeline() {
   const { steps, limitSeconds } = app.plan;
-  // A change to the words does not need new blocks or another layout to measure the names.
-  const key = JSON.stringify([limitSeconds, steps.map(({ seconds, owner }) => [seconds, owner])]);
+  // Editing a name changes the labels and colours, but not the widths or times.
+  const key = JSON.stringify([limitSeconds, steps.map(step => step.seconds)]);
   if (key === lastTimeline) return;
   lastTimeline = key;
   const total = totalSeconds(app.plan);
   const scale = Math.max(total, limitSeconds);
-  const blocks = steps.map((step, index) => {
+  const blocks = steps.map(step => {
     const block = make("div", { className: "block" }, [
-      make("b", { title: step.owner.trim() || `Step ${index + 1}` }),
+      make("b"),
       make("span", { text: formatTime(step.seconds) }),
     ]);
     block.style.width = `${(step.seconds / scale) * 100}%`;
-    paint(block, step.owner);
     return block;
   });
   const over = total - limitSeconds;
@@ -128,7 +142,6 @@ function drawTimeline() {
     blocks.push(tooLong);
   }
   $("timeline").replaceChildren(...blocks);
-  fitNames();
   $("timeline-text").classList.toggle("over", over > 0);
   const spare = over > 0 ? `${formatTime(over)} too long` : `${formatTime(-over)} spare`;
   $("timeline-text").textContent = `${formatTime(total)} planned of ${formatTime(limitSeconds)}. ${spare}.`;
@@ -148,12 +161,18 @@ export function timeLimitStep({ steps, limitSeconds }) {
 }
 
 /** A name that does not fit in its block becomes the step number. */
-function fitNames() {
-  const names = [...document.querySelectorAll("#timeline b")];
-  names.forEach((name) => { name.textContent = name.title; });
-  // Measure all of them before the first change, so that the browser does one layout and not one for each name.
-  const isLong = names.map((name) => !name.nextElementSibling.offsetWidth || name.scrollWidth > name.clientWidth);
-  names.forEach((name, index) => { if (isLong[index]) name.textContent = index + 1; });
+function fitNames(resized = false) {
+  const changed = [];
+  document.querySelectorAll("#timeline b").forEach((name, index) => {
+    const title = app.plan.steps[index].owner.trim() || `Step ${index + 1}`;
+    if (!resized && name.title === title) return;
+    name.title = title;
+    name.textContent = title;
+    changed.push({ name, number: index + 1 });
+  });
+  // Read all widths before changing any labels, so the browser can do one layout.
+  const long = changed.filter(({ name }) => !name.nextElementSibling.offsetWidth || name.scrollWidth > name.clientWidth);
+  for (const { name, number } of long) name.textContent = number;
 }
 
 // ---------- Editing ----------
@@ -223,7 +242,7 @@ export function connectDemo() {
     seconds.focus();
     seconds.select();
   });
-  new ResizeObserver(fitNames).observe($("timeline"));
+  new ResizeObserver(() => fitNames(true)).observe($("timeline"));
   for (const id of ["example", "show-example"]) $(id).addEventListener("click", openExample);
   $("own-goal").addEventListener("click", () => openView("demo", "moment"));
 }
