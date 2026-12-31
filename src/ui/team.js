@@ -9,7 +9,7 @@ import { LIMITS, createStep, isUntouched } from "../plan.js";
 import { exampleTeam } from "../team-example.js";
 import { NAME_TAKEN, isAllMerged, list, nobodyStarted, waitsFor } from "../team.js";
 import { connectChoice } from "./connect.js";
-import { $, BLOCKED, RELEASE_HELP, ask, commandAddress, commandWords, focusFirst, isLive, keepFocus, make, makeButton, placesNear, project } from "./dom.js";
+import { $, BLOCKED, RELEASE_HELP, ask, commandAddress, commandWords, focusFirst, isLive, keepFocus, make, makeButton, placesNear, project, viewHash } from "./dom.js";
 import { app, keepDemo, linkedHere, memoryOnly, newInThisTab, newPlan, onDraw, otherPlans, readText, readyToLeave, replacePlan, storage, tabStorage, writeText } from "./state.js";
 import { fitFields } from "./grow.js";
 import { CHOOSE, DECISION, editMessage, finishMessage, matchesDraft, messageBody, readMessage, trackMessage, writeMessage } from "./message-draft.js";
@@ -1348,10 +1348,26 @@ function openSetup() {
 
 /** A phone has no terminal, so the person opens this window on a computer. `name` is "setup" or "app". */
 function connectSend(name, title, hash) {
-  const link = $(`send-${name}-link`);
-  link.textContent = `${location.origin}${location.pathname}${hash}`;
-  if (!navigator.share) $(`send-${name}`).textContent = "Copy the link";
-  $(`send-${name}`).addEventListener("click", () => {
+  if (isLive) return;
+  const button = $(`send-${name}`), link = $(`send-${name}-link`);
+  const release = $("setup-release");
+  const draw = (event) => {
+    // Only the checked tag travels with this link. The repository and any draft stay on this device.
+    button.disabled = !commandAddress();
+    const target = release.value ? hash + "?version=" + (button.disabled ? "" : release.value) : hash;
+    link.hidden = true;
+    link.textContent = button.disabled ? "" : `${location.origin}${location.pathname}${target}`;
+    $(`send-${name}-status`).textContent = button.disabled ? RELEASE_HELP : "";
+    if (name === "setup") {
+      $("app-first").querySelector("a").href = button.disabled ? hash : target;
+      // A reload must not restore an earlier choice. An incomplete tag stays invalid without putting its text in the URL.
+      if (event && viewHash() === hash && location.hash !== target) history.replaceState(null, "", target);
+    }
+  };
+  release.addEventListener("input", draw);
+  draw();
+  if (!navigator.share) button.textContent = "Copy the link";
+  button.addEventListener("click", () => {
     const request = ++sendRequest, visit = setupVisit;
     const current = () => request === sendRequest && visit === setupVisit && $(`${name}-dialog`).open;
     return sendLink(title, link.textContent, () => {
@@ -1365,7 +1381,7 @@ function connectSend(name, title, hash) {
 function showSend(name) {
   setupVisit++; // A share or copy from an earlier visit can still finish.
   $(`${name}-phone`).hidden = isLive || !hasNoKeys;
-  $(`send-${name}-status`).textContent = "";
+  $(`send-${name}-status`).textContent = $(`send-${name}`).disabled ? RELEASE_HELP : "";
   $(`send-${name}-link`).hidden = true;
 }
 
@@ -1389,7 +1405,7 @@ export function openApp() {
 
 /** After a window with its own address, a reload shows the board. It is not a new step in the history, so Back leaves the page. Another window can be open by then, and its address stays. */
 function leaveAddress(hash) {
-  if (location.hash === hash) history.replaceState(null, "", `${location.pathname}${location.search}${view?.team?.tasks.length ? "#build" : ""}`);
+  if (viewHash() === hash) history.replaceState(null, "", `${location.pathname}${location.search}${view?.team?.tasks.length ? "#build" : ""}`);
 }
 
 function act() {

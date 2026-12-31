@@ -11,6 +11,9 @@ export const project = document.querySelector('meta[name="runthrough-team"]')?.c
 export const isLive = Boolean(project);
 export const RELEASE_HELP = isLive ? "Choose a release with your team. Run setup and reopen the board." : "Check the Runthrough release in team setup.";
 
+/** A link from a phone can include a release after the name of the dialog. Other links stay whole. */
+export const viewHash = () => location.hash.replace(/^(#(?:start|install))\?.*$/, "$1");
+
 /** The local launcher chooses once. On the website the choice stays only in the field. */
 export function commandAddress() {
   if (isLive) {

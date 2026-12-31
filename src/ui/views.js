@@ -1,6 +1,6 @@
 // The places of Runthrough: Plan, Build and Demo. Demo has four parts of its own.
 // The part of the address after "#" says which one shows.
-import { $ } from "./dom.js";
+import { $, viewHash } from "./dom.js";
 
 const LABELS = { plan: "Plan", build: "Build", demo: "Demo", practice: "Practice", questions: "Questions", submission: "Submission" };
 const VIEWS = Object.keys(LABELS);
@@ -67,7 +67,7 @@ function show(name) {
 }
 
 function showFromAddress() {
-  const address = location.hash.slice(1);
+  const address = viewHash().slice(1);
   // Back to the bare address must work even after opening a shared demo or #example.
   const name = ["", "workspace", "start", "install"].includes(address) ? "build" : address;
   show(VIEWS.includes(name) ? name : "demo");

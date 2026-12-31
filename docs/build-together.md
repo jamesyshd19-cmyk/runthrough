@@ -22,7 +22,9 @@ The Claude Desktop extension does not have the team tools, because it does not k
 
 **Agree on a release before you join.** The examples in this guide are unpinned. They follow the default branch. To use one release, put the same tag after the package name for `join`, `open`, `app` and `setup`. For example, use `github:jamesyshd19-cmyk/runthrough#v0.5.0-alpha.2`. Check the tag against [the releases](https://github.com/jamesyshd19-cmyk/runthrough/releases) and with your team.
 
-In the updated website setup, enter the tag in **Runthrough release** or leave it blank to follow the default branch. The choice stays in that page. The updated invitation can end in `#ana/plant-pal?version=v0.5.0-alpha.2`. The project and release are both after the `#`. An old link with only the project name still works and shows **Unpinned**. If a link has a bad release, ask for a corrected link. Do not remove the tag to get past an error.
+In the updated website setup, enter the tag in **Runthrough release** or leave it blank to follow the default branch. On a phone, **Send me the link** for setup or installation keeps the tag. Enter the repository on the computer. The link leaves out your project name and draft.
+
+An invitation to a teammate can end in `#ana/plant-pal?version=v0.5.0-alpha.2`. The project and release are both after the `#`. An old link with only the project name still works and shows **Unpinned**. If a link has a bad release, ask for a corrected link. Do not remove the tag to get past an error.
 
 Releases through v0.5.0-alpha.2 can omit the tag from commands and links. Check it each time you copy from an older client. Everyone, including the owner, runs the join command in a terminal outside the project folder. Replace `ana/plant-pal` with your own repository.
 
@@ -93,7 +95,8 @@ npx --allow-git=root -y github:jamesyshd19-cmyk/runthrough app plant-pal
 
 On a Mac, the app is in the folder Applications of your user. On Windows, it is in the Start menu. On Linux, it is in the list of apps.
 
-- The app opens this one project. For another project, run the command with its folder name. To update, [choose the new release together](#get-a-new-version) and install the app with that tag. Repeating a pinned command keeps the same release.
+- The app opens this one project. For another project, run the command with its folder name. To update, [choose the new release together](#get-a-new-version).
+- Restarting the app keeps its previous release. To change it, save your drafts, close the app and run the `app` command again with the agreed tag. You can reinstall in place. If both project files already name that release, you can skip `setup`.
 - If the project names a release, include that tag in the `app` command even on the first install. Close any board that you opened without the tag before you start the pinned app.
 - It opens a window of its own with Chrome or Edge. Without them, it opens a browser tab.
 - When you close the window, it stops 2 minutes later. Your AI does not need the window.

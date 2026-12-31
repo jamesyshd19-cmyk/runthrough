@@ -2223,6 +2223,63 @@ scenario("on a phone, the setup of the website sends its link to a computer firs
   assert.equal(await copying.evaluate("window.copied"), `${copying.url}#install`);
 }, visitor.serve);
 
+scenario("a phone sends the chosen release to a computer for setup and install, without the repository", async open => {
+  const phone = controls(await open(() => { navigator.share = async words => { window.shared = words.url; }; }, "about:blank"));
+  await phone.send("Emulation.setUserAgentOverride", { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile/15E148" });
+  await phone.go(phone.url + "?phone#start");
+  await phone.fill("#setup-repository", "maya/garden");
+  const tag = "v1.2.3-beta.4", version = "?version=" + tag;
+  await phone.fill("#setup-release", tag);
+  await phone.click("#send-setup");
+  const setup = await phone.evaluate("window.shared");
+  assert.equal(setup, phone.url + "#start" + version);
+  await phone.fill("#setup-release", "latest");
+  assert.equal(await phone.evaluate('document.querySelector("#send-setup").disabled'), true);
+  assert.equal(await text(phone, "#send-setup-link"), "");
+  await phone.fill("#setup-release", tag);
+  await phone.key("Escape");
+  await phone.click("#get-app");
+  await phone.click("#send-app");
+  const install = await phone.evaluate("window.shared");
+  assert.equal(install, phone.url + "#install" + version);
+
+  const pc = controls(await open(watchFetch, install));
+  await pc.wait("#app-dialog");
+  assert.equal(await pc.visible("#view-build"), true);
+  assert.ok((await pc.text("#app-command")).includes("#" + tag + " app "));
+  await pc.click("#app-first a");
+  await pc.wait("#setup-dialog");
+  assert.equal(await pc.evaluate("location.href"), setup);
+  assert.equal(await pc.value("#setup-release"), tag);
+  assert.equal(await pc.value("#setup-repository"), "");
+  await pc.fill("#setup-repository", "maya/garden");
+  assert.equal(await pc.text("#setup-join"), joinCommand("maya/garden", "github:jamesyshd19-cmyk/runthrough#" + tag));
+  // A change made on the computer must not turn back into the phone's earlier release on reload.
+  await pc.fill("#setup-release", "v1.2.3");
+  assert.equal(await pc.evaluate("location.hash"), "#start?version=v1.2.3");
+  await pc.evaluate("window.old = true; location.reload()");
+  await until(() => pc.evaluate("!window.old").catch(() => false), "The page did not reload");
+  await pc.wait("#setup-dialog");
+  assert.equal(await pc.value("#setup-release"), "v1.2.3");
+  await pc.key("Escape");
+  await until(() => pc.evaluate('location.hash === "#build"'), "The dialog kept its address");
+  assert.equal(await pc.evaluate("window.requests"), 0);
+}, visitor.serve);
+
+scenario("a broken or conflicting phone link cannot open an unpinned command or change an existing choice", async open => {
+  const p = controls(await open(watchFetch, "about:blank"));
+  await p.go(p.url + "#start?version=v1.2.3");
+  await p.wait("#setup-dialog");
+  assert.equal(await p.value("#setup-release"), "v1.2.3");
+  for (const suffix of ["version=v2.0.0", "version=", "version=v1.2.3%0A", "version=v1.2.3&version=v2.0.0", "other=tag"]) {
+    await p.evaluate('document.getElementById("message-text").textContent = ""; location.hash = ' + JSON.stringify("#install?" + suffix));
+    await see(p, "#message-text", /release/i);
+    assert.equal(await p.visible("#app-dialog"), false);
+    assert.equal(await p.evaluate('document.querySelector("#setup-release").value'), "v1.2.3");
+  }
+  assert.equal(await p.evaluate("window.requests"), 0);
+}, visitor.serve);
+
 const connecting = teamServer({ team: exampleTeam(Date.now()), me: "Ben" });
 scenario("a late AI command cannot select a new choice or confirm a different visit", async open => {
   const p = controls(await open(delayedCopy, "about:blank"));

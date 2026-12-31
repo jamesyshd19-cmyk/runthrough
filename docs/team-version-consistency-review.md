@@ -16,10 +16,11 @@ Two separate choices were lost.
 | `src/invite.js`, `src/ais.js`, `scripts/team/connect.mjs` | Read the request from the npx cache package's `dependencies.runthrough`. Check the package source in the npm lock and compare the requested release with the running package version. Validate repository, release, command and folder before building a line of shell text. |
 | `scripts/cli.mjs`, `scripts/join.mjs`, `scripts/mcp/team-tools.mjs`, `scripts/team/session.mjs` | Keep the tag in help, setup, join and AI commands. Check the project settings before joining or using team tools. Require confirmation for a pin change. |
 | `scripts/serve.mjs`, `scripts/app.mjs` | Keep the original request separate from the address for future commands. Require an explicit tag to install a pinned app. Refuse to reuse a bare server for that app, even with the same package number. |
-| `index.html`, `styles.css`, `src/ui/{dom,connect,team}.js`, `site/join/{index.html,join.js,join.css}` | Offer a release field on the website. Keep the release after the hash, as in `#ana/plant-pal?version=v0.5.0-alpha.2`. Label a link without a tag **Unpinned**. Clear the commands if a link is invalid. |
+| `index.html`, `styles.css`, `src/ui/{dom,connect,team,sharing,views}.js`, `site/join/{index.html,join.js,join.css}` | Offer a release field on the website. Keep the release after the hash, as in `#ana/plant-pal?version=v0.5.0-alpha.2`. Carry just the tag in setup and installation links from a phone. Label a link without a tag **Unpinned**. Reject broken tags and conflicting links. |
 | `scripts/team/{git,state}.mjs` | Retain optional fields on the team and each surviving person, task and message. Restore them only for Git. Keep them out of the page, tool replies and approval codes. Retry with the latest state if another writer wins. Stop before replacing an unsupported format or tree. |
 | `test/{team-version,version-commands,setup-version,real-npm,join,app}.test.js`, `test/join-command.js`, `e2e/{join,team}.browser.js` | Test ordinary saves, concurrent edits, launcher reuse, command safety and both kinds of invitation. |
 | `README.md`, `CHANGELOG.md`, `.github/download.md`, `docs/{build-together,connect-your-ai,other-ais,how-it-works,tested}.md` | Explain the choice, the checks and how to recover. |
+| `README.md`, `CONTRIBUTING.md`, `index.html`, `site/index.html`, `styles.css`, `e2e/demo.browser.js` | Welcome fixes and improvements. Link to the contribution guide. Check that the app button and welcome stay clear of each other and the status message on a phone. |
 
 ## Reproduce locally
 
@@ -103,6 +104,6 @@ Use a disposable project with two people on separate accounts after they agree t
 - [ ] Send the invitation. Compare the release in the link, join command, board and installed app on both computers.
 - [ ] Assign and start a task. Record its `workId` in `team.json`. Set a deadline and send a decision. Stop and restart the task. Check that the new `workId` differs and that it survives the other person's read mark.
 - [ ] Close and reopen both apps. Verify ownership, deadline, decision, message text and read marks on both sides.
-- [ ] Pause other writes. Try conflicting settings in the disposable project. Confirm the warning, check that the plan commit did not change and restore the agreed settings.
+- [ ] Pause other writes. Try conflicting settings in the disposable project. Confirm the warning, check that the plan commit did not change and restore the agreed settings. If the installed app has a different release, reinstall it with the agreed tag.
 
 Related to [issue #7](https://github.com/jamesyshd19-cmyk/runthrough/issues/7). The real team trial is still open.
