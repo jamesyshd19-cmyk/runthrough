@@ -43,10 +43,10 @@ export function toFile(plan) {
 }
 
 /** Read the browser's extra fields from the same text as the plan. Only storage uses them. */
-export function readPlanText(text) {
+export function readPlanText(text, parse = JSON.parse) {
   let value;
   try {
-    value = JSON.parse(text);
+    value = parse(text);
   } catch {
     throw new PlanError("The file is not valid JSON.");
   }

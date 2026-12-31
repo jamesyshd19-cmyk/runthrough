@@ -209,6 +209,52 @@ for (const [name, [one, two, look, expected]] of Object.entries(SAME_MOMENT)) {
   });
 }
 
+test("one edit reads storage before each merge but parses identical text only once", async (t) => {
+  const { tabs: [tab], id } = await openTabs(1);
+  const key = planKey(id);
+  const text = tab.copy.get(key);
+  const get = t.mock.method(tab.storage, "getItem");
+  const parse = t.mock.method(JSON, "parse");
+  edit(tab, plan => { plan.name = "New"; });
+  assert.equal(get.mock.calls.filter(call => call.arguments[0] === key).length, 3);
+  assert.equal(parse.mock.calls.filter(call => call.arguments[0] === text).length, 1);
+  assert.equal(JSON.parse(tab.copy.get(key)).name, "New");
+});
+
+test("a change in another tab still counts on either later read of a save", async () => {
+  for (const at of [2, 3]) {
+    const { tabs: [tab], id } = await openTabs(1);
+    const key = planKey(id);
+    const { getItem } = tab.storage;
+    const other = JSON.parse(getItem(key));
+    other.moment = "From the other tab";
+    other.edited.moment = Date.now();
+    let reads = 0;
+    tab.storage.getItem = name => {
+      if (name === key && ++reads === at) tab.copy.set(key, JSON.stringify(other));
+      return getItem(name);
+    };
+    edit(tab, plan => { plan.name = "Local"; });
+    const saved = JSON.parse(getItem(key));
+    assert.deepEqual([saved.name, saved.moment], ["Local", other.moment]);
+  }
+});
+
+test("a bad final read cannot reuse an earlier copy to overwrite unreadable storage", async () => {
+  const { tabs: [tab], id } = await openTabs(1);
+  const key = planKey(id);
+  const { getItem } = tab.storage;
+  let reads = 0;
+  tab.storage.getItem = name => {
+    if (name === key && ++reads === 3) tab.copy.set(key, "{");
+    return getItem(name);
+  };
+  edit(tab, plan => { plan.name = "Still here"; });
+  assert.equal(getItem(key), "{");
+  assert.equal(tab.state.app.plan.name, "Still here");
+  assert.match(tab.page["message-text"].textContent, /cannot be read/);
+});
+
 test("when two tabs write the same field, the last edit wins in both", async () => {
   for (const gap of [0, 1, 5, 12, 19, 40]) {
     const all = await openTabs(2);
