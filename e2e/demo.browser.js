@@ -168,6 +168,37 @@ scenario("a run that broke after a few seconds is too short, and still ends the 
   assert.match(await p.text("#finish-result"), /^Too short to count: backup practice takes at least 10 seconds\. Your two good runs in a row start again\.$/);
 });
 
+scenario("a long practice history lets you jump to any run without hiding notes or closing step times", async open => {
+  const p = controls(await open());
+  await p.send("Emulation.setDeviceMetricsOverride", { width: 320, height: 568, deviceScaleFactor: 1, mobile: false });
+  await p.click("#example");
+  await p.click('.parts a[href="#practice"]');
+  await p.seedRuns(11);
+  await p.click("#runs summary");
+  const labels = await p.evaluate('[...document.querySelector("#run-jump").options].map(option => option.label)');
+  assert.equal(new Set(labels).size, 11);
+  assert.ok(await p.evaluate("document.documentElement.scrollWidth <= innerWidth"));
+  await p.evaluate('document.documentElement.style.fontSize = "200%"');
+  assert.ok(await p.evaluate("document.documentElement.scrollWidth <= innerWidth"));
+  assert.ok(await p.evaluate(`document.querySelector("#go-to-run").getBoundingClientRect().top >=
+    document.querySelector("#run-jump").getBoundingClientRect().bottom`), "Give the run number a full line");
+  await p.evaluate('document.documentElement.style.fontSize = ""');
+  await p.fill("#run-jump", "trial-1");
+  assert.equal(await p.evaluate("document.activeElement.id"), "run-jump");
+  await p.click("#go-to-run");
+  assert.ok(await p.evaluate('document.activeElement === document.querySelector("#runs > li:last-child")'));
+  assert.ok(await p.visible("#runs details[open] .run-steps"));
+  assert.ok((await p.text("#runs")).includes("Take 6."));
+  await p.click("#back-to-runs");
+  assert.equal(await p.evaluate("document.activeElement.id"), "all-runs-heading");
+
+  await p.click("#runs .icon-delete");
+  await p.click("#ask-other");
+  await until(async () => !await p.visible("#run-jump"), "Short history kept the jump controls");
+  assert.ok(!await p.visible("#back-to-runs"));
+  assert.equal(await p.evaluate('document.querySelectorAll("#runs > li").length'), 10);
+});
+
 scenario("an empty part says what it is for and has one strong button", async open => {
   const p = controls(await open());
   const strong = view => p.evaluate(`[...document.querySelectorAll("#view-${view} .primary")].filter(button => button.checkVisibility()).map(button => button.innerText)`);

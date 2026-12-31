@@ -108,5 +108,20 @@ export function controls(page) {
     await click(/Save this run/i);
     await until(async () => !await visible('[role="timer"]'), "Run summary stayed open");
   }
-  return { ...page, visible, wait, text, value, click, fill, chooseFile, upload, download, start, finish, save };
+  // Same minute and elapsed time, so a time alone cannot identify the run.
+  async function seedRuns(count) {
+    await evaluate(`(async () => {
+      const { app, replacePlan } = await import("./src/ui/state.js");
+      const { addRun } = await import("./src/plan.js");
+      let plan = { ...app.plan, runs: [] };
+      const steps = plan.steps.map(({ title, owner, seconds }) => ({ title, owner, planned: seconds, actual: seconds }));
+      const seconds = steps.reduce((sum, step) => sum + step.actual, 0);
+      for (let i = 1; i <= ${count}; i++) {
+        const at = new Date(Date.UTC(2025, 0, 1, 10, 0, i)).toISOString();
+        plan = addRun(plan, { id: "trial-" + i, at, seconds, steps, outcome: "worked", note: "Take " + i + "." });
+      }
+      replacePlan(plan);
+    })()`);
+  }
+  return { ...page, visible, wait, text, value, click, fill, chooseFile, upload, download, start, finish, save, seedRuns };
 }
