@@ -26,6 +26,30 @@ scenario("typing a title keeps the timeline in place and editing the speaker upd
   assert.deepEqual(await p.evaluate('[...document.querySelectorAll("#people option")].map(option => option.value)'), ["ana"]);
 });
 
+scenario("timeline names still fit when the font changes without a resize", async open => {
+  const p = controls(await open());
+  await p.fill('[id^="owner-"]', "Jordan");
+  // Give the first step 100 px, then change only the width of its letters.
+  await p.evaluate(`(async () => {
+    await document.fonts.ready;
+    document.getElementById("timeline").style.width = "600px";
+    await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+  })()`);
+  const label = () => p.evaluate('document.querySelector("#timeline b").textContent');
+  assert.equal(await label(), "Jordan");
+  for (const [family, size, expected] of [["Wide", "220%", "1"], ["Narrow", "85%", "Jordan"]]) {
+    await p.evaluate(`(async () => {
+      const font = new FontFace("${family}", 'url("./assets/figtree.woff2")', { sizeAdjust: "${size}" });
+      document.fonts.add(font);
+      document.querySelector("#timeline b").style.fontFamily = font.family;
+      await font.load();
+      await document.fonts.ready;
+    })()`);
+    assert.equal(await label(), expected);
+    assert.equal(await p.evaluate('document.querySelector("#timeline b").title'), "Jordan");
+  }
+});
+
 scenario("plan, rehearse the backup by keyboard, get ready and change the demo", async open => {
   const p = controls(await open(() => {
     // Advance the practice clock without waiting for a real 30-second step.

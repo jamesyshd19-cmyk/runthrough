@@ -161,11 +161,11 @@ export function timeLimitStep({ steps, limitSeconds }) {
 }
 
 /** A name that does not fit in its block becomes the step number. */
-function fitNames(resized = false) {
+function fitNames(force = false) {
   const changed = [];
   document.querySelectorAll("#timeline b").forEach((name, index) => {
     const title = app.plan.steps[index].owner.trim() || `Step ${index + 1}`;
-    if (!resized && name.title === title) return;
+    if (!force && name.title === title) return;
     name.title = title;
     name.textContent = title;
     changed.push({ name, number: index + 1 });
@@ -242,7 +242,10 @@ export function connectDemo() {
     seconds.focus();
     seconds.select();
   });
-  new ResizeObserver(() => fitNames(true)).observe($("timeline"));
+  const refit = () => fitNames(true);
+  new ResizeObserver(refit).observe($("timeline"));
+  // A new font can change the width of a name without resizing its block.
+  document.fonts.addEventListener("loadingdone", refit);
   for (const id of ["example", "show-example"]) $(id).addEventListener("click", openExample);
   $("own-goal").addEventListener("click", () => openView("demo", "moment"));
 }
