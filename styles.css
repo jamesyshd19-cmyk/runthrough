@@ -428,6 +428,8 @@ summary { width: fit-content; min-height: var(--control); padding-block: calc((v
 [data-part="demo"] .view { gap: 1.5rem; }
 [data-part="demo"] .view h2 { font-size: clamp(1.3rem, 2.1vw, 1.65rem); line-height: 1.25; font-weight: 740; letter-spacing: -.027em; }
 .goal-help { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1rem; margin-top: .375rem; }
+/* The example brings its own help in place of the starting choices. */
+#example-hint:not(:empty) + span, .goal-help:has(#example-hint:not(:empty)) .starters { display: none; }
 .starters { margin-top: 0; align-items: center; gap: .25rem 1rem; }
 .starters button { min-height: var(--control); }
 .starters button.link { color: var(--accent); font-size: .9375rem; text-decoration-thickness: 1px; }

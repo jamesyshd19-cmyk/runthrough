@@ -7,12 +7,8 @@ import { examplePlan } from "../starters.js";
 import { app, onDraw, readyToLeave, say, switchTo } from "./state.js";
 import { openApp, openStart } from "./team.js";
 
-// Keep instructions in the two views where an example can open. A floating notice hides the time limit on phones.
-export function explainExample(message = "Edit this example to fit your demo.") {
-  $("moment-hint").textContent = message;
-  $("practice-example").hidden = false;
-  $("starters").hidden = true;
-}
+// Keep the instructions beside the goal. A floating notice hides the time limit on phones.
+export const EXAMPLE_MESSAGE = "Edit this example to fit your demo.";
 
 /** All windows, or all but the one with this id. */
 const closeWindows = (but = "") => document.querySelectorAll("dialog[open]").forEach((dialog) => { if (dialog.id !== but) dialog.close(); });
@@ -124,7 +120,7 @@ async function openExampleLink() {
   if (!isUntouched(app.plan)) showExample();
   else if (await readyToLeave()) {
     switchTo(example, null, { saveNow: true });
-    explainExample();
+    $("example-hint").textContent = EXAMPLE_MESSAGE;
   }
 }
 
@@ -136,7 +132,7 @@ export function showExample() {
     open: "Open as another plan",
     close: "Back to my plan",
     message: null,
-    onOpen: () => explainExample("Example open. Your plan is in “Your plans”."),
+    onOpen: () => { $("example-hint").textContent = "Example open. Your plan is in “Your plans”."; },
   });
   $("shared-close").focus({ preventScroll: true });
 }

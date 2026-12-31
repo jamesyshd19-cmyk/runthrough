@@ -4,19 +4,17 @@ import { examplePlan } from "../starters.js";
 import { $, connectTime, field, isLive, lineBox, make, makeButton, showTime } from "./dom.js";
 import { app, changed, focusUndo, forgetUndo, onDraw, readyToLeave, replacePlan, replaceWithUndo, say, switchTo } from "./state.js";
 import { paint, people } from "./people.js";
-import { explainExample, showExample } from "./sharing.js";
+import { EXAMPLE_MESSAGE, showExample } from "./sharing.js";
 import { currentView, nameProject, openView } from "./views.js";
 
 // ---------- Drawing ----------
 
-function drawInputs(goalHint) {
+function drawInputs() {
   const { plan } = app;
   $("name").value = plan.name;
   $("moment").value = plan.moment;
-  const hint = $("moment-hint");
-  if (hint.textContent !== goalHint) hint.textContent = goalHint;
+  $("example-hint").textContent = "";
   $("practice-example").hidden = true;
-  $("starters").hidden = false;
   $("limit").value = showTime(plan.limitSeconds, 60);
   $("backup-trigger").value = plan.backup.trigger;
   $("backup-action").value = plan.backup.action;
@@ -196,13 +194,14 @@ async function openExample() {
   }
   if (!await readyToLeave()) return;
   switchTo(examplePlan(), null, { saveNow: true });
-  explainExample();
-  $(currentView() === "practice" ? "runs-heading" : "moment").focus();
+  $("example-hint").textContent = EXAMPLE_MESSAGE;
+  const practice = currentView() === "practice";
+  $("practice-example").hidden = !practice;
+  $(practice ? "runs-heading" : "moment").focus();
 }
 
 export function connectDemo() {
-  const goalHint = $("moment-hint").textContent;
-  onDraw({ full: () => drawInputs(goalHint), results: drawResults });
+  onDraw({ full: drawInputs, results: drawResults });
 
   connectText("name", (plan, value) => { plan.name = value; });
   connectText("moment", (plan, value) => { plan.moment = value; });
