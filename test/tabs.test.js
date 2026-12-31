@@ -221,6 +221,20 @@ test("one edit reads storage before each merge but parses identical text only on
   assert.equal(JSON.parse(tab.copy.get(key)).name, "New");
 });
 
+test("typing after a switch preserves practice without copying the run history on each letter", async (t) => {
+  const all = await openTabs(1);
+  const [tab] = all.tabs;
+  const plan = addRun(startingPlan(), practice("run"));
+  run(tab, ({ switchTo }) => switchTo(plan, "", { saveNow: true }));
+  const clone = t.mock.method(globalThis, "structuredClone");
+  edit(tab, copy => { copy.steps[0].notes = "First"; });
+  edit(tab, copy => { copy.steps[0].notes += " line"; });
+  assert.ok(!clone.mock.calls.some(call => call.arguments[0]?.runs?.length));
+  const saved = settle({ ...all, id: plan.id });
+  assert.equal(saved.steps[0].notes, "First line");
+  assert.deepEqual(saved.runs, plan.runs);
+});
+
 test("a change in another tab still counts on either later read of a save", async () => {
   for (const at of [2, 3]) {
     const { tabs: [tab], id } = await openTabs(1);

@@ -95,7 +95,7 @@ let isLate = false;  // Another tab saved while the user was typing here, so thi
 let metOld = false;  // A tab with an older version of the app saved this plan.
 let answers = 0;     // How often this tab then saved again by itself, since the last edit here.
 // Both of these have `marks`, which say when each field was edited. `app.plan` never has them.
-let seen = withMarks(app.plan); // The plan at the last save. It shows what the user changed since then.
+let seen = withMarks(app.plan); // The fields at the last save. They show what the user changed since then.
 let known = seen;    // Everything that this tab knows. It has more than the screen while the user types or practises.
 let pendingOther = null; // Edits received before we could check that the plan still exists.
 const mayLoseEdits = () => unsaved || pendingOther !== null;
@@ -273,8 +273,10 @@ function withMarks(plan) {
 }
 
 /** Makes `copy` the plan on this screen. Its edit times are right already. */
-function adopt(copy) {
-  seen = structuredClone(copy);
+function adopt(copy, { opening = false } = {}) {
+  // Only the opening snapshot also supplies the runs for later merges. Typing compares editable fields alone.
+  seen = structuredClone(opening ? copy : { ...copy, runs: [] });
+  if (opening) known = seen;
   const { marks, ...plan } = copy;
   app.plan = plan;
 }
@@ -467,8 +469,7 @@ export function switchTo(plan, text, { saveNow = false, savedBefore = false, uns
   unsavedRunEdits = false;
   metOld = false;
   answers = 0;
-  adopt(withMarks(plan));
-  known = seen;
+  adopt(withMarks(plan), { opening: true });
   pendingOther = null;
   hadCopy = savedBefore;
   createdHere = fresh; // Even an empty file or shared link is an existing plan.
