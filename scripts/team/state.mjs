@@ -7,15 +7,29 @@ const stop = () => {
 };
 
 export function readState(text) {
-  let raw;
-  try { raw = JSON.parse(text); } catch { stop(); }
-  if (raw?.runthroughTeam !== 1) stop();
-  const team = readTeam(raw);
+  let raw, team;
+  try {
+    raw = JSON.parse(text);
+    team = readTeam(raw);
+  } catch (error) {
+    if (error instanceof SyntaxError || error instanceof TeamError) stop();
+    throw error;
+  }
   // Attach the data while a record still has its original position. Object spread carries the symbol through edits,
   // even if messages get new numbers. A new task with an old number does not inherit anything.
   let exact;
   function remember(clean, source, list, index, optional) {
-    const keys = Object.keys(source).filter(key => !Object.hasOwn(clean, key) && key !== optional);
+    const keys = [];
+    for (const [key, value] of Object.entries(source)) {
+      // A new representation of a known field is not additive. A list of recipients, for example,
+      // would otherwise become an empty string and turn a private message into a public one.
+      if (key === optional) {
+        if (typeof value !== (key === "decision" ? "boolean" : "string")) stop();
+      } else if (!Object.hasOwn(clean, key)) keys.push(key);
+      else if (Array.isArray(clean[key])) {
+        if (!Array.isArray(value) || (list && value.some(item => typeof item !== "string"))) stop();
+      } else if (typeof value !== typeof clean[key]) stop();
+    }
     if (!keys.length) return;
     // An unknown number can be a long integer. Only pay for a lossless parse when there are extra fields.
     try {

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { inbox, markSeen } from "../src/team.js";
 import { openRepository } from "../scripts/team/git.mjs";
+import { readState, writeState } from "../scripts/team/state.mjs";
 import { serve } from "../scripts/serve.mjs";
 import { ref, refused, repo, task } from "./git-team.js";
 
@@ -166,9 +167,31 @@ test("a historic board without a deadline, decisions or work IDs keeps its tasks
 });
 
 test("an optional field cannot make Git save a file larger than it can read", async () => {
-  const { readState, writeState } = await import("../scripts/team/state.mjs");
   const state = readState('{"runthroughTeam":1,"people":[],"tasks":[],"messages":[],"extra":"é"}');
   const size = Buffer.byteLength(writeState(state));
   assert.equal(Buffer.byteLength(writeState(state, size)), size);
   assert.throws(() => writeState(state, size - 1), /too large/i);
+});
+
+test("a changed type is unsupported, including a private audience that would otherwise become public", async () => {
+  const { a, b, raw, change, head } = await teammates();
+  await a.act("say", { text: "Just for Ben", to: "Ben" });
+  const before = await raw();
+  for (const edit of [
+    state => { state.dueAt = "2030-01-01"; },
+    state => { state.people[0].agent = { name: "AI" }; },
+    state => { state.tasks[0].starters = [{ name: "Ana" }]; },
+    state => { state.tasks[0].workId = 42; },
+    state => { state.messages[0].seen = { Ana: true }; },
+    state => { state.messages[0].decision = "final"; },
+    state => { state.messages[0].to = ["Ben"]; },
+  ]) {
+    const state = structuredClone(before);
+    edit(state);
+    assert.throws(() => readState(JSON.stringify(state)), /update Runthrough/i, String(edit));
+  }
+  const latest = await change(state => { state.messages[0].to = ["Ben"]; });
+  await refused(b.act("say", { text: "No write" }), /update Runthrough/i);
+  assert.equal(await head(), latest);
+  assert.deepEqual((await raw()).messages[0].to, ["Ben"]);
 });
