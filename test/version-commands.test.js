@@ -193,6 +193,13 @@ test("keeping a personal override cannot start a different Claude Code version a
   }
 });
 
+test("a bare join without project settings keeps the AI unpinned on npm 10", async () => {
+  project("untagged");
+  const result = await run("tom", ["join", "ana/untagged"], ["Tom", "2", "y", "y", "n"], { npm_config_user_agent: "npm/10.9.9" });
+  assert.equal(result.code, 0, result.text);
+  assert.equal(result.calls.find(([program]) => program === "codex").at(-1), address);
+});
+
 test("an explicitly unpinned team does not create a conflicting personal release on npm 10", async () => {
   const config = { mcpServers: { runthrough: { command: "npx", args: [allow, "-y", address] } } };
   project("free", { ".mcp.json": JSON.stringify(config) });

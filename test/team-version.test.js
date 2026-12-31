@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { inbox, markSeen } from "../src/team.js";
+import { RUNTHROUGH, startWords } from "../src/invite.js";
 import { openRepository } from "../scripts/team/git.mjs";
 import { readState, writeState } from "../scripts/team/state.mjs";
 import { serve } from "../scripts/serve.mjs";
@@ -29,6 +30,42 @@ async function teammates() {
   }
   return { a, b, raw, change, head, bare };
 }
+
+function changeRelease(person) {
+  const [command, ...args] = startWords(RUNTHROUGH + "#v99.0.0");
+  person.write(".mcp.json", JSON.stringify({ mcpServers: { runthrough: { command, args } } }));
+}
+
+test("a release change during wait_for_team stops the read mark and tells the AI how to recover", async t => {
+  const { a, b, raw } = await teammates();
+  await a.plan({ tasks: [task("Ana", "a"), task("Ben", "b", ["T1"])] });
+  await a.startTask("T1");
+  process.env.RUNTHROUGH_REPOSITORY = b.folder;
+  t.after(() => { delete process.env.RUNTHROUGH_REPOSITORY; });
+  const { callTeamTool, WAIT } = await import("../scripts/mcp/team-tools.mjs?waiting");
+  Object.assign(WAIT, { every: 50, limit: 10_000 });
+  const waiting = callTeamTool("wait_for_team");
+  changeRelease(b);
+  await a.act("say", { text: "Please check the plan" });
+  const reply = await waiting;
+  assert.equal(reply.isError, true, reply.content[0].text);
+  assert.match(reply.content[0].text, /different versions.*setup/is);
+  assert.deepEqual((await raw()).messages.at(-1).seen, ["Ana"]);
+});
+
+test("a release change before a retried push leaves the other writer's commit untouched", async () => {
+  const { a, b, head } = await teammates();
+  await b.read();
+  await a.act("say", { text: "Keep this message" });
+  const winner = await head();
+  let attempts = 0;
+  await refused(b.update(team => {
+    if (++attempts === 2) changeRelease(b);
+    return { ...team, goal: "Do not save" };
+  }, "Change the goal"), /different versions.*setup/is);
+  assert.equal(attempts, 2);
+  assert.equal(await head(), winner);
+});
 
 test("a status read marks the decision once without exposing or erasing optional fields", async t => {
   const { a, b, change, raw, bare } = await teammates();

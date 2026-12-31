@@ -18,7 +18,7 @@ Two separate choices were lost.
 | `scripts/serve.mjs`, `scripts/app.mjs` | Give the board the selected address. Recheck the project settings before changes. Remember the launcher address and refuse to reuse a server for a different project, release or address. |
 | `index.html`, `styles.css`, `src/ui/{dom,connect,team}.js`, `site/join/{index.html,join.js,join.css}` | Offer a release field on the website. Keep the release after the hash, as in `#ana/plant-pal?version=v0.5.0-alpha.2`. Label a link without a tag **Unpinned**. Clear the commands if a link is invalid. |
 | `scripts/team/{git,state}.mjs` | Retain optional fields on the team and each surviving person, task and message. Restore them only for Git. Keep them out of the page, tool replies and approval codes. Retry with the latest state if another writer wins. Stop before replacing an unsupported format or tree. |
-| `test/{team-version,version-commands,setup-version,real-npm,join,app}.test.js`, `e2e/{join,team}.browser.js` | Test ordinary saves, concurrent edits, launcher reuse, command safety and both kinds of invitation. |
+| `test/{team-version,version-commands,setup-version,real-npm,join,app}.test.js`, `test/join-command.js`, `e2e/{join,team}.browser.js` | Test ordinary saves, concurrent edits, launcher reuse, command safety and both kinds of invitation. |
 | `README.md`, `CHANGELOG.md`, `.github/download.md`, `docs/{build-together,connect-your-ai,other-ais,how-it-works,tested}.md` | Explain the choice, the checks and how to recover. |
 
 ## Reproduce locally
@@ -31,7 +31,9 @@ node --test test/team-version.test.js
 node --test --test-concurrency=2 e2e/join.browser.js e2e/team.browser.js
 ```
 
-The npm test puts the tag and default branch on the same commit. With no project pin, only the tagged request should produce a tagged invitation. The Git tests check task ownership and inspect the saved file in the bare remote after a read mark, a lost race, a retry and repeated starts and stops. A rejected save must leave the remote commit unchanged.
+The npm test puts the tag and default branch on the same commit. With no project pin, only the tagged request should produce a tagged invitation. It then moves the branch past the tag without changing the package version. The personal AI entry must start the code from the join. It uses the resolved commit on npm 11 and stays unpinned on npm 10.
+
+The Git tests check task ownership and inspect the saved file in the bare remote after a read mark, a lost race, a retry and repeated starts and stops. They also change the project release during `wait_for_team` and during a retry. A rejected save must leave the remote commit unchanged.
 
 ### See the old read mark remove fields
 
@@ -59,7 +61,7 @@ console.log(await bare("diff", before, ref, "--", "team.json"));
 NODE
 ```
 
-Look for Ben in `seen` and the loss of `dueAt`, `decision` and `workId`. A plain read alone leaves the ref unchanged. For the current client's behaviour, see the read-mark test in `test/team-version.test.js`.
+Look for Ben in `seen` and the loss of `dueAt`, `decision` and `workId`. The fixture can print `tests 0` because the example prints a diff without registering a test. A plain read alone leaves the ref unchanged. For the current client's behaviour, see the read-mark test in `test/team-version.test.js`.
 
 ## Check results
 
@@ -67,10 +69,11 @@ Automated tests ran on one macOS arm64 host with Node.js 26.13.1 and npm 11.20.0
 
 | Check | Passed | Failed | Skipped |
 | --- | ---: | ---: | ---: |
-| `npm test` | 798 | 0 | 1 |
+| `npm test` | 801 | 0 | 1 |
 | `npm run test:browser` | 314 | 0 | 0 |
 | `npm run build:site` (build command) | 1 | 0 | 0 |
-| Command and real npm tests on Node.js 22.23.5 with npm 10.9.9 | 22 | 0 | 0 |
+| State, command and real npm tests on Node.js 22.23.5 with npm 10.9.9 | 35 | 0 | 0 |
+| The same tests on Node.js 24.1.0 with npm 11.3.0 | 35 | 0 | 0 |
 | Separate historical comparison with local clones | 40 | 0 | 0 |
 
 The skipped test exercises a failed Linux menu entry and a second install. The site, app, join page and desktop extension built. The extension passed a ZIP integrity check. The historical comparison read a plan written by v0.4.0-alpha.1. The current client kept optional fields at four levels and a long integer through six saves. The released v0.5.0-alpha.2 dropped those fields on a message save. The historical checks include these expected losses.

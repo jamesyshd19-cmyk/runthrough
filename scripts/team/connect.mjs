@@ -81,8 +81,8 @@ export const isKnown = (address, own = packageAddress()) => address === RUNTHROU
 const npmOf = (agent = process.env.npm_config_user_agent) => Number(/^npm\/(\d+)\./.exec(agent ?? "")?.[1]);
 /** True if we know that the npm of this person cannot start this version. */
 export const needsNewerNpm = (address, agent) => isCommit(address) && npmOf(agent) < 11;
-/** What the own entry of a person starts: exactly the commit that they tried, because it also starts without internet. Without an npm that can do this, the release. */
-export const ownAddress = (agent, running = packageAddress()) => (isCommit(running) && npmOf(agent) >= 11 ? running : RELEASE);
+/** A bare join can keep the commit it tried on npm 11+. Otherwise stay unpinned. The release may be older. */
+export const ownAddress = (agent, running = packageAddress()) => (isCommit(running) && npmOf(agent) >= 11 ? running : RUNTHROUGH);
 /** True if both name a release, and the first one is newer. A number alone, such as v0.5.0, comes after its "alpha" and "beta". */
 export function isNewer(...addresses) {
   const [first, second] = addresses.map((address) => /#v(.+)$/.exec(address)?.[1].replace(/^[\d.]+$/, "$&-zz"));

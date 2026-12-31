@@ -48,6 +48,8 @@ Use your team's tag for `setup`, `join`, `open` and `app`. The current checkout 
 
 The examples below are unpinned. If you connect by hand, put the same `#` and tag after `runthrough` in the package name. Check which entry your AI uses, especially if you joined before the team added shared settings. An older personal entry in Claude Code can take priority. Restart the AI after a change.
 
+If you join without a tag and the project has no shared settings, npm 11 and newer can keep the commit you ran in your personal AI entry. On npm 10 that entry stays unpinned. The default branch can change between starts.
+
 For your own use you can specify a full 40-character commit ID that you reviewed. This needs npm 11 or newer. Runthrough keeps commit IDs out of shared invitations. Use a release tag for team setup.
 
 ### [Claude Code](https://code.claude.com/docs/en/mcp)

@@ -91,7 +91,7 @@ export function openLook(ask = isPublic, now = Date.now) {
  */
 function serveTeam(folder, project, address) {
   let session;
-  const prepare = () => { (session ??= openSession(folder)).view().catch(() => {}); }; // The page asks again, and then it hears the reason.
+  const prepare = () => { (session ??= openSession(folder, address)).view().catch(() => {}); }; // The page asks again, and then it hears the reason.
   const look = openLook(process.env.NODE_TEST_CONTEXT ? async () => null : isPublic); // A test asks nobody on the internet.
   const { serverId, run, check } = pageActions();
   const withLook = (view) => ({ ok: true, ...view, serverId, isPublic: look(view.repository) });
@@ -105,7 +105,7 @@ function serveTeam(folder, project, address) {
     const asked = request.headers["x-runthrough-project"] ?? (request.method === "POST" ? "" : project);
     if (asked !== project) return send(409, { ok: false, problem: "This window is from another project. Close it, and open Runthrough again." });
     try {
-      session ??= openSession(folder);
+      session ??= openSession(folder, address);
       // Apart from the board, so that a slow look at the files of a person never holds it up.
       if (request.method === "GET" && isWork) return send(200, { ok: true, ...await session.work(query.get("task")) });
       if (request.method === "GET") {
@@ -118,7 +118,7 @@ function serveTeam(folder, project, address) {
       if (request.headers["x-runthrough"] !== "1" || !/^application\/json\b/.test(request.headers["content-type"] ?? "")) return send(403, { ok: false, problem: "Only the Runthrough page can do this." });
       const { do: action, ...values } = await readBody(request) ?? {};
       if (!allowedActions.includes(action)) throw new TeamError("The page cannot do this. Ask your AI.");
-      if (teamAddress(folder, address) !== address) throw new TeamError("The project now names a release. Copy your drafts and reopen the board with the team's command.");
+      session.checkVersion();
       const id = request.headers["x-runthrough-action"], server = request.headers["x-runthrough-server"];
       const retry = request.headers["x-runthrough-retry"] === "1";
       // The page chooses exact names. Keep the original request for receipt checks, even after the team changes.

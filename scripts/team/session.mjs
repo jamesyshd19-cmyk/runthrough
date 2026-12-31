@@ -6,7 +6,7 @@ import { setTimeout as pause } from "node:timers/promises";
 import {
   TeamError, addTask, checkBranch, checkName, checkTaskChoice, findPerson, findTask, finish, hand, isAllMerged, isFileOf, join, leave, list, nextTask, isPackageFile, numbersOf, packagesOfOthers, release, removeTask, reopen, say, setDue, setPlan, start, startersOf, strayFiles, under, waitsFor,
 } from "../../src/team.js";
-import { folderWord, linesTo } from "./connect.mjs";
+import { folderWord, linesTo, teamAddress } from "./connect.mjs";
 import { findRemote, openBranches, openProject, openRepository, repositoryOf } from "./git.mjs";
 
 const ME = "runthrough.me";
@@ -17,9 +17,12 @@ function clock(at) {
   return `${new Date(at + ahead * 60_000).toISOString().slice(0, 16).replace("T", " ")} (UTC${ahead < 0 ? "-" : "+"}${two(Math.floor(far / 60))}:${two(far % 60)})`;
 }
 
-export function openSession(folder = process.cwd()) {
+export function openSession(folder = process.cwd(), address = teamAddress(folder)) {
+  function checkVersion() {
+    if (teamAddress(folder, address) !== address) throw new TeamError("The project now names a release. Copy your drafts and reopen the board with the team's command. Restart your AI.");
+  }
   const git = openRepository(folder);
-  const project = openProject(git);
+  const project = openProject(git, checkVersion);
   const branches = openBranches(git);
 
   // The name stays in this copy of the repository, in its own Git settings.
@@ -393,7 +396,7 @@ export function openSession(folder = process.cwd()) {
   }
 
   return {
-    me, view, work, onlyHere: branches.onlyHere, startTask, finishTask, savePlan, waitUntil,
+    me, view, work, onlyHere: branches.onlyHere, startTask, finishTask, savePlan, waitUntil, checkVersion,
     async previewPlan(plan) {
       await me();
       const { team: read, look } = await both(), team = theTeam(read);

@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Team invitations and copied commands keep the selected release. Unpinned commands are marked. The launcher checks the version before it reuses a server.
+- With npm 10 and no project settings, an unpinned join now leaves the personal AI entry unpinned. It could previously start an older release.
 - Runthrough warns when project settings disagree. It keeps compatible extra fields in Git and stops a save when it cannot keep the shared format. [Update the whole team](docs/build-together.md#get-a-new-version) because earlier clients can still remove newer data.
 
 ## 0.5.0-alpha.2

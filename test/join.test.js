@@ -68,7 +68,7 @@ describe("runthrough join", { concurrency: 1 }, () => {
     assert.deepEqual(people("plant-pal"), ["Ben, Claude Code"]);
     const copy = join(root, "ben", "plant-pal");
     assert.equal(readFileSync(join(copy, "README.md"), "utf8").trim(), "Plants");
-    assert.deepEqual(ben.calls, [["npx", root, allow, "-y", RELEASE, "help"], ["claude", copy, "mcp", "add", "--scope", "local", "runthrough", "--", ...start], ["claude", copy, "Show the Runthrough team status."]]);
+    assert.deepEqual(ben.calls, [["npx", root, allow, "-y", address, "help"], ["claude", copy, "mcp", "add", "--scope", "local", "runthrough", "--", ...start], ["claude", copy, "Show the Runthrough team status."]]);
   });
 
   test("the same command again uses the same copy and remembers the name", async () => {
@@ -114,7 +114,7 @@ describe("runthrough join", { concurrency: 1 }, () => {
     const chloe = await run("chloe", ["join", "ana/other"], ["Chloe", "copilot", "1.5", other, "", "GitHub Copilot", "y"], noAis);
     assert.equal(chloe.code, 0, chloe.text);
     const copy = join(root, "chloe", "other");
-    assert.ok(chloe.text.includes(`You connect GitHub Copilot yourself. Add a local MCP server with the name "runthrough" and this command:\n  npx --allow-git=root -y ${RELEASE}\n`), chloe.text);
+    assert.ok(chloe.text.includes(`You connect GitHub Copilot yourself. Add a local MCP server with the name "runthrough" and this command:\n  npx --allow-git=root -y ${address}\n`), chloe.text);
     assert.ok(chloe.text.includes(OTHER_AIS), chloe.text);
     assert.ok(chloe.text.endsWith(`open this folder in GitHub Copilot:\n  ${copy}\nThen say to it:\n  Show the Runthrough team status.\n`), chloe.text);
     assert.deepEqual(people("other"), ["Chloe, GitHub Copilot"]);
@@ -785,9 +785,9 @@ test("an own entry starts the version that npx took from GitHub, if the npm of t
   assert.equal(running, `${address}#${commit}`);
   assert.equal(packageAddress(), address);
   for (const npm of ["npm/11.0.0", "npm/12.2.3"]) assert.deepEqual([ownAddress(agent(npm), running), needsNewerNpm(running, agent(npm))], [running, false], npm);
-  assert.deepEqual([ownAddress(agent("npm/10.9.9"), running), needsNewerNpm(running, agent("npm/10.9.9"))], [RELEASE, true]);
-  for (const other of ["pnpm/11.1.0", "yarn/1.22.0"]) assert.deepEqual([ownAddress(agent(other), running), needsNewerNpm(running, agent(other))], [RELEASE, false], other); // Nobody knows, and a release works with each one.
-  assert.equal(ownAddress(agent("npm/11.0.0"), address), RELEASE); // From a zip: the release of this number.
+  assert.deepEqual([ownAddress(agent("npm/10.9.9"), running), needsNewerNpm(running, agent("npm/10.9.9"))], [address, true]);
+  for (const other of ["pnpm/11.1.0", "yarn/1.22.0"]) assert.deepEqual([ownAddress(agent(other), running), needsNewerNpm(running, agent(other))], [address, false], other);
+  assert.equal(ownAddress(agent("npm/11.0.0"), address), address); // A ZIP has no request or commit.
   assert.match(connectWords("codex", running).join(" "), /npx --prefer-offline --allow-git=root -y /);
   assert.doesNotMatch(connectWords("codex", RELEASE).join(" "), /prefer-offline/); // Without the word, a new start sees if the release is still the same.
   const order = ["v0.4.0", "v0.5.0-alpha.2", "v0.5.0-alpha.10", "v0.5.0-beta.1", "v0.5.0", "v0.10.0-alpha.1"].map((version) => `${address}#${version}`);

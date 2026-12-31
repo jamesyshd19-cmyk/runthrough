@@ -19,14 +19,15 @@ if (process.env.CI || process.env.RUNTHROUGH_NPX_DIR) assert.ok(hasNpx, "These c
 describe("with the real npm", { concurrency: 1, skip: !hasNpx && "There is no npx beside Node.js on this computer" }, () => {
   // GitHub is a folder. npm first asks for an archive of a commit on the internet, and this server says no to all of it.
   const internet = createServer().on("connect", (request, socket) => socket.on("error", () => {}).end("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n"));
-  let real, npm, commit;
+  const own = "made/runthrough", hub = "hub/jamesyshd19-cmyk/runthrough.git";
+  let real, npm;
 
-  const run = ([command, ...args], { folder = ".", input = "" } = {}) => new Promise((resolve) => {
+  const run = ([command, ...args], { folder = ".", input = "", cache = real.npm_config_cache } = {}) => new Promise((resolve) => {
     // On Windows, cmd and the outer npx have to outlive the 120 s check in setup and join, even with a cold cache.
     const nested = args.includes("setup") || args.includes("join");
     const timeout = isWindows && command === "npx" && nested ? 180_000 : 90_000;
     const start = Date.now();
-    const child = spawn(...isWindows && command === "npx" ? ["cmd", ["/c", command, ...args]] : [command, args], { cwd: join(root, folder), env: real, timeout });
+    const child = spawn(...isWindows && command === "npx" ? ["cmd", ["/c", command, ...args]] : [command, args], { cwd: join(root, folder), env: { ...real, npm_config_cache: cache }, timeout });
     let text = "", lastOutput = 0, exit;
     for (const pipe of [child.stdout, child.stderr]) pipe.on("data", (part) => { text += part; lastOutput = Date.now() - start; });
     child.on("error", (error) => resolve({ code: -1, text: error.message }));
@@ -37,12 +38,13 @@ describe("with the real npm", { concurrency: 1, skip: !hasNpx && "There is no np
     });
     child.stdin.end(input);
   });
-  /** Starts the tools as an AI does. */
-  const startAsAi = async (words, folder) => {
+  /** Starts the tools as an AI does, and gives what they wrote. */
+  const startAsAi = async (words, folder, cache) => {
     const hello = { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "1" } } };
-    const { code, text } = await run(words, { folder, input: `${JSON.stringify(hello)}\n` });
+    const { code, text } = await run(words, { folder, cache, input: `${JSON.stringify(hello)}\n` });
     assert.equal(code, 0, `${words.join(" ")}\n${text}`);
     assert.match(text, /"serverInfo":\{"name":"runthrough"/);
+    return text;
   };
 
   before(async () => {
@@ -54,12 +56,10 @@ describe("with the real npm", { concurrency: 1, skip: !hasNpx && "There is no np
     npm = Number(/^(\d+)\./m.exec(version.text)?.[1]);
     assert.ok(npm, version.text);
     // Runthrough as it is now is the release with its number, and also the newest commit.
-    const own = "made/runthrough", hub = "hub/jamesyshd19-cmyk/runthrough.git";
     for (const file of ["package.json", ...JSON.parse(readFileSync(join(source, "package.json"), "utf8")).files]) cpSync(join(source, file), join(root, own, file), { recursive: true });
     git(".", "init", "-q", own);
     git(own, "add", "-A");
     git(own, "commit", "-qm", "Runthrough");
-    commit = git(own, "rev-parse", "HEAD");
     git(own, "push", "-q", "--force", join(root, hub), "HEAD:refs/heads/main", `HEAD:refs/tags/${RELEASE.split("#")[1]}`);
     git(hub, "symbolic-ref", "HEAD", "refs/heads/main");
     project("plants");
@@ -113,16 +113,27 @@ describe("with the real npm", { concurrency: 1, skip: !hasNpx && "There is no np
     await startAsAi([command, ...args], "repaired");
   });
 
-  test("the own entry of a person starts the tools", async () => {
+  test("the own entry of a person starts the newest code after the default branch moves past the release", async () => {
+    // The next commit has the same version number, and it says that it runs. The tag of the release stays on the commit before.
+    const marker = "This is the commit after the release.", main = join(root, own, "scripts/cli.mjs");
+    writeFileSync(main, readFileSync(main, "utf8").replace("\n", `\nconsole.error(${JSON.stringify(marker)});\n`));
+    git(own, "commit", "-qam", "After the release");
+    git(own, "push", "-q", join(root, hub), "HEAD:refs/heads/main");
+    const newest = git(hub, "rev-parse", "refs/heads/main");
+    assert.notEqual(newest, git(hub, "rev-parse", `refs/tags/${RELEASE.split("#")[1]}`));
+    // Nothing from the tests before, where both were the same commit.
+    const cache = join(root, "npm-newest");
     program("claude", { folder: join(root, "tools") });
     mkdirSync(join(root, "ben"));
     writeFileSync(calls, "");
-    const { code, text } = await run(["npx", allow, "-y", address, "join", "ana/plants"], { folder: "ben", input: "Ben\n1\ny\ny\nn\n" });
+    const { code, text } = await run(["npx", allow, "-y", address, "join", "ana/plants"], { folder: "ben", cache, input: "Ben\n1\ny\ny\nn\n" });
     assert.equal(code, 0, text);
+    assert.ok(text.includes(marker), text);
     assert.match(text, /✓ Claude Code is connected\n/);
     const [, , ...words] = JSON.parse(readFileSync(calls, "utf8").split("\n")[0]), entry = words.slice(words.indexOf("npx"));
-    assert.deepEqual(entry, npm >= 11 ? ["npx", "--prefer-offline", allow, "-y", `${address}#${commit}`] : ["npx", allow, "-y", RELEASE]);
-    await startAsAi(entry);
+    const startsNewest = (await startAsAi(entry, ".", cache)).includes(marker);
+    // npm 10 cannot start a full commit, so there the entry follows the default branch, as the invitation does.
+    assert.deepEqual({ entry, startsNewest }, { entry: npm >= 11 ? ["npx", "--prefer-offline", allow, "-y", `${address}#${newest}`] : ["npx", allow, "-y", address], startsNewest: true });
   });
 
   test("join checks the old team command as a separate AI would run it", { skip: isWindows && "Windows uses a personal entry" }, async () => {

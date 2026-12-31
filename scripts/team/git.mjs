@@ -153,7 +153,7 @@ const NOT_SENT = /could not resolve (host|proxy)|failed to connect|connection re
 const MAYBE_SAVED = "The connection to GitHub stopped while Runthrough saved this change. It can be saved already, so do not do it again yet. When GitHub answers again, look at the board of the team first (an AI calls team_status). Do it again only if the change is not there.";
 
 /** The team's shared project: `read` gets the newest one, and `update` changes it safely. */
-export function openProject(git) {
+export function openProject(git, beforePush) {
   let last = { at: 0 }; // The project that this program got from GitHub or saved there last.
   const keepLast = (commit, team) => {
     if (commit && commit !== last.commit) git(["update-ref", HERE, commit]).catch(() => {}); // For the next program in this folder. Without it, that one only needs more time.
@@ -241,6 +241,8 @@ export function openProject(git) {
         last = { at: 0 };
         continue;
       }
+      // A pull can change local settings while a rule runs or Git retries. A refusal here is a definite non-write.
+      beforePush?.();
       try {
         // --no-verify: a check that the team runs before it pushes code has nothing to do with this file.
         await git(["-c", "push.followTags=false", "push", "--quiet", "--no-verify", "--recurse-submodules=no", `--force-with-lease=${REF}:${commit}`, await findRemote(git), `${mine}:${REF}`], { signal });

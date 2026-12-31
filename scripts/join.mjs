@@ -318,7 +318,7 @@ export async function joinCommand(repositoryText, { folder = process.cwd(), inpu
     const commitOnly = files.addresses.some(isCommit) || isCommit(version);
     if (commitOnly) talk.say("A commit ID is for personal use. Ask the team to choose a release with setup before sending invitations.");
     if (version !== requested) talk.say(`The project settings specify ${version}. Check this release with your team before using the next commands.`);
-    const session = openSession(copy.path);
+    const session = openSession(copy.path, version);
     // Joining writes to GitHub, so it also shows now that the person can push.
     let team;
     ({ name, team } = await joinTeam(talk, session, name, chosen.name));
