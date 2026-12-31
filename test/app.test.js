@@ -13,6 +13,8 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { ALERT, desktopEntry, findServer, icns, ico, infoPlist, lastingNode, lastingPath, launchScript, placesFor, putBack, serveWindows, shellWord, shortcut, takeAway, windowCommand } from "../scripts/app.mjs";
 import { listen, projectKey, serve } from "../scripts/serve.mjs";
+import { RELEASE } from "../scripts/team/connect.mjs";
+import { RUNTHROUGH } from "../src/invite.js";
 
 const cli = fileURLToPath(new URL("../scripts/cli.mjs", import.meta.url));
 const WINDOWS = process.platform === "win32";
@@ -334,6 +336,47 @@ describe("the real launcher of this system", { concurrency: 1 }, () => {
     assert.ok(existsSync(before));
     await putBack(before, join(top, "app"), Error("No space."));
     assert.ok(existsSync(join(top, "app")) && !existsSync(before));
+  });
+
+  test("a pinned launcher keeps its tag and refuses an older or unpinned server for this same project", async t => {
+    const file = join(other, ".mcp.json"), saved = join(places.data, "launcher.json");
+    const config = tag => JSON.stringify({ mcpServers: { runthrough: { command: "npx", args: ["--allow-git=root", "-y", tag] } } });
+    writeFileSync(file, config(RELEASE));
+    t.after(async () => {
+      rmSync(file, { force: true });
+      if (existsSync(places.data)) await run(cli, ["--remove"]);
+    });
+    const result = await run(cli, ["other"], top);
+    assert.equal(result.status, 0, result.stderr);
+    assert.ok(result.stdout.includes("npx --allow-git=root -y " + RELEASE + " app"), result.stdout);
+    const launcher = readFileSync(saved, "utf8");
+    assert.equal(JSON.parse(launcher).address, RELEASE);
+    rmSync(file);
+    const replace = await run(cli, ["other"], top);
+    assert.equal(replace.status, 1);
+    assert.match(replace.stderr, /pinned.*release/i);
+    assert.equal(readFileSync(saved, "utf8"), launcher);
+    for (const metadata of [{}, { address: RUNTHROUGH, release: RELEASE }, { address: RELEASE, release: RUNTHROUGH + "#v0.1.0" }]) {
+      const server = createServer((request, response) => response.end(JSON.stringify({ project: projectKey(other), ...metadata })));
+      try {
+        assert.ok(await listen(server, first));
+        const launch = await run(installed(), ["--start"], top);
+        assert.equal(launch.status, 1, launch.stdout);
+        assert.match(launch.stderr, /close.*version|version.*close/is);
+        assert.equal(launch.stdout, "");
+      } finally { server.closeAllConnections(); await new Promise(done => server.close(done)); }
+    }
+    writeFileSync(file, config(RUNTHROUGH + "#v99.0.0"));
+    const conflict = await run(installed(), ["--start"], top);
+    assert.equal(conflict.status, 1);
+    assert.match(conflict.stderr, /different versions.*setup/is);
+    rmSync(file);
+    const click = await run(installed(), ["--start"], top);
+    assert.equal(click.status, 0, click.stderr);
+    const url = click.stdout.trim();
+    assert.deepEqual(await (await fetch(url + "api/app")).json(), { project: projectKey(other), address: RELEASE, release: RELEASE });
+    assert.ok((await (await fetch(url)).text()).includes(`<meta name="runthrough-address" content="${RELEASE}">`));
+    assert.equal((await run(installed(), ["--start"], top)).stdout.trim(), url);
   });
 
   test("it is made, starts one server for the project, and goes away with it", async () => {

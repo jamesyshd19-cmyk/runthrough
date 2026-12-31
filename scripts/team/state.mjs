@@ -2,8 +2,8 @@
 import { TeamError, readTeam } from "../../src/team.js";
 
 const extra = Symbol("optional team fields");
-export function unsupportedState() {
-  throw new TeamError("The team's shared project cannot be read safely. Pause team changes, copy your drafts and update Runthrough together. Restart your AI and the app. If this continues, ask the owner to check the plan history.", "UNSUPPORTED_TEAM");
+export function unsupportedState(reason = "The team's shared project cannot be read safely.") {
+  throw new TeamError(`${reason} Pause team changes, copy your drafts and update Runthrough together. Restart your AI and the app. If this continues, ask the owner to check the plan history.`, "UNSUPPORTED_TEAM");
 }
 
 export function readState(text) {
@@ -12,7 +12,8 @@ export function readState(text) {
     raw = JSON.parse(text);
     team = readTeam(raw);
   } catch (error) {
-    if (error instanceof SyntaxError || error instanceof TeamError) unsupportedState();
+    if (error instanceof TeamError) unsupportedState(error.message);
+    if (error instanceof SyntaxError) unsupportedState();
     throw error;
   }
   // Attach the data while a record still has its original position. Object spread carries the symbol through edits,

@@ -5,6 +5,7 @@ import { PlanError } from "../../src/plan.js";
 import { NAME_TAKEN, TEAM_LIMITS, TeamError, decisions, fileName, findTask, helpTasks, inbox, inProgress, isAllMerged, isFileOf, isLate, isPackageFile, list, markSeen, minutesOf, nextTask, nobodyStarted, openToMerge, quietFor, shortestTime, spareTasks, waitsFor, weakPoints, worthWaiting } from "../../src/team.js";
 import { duration, pushWords } from "../../src/ui/team-words.js";
 import { openSession } from "../team/session.mjs";
+import { teamAddress } from "../team/connect.mjs";
 import { callSignal, isCancelled } from "./server.mjs";
 import { validate } from "./tools.mjs";
 
@@ -434,7 +435,9 @@ export async function callTeamTool(name, args = {}) {
     if (name !== "wait_for_team") waits = 0;
     if (name === "finish_task") args = { note: "", checked: "", ...args }; // Without them, the tool itself says what to write, for both at once.
     validate(teamTools.find((tool) => tool.name === name).inputSchema, args);
-    session ??= openSession(process.env.RUNTHROUGH_REPOSITORY || process.cwd());
+    const folder = process.env.RUNTHROUGH_REPOSITORY || process.cwd();
+    teamAddress(folder); // A pull can change the team's release while the AI is running, even before a read mark.
+    session ??= openSession(folder);
     if (name !== "wait_for_team") {
       await marking;
       // A cancel in this time still counts, as for a request that waits behind another one. The end of the input is no cancel: the last requests still run.

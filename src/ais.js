@@ -55,4 +55,4 @@ export const AIS = {
 };
 
 /** What a person types in a terminal to connect an AI by hand. For all their projects, because the page does not know the folder. */
-export const connectLine = (id) => [AIS[id].program, ...AIS[id].add(startWords(), "user")].join(" ");
+export const connectLine = (id, address) => [AIS[id].program, ...AIS[id].add(startWords(address), "user")].join(" ");

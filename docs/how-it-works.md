@@ -49,6 +49,13 @@ There is no login, and Runthrough has no online server that stores anything. Dem
 - **The page** may read the team only from the address of this computer. It refuses requests with another host name and changes without its own header. A window that was opened for another project gets no answer, and a change must always name its project. The public website never asks for a team and shows an example.
 - **Public or private.** The server asks GitHub for the repository without a login, at most once a minute. An answer means public. When GitHub asks for a login, the page says that GitHub did not show the repository, and it does not promise that the repository is private: it can be missing too, and it can change. In all other cases the page says nothing new. The board never waits for it.
 
+### The team release
+
+- **What ran.** The package version identifies the running build and supplies the default tag for a new `setup`. For an npx install, the cache package's `dependencies.runthrough` records the request. The lock under `node_modules` records a Git commit. A tag and a bare request can resolve to the same commit. Check the package source, requested tag against the package version, or requested commit against the lock. Stop if a recognized npx installation has inconsistent metadata. A direct `node` start has no npm request.
+- **What the team chose.** Check the recognized Runthrough entries in `.mcp.json` and `.codex/config.toml` at the Git root. Keep an explicit tag. A bare start can use an agreed project tag for subsequent commands if the running package has that version. This does not change the code that already started. If the settings conflict, stop and ask the team to use `setup`. Changes to existing pins require a yes. A personal AI entry can still take priority. Never copy a project commit ID into an invitation.
+- **What a friend gets.** `src/invite.js` accepts an exact numeric release tag with an optional numbered `alpha`, `beta` or `rc` suffix. The link puts the owner, repository and optional `?version=` after `#`. The page checks both values before showing a command. An invalid tag gives no command. A link without a tag is unpinned. The website keeps the choice in its setup field. The local board gets it from its server.
+- **When settings change.** The AI checks the project settings before team calls, including ones that can mark messages as read. The local board checks again before a change. No setting can stop older clients or other writers from pushing to Git.
+
 ### Drafts on the Plan page
 
 The local app keeps a draft in this browser tab for the project and the name on the board. Copying the draft does not send it to the team. Review the text before you paste it into your AI. A new team plan does not erase the draft. While a task is in progress, you can still read and edit your draft. Once everyone has finished or put back their active tasks, you can copy it again.
@@ -78,7 +85,7 @@ The tab remembers up to two unconfirmed message numbers, including after a reloa
 `runthrough app` makes a launcher on the computer itself, for one project. It has its own copy of the files, because npm can empty its cache.
 
 - **Only its own things.** The launcher has a mark. If something without the mark is in its place, the command stops and changes nothing. It also has a list of its own files. If another file is in its folder, the command stops too.
-- **One server for one project.** A second start finds the first server and opens another window.
+- **One server for one project.** The launcher remembers the selected address in `launcher.json`. A second start reuses a server only if `/api/app` reports the same project, package release and address. For an older or different server, close the old page first. A bare reinstall cannot remove the pin of the same project.
 - **It ends by itself,** 2 minutes after the last window closes.
 - **Its own window** needs Chrome, Edge or Chromium. Without them, the normal browser opens a tab.
 

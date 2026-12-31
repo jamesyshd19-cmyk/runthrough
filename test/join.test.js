@@ -448,7 +448,7 @@ describe("runthrough setup", () => {
     const { text, code, calls: started } = await run("made/setup", ["setup"], ["y"]);
     assert.equal(code, 0, text);
     assert.match(text, /cd ".+" && git switch --no-overwrite-ignore main && git add -- \.mcp\.json \.codex\/config\.toml && git commit/);
-    assert.ok(text.trimEnd().endsWith(joinPage("ana/setup")), text);
+    assert.ok(text.trimEnd().endsWith("https://runthrough-app.vercel.app/join/#ana/setup?version=" + RELEASE.split("#")[1]), text);
     const folder = join(root, "made", "setup");
     assert.deepEqual(readProjectFiles(folder), { claude: "connected", codex: "connected", addresses: [RELEASE, RELEASE], old: [] }); // Each npm starts a release.
     assert.deepEqual(started, [["npx", root, allow, "-y", RELEASE, "help"]]); // It starts here before the others get it.
@@ -457,7 +457,7 @@ describe("runthrough setup", () => {
     assert.match(readFileSync(join(folder, ".codex/config.toml"), "utf8"), /^model = "m"\n\n\[mcp_servers\.runthrough\]\ncommand = "npx"/);
     const again = await run("made/setup", ["setup"]);
     assert.match(again.text, /already\. Nothing changed/);
-    assert.ok(again.text.trimEnd().endsWith(joinPage("ana/setup")), again.text);
+    assert.ok(again.text.trimEnd().endsWith("https://runthrough-app.vercel.app/join/#ana/setup?version=" + RELEASE.split("#")[1]), again.text);
     git("made/setup", "add", "-A");
     git("made/setup", "commit", "-qm", "Connect");
     git("made/setup", "push", "-q", "origin", "HEAD:main");
@@ -493,6 +493,8 @@ describe("runthrough setup", () => {
     const friend = await run("dan", ["join", "ana/fork"], ["Dan", "1", "y", "n"]);
     assert.deepEqual(friend.calls, [], friend.text);
     assert.match(friend.text, /\nClaude Code connects through the team's repository[^]*this command has not run it\. If you do not know who chose it, ask your team before you say yes in Claude Code\./);
+    assert.ok(!friend.text.includes(`npx ${allow} -y ${strange}`), friend.text);
+    assert.doesNotMatch(friend.text, /\/join\/#ana\/fork/);
     assert.doesNotMatch(friend.text, /✓ Claude Code/);
     assert.deepEqual(["copilot", "muse", "grok"].map((ai) => filesFor(ai, join(root, "dan", "fork"))), [[".mcp.json"], [".mcp.json"], [".mcp.json"]]);
     for (const [other, safe] of [[address, true], [`${address}#v0.4.0-alpha.1`, true], [`${address}#v1.0.0`, true], [strange, false]]) assert.equal(isKnown(other), safe);
@@ -525,7 +527,7 @@ describe("runthrough setup", () => {
     assert.match((await run("made/half", ["setup"], ["y"])).text, new RegExp(`Both start: npx ${allow} -y ${address}\nThis is not a fixed version[\\s\\S]*Written: \\.codex/config\\.toml\n`));
     assert.deepEqual(readProjectFiles(join(root, "made/half")).addresses, [address, address]);
     writeFileSync(codex, readFileSync(codex, "utf8").replace(address, RELEASE));
-    assert.match((await run("made/half", ["setup"])).text, /Nothing changed\.\nBut they start different versions/);
+    assert.match((await run("made/half", ["setup"], [""])).text, /different version[^]*\[y\/N\] Stopped\. Nothing changed/);
     // An older version is no reason to give it to the other AI too.
     unlinkSync(codex);
     entry.mcpServers.runthrough.args[2] = pinned;
@@ -544,10 +546,15 @@ describe("runthrough setup", () => {
     const folder = join(root, "made/old");
     assert.deepEqual(readProjectFiles(folder), { claude: "connected", codex: "connected", addresses: [address, pinned], old: ["claude", "codex"] });
     if (!isWindows) { // There, the join command makes an entry of its own.
+      const conflict = await run("dan", ["join", "ana/old"], ["Dan", "1", "y", "n"]);
+      assert.match(conflict.text, /different versions.*setup/is);
+      assert.deepEqual([conflict.code, conflict.calls], [1, []]);
+      writeFileSync(join(root, "dan/old/.codex/config.toml"), codex(`"-y", "${address}"`));
       const friend = await run("dan", ["join", "ana/old"], ["Dan", "1", "y", "n"]);
       assert.ok(friend.text.includes(`with this command:\n  npx -y ${address}\n`), friend.text);
       assert.match(friend.text, /npm 12 does not start it, and shows the error EALLOWGIT\.\n[^]*git fetch origin && git -c checkout\.defaultRemote=origin switch --no-overwrite-ignore main && git merge --ff-only --no-overwrite-ignore origin\/main\n[^\n]*Stop on any error\.[^]*npx --allow-git=root -y \S+ setup "old"/);
-      assert.deepEqual(friend.calls, [["npx", root, "-y", address, "help"]]); // npm 10 and 11 go on with it.
+      // The second attempt uses an existing copy, so it also checks for a personal override.
+      assert.deepEqual(friend.calls, [["npx", root, "-y", address, "help"], ["claude", join(root, "dan/old"), "mcp", "get", "runthrough"]]);
     }
     // Both in one step: the new command, and one version for everyone.
     const { text, code } = await run("made/old", ["setup"], ["y"]);

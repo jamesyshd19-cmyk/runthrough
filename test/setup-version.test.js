@@ -24,10 +24,10 @@ function project(name, claude, codex) {
   writeFileSync(join(folder, files[0]), JSON.stringify({ more: 1, mcpServers: { other: { command: "x", account: JSON.rawJSON("1234567890123456789"), share: JSON.rawJSON("1.0") }, runthrough: { command: "npx", args: ["--allow-git=root", "-y", claude] } } }));
   writeFileSync(join(folder, files[1]), `model = "m"\r\n\r\n[mcp_servers.runthrough]\r\ncommand = "npx"\r\nargs = ["--allow-git=root", "-y", "${codex}"]\r\nstartup_timeout_sec = 60\r\n\r\n[other]\r\nx = 1\r\n`);
   const read = () => files.map((file) => readFileSync(join(folder, file), "utf8"));
-  const setup = async (answer = "") => {
+  const setup = async (answer = "", requested) => {
     const input = new PassThrough(), words = [];
     input.end(answer);
-    await setupCommand({ folder, input, output: new Writable({ write(part, _, done) { words.push(String(part)); done(); } }) });
+    await setupCommand({ folder, requested, input, output: new Writable({ write(part, _, done) { words.push(String(part)); done(); } }) });
     return words.join("");
   };
   const share = () => {
@@ -81,6 +81,25 @@ test("setup offers nothing if the files name no version, and brings two differen
   assert.match(await project("newest", RUNTHROUGH, RUNTHROUGH).setup(), /connects Claude Code and Codex already\. Nothing changed/);
   const { folder, setup } = project("different", old, own);
   await setup("y\n");
+  assert.deepEqual(readProjectFiles(folder).addresses, [own, own]);
+});
+
+test("setup never advertises one release while the other file still uses the default branch", async () => {
+  const { folder, read, setup, share } = project("mixed", RUNTHROUGH, own);
+  writeFileSync(join(folder, files[0]), read()[0].replace('"--allow-git=root",', ""));
+  share();
+  const before = read();
+  assert.match(await setup("\n"), /\[y\/N\] Stopped\. Nothing changed/);
+  assert.deepEqual(read(), before);
+  assert.ok((await setup("y\n")).includes("#ana/mixed?version=" + own.split("#")[1]));
+  assert.deepEqual(readProjectFiles(folder).addresses, [own, own]);
+});
+
+test("an explicit release can replace two unpinned settings only with permission", async () => {
+  const { folder, read, setup } = project("explicit", RUNTHROUGH, RUNTHROUGH), before = read();
+  assert.match(await setup("\n", own), /\[y\/N\] Stopped\. Nothing changed/);
+  assert.deepEqual(read(), before);
+  assert.ok((await setup("y\n", own)).includes("#ana/explicit?version=" + own.split("#")[1]));
   assert.deepEqual(readProjectFiles(folder).addresses, [own, own]);
 });
 
@@ -153,7 +172,7 @@ test("the join command finds an older entry of the person in Claude Code", { ski
     return { text: words.join(""), calls: readFileSync(calls, "utf8").trim().split("\n") };
   };
   // The program of the test has no number, so only a release counts as known.
-  const [known, other] = ["v0.4.0", "v0.3.0"].map((version) => `${RUNTHROUGH}#${version}`);
+  const known = own, other = `${RUNTHROUGH}#v0.3.0`;
   // A version that nobody knows: the command starts nothing here, and only says what to do.
   claude(unknown);
   const strange = await joinAs([]);

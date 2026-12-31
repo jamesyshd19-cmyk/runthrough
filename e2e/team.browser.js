@@ -15,7 +15,7 @@ import { controls, delayedCopy } from "./controls.js";
 const root = new URL("../", import.meta.url);
 
 /** The page as the server on a person's computer gives it, and /api/team with the real rules but without Git. `website` gives the public page. */
-function teamServer({ team = null, me = "", merged = [], pushed, empty = false, website = false, repository = "team/garden", folder = "garden" } = {}) {
+function teamServer({ team = null, me = "", merged = [], pushed, empty = false, website = false, repository = "team/garden", folder = "garden", address = "" } = {}) {
   const state = { team, me, merged, pushed, empty, repository, folder, problem: "", gets: 0, posts: [], work: { isMine: false, isThere: true, isSafe: true, here: "", commands: [] } };
   const actions = {
     join: ({ name, agent, again }) => { checkName(state.team ?? emptyTeam(), name, { before: state.me, again }); state.team = join(state.team ?? emptyTeam("Garden"), { name, agent }); state.me = name; },
@@ -67,7 +67,7 @@ function teamServer({ team = null, me = "", merged = [], pushed, empty = false, 
       if (path !== "/") return send(type, await readFile(new URL("." + path, root)));
       const file = await readFile(new URL("index.html", root), "utf8");
       send("text/html", website ? file : file.replace("img-src", "connect-src 'self'; img-src")
-        .replace("</title>", `</title>\n  <meta name="runthrough-team" content="${state.project ?? "on"}">`));
+        .replace("</title>", `</title>\n  <meta name="runthrough-team" content="${state.project ?? "on"}">` + (address ? `<meta name="runthrough-address" content="${address}">` : "")));
     });
     server.listen(0, "127.0.0.1");
     await once(server, "listening");
@@ -2049,6 +2049,79 @@ const faces = p => p.evaluate('[...document.querySelectorAll(".person")].map(row
 const inMain = p => p.evaluate('document.querySelectorAll("#team-tube .marble").length');
 
 const visitor = teamServer({ website: true });
+scenario("a long release stays inside the setup and app dialogs on a small phone", async open => {
+  const p = controls(await open(goodClipboard));
+  const tag = "v" + "1".repeat(18) + "." + "2".repeat(18) + "." + "3".repeat(16);
+  await p.send("Emulation.setDeviceMetricsOverride", { width: 320, height: 568, deviceScaleFactor: 1, mobile: false });
+  await p.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+  await p.go(`${p.url}?narrow#start`);
+  await p.wait("#setup-dialog");
+  await p.fill("#setup-repository", "maya/garden");
+  await p.evaluate('document.querySelector("#setup-repository").focus()');
+  await p.key("Tab");
+  assert.equal(await p.evaluate("document.activeElement.id"), "setup-release");
+  await p.fill("#setup-release", tag);
+  const fits = () => p.evaluate('document.querySelector("dialog[open]").scrollWidth <= document.querySelector("dialog[open]").clientWidth + 1');
+  assert.ok(await fits(), "Setup scrolls sideways");
+  assert.ok((await p.text("#setup-join")).includes("#" + tag));
+  await p.key("Escape");
+  await p.click("#get-app");
+  assert.ok(await fits(), "App dialog scrolls sideways");
+  assert.ok((await p.text("#app-command")).includes("#" + tag));
+}, visitor.serve);
+
+scenario("a website release choice updates every copy and a bad tag clears the old commands", async open => {
+  const p = controls(await open(goodClipboard));
+  await p.go(`${p.url}?choice#start`);
+  await p.wait("#setup-dialog");
+  await p.fill("#setup-repository", "maya/garden");
+  assert.match(await p.text("#setup-release-note"), /unpinned/i);
+  const tag = "v1.2.3-beta.4", spec = "github:jamesyshd19-cmyk/runthrough#" + tag;
+  const prefix = "npx --allow-git=root -y " + spec;
+  const link = "https://runthrough-app.vercel.app/join/#maya/garden?version=" + tag;
+  await p.fill("#setup-release", tag);
+  assert.equal(await p.evaluate('document.getElementById("setup-steps").href'), link);
+  for (const [button, expected] of [["#copy-join", prefix + " join maya/garden"], ["#copy-invite-link", link], ["#copy-invite", invitation({ repository: "maya/garden", address: spec })]]) {
+    await p.click(button);
+    assert.equal(await p.evaluate("window.copied"), expected);
+  }
+  await p.click(/^Open the board of your team$/);
+  await p.click("#copy-board");
+  assert.equal(await p.evaluate("window.copied"), prefix + " open garden");
+  assert.equal(await text(p, "#app-command"), prefix + " app garden");
+  await p.fill("#setup-release", "v1.2.3 & whoami");
+  assert.match(await p.text("#setup-release-note"), /exact.*release/i);
+  for (const id of ["setup-join", "app-command", "setup-board", "setup-ai-line"]) assert.equal(await text(p, "#" + id), "", id);
+  assert.equal(await p.visible("#setup-steps"), false);
+  for (const id of ["copy-join", "copy-board", "copy-invite", "copy-invite-link", "copy-app"]) assert.ok(await p.evaluate(`document.getElementById("${id}").disabled`), id);
+  await p.fill("#setup-release", "");
+  assert.equal(await p.text("#setup-join"), joinCommand("maya/garden"));
+  await p.fill("#setup-release", tag);
+  await p.key("Escape");
+  await p.click("#get-app");
+  await p.click("#copy-app");
+  assert.equal(await p.evaluate("window.copied"), prefix + " app garden");
+}, visitor.serve);
+
+const pinnedTeam = teamServer({ team: join(emptyTeam("Garden"), { name: "Maya", agent: "Codex" }), me: "Maya", folder: "'my copy'", address: "github:jamesyshd19-cmyk/runthrough#v0.5.0-alpha.2" });
+scenario("a local release reaches the board, invitation, app and manual AI settings", async open => {
+  const p = controls(await open(goodClipboard));
+  await p.go(p.url);
+  await p.wait("#invite-actions");
+  const prefix = "npx --allow-git=root -y github:jamesyshd19-cmyk/runthrough#v0.5.0-alpha.2";
+  assert.match(await p.text("#invite-note"), /v0\.5\.0-alpha\.2/);
+  await p.click("#team-act");
+  assert.ok((await p.evaluate("window.copied")).endsWith(prefix + " join team/garden"));
+  await p.click("#copy-invite-link");
+  assert.equal(await p.evaluate("window.copied"), "https://runthrough-app.vercel.app/join/#team/garden?version=v0.5.0-alpha.2");
+  await p.click("#start-connect");
+  assert.equal(await p.visible("#setup-release"), false);
+  assert.equal(await p.text("#setup-run"), prefix + " open 'my copy'");
+  assert.equal(await text(p, "#app-command"), prefix + " app 'my copy'");
+  await p.click("#setup-ai-copy");
+  assert.equal(await p.evaluate("window.copied"), "codex mcp add runthrough -- " + prefix);
+}, pinnedTeam.serve);
+
 scenario("the website makes the link for the team, the invitation and the join command from the name of a repository", async open => {
   const p = controls(await open(watchFetch));
   await p.go(p.url);

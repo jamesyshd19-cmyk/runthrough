@@ -44,8 +44,11 @@ To [pin a version](https://docs.npmjs.com/cli/v11/configuring-npm/package-json/#
 npx --allow-git=root -y github:jamesyshd19-cmyk/runthrough#v0.5.0-alpha.2 join ana/plant-pal
 ```
 
-In place of the release, you can write the full commit hash that you reviewed. This needs npm 11 or newer: npm 10, which comes with Node.js 22, cannot start it.
-The lines on the screen that open the page and make the app have no version. Add it there too if you want the same one.
+Use your team's tag for `setup`, `join`, `open` and `app`. The current checkout keeps the tag in copied commands and in the invitation link. The example above starts a released client that predates this change. Check the tag yourself when you copy from v0.5.0-alpha.2 or earlier.
+
+The examples below are unpinned. If you connect by hand, put the same `#` and tag after `runthrough` in the package name. Check which entry your AI uses, especially if you joined before the team added shared settings. An older personal entry in Claude Code can take priority. Restart the AI after a change.
+
+For your own use you can specify a full 40-character commit ID that you reviewed. This needs npm 11 or newer. Runthrough keeps commit IDs out of shared invitations. Use a release tag for team setup.
 
 ### [Claude Code](https://code.claude.com/docs/en/mcp)
 

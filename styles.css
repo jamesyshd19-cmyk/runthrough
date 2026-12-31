@@ -387,6 +387,7 @@ summary { width: fit-content; min-height: var(--control); padding-block: calc((v
 .invite-actions { display: flex; flex-wrap: wrap; gap: .5rem .75rem; align-items: center; }
 .outside { display: inline-flex; align-items: center; min-height: var(--control); font-weight: 700; text-wrap: balance; }
 #setup-repository-problem:not(:empty) { margin-top: .3rem; }
+#setup-release-note, #invite-note, .your-ai .hint, #run-folder-tip, #board-folder-tip, #app-folder-tip { overflow-wrap: anywhere; }
 .give-plan { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; }
 #plan-text { min-height: 7rem; max-height: min(24rem, 50vh); } /* A long plan scrolls, so that the button stays near. */
 /* An empty status takes no space, but it stays on the page: a screen reader misses a status that was hidden. */

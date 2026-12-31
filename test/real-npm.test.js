@@ -22,8 +22,9 @@ describe("with the real npm", { concurrency: 1, skip: !hasNpx && "There is no np
   let real, npm, commit;
 
   const run = ([command, ...args], { folder = ".", input = "" } = {}) => new Promise((resolve) => {
-    // On Windows, cmd and the outer npx have to outlive setup's own 120 s check, even with a cold npm cache.
-    const timeout = isWindows && command === "npx" && args.includes("setup") ? 180_000 : 90_000;
+    // On Windows, cmd and the outer npx have to outlive the 120 s check in setup and join, even with a cold cache.
+    const nested = args.includes("setup") || args.includes("join");
+    const timeout = isWindows && command === "npx" && nested ? 180_000 : 90_000;
     const start = Date.now();
     const child = spawn(...isWindows && command === "npx" ? ["cmd", ["/c", command, ...args]] : [command, args], { cwd: join(root, folder), env: real, timeout });
     let text = "", lastOutput = 0, exit;
@@ -64,6 +65,24 @@ describe("with the real npm", { concurrency: 1, skip: !hasNpx && "There is no np
     project("plants");
   });
   after(() => internet.close());
+
+  test("a tag and the default branch on the same commit give different invitation and reopen commands", async () => {
+    const tag = RELEASE.split("#")[1];
+    for (const [name, spec, suffix] of [["tagged", RELEASE, "?version=" + tag], ["bare", address, ""]]) {
+      project(name);
+      program("claude", { folder: join(root, "tools") });
+      writeFileSync(calls, "");
+      const { code, text } = await run(["npx", allow, "-y", spec, "join", "ana/" + name], { input: "Ana\n1\ny\ny\nn\n" });
+      assert.equal(code, 0, text);
+      assert.ok(text.includes("https://runthrough-app.vercel.app/join/#ana/" + name + suffix + "\n"), text);
+      assert.ok(text.includes('npx --allow-git=root -y ' + spec + ' open "' + name + '"'), text);
+      const settings = JSON.parse(readFileSync(calls, "utf8").split("\n")[0]);
+      if (suffix) assert.equal(settings.at(-1), RELEASE);
+      else assert.match(text, /unpinned/i);
+      const help = await run(["npx", allow, "-y", spec, "help"]);
+      assert.ok(help.text.includes("after “npx --allow-git=root -y " + spec + "”"), help.text);
+    }
+  });
 
   test("the files of setup start the tools for each teammate", async () => {
     git(".", "clone", "-q", "https://github.com/ana/plants.git", "team");

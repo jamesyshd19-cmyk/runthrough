@@ -71,7 +71,7 @@ export function openSession(folder = process.cwd()) {
     const isMember = Boolean(team?.people.some((person) => person.name === name));
     const [{ merged, newer, inside, pushed }, empty, inThisFolder] = await Promise.all([mergedTasks(team, { maxAge, found: look }), isEmpty(), nameOfFolder()]);
     return {
-      me: isMember ? name : "", repository: repositoryOf(address), folder: inThisFolder, team,
+      me: isMember ? name : "", repository: repositoryOf(address), folder: inThisFolder || null, team,
       merged, newer, inside, pushed, empty, main: team && isAllMerged(team, merged) ? await branches.mainName() : "",
       waits: Object.fromEntries((team?.tasks ?? []).map((task) => [task.id, waitsFor(team, task)]).filter(([, needs]) => needs.length)),
       next: team && isMember ? nextTask(team, name)?.id ?? "" : "",

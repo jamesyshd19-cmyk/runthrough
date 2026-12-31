@@ -1,0 +1,203 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { connectLine } from "../src/ais.js";
+import { folderCommand, invitation, joinCommand, joinPage, startLine } from "../src/invite.js";
+import { RELEASE, boardLines, folderWord, linesTo, requestedAddress, teamAddress } from "../scripts/team/connect.mjs";
+import { address, allow, git, isWindows, program, project, root, run } from "./join-command.js";
+
+const repo = "ana/garden", prefix = "npx --allow-git=root -y github:jamesyshd19-cmyk/runthrough";
+const link = "https://runthrough-app.vercel.app/join/#ana/garden";
+
+test("the invitation, join, board, launcher, setup and AI commands carry one chosen release", () => {
+  for (const tag of ["v1.0.0", "v0.5.0-alpha.2", "v1.12.0-beta.11", "v2.1.0-rc.1"]) {
+    const pin = address + "#" + tag, start = prefix + "#" + tag;
+    assert.equal(joinCommand(repo, pin), start + " join ana/garden");
+    assert.equal(joinPage(repo, pin), link + "?version=" + tag);
+    const words = invitation({ repository: repo, address: pin });
+    assert.equal(words.split("\n")[1], link + "?version=" + tag);
+    assert.equal(words.split("\n").at(-1), start + " join ana/garden");
+    for (const mode of ["open", "app"]) {
+      assert.equal(folderCommand(mode, repo, undefined, pin), start + " " + mode + " garden");
+      assert.equal(folderCommand(mode, repo, folderWord("my garden", false), pin), start + " " + mode + " 'my garden'");
+    }
+    for (const mode of ["open", "setup"]) assert.ok(boardLines(join(root, "garden"), mode, pin).endsWith(start + " " + mode + ' "garden"'));
+    assert.equal(connectLine("codex", pin), "codex mcp add runthrough -- " + start);
+  }
+});
+
+test("old invitations still work and say that their commands are unpinned", () => {
+  const words = invitation({ repository: repo });
+  assert.equal(joinPage(repo), link);
+  assert.equal(words.split("\n").at(-1), prefix + " join ana/garden");
+  assert.match(words, /unpinned/i);
+});
+
+test("only exact releases can enter a shared link and a command never takes an arbitrary package or option", () => {
+  for (const pin of [null, "", 4, [address], "github:elsewhere/runthrough#v1.0.0", ...[
+    "", "main", "HEAD", "v1", "v01.0.0", "v1.0.0-alpha.02", "v1.0.0-1-gdeadbee", "v1.0.0#v2", "v1.2.3\n",
+    "v1.2.3 && dir", "v1.2.3;ls", "v1.2.3%0A", "v1.2.3$(id)", "v1.2.3%PATH%", "v1.2.3|whoami",
+  ].map(tag => address + "#" + tag)]) {
+    for (const make of [() => startLine(pin), () => joinPage(repo, pin), () => joinCommand(repo, pin),
+      () => folderCommand("app", repo, undefined, pin), () => connectLine("codex", pin)]) assert.throws(make, /release|version/i);
+  }
+  const commit = address + "#" + "a".repeat(40);
+  assert.throws(() => invitation({ repository: repo, address: commit }), /release/i);
+  assert.throws(() => joinPage(repo, commit), /release/i);
+  assert.throws(() => folderCommand("app --remove", repo));
+  assert.throws(() => folderCommand("app", repo, "--remove"));
+  assert.throws(() => folderCommand("open", repo, "garden & whoami"));
+  assert.throws(() => folderCommand("open", repo, '"%TEMP%"'));
+  assert.throws(() => boardLines(join(root, "garden"), "open;id"));
+});
+
+test("a folder with terminal controls or Windows variable expansion never enters a copyable line", () => {
+  for (const name of ["garden\nnext", "a\rb", "a\x1bb", "a\u202eb", "%TEMP%", "!PATH!", "a$(whoami)", "a`x", 'a"b', "a”b"]) {
+    assert.equal(folderWord(name, true), "", name);
+    assert.deepEqual(linesTo(name, true), []);
+  }
+  assert.equal(folderWord("garden\nnext", false), "");
+});
+
+test("a shared release is used in the joiner's next commands even when the initial command was bare", async () => {
+  const pin = RELEASE;
+  project("garden", { ".mcp.json": JSON.stringify({ mcpServers: { runthrough: { command: "npx", args: [allow, "-y", pin] } } }) });
+  const result = await run("new", ["join", repo], ["Ana", "1", "y", "n", "n"]);
+  assert.equal(result.code, 0, result.text);
+  assert.ok(result.text.includes(link + "?version=" + pin.split("#")[1]), result.text);
+  assert.ok(result.text.includes(prefix + '#' + pin.split("#")[1] + ' open "garden"'), result.text);
+});
+
+test("disagreeing settings stop join before the team or an AI changes", async () => {
+  const pin = address + "#v0.5.0-alpha.2";
+  project("apart", {
+    ".mcp.json": JSON.stringify({ mcpServers: { runthrough: { command: "npx", args: [allow, "-y", pin] } } }),
+    ".codex/config.toml": '[mcp_servers.runthrough]\ncommand = "npx"\nargs = ["--allow-git=root", "-y", "' + address + '#v0.4.0"]\nstartup_timeout_sec = 60\n',
+  });
+  const result = await run("reader", ["join", "ana/apart"], ["Ana", "1", "y", "n", "n"]);
+  assert.equal(result.code, 1, result.text);
+  assert.match(result.text, /different versions.*setup/is);
+  assert.deepEqual(result.calls, []);
+  assert.equal(git("hub/ana/apart.git", "for-each-ref", "refs/runthrough/state"), "");
+});
+
+test("a lock from another package cannot make a commit count as the one that is running", async () => {
+  const { packageAddress } = await import("../scripts/team/connect.mjs");
+  const modules = join(root, "_npx", "0123456789abcdef", "node_modules");
+  const folder = join(modules, "runthrough");
+  mkdirSync(folder, { recursive: true });
+  const resolved = "git+ssh://git@github.com/other/runthrough.git#" + "a".repeat(40);
+  writeFileSync(join(modules, ".package-lock.json"), JSON.stringify({ packages: { "node_modules/runthrough": { resolved } } }));
+  assert.equal(packageAddress(folder), address);
+});
+
+test("a cache must describe this package and the release or commit that actually runs", () => {
+  const cache = join(root, "_npx", "deadbeef12345678"), modules = join(cache, "node_modules"), folder = join(modules, "runthrough");
+  mkdirSync(folder, { recursive: true });
+  const commit = "f".repeat(40);
+  const resolved = "git+https://github.com/jamesyshd19-cmyk/runthrough.git#" + commit;
+  writeFileSync(join(modules, ".package-lock.json"), JSON.stringify({ packages: { "node_modules/runthrough": { resolved } } }));
+  const choose = spec => writeFileSync(join(cache, "package.json"), JSON.stringify({ dependencies: { runthrough: spec } }));
+  for (const spec of [undefined, "other", address + "#main", address + "#v99.0.0", address + "#" + "a".repeat(40)]) {
+    choose(spec);
+    assert.throws(() => requestedAddress(folder), /cannot verify/);
+  }
+  for (const spec of [RELEASE, address, address + "#" + commit]) {
+    choose(spec);
+    assert.equal(requestedAddress(folder), spec);
+  }
+  assert.equal(requestedAddress(join(root, "node_modules", "runthrough")), address);
+});
+
+test("a different running version stops before joining or marking any messages", async t => {
+  const pin = address + "#v99.0.0";
+  project("later", { ".mcp.json": JSON.stringify({ mcpServers: { runthrough: { command: "npx", args: [allow, "-y", pin] } } }) });
+  const folder = join(root, "made/later");
+  for (const chosen of [RELEASE, address, address + "#" + "c".repeat(40)]) {
+    assert.throws(() => teamAddress(folder, chosen), /different versions.*v99\.0\.0.*setup/is);
+  }
+  const result = await run("friend", ["join", "ana/later"], ["Ana", "1", "y", "n", "n"]);
+  assert.equal(result.code, 1, result.text);
+  assert.deepEqual(result.calls, []);
+  process.env.RUNTHROUGH_REPOSITORY = folder;
+  t.after(() => { delete process.env.RUNTHROUGH_REPOSITORY; });
+  const { callTeamTool } = await import("../scripts/mcp/team-tools.mjs");
+  const response = await callTeamTool("team_status");
+  assert.equal(response.isError, true);
+  assert.match(response.content[0].text, /different versions.*setup/is);
+  assert.equal(git("hub/ana/later.git", "for-each-ref", "refs/runthrough/state"), "");
+});
+
+test("open carries the release from the project to the local board and checks for changes before a write", async t => {
+  const { createPage, listen, projectKey } = await import("../scripts/serve.mjs");
+  const config = spec => JSON.stringify({ mcpServers: { runthrough: { command: "npx", args: [allow, "-y", spec] } } });
+  project("page", { ".mcp.json": config(RELEASE) });
+  const folder = join(root, "made/page");
+  const server = createPage(folder);
+  t.after(() => server.close());
+  assert.ok(await listen(server, 0));
+  const url = "http://127.0.0.1:" + server.address().port + "/";
+  assert.deepEqual(await (await fetch(url + "api/app")).json(), { project: projectKey(folder), address: RELEASE, release: RELEASE });
+  assert.ok((await (await fetch(url)).text()).includes(`<meta name="runthrough-address" content="${RELEASE}">`));
+  assert.throws(() => createPage(folder, { requested: '"><script>' }), /version/i);
+  writeFileSync(join(folder, ".mcp.json"), config(address + "#v99.0.0"));
+  const blocked = await (await fetch(url + "api/team", {
+    method: "POST", headers: { "Content-Type": "application/json", "X-Runthrough": "1", "X-Runthrough-Project": projectKey(folder) },
+    body: JSON.stringify({ do: "join", name: "Ana" }),
+  })).json();
+  assert.match(blocked.problem, /different versions.*setup/is);
+  assert.equal(git("hub/ana/page.git", "for-each-ref", "refs/runthrough/state"), "");
+});
+
+test("starting in a subfolder respects the Git root even when the subfolder contains other settings", () => {
+  const config = spec => JSON.stringify({ mcpServers: { runthrough: { command: "npx", args: [allow, "-y", spec] } } });
+  project("nested", { ".mcp.json": config(RELEASE), "src/.mcp.json": config(address), "src/more/readme": "Hi" });
+  const folder = join(root, "made/nested");
+  for (const path of ["src", "src/more"]) assert.equal(teamAddress(join(folder, path)), RELEASE);
+  writeFileSync(join(folder, ".mcp.json"), config(address + "#v88.0.0"));
+  assert.throws(() => teamAddress(join(folder, "src/more")), /different versions/i);
+});
+
+test("a personal commit used by a bare join does not conflict with an unpinned project", () => {
+  const config = { mcpServers: { runthrough: { command: "npx", args: [allow, "-y", address] } } };
+  project("unpinned", { ".mcp.json": JSON.stringify(config) });
+  const own = address + "#" + "a".repeat(40);
+  assert.equal(teamAddress(join(root, "made/unpinned"), own), own);
+});
+
+test("a bad project ref cannot silently turn into an unpinned page", async () => {
+  const { createPage } = await import("../scripts/serve.mjs");
+  const config = { mcpServers: { runthrough: { command: "npx", args: [allow, "-y", address + "#v1.2.3;stop"] } } };
+  project("invalid", { ".mcp.json": JSON.stringify(config) });
+  assert.throws(() => createPage(join(root, "made/invalid")), error => /check.*\.mcp\.json/i.test(error.message) && !error.message.includes(";stop"));
+});
+
+test("a recovery line cannot show injected terminal controls even as a folder hint", () => {
+  const output = boardLines(join(root, "note\x1b[2J", "garden\nsecond"));
+  assert.doesNotMatch(output, /\x1b|\nsecond/);
+});
+
+test("keeping a personal override cannot start a different Claude Code version automatically", { skip: isWindows && "Windows uses personal settings" }, async t => {
+  const config = { mcpServers: { runthrough: { command: "npx", args: [allow, "-y", RELEASE] } } };
+  project("local", { ".mcp.json": JSON.stringify(config) });
+  t.after(() => program("claude"));
+  const first = await run("pat", ["join", "ana/local"], ["Pat", "1", "y", "n"]);
+  assert.equal(first.code, 0, first.text);
+  program("claude", { says: "Scope: Local config\nArgs: --allow-git=root -y " + address + "#v0.1.0" });
+  for (const answer of ["n", ""]) {
+    const result = await run("pat", ["join", "ana/local"], ["Pat", "1", "y", answer, "y"]);
+    assert.match(result.text, /Your own entry is still there/);
+    assert.doesNotMatch(result.text, /Start Claude Code here now|✓ Claude Code connects/);
+    assert.deepEqual(result.calls.filter(([program]) => program === "claude").map(call => call.slice(2)), [["mcp", "get", "runthrough"]]);
+  }
+});
+
+test("an explicitly unpinned team does not create a conflicting personal release on npm 10", async () => {
+  const config = { mcpServers: { runthrough: { command: "npx", args: [allow, "-y", address] } } };
+  project("free", { ".mcp.json": JSON.stringify(config) });
+  const result = await run("dana", ["join", "ana/free"], ["Dana", "2", "y", "y", "n"], { npm_config_user_agent: "npm/10.9.9" });
+  assert.equal(result.code, 0, result.text);
+  const add = result.calls.find(([program]) => program === "codex");
+  assert.equal(add.at(-1), address);
+});

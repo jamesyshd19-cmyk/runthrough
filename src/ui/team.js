@@ -3,13 +3,13 @@
 // On the public website it asks nobody: there it shows an example.
 import { AIS } from "../ais.js";
 import { copyText } from "../clipboard.js";
-import { accessPage, folderCommand, invitation, joinCommand, joinPage, readRepository, repositoryName } from "../invite.js";
+import { accessPage, folderCommand, invitation, isCommit, joinCommand, joinPage, readRepository, repositoryName, versionNote } from "../invite.js";
 import { hasNoKeys, sendLink } from "../phone.js";
 import { LIMITS, createStep, isUntouched } from "../plan.js";
 import { exampleTeam } from "../team-example.js";
 import { NAME_TAKEN, isAllMerged, list, nobodyStarted, waitsFor } from "../team.js";
 import { connectChoice } from "./connect.js";
-import { $, BLOCKED, ask, commandWords, focusFirst, isLive, keepFocus, make, makeButton, placesNear, project } from "./dom.js";
+import { $, BLOCKED, ask, commandAddress, commandWords, focusFirst, isLive, keepFocus, make, makeButton, placesNear, project } from "./dom.js";
 import { app, keepDemo, linkedHere, memoryOnly, newInThisTab, newPlan, onDraw, otherPlans, readText, readyToLeave, replacePlan, storage, tabStorage, writeText } from "./state.js";
 import { fitFields } from "./grow.js";
 import { CHOOSE, DECISION, editMessage, finishMessage, matchesDraft, messageBody, readMessage, trackMessage, writeMessage } from "./message-draft.js";
@@ -485,15 +485,16 @@ function drawInvite(hasTasks, isMember) {
     if (hadFocus) $("team-invite").focus();
   }
   const repository = repositoryName(view?.repository);
-  const canInvite = !isLive || Boolean(repository);
+  const address = commandAddress();
+  const canInvite = !isLive || Boolean(repository && address && !isCommit(address) && !document.querySelector('meta[name="runthrough-personal"]'));
   $("invite-actions").hidden = !isMember || !canInvite;
   $("invite-access").hidden = !isLive;
   if (repository) $("invite-access").href = accessPage(repository);
   $("invite-note").hidden = !isMember;
   $("invite-note").textContent = !isLive ? "Your friends open the link in it. The page shows them each step."
-    : canInvite
-    ? "The invitation gives no access by itself. The repository owner gives each teammate access on GitHub."
-    : "Runthrough cannot make an invitation, because this project has no address on GitHub.";
+    : !repository ? "Runthrough cannot make an invitation, because this project has no address on GitHub."
+    : canInvite ? `${versionNote(address)} The invitation gives no access by itself. The repository owner gives each teammate access on GitHub.`
+    : "Choose a release with your team before inviting people. Run setup and reopen this page.";
 }
 
 function clearInvite() {
@@ -712,7 +713,11 @@ function whatNext() {
   if (!isLive) return { title: "Ana is building the dry soil alert", hint: "Ben needs her alert before he can connect the sensor. Open a task to see the files and what counts as done." };
   if (savedSinceCheck) return { title: "Your change is saved", hint: "Check the board to see the latest work.", act: "check", button: "Check again" };
   if (problem && view) return { title: "This board may be out of date", hint: "Check again before you start or merge work.", act: "check", button: "Check again" };
-  if (view) return nextThing(view, Date.now());
+  if (view) {
+    const next = nextThing(view, Date.now());
+    if (next.act === "invite" && $("invite-actions").hidden) return { title: "Choose a team release", hint: $("invite-note").textContent };
+    return next;
+  }
   if (problem) return { title: "The board did not load", hint: "", act: "check", button: "Check again" };
   return { title: "Build together", hint: "Reading the team’s board…" };
 }
@@ -1214,15 +1219,24 @@ async function copyPlan(event) {
 
 /** On the website, the visitor writes the repository. This page keeps it only in the field. */
 function drawRepository() {
+  if (isLive) return;
   const repository = repositoryName($("setup-repository").value);
-  $("setup-join").textContent = joinCommand(repository || "owner/name");
-  if (!isLive) drawFolder(repository);
+  const address = commandAddress();
+  const note = $("setup-release-note");
+  note.textContent = address ? versionNote(address) : "Use an exact release tag, such as v0.5.0-alpha.2.";
+  note.className = address ? "hint" : "form-problem";
+  if (address) $("setup-release").removeAttribute("aria-invalid");
+  else $("setup-release").setAttribute("aria-invalid", "true");
+  for (const id of ["copy-join", "copy-invite", "copy-invite-link"]) $(id).disabled = !address;
+  $("setup-join").textContent = address ? joinCommand(repository || "owner/name", address) : "";
+  drawFolder(repository);
   $("setup-new").hidden = Boolean(repository);
   $("setup-access").hidden = !repository;
-  $("setup-steps").hidden = !repository; // Without a name, that page says that the link is not complete.
+  $("setup-steps").hidden = !repository || !address;
+  $("setup-steps").removeAttribute("href");
   if (!repository) return;
   $("setup-access").href = accessPage(repository);
-  $("setup-steps").href = joinPage(repository);
+  if (address) $("setup-steps").href = joinPage(repository, address);
 }
 
 function showRepositoryProblem(text) {
@@ -1250,19 +1264,20 @@ function repositoryToCopy() {
   return repository;
 }
 
-const copyInvitation = (status) => copyWords((repository) => invitation({ repository, from: isLive ? view.me : "" }), status); // The visitor is not Ana of the example.
+const copyInvitation = (status) => copyWords((repository, address) => invitation({ repository, address, from: isLive ? view.me : "" }), status); // The visitor is not Ana of the example.
 
 /** The whole message, or only its link. `status` is next to the button. */
 function copyWords(make, status = $("invite-status")) {
   clearInvite();
   const repository = repositoryToCopy();
-  if (repository) copyHidden(make(repository), status, $("invite-copy"), "Send it to your team chat.");
+  const address = commandAddress();
+  if (repository && address && !isCommit(address)) copyHidden(make(repository, address), status, $("invite-copy"), "Send it to your team chat.");
 }
 
 function copyJoin() {
   clearInvite();
   const repository = repositoryToCopy();
-  if (repository) copy(joinCommand(repository), $("join-status"), $("setup-join"));
+  if (repository && commandAddress()) copy(joinCommand(repository, commandAddress()), $("join-status"), $("setup-join"));
 }
 
 function openInvite() {
@@ -1277,11 +1292,11 @@ function connectInvite() {
   $("team-invite").addEventListener("click", openInvite);
   $("copy-invite-link").addEventListener("click", () => copyWords(joinPage));
   $("copy-join").addEventListener("click", copyJoin);
-  $("setup-repository").addEventListener("input", () => {
+  for (const id of ["setup-repository", "setup-release"]) $(id).addEventListener("input", () => {
     setupVisit++;
     $("setup-status").textContent = "";
     if (!isLive) clearPlanStatus(); // Keep the draft, but the last paste instruction was for another project.
-    showRepositoryProblem("");
+    if (id === "setup-repository") showRepositoryProblem("");
     clearInvite(); // The text on the clipboard is old now.
     drawRepository();
   });
@@ -1302,13 +1317,17 @@ function writeCommand(id, text) {
 /** Only a local board can know the folder. A real project may also be named plant-pal. */
 function drawFolder(repository, folder) {
   const repo = repositoryName(repository);
+  const address = commandAddress();
   const local = typeof folder === "string" && folder.trim() ? folder : undefined;
   const tip = local ? "The command uses your project folder’s name."
     : !repo ? "This is an example. Replace plant-pal with your project folder’s name."
     : "Replace the last word if your project folder has a different name.";
   for (const [id, word, hint] of [["setup-run", "open", "run"], ["setup-board", "open", "board"], ["app-command", "app", "app"]]) {
-    writeCommand(id, folderCommand(word, repo || "ana/plant-pal", local));
-    setText(hint + "-folder-tip", tip);
+    let line = "";
+    if (address && folder !== null) try { line = folderCommand(word, repo || "ana/plant-pal", local, address); } catch { /* An unsafe folder cannot go in a command. */ }
+    writeCommand(id, line);
+    $("copy-" + hint).disabled = !line;
+    setText(hint + "-folder-tip", !address ? "Check the release in team setup." : line ? `${tip} ${versionNote(address)}` : "This folder name cannot go in a command. Use a simple folder name.");
   }
 }
 

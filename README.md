@@ -23,9 +23,9 @@ Runthrough is free and open source. You do not need an account with us. Runthrou
 - Use a GitHub repository with at least one commit. A README is enough. The owner gives everyone write access under **Settings → Collaborators**. Each teammate accepts the GitHub invitation.
 - On each computer, install [Node.js](https://nodejs.org/) 22 or newer, [Git](https://git-scm.com/) and [a coding assistant](#which-ai-can-i-use).
 
-**Choose a version together.** The commands below use the default branch, which can include unreleased changes. To pin the release on **every computer**, add the tag after `runthrough` so the package name reads `github:jamesyshd19-cmyk/runthrough#v0.5.0-alpha.2`. [See the full join command](docs/connect-your-ai.md#terminal-setup-for-claude-code-or-codex).
+**Choose a version together.** The examples below are unpinned. The default branch can include unreleased changes. To use one [release](https://github.com/jamesyshd19-cmyk/runthrough/releases), enter its tag in team setup or put it after `runthrough` in the package name, for example `github:jamesyshd19-cmyk/runthrough#v0.5.0-alpha.2`. [See the full join command](docs/connect-your-ai.md#terminal-setup-for-claude-code-or-codex).
 
-Invitations and generated commands omit the tag. If you chose the release, add it each time you copy a `join`, `open` or `app` command.
+This checkout carries the tag into invitations and copied commands. **Releases through v0.5.0-alpha.2 can omit it.** Check the same tag on every computer, including the AI settings and installed app. [Update together](docs/build-together.md#get-a-new-version) before anyone saves. Even marking a message as read can save the plan.
 
 **1. Everyone joins once.** Each person, including the repository owner, runs this command in a terminal outside the project folder. On Windows, use Command Prompt. Replace `ana/plant-pal` with your repository’s owner and name.
 

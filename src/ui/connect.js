@@ -1,8 +1,8 @@
 // "Your AI": one choice, and the one line that connects it. Two dialogs have this part.
 import { AIS, connectLine } from "../ais.js";
 import { copyText } from "../clipboard.js";
-import { OTHER_AIS } from "../invite.js";
-import { $, BLOCKED, commandWords, make, makeButton } from "./dom.js";
+import { OTHER_AIS, versionNote } from "../invite.js";
+import { $, BLOCKED, commandAddress, commandWords, make, makeButton } from "./dom.js";
 
 const HINT = "Run this in a terminal, one time. It counts for all your projects, and it needs Node.js 22 or newer and Git.";
 
@@ -27,15 +27,18 @@ export function connectChoice(id, copyContext, desktop) {
     revision++;
     const ai = AIS[choice.value];
     status.textContent = "";
-    line.hidden = !ai;
+    const address = commandAddress();
+    line.hidden = !ai || !address;
     hint.hidden = choice.value === "desktop";
     if (desktop) $(desktop).hidden = choice.value !== "desktop";
     if (ai) {
-      code.replaceChildren(...commandWords(connectLine(choice.value)));
-      hint.textContent = [HINT, ai.replaces && "It replaces an older entry with the name “runthrough”.", ai.note].filter(Boolean).join(" ");
+      code.replaceChildren(...commandWords(address ? connectLine(choice.value, address) : ""));
+      hint.textContent = address ? [HINT, versionNote(address), ai.replaces && "It replaces an older entry with the name “runthrough”.", ai.note].filter(Boolean).join(" ")
+        : "Check the Runthrough release in team setup.";
     } else hint.replaceChildren("Your AI must work in the files on your computer and use MCP tools. ", make("a", { href: OTHER_AIS, target: "_blank", rel: "noopener" }, ["See how to connect it", make("span", { className: "visually-hidden", text: " (opens a new tab)" })]), ".");
   };
   choice.addEventListener("change", draw);
+  $("setup-release").addEventListener("input", draw);
   $(id).append(make("label", { htmlFor: choice.id, text: "Your AI" }), choice, hint, line, status);
   draw();
   return (name) => {

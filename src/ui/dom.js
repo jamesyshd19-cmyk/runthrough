@@ -1,5 +1,6 @@
 // Small helpers for the page.
 import { formatTime, parseTime } from "../plan.js";
+import { RUNTHROUGH, isAddress, releaseAddress } from "../invite.js";
 
 export const $ = (id) => document.getElementById(id);
 
@@ -8,6 +9,16 @@ export const BLOCKED = "This browser blocked the copy. The text is selected. Cop
 /** The server on a person's computer gives the page a key for its project. The public website has none, and shows an example. */
 export const project = document.querySelector('meta[name="runthrough-team"]')?.content ?? "";
 export const isLive = Boolean(project);
+
+/** The local launcher chooses once. On the website the choice stays only in the field. */
+export function commandAddress() {
+  if (isLive) {
+    const address = document.querySelector('meta[name="runthrough-address"]')?.content ?? RUNTHROUGH;
+    return isAddress(address) ? address : "";
+  }
+  const version = $("setup-release").value;
+  try { return version ? releaseAddress(version) : RUNTHROUGH; } catch { return ""; }
+}
 
 /** Makes an element. Text is always set as text, never as HTML, so a shared plan cannot run code. */
 export function make(tag, { text, ...properties } = {}, children = []) {

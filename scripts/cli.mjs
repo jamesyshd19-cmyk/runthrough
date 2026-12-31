@@ -8,7 +8,7 @@ if (Number(major) < 22) {
 }
 const [mode = process.stdin.isTTY ? "open" : "mcp", ...words] = process.argv.slice(2);
 
-const { withoutProjectPrograms } = await import("./team/connect.mjs");
+const { requestedAddress, withoutProjectPrograms } = await import("./team/connect.mjs");
 const PATH = Object.keys(process.env).find((name) => name.toUpperCase() === "PATH"); // Windows writes it as "Path".
 if (PATH) process.env[PATH] = withoutProjectPrograms(process.env[PATH]);
 
@@ -35,7 +35,11 @@ if (mode === "mcp") {
   await command(() => appCommand(words));
 } else {
   const isHelp = ["help", "--help", "-h"].includes(mode);
-  const { startLine } = await import("../src/invite.js");
-  (isHelp ? console.log : console.error)(`Write one of these after “${startLine()}”.\nIn place of “folder”, write the name of the folder of your project:\n  join owner/name    joins a team\n  open folder        opens your team's page\n  app folder         puts Runthrough with your other apps\n  setup folder       connects the AI of each teammate\n  mcp                starts the tools for an AI`);
+  const { startLine, versionNote } = await import("../src/invite.js");
+  const { command } = await import("./join.mjs");
+  await command(() => {
+    const address = requestedAddress();
+    (isHelp ? console.log : console.error)(`Write one of these after “${startLine(address)}”.\n${versionNote(address)}\nIn place of “folder”, write the name of the folder of your project:\n  join owner/name    joins a team\n  open folder        opens your team's page\n  app folder         puts Runthrough with your other apps\n  setup folder       connects the AI of each teammate\n  mcp                starts the tools for an AI`);
+  });
   if (!isHelp) process.exitCode = 1;
 }

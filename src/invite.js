@@ -5,8 +5,30 @@ import { TeamError } from "./team-error.js";
 export const RUNTHROUGH = "github:jamesyshd19-cmyk/runthrough";
 /** From version 12, npm gets nothing from GitHub without this word. "root" allows only the package that the command names. npm 10 and 11 take the word too. */
 export const ALLOW = "--allow-git=root";
-/** The start of every command. */
-export const startWords = (address = RUNTHROUGH) => ["npx", ALLOW, "-y", address];
+// Git also recognizes descriptions such as v1.0.0-1-gabcdef0. Only exact release names belong in a link.
+const tag = /^v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-(?:alpha|beta|rc)\.(?:0|[1-9]\d*))?$/;
+const refOf = address => typeof address === "string" && address.startsWith(RUNTHROUGH + "#") ? address.slice(RUNTHROUGH.length + 1) : "";
+export const isRelease = address => refOf(address).length <= 64 && tag.test(refOf(address));
+export const isCommit = address => /^[0-9a-f]{40}$/.test(refOf(address));
+export const isAddress = address => address === RUNTHROUGH || isRelease(address) || isCommit(address);
+
+export function releaseAddress(version) {
+  if (typeof version !== "string" || !isRelease(`${RUNTHROUGH}#${version}`)) throw new TeamError("Use an exact Runthrough release tag, such as v0.5.0-alpha.2.");
+  return `${RUNTHROUGH}#${version}`;
+}
+
+export function versionNote(address) {
+  if (address === RUNTHROUGH) return "Unpinned. The default branch can change.";
+  if (isCommit(address)) return "This command uses a personal commit. Choose a release with your team before inviting people.";
+  if (isRelease(address)) return `Runthrough ${refOf(address)}. Use this release on every computer.`;
+  throw new TeamError("Choose a Runthrough release with your team before you send an invitation.");
+}
+
+/** Check the whole package name before it can reach a shell or a file of settings. */
+export function startWords(address = RUNTHROUGH) {
+  if (!isAddress(address)) throw new TeamError("Invalid Runthrough version. Check the release tag or full commit ID.");
+  return ["npx", ALLOW, "-y", address];
+}
 export const startLine = (address) => startWords(address).join(" ");
 const JOIN = "https://runthrough-app.vercel.app/join/";
 /** How to connect an AI that Runthrough cannot connect itself. */
@@ -28,17 +50,36 @@ export function repositoryName(value) {
   try { return readRepository(value).full; } catch { return ""; }
 }
 
-export const joinCommand = (repository) => `${startLine()} join ${readRepository(repository).full}`;
+export const joinCommand = (repository, address) => `${startLine(address)} join ${readRepository(repository).full}`;
 
 /** For the place where the folder of the project is. The join command gives it the name of the project; the page of a team knows its real name. `word` is "open" or "app". */
-export const folderCommand = (word, repository, folder = readRepository(repository).name) => `${startLine()} ${word} ${folder}`;
+export function folderCommand(word, repository, folder = readRepository(repository).name, address) {
+  // A local folder is already one quoted word from folderWord. Never treat it as an option or a second command.
+  if (!["open", "app"].includes(word) || typeof folder !== "string" || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(folder)
+    || !/^(?:\w[\w.-]*|'(?!-)(?:[^']|'\\'')+'|"(?!-)[^"%!$`“”„]+")$/.test(folder)) {
+    throw new TeamError("This folder name cannot go in a command. Use a simple folder name.");
+  }
+  return `${startLine(address)} ${word} ${folder}`;
+}
 
 /**
  * The page that shows a friend each step. A browser does not send the part after "#", so no server learns the
  * name of the project. The link has no name of a person, because anyone could write any name there.
  * `encodeURI` changes no name that `readRepository` accepts. It is the second guard of a link that a person writes.
  */
-export const joinPage = (repository) => encodeURI(`${JOIN}#${readRepository(repository).full}`);
+export function joinPage(repository, address = RUNTHROUGH) {
+  if (address !== RUNTHROUGH && !isRelease(address)) throw new TeamError("Only a Runthrough release can go in an invitation.");
+  const version = address === RUNTHROUGH ? "" : "?version=" + refOf(address);
+  return encodeURI(`${JOIN}#${readRepository(repository).full}${version}`);
+}
+
+/** Keep the release after the hash, too. A broken pin must never turn into an unpinned command. */
+export function readInvitation(hash) {
+  const [name, option, ...more] = decodeURIComponent(hash.slice(1)).split("?");
+  if (more.length || (option !== undefined && !option.startsWith("version="))) throw new TeamError("Check the Runthrough release in the link.");
+  const repository = readRepository(name).full;
+  return { repository, address: option === undefined ? RUNTHROUGH : releaseAddress(option.slice(8)) };
+}
 
 /** Where the owner lets friends push. Each friend must accept on GitHub. */
 export const accessPage = (repository) => encodeURI(`https://github.com/${readRepository(repository).full}/settings/access`);
@@ -52,15 +93,15 @@ export function updateLine(main = "main", remote = "origin", switchBranch = true
 }
 
 /** One short message for the team chat. It gives no access: only GitHub does that. */
-export function invitation({ repository, from = "" }) {
+export function invitation({ repository, from = "", address = RUNTHROUGH }) {
   const { full } = readRepository(repository);
   return [
-    `${from.trim() ? `${from.trim()} invites you` : "You are invited"} to build ${full} together. This page shows you each step:`,
-    joinPage(full),
+    `${from.trim() ? `${from.trim()} invites you` : "You are invited"} to build ${full} together.`,
+    joinPage(full, address),
     "",
-    "Each person uses their own AI: Claude Code, Codex, opencode or another one.",
+    `${versionNote(address)} Each person uses their own AI: Claude Code, Codex, opencode or another one.`,
     "",
-    "Do you have Node.js 22 or newer, Git, your AI and access on GitHub? Then run this in a terminal (on Windows, Command Prompt):",
-    joinCommand(full),
+    "With Node.js 22+, Git and GitHub access, run this in a terminal (Windows Command Prompt):",
+    joinCommand(full, address),
   ].join("\n");
 }

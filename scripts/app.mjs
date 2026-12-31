@@ -10,10 +10,10 @@ import { posix, win32 } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { joinCommand, startLine } from "../src/invite.js";
+import { RUNTHROUGH, isAddress, isRelease, joinCommand, startLine, versionNote } from "../src/invite.js";
 import { TeamError } from "../src/team.js";
 import { createPage, firstPort, folderOf, listen, projectKey, wantsNoWindow } from "./serve.mjs";
-import { boardLines } from "./team/connect.mjs";
+import { RELEASE, boardLines, requestedAddress, teamAddress } from "./team/connect.mjs";
 import { openRepository } from "./team/git.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -22,7 +22,7 @@ const NAME = "Runthrough";
 const MAC = process.platform === "darwin", WINDOWS = process.platform === "win32";
 const PORTS = 10; // How many addresses we try, from the first one.
 const GRACE = 2 * 60_000; // After the last window. A reload and a quick second look need no new start.
-const COMMAND = `${startLine()} app`;
+const appLine = address => `${startLine(address)} app`;
 
 /* Where the parts go, and the texts in them. Pure functions, so that each system can test all three. */
 
@@ -160,7 +160,7 @@ const WINDOW_SCRIPT = `navigator.locks.request("runthrough-window", () => new Pr
 `;
 
 /** Starts the server, or gives nothing if a server of this project runs already. `end` is called when nobody looks any more. */
-export async function serveWindows(folder, { first = firstPort(), grace = GRACE, end = () => process.exit() } = {}) {
+export async function serveWindows(folder, { first = firstPort(), grace = GRACE, end = () => process.exit(), requested } = {}) {
   const windows = new Set();
   let timer;
   const wait = () => {
@@ -168,6 +168,7 @@ export async function serveWindows(folder, { first = firstPort(), grace = GRACE,
     if (!windows.size && server.listening) timer = setTimeout(end, grace);
   };
   const server = createPage(folder, {
+    requested,
     head: '\n  <script type="module" src="/app-window.js"></script>',
     more: {
       "/app-window.js": (request, response) => response.writeHead(200, { "Content-Type": "text/javascript", "Cache-Control": "no-store" }).end(WINDOW_SCRIPT),
@@ -196,24 +197,34 @@ export async function serveWindows(folder, { first = firstPort(), grace = GRACE,
 
 const address = (port) => `http://127.0.0.1:${port}/`;
 
-async function isAt(port, folder) {
+async function isAt(port, folder, expected) {
+  let info;
   try {
     const answer = await fetch(`${address(port)}api/app`, { redirect: "error", signal: AbortSignal.timeout(2000) });
-    return (await answer.json()).project === projectKey(folder);
+    info = await answer.json();
+    if (info?.project !== projectKey(folder)) return false;
   } catch { return false; }
+  if (expected && (info.address !== expected || info.release !== RELEASE)) {
+    throw new TeamError("Another Runthrough version or command is serving this project. Save your drafts and close the other app or stop its terminal with Ctrl+C. Then open the team's version again.");
+  }
+  return true;
 }
 
 /** The address of the server that shows this project now. It can also be one from a terminal. */
-export async function findServer(folder, first = firstPort()) {
+export async function findServer(folder, first = firstPort(), expected) {
   const ports = Array.from({ length: PORTS }, (_, index) => first + index);
-  const found = await Promise.all(ports.map((port) => isAt(port, folder)));
+  const found = await Promise.all(ports.map((port) => isAt(port, folder, expected)));
   return found.includes(true) ? address(ports[found.indexOf(true)]) : "";
 }
 
 /* What the launcher does. */
 
 /** The folder of the project is in a file next to this copy of Runthrough, so no script has to quote it. */
-const ownLauncher = async () => JSON.parse(await readFile(new URL("../../launcher.json", import.meta.url), "utf8"));
+async function ownLauncher() {
+  const { folder, address = RUNTHROUGH } = JSON.parse(await readFile(new URL("../../launcher.json", import.meta.url), "utf8"));
+  if (!isAddress(address) || (isRelease(address) && address !== RELEASE)) throw new TeamError("This launcher does not match its release. Reinstall the app with the team's command.");
+  return { folder, address };
+}
 
 function run(command, words, env = process.env, failed = () => {}) {
   const child = spawn(command, words, { cwd: homedir(), env, detached: true, stdio: "ignore", windowsHide: true });
@@ -242,14 +253,16 @@ function tell(text) {
 }
 
 async function start() {
-  const { folder } = await ownLauncher();
-  if (!existsSync(folder)) return tell(`Runthrough cannot find the folder ${folder}. Open a terminal and type this, with the folder of your project at the end:\n${COMMAND} plant-pal`);
-  let url = await findServer(folder);
+  const { folder, address } = await ownLauncher();
+  if (!existsSync(folder)) return tell(`Runthrough cannot find the folder ${folder}. Open a terminal and type this, with the folder of your project at the end:\n${appLine(address)} plant-pal`);
+  const expected = teamAddress(folder, address);
+  const find = () => findServer(folder, firstPort(), expected);
+  let url = await find();
   if (!url) {
     run(process.execPath, [fileURLToPath(new URL("cli.mjs", import.meta.url)), "app", "--serve"]);
-    for (const end = Date.now() + 15_000; !url && Date.now() < end; url = await findServer(folder)) await delay(100);
+    for (const end = Date.now() + 15_000; !url && Date.now() < end; url = await find()) await delay(100);
   }
-  if (!url) return tell(`Runthrough did not start. To see why, open its page from a terminal ${boardLines(folder)}`);
+  if (!url) return tell(`Runthrough did not start. To see why, open its page from a terminal ${boardLines(folder, "open", expected)}`);
   console.log(url);
   if (!wantsNoWindow()) run(...windowCommand(url, { platform: process.platform, env: process.env, home: homedir() }), process.env, () => tell(`Runthrough found no browser. Open this address in your browser:\n${url}`));
 }
@@ -328,18 +341,25 @@ async function stopOld(data) {
 }
 
 /** The main folder of the project, also from a folder in it. Without Git there is no team, and the app could show nothing. A project without an address on GitHub is fine: the page says what to do. */
-async function projectOf(folder) {
+async function projectOf(folder, requested) {
   const top = await openRepository(folder)(["rev-parse", "--show-toplevel"]).catch((error) => {
     if (!/not a git repository/i.test(error.git)) throw error;
-    throw new TeamError(`This folder is not a Git project, so nothing has changed. First start or join a team, with the name of your project on GitHub, for example:\n  ${joinCommand("ana/plant-pal")}\nThen use this command, with the folder of the project:\n  ${COMMAND} plant-pal`);
+    throw new TeamError(`This folder is not a Git project, so nothing has changed. First start or join a team, with the name of your project on GitHub, for example:\n  ${joinCommand("ana/plant-pal", requested)}\nThen use this command, with the folder of the project:\n  ${appLine(requested)} plant-pal`);
   });
   return realpathSync.native(top); // Git on Windows writes "/" in a path.
 }
 
-async function make(places, folder) {
+async function make(places, folder, address) {
   const { join, dirname, relative } = WINDOWS ? win32 : posix;
   check(places);
   await checkInside(places);
+  const saved = join(places.data, "launcher.json");
+  if (address === RUNTHROUGH && existsSync(saved)) {
+    const old = JSON.parse(await readFile(saved, "utf8"));
+    if (old.folder === folder && old.address && old.address !== RUNTHROUGH) {
+      throw new TeamError("This app is pinned. Use the team's release in the app command to replace it. Nothing changed.");
+    }
+  }
   await mkdir(dirname(places.top), { recursive: true });
   // First all of it in a new folder. If something fails, the present app still works.
   const work = await mkdtemp(join(dirname(places.top), ".runthrough-")), before = `${work}-before`;
@@ -362,7 +382,7 @@ async function make(places, folder) {
     }
     if (WINDOWS) await writeFile(join(data, `${NAME}.ico`), ico(await picture(192), 192));
 
-    await writeFile(about, `${JSON.stringify({ madeBy: MARK, folder, files: await filesIn(work) }, null, 2)}\n`);
+    await writeFile(about, `${JSON.stringify({ madeBy: MARK, folder, address, files: await filesIn(work) }, null, 2)}\n`);
 
     await stopOld(places.data);
     check(places);
@@ -430,9 +450,13 @@ async function remove(places) {
 }
 
 export async function appCommand([word, ...more] = []) {
-  if (word === "--start") return start();
+  if (word === "--start") return start().catch(error => {
+    if (error instanceof TeamError) return tell(error.message);
+    throw error;
+  });
   if (word === "--serve") {
-    if (!await serveWindows((await ownLauncher()).folder)) process.exit();
+    const { folder, address } = await ownLauncher();
+    if (!await serveWindows(folder, { requested: address })) process.exit();
     return;
   }
   if (!(WINDOWS ? win32 : posix).isAbsolute(homedir())) throw new TeamError("Runthrough cannot find your home folder, because HOME is empty or not a full path. Nothing has changed.");
@@ -441,14 +465,16 @@ export async function appCommand([word, ...more] = []) {
     console.log(await clearly(remove(places)) ? "Runthrough is not with your apps any more. Your project is as it was." : "Runthrough is not with your apps. Nothing has changed.");
     return;
   }
-  if (word?.startsWith("-")) throw new TeamError(`Use it like this, with the folder of your project:\n  ${COMMAND} plant-pal\n  ${COMMAND} --remove`);
-  const folder = await projectOf(folderOf(word, ...more));
-  await clearly(make(places, folder));
+  const requested = requestedAddress();
+  if (word?.startsWith("-")) throw new TeamError(`Use it like this, with the folder of your project:\n  ${appLine(requested)} plant-pal\n  ${appLine(requested)} --remove`);
+  const folder = await projectOf(folderOf(word, ...more), requested);
+  const chosen = teamAddress(folder, requested);
+  await clearly(make(places, folder, chosen));
   let page = await findServer(folder);
   for (const end = Date.now() + 2000; page && Date.now() < end; page = await findServer(folder)) await delay(100); // The server of the app from before needs a moment to stop.
   const where = MAC ? `in ${posix.dirname(places.top)}` : WINDOWS ? "in your Start menu" : "in your list of apps";
-  console.log(`Runthrough is now ${where}. It opens this project:\n  ${folder}\n\nWhen you close its window, it stops 2 minutes later. Your AI does not need the window.\nFor a new version or a different project, use the command again: ${COMMAND} plant-pal\nTo take it away: ${COMMAND} --remove`);
-  if (page) return console.log("\nA page of this project is still open in a terminal, and the app would show that one. Close it there with Ctrl+C. Then open the app.");
+  console.log(`Runthrough is now ${where}. It opens this project:\n  ${folder}\n${versionNote(chosen)}\n\nWhen you close its window, it stops 2 minutes later. Your AI does not need the window.\nAgree on a release with your team before updating. For another project, change the last word in this command: ${appLine(chosen)} plant-pal\nTo take it away: ${appLine(chosen)} --remove`);
+  if (page) return console.log("\nA page of this project is still open in a terminal. Close it there with Ctrl+C. Then open the app.");
   if (!process.stdout.isTTY || wantsNoWindow()) return;
   if (MAC) run("open", [places.top]);
   else if (WINDOWS) run("explorer.exe", [places.entry]);

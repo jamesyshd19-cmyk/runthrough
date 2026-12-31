@@ -87,7 +87,7 @@ h1:focus { outline: 0; }
 .status:empty { height: 0; margin-block: 0; }
 
 .command { display: block; font-size: min(.92em, 4.4vw); padding: 1rem 1.2rem; border-radius: 9px; color: var(--cream); background: var(--ink); line-height: 1.5; }
-.command span { display: inline-block; } /* A line ends only between two parts. A hyphen at the end of a line looks like a divided word. */
+.command span { display: inline-block; max-width: 100%; } /* Keep each word together unless the word is wider than the card. */
 .say { font-size: 1.35rem; font-weight: 700; line-height: 1.25; letter-spacing: -.02em; }
 
 details { font-size: 1rem; }
