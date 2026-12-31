@@ -1367,7 +1367,7 @@ function connectSend(name, title, hash) {
   const draw = (event) => {
     // Only the checked tag travels with this link. The repository and any draft stay on this device.
     button.disabled = !commandAddress();
-    const target = release.value ? hash + "?version=" + (button.disabled ? "" : release.value) : hash;
+    const target = release.value ? hash + "?version=" + (button.disabled ? "" : encodeURIComponent(release.value)) : hash;
     link.hidden = true;
     link.textContent = button.disabled ? "" : `${location.origin}${location.pathname}${target}`;
     $(`send-${name}-status`).textContent = button.disabled ? RELEASE_HELP : "";

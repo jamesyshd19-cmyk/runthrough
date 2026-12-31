@@ -185,7 +185,8 @@ describe("with the real npm", { concurrency: 1, skip: !hasNpx && "There is no np
   test("the own entry of a person starts the newest code after the default branch moves past the release", async () => {
     // The next commit has the same version number, and it says that it runs. The tag of the release stays on the commit before.
     const marker = "This is the commit after the release.", main = join(root, own, "scripts/cli.mjs");
-    writeFileSync(main, readFileSync(main, "utf8").replace("\n", `\nconsole.error(${JSON.stringify(marker)});\n`));
+    const source = readFileSync(main, "utf8"), afterShebang = source.indexOf("\n") + 1;
+    writeFileSync(main, source.slice(0, afterShebang) + `console.error(${JSON.stringify(marker)});\n` + source.slice(afterShebang));
     git(own, "commit", "-qam", "After the release");
     git(own, "push", "-q", join(root, hub), "HEAD:refs/heads/main");
     const newest = git(hub, "rev-parse", "refs/heads/main");

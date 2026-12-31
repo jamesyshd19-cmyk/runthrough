@@ -82,7 +82,7 @@ page("the link of an invitation shows the project, the question of trust and the
 page("a release in the link stays in both copied commands and in the link sent to a computer", async open => {
   const version = "v0.5.0-alpha.2", link = "#ana/garden?version=" + version;
   const start = "npx --allow-git=root -y github:jamesyshd19-cmyk/runthrough#" + version;
-  const p = await visit(open, link.replace("/", "%2F"), { agent: WINDOWS });
+  const p = await visit(open, link.replaceAll("/", "%2F"), { agent: WINDOWS });
   await title(p, "Join garden");
   assert.ok((await p.text("#lead")).includes(version));
   assert.equal(await text(p, "#send-link"), "https://runthrough-app.vercel.app/join/" + link);
