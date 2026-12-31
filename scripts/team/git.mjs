@@ -280,7 +280,12 @@ export function openBranches(git) {
   async function fourAtATime(items, work) {
     const results = [], waiting = [...items.entries()];
     await Promise.all(Array.from({ length: 4 }, async () => {
-      for (let next = waiting.shift(); next; next = waiting.shift()) results[next[0]] = await work(next[1]);
+      try {
+        for (let next = waiting.shift(); next; next = waiting.shift()) results[next[0]] = await work(next[1]);
+      } catch (error) {
+        waiting.length = 0; // Let the reads already in progress finish, but start no more.
+        throw error;
+      }
     }));
     return results;
   }
@@ -503,9 +508,11 @@ export function openBranches(git) {
     const isLocalSent = !isLocal || await isSent(ref);
     const isHere = here === branch, isOn = isHere || saves.includes(here), counts = isMine || isOn;
     // Another own branch can have work on the same files. Only the person knows if it is for this task, so there is no command for it.
-    const elsewhere = [];
     const names = counts ? (await git(["for-each-ref", "--count=100", "--sort=-committerdate", "--format=%(refname:lstrip=2)", "refs/heads"])).split("\n") : [];
-    for (const name of names) if (name && ![here, branch, ...saves].includes(name) && !await isSent(`refs/heads/${name}`, files)) elsewhere.push(name);
+    const skip = new Set(["", here, branch, ...saves]);
+    const candidates = names.filter((name) => !skip.has(name));
+    const sent = await fourAtATime(candidates, (name) => isSent(`refs/heads/${name}`, files));
+    const elsewhere = candidates.filter((_, index) => !sent[index]);
     let others = [], left = [], isStuck = false, aside = "", bringBack = "", apart = [];
     const answer = (commands, conflicts = []) => ({
       isMine: counts || !isLocalSent || waiting.length > 0 || left.length > 0 || apart.length > 0, isThere, here: isOn ? "" : here,

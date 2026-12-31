@@ -6,14 +6,62 @@ import { mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setImmediate as turn } from "node:timers/promises";
 import { TeamError } from "../src/team.js";
-import { openProject, openRepository } from "../scripts/team/git.mjs";
+import { openBranches, openProject, openRepository } from "../scripts/team/git.mjs";
 import { openSession } from "../scripts/team/session.mjs";
 
 const root = realpathSync.native(mkdtempSync(join(tmpdir(), "runthrough-speed-")));
 Object.assign(process.env, { HOME: root, GIT_CONFIG_GLOBAL: join(root, "gitconfig"), GIT_CONFIG_NOSYSTEM: "1" });
 writeFileSync(process.env.GIT_CONFIG_GLOBAL, "[user]\n name = Test\n email = test@example.com\n[init]\n defaultBranch = main\n");
 after(() => rm(root, { recursive: true, force: true, maxRetries: 10 }));
+
+const names = ["draft", "cards", "notes", "menu", "search", "help"];
+function checkBranches(read) {
+  const branches = openBranches(async (args, options) => {
+    if (args[0] === "remote") return "origin";
+    if (args[0] === "branch") return "main";
+    if (args[0] === "rev-parse") return false;
+    if (args[0] === "for-each-ref" && args.at(-1) === "refs/heads") return names.join("\n");
+    if (args[0] === "rev-list" && options.input.startsWith("refs/heads/")) return read(options.input.split("\n")[0].slice("refs/heads/".length));
+    return "";
+  });
+  return branches.unsaved({ id: "T5", branch: "t5-card", files: ["card.js"] });
+}
+
+test("other branches are checked a few at a time and warnings keep Git's order", async () => {
+  const finished = [];
+  let active = 0, peak = 0;
+  const { elsewhere } = await checkBranches(async (name) => {
+    peak = Math.max(peak, ++active);
+    await turn();
+    if (name === "draft") await turn(); // Let the second warning finish first.
+    active--;
+    finished.push(name);
+    return ["draft", "cards"].includes(name) ? "a".repeat(40) : "";
+  });
+  assert.ok(peak > 1 && peak <= 4, `peak of ${peak} reads`);
+  assert.deepEqual(finished.filter((name) => ["draft", "cards"].includes(name)), ["cards", "draft"]);
+  assert.deepEqual(elsewhere, ["draft", "cards"]);
+  assert.deepEqual(finished.sort(), [...names].sort());
+});
+
+test("a failed branch check stops new reads and gives the caller the Git error", async () => {
+  const error = new TeamError("Git could not read draft"), started = [];
+  let atFailure;
+  await assert.rejects(checkBranches(async (name) => {
+    started.push(name);
+    await turn();
+    if (name === "draft") {
+      atFailure = [...started];
+      throw error;
+    }
+    return "";
+  }), (reason) => reason === error);
+  await turn(); // Let any reads already in progress finish.
+  assert.ok(atFailure.length < names.length);
+  assert.deepEqual(started, atFailure);
+});
 
 /** Ana reads the project through a Git that writes down its questions. Then Ben changes the project, and a minute goes by. */
 async function later(t, name, change = (run) => run()) {
