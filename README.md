@@ -105,15 +105,15 @@ The board runs on each teammate’s computer. GitHub stores the shared state.
 
 ## Contribute
 
-Try it with your team and [tell us](https://github.com/jamesyshd19-cmyk/runthrough/issues) where you stopped. To open the example from a local copy, run these commands.
+**Help is always welcome.** We really appreciate your changes and fixes, big or small. [See how to contribute](CONTRIBUTING.md) for a map of the code and some first tasks to try.
+
+You can also try Runthrough with your team and [tell us where you got stuck](https://github.com/jamesyshd19-cmyk/runthrough/issues). To open the example from a local copy, run these commands.
 
 ```sh
 git clone https://github.com/jamesyshd19-cmyk/runthrough.git
 cd runthrough
 npm run example
 ```
-
-[Contributing](CONTRIBUTING.md) has the code map and first tasks to try.
 
 ## License
 

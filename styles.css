@@ -246,6 +246,7 @@ p.notice { display: block; }
 .part-title label { font-weight: inherit; }
 .big { max-width: 24em; }
 footer { display: flex; flex-wrap: wrap; gap: .5rem 2rem; align-items: baseline; justify-content: space-between; margin-top: 3rem; overflow-wrap: anywhere; color: var(--muted); font-size: .9375rem; }
+footer .contribute { flex-basis: 100%; }
 
 /* ---------- Build: the lanes ---------- */
 
@@ -826,8 +827,8 @@ dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after {
     .row > :is(.question-owner, .item-owner):not(:has(:placeholder-shown)) > label { position: absolute; width: 1px; height: 1px; padding: 0; clip-path: inset(50%); }
     .row > :is(.question-owner, .item-owner):not(:has(:placeholder-shown)) > input { padding-left: 1rem; }
   }
-  footer .link { min-height: var(--control); margin-block: -.75rem; } /* Easy to press, and nothing moves. */
-  footer { padding-bottom: 5rem; } /* A message stands at the bottom. At the end of the page, it must not cover the button. */
+  footer .link { min-height: var(--control); margin-top: -.75rem; } /* Keep the full tap area clear of the next line. */
+  footer { padding-bottom: 5rem; } /* Leave room for a message below the last link. */
   @media (max-width: 19.5rem) {
     .step-notes { grid-row: 5; }
     .row > .step-owner:not(:has(:placeholder-shown)) { display: block; }
