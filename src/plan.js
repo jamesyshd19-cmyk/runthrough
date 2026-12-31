@@ -489,7 +489,7 @@ export function changedParts(plan, other) {
   return PARTS.filter((part) => !isEqual(one[part], two[part]));
 }
 
-const isEqual = (one, other) => JSON.stringify(one) === JSON.stringify(other);
+const isEqual = (one, other) => one === other || JSON.stringify(one) === JSON.stringify(other);
 
 const pick = (values, parts) => Object.fromEntries(parts.map((part) => [part, values[part]]));
 
@@ -513,8 +513,14 @@ const contentOf = ({ name, moment, limitSeconds, trigger, action, dueAt }, { ste
 
 // A field has the key "name" or "steps/<id>/title". An entry has "steps/<id>", and "steps" is the order of the list.
 const entryKey = (list, id) => `${list}/${id}`;
-const entryKeys = (list, id) => LISTS[list].fields.map((field) => `${entryKey(list, id)}/${field}`);
-const partOf = (key) => FIELDS[key] ?? LISTS[key.split("/")[0]].part;
+const entryKeys = (list, id) => {
+  const entry = entryKey(list, id);
+  return LISTS[list].fields.map((field) => `${entry}/${field}`);
+};
+function partOf(key) {
+  const slash = key.indexOf("/");
+  return slash < 0 ? FIELDS[key] ?? LISTS[key].part : LISTS[key.slice(0, slash)].part;
+}
 
 /**
  * - `times`: the last edit of each field that somebody edited after `base`.
@@ -524,11 +530,22 @@ const partOf = (key) => FIELDS[key] ?? LISTS[key.split("/")[0]].part;
  *   So we can tell a text that the user deleted from a text that the user did not see yet.
  */
 function makeMarks(plan, base, timeOf, gone) {
-  const lists = Object.entries(listsOf(plan));
-  const keys = [...Object.keys(FIELDS), ...lists.flatMap(([list, entries]) => [list, ...entries.flatMap(({ id }) => entryKeys(list, id))])];
-  const times = keys.map((key) => [key, timeOf(key)]).filter(([key, time]) => time > (base[partOf(key)] ?? 0));
+  const times = {};
+  function keep(key, part) {
+    const time = timeOf(key);
+    if (time > (base[part] ?? 0)) times[key] = time;
+  }
+  // Keep the saved order without building a second list of keys or splitting them to find the part.
+  for (const [key, part] of Object.entries(FIELDS)) keep(key, part);
+  for (const [list, entries] of Object.entries(listsOf(plan))) {
+    const { part } = LISTS[list];
+    keep(list, part);
+    for (const { id } of entries) {
+      for (const key of entryKeys(list, id)) keep(key, part);
+    }
+  }
   const newestFirst = Object.entries(gone).sort(([one, [a]], [next, [b]]) => b - a || (one < next ? -1 : 1));
-  return { base, times: Object.fromEntries(times), gone: Object.fromEntries(newestFirst.slice(0, MAX_GONE)) };
+  return { base, times, gone: Object.fromEntries(newestFirst.slice(0, MAX_GONE)) };
 }
 
 const marksOf = (plan) => plan.marks ?? { base: cleanEdited(plan.edited), times: {}, gone: {} };
@@ -638,7 +655,8 @@ export function mergePlans(plan, other) {
   function isTheirs(key, one, two) {
     const [our, their] = [ours.timeOf(key), theirs.timeOf(key)];
     times[key] = Math.max(our, their);
-    if (isUntouched(partOf(key))) return false;
+    // Equal fields still need the later time, but never need a tie-break.
+    if (one === two || isUntouched(partOf(key))) return false;
     return our === their ? JSON.stringify(two) > JSON.stringify(one) : their > our;
   }
 
