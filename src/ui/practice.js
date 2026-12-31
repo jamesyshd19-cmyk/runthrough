@@ -3,7 +3,7 @@ import { MIN_STEP_PRACTICE, comparedRuns, formatTime, stepTimes, totalSeconds, u
 import { MIN_BACKUP_SECONDS, isFullRun } from "../readiness.js";
 import { $, ask, make, makeButton } from "./dom.js";
 import { app, deleteResult, onDraw, replaceWithUndo } from "./state.js";
-import { paint } from "./people.js";
+import { rowPainter } from "./people.js";
 
 const OUTCOME_TEXT = { worked: "The live demo worked", broke: "It broke, backup used", drill: "Backup practice" };
 
@@ -54,17 +54,25 @@ export function whatItMeans(plan, run) {
 
 // ---------- Planned and actual times ----------
 
+let lastComparison = "";
+
 function drawCompare(versions) {
   const compared = comparedRuns(app.plan, versions);
   const runs = compared.length;
   $("compare").hidden = runs === 0;
   if (runs === 0) return;
 
+  // The rows depend on the demo and its times, not on the project name or notes.
+  const times = stepTimes(app.plan, compared);
+  const labels = app.plan.steps.map(({ title, owner }) => [title, owner]);
+  const key = JSON.stringify([app.plan.limitSeconds, labels, times, compared.map(run => run.seconds)]);
+  if (key === lastComparison) return;
+  lastComparison = key;
+
   const source = runs === 1 ? "From the only full run" : `The average uses the last ${runs} full runs`;
   const totals = compared.map(run => formatTime(run.seconds)).join(" and ");
   $("compare-text").textContent = `${source} that worked for this plan (${totals}). The outline is the plan. The solid bar is the actual time.`;
 
-  const times = stepTimes(app.plan, compared);
   const late = times.map(({ planned, actual }) => (actual ?? planned) - planned);
   const most = Math.max(...late);
   // Round the average once. Adding rounded step times can give a different total.
@@ -93,6 +101,7 @@ function drawCompare(versions) {
   $("lesson").textContent = lesson;
 
   const longest = Math.max(...times.map(({ planned, actual }) => Math.max(planned, actual ?? 0)));
+  const paint = rowPainter();
   $("compare-rows").replaceChildren(...app.plan.steps.map((step, index) => {
     const { planned, actual } = times[index];
     const bar = (className, seconds) => {

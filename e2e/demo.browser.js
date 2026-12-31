@@ -126,6 +126,17 @@ async function openReady(open) {
 }
 const KEEP = /^Only fixed the wording\? Keep your earlier runs$/;
 
+scenario("renaming a project keeps the checks and comparison in place until the demo changes", async open => {
+  const p = await openReady(open);
+  const rows = '[...document.querySelectorAll("#checks button, #compare-rows tr, #proof b")]';
+  assert.equal(await p.evaluate(`(window.readyRows = ${rows}).length`), 9);
+  await p.fill("#name", "Greenhouse");
+  assert.ok(await p.evaluate("window.readyRows.every(row => row.isConnected)"));
+  await p.fill("#moment", "Show the soil reading");
+  assert.ok(await p.evaluate('document.getElementById("compare").hidden && document.getElementById("proof").hidden'));
+  assert.match(await p.evaluate('document.getElementById("checks").textContent'), /The demo changed/);
+});
+
 scenario("after a corrected word, the team can keep its runs by keyboard, and undo it", async open => {
   const p = await openReady(open);
   await p.fill("#moment", "Show the dry soil alert");
