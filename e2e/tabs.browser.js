@@ -45,6 +45,31 @@ scenario("saving or stopping a run keeps the other tab's edits", async open => {
   await checkRuns(tabs, ["Original demo"]);
 });
 
+scenario("the selected run follows additions and deletions in another tab", async open => {
+  const { a, b } = await pair(open);
+  await a.click('.parts a[href="#practice"]');
+  await b.seedRuns(11);
+  await a.fill("#run-jump", "trial-6");
+  await b.start();
+  await b.save("New run");
+  const count = () => a.evaluate('document.querySelector("#run-jump").length');
+  await until(async () => await count() === 12, "New run missing from the list");
+  assert.equal(await a.value("#run-jump"), "trial-6");
+  await a.click("#go-to-run");
+  const focused = () => a.evaluate('document.activeElement.closest(".run")?.querySelector("details").dataset.run');
+  assert.equal(await focused(), "trial-6");
+  await b.click('.parts a[href="#practice"]');
+  await b.click("#runs .icon-delete");
+  await b.click("#ask-other");
+  await until(async () => await count() === 11, "Deleted run stayed in the list");
+  assert.equal(await focused(), "trial-6");
+  assert.equal(await a.value("#run-jump"), "trial-6");
+  await b.click("#runs > li:nth-child(6) .icon-delete");
+  await b.click("#ask-other");
+  await until(async () => !await a.visible("#run-jump"), "The picker stayed open");
+  assert.equal(await a.evaluate("document.activeElement.id"), "all-runs-heading");
+});
+
 scenario("opening an old file and undoing a step deletion keep practice history", async open => {
   const tabs = await pair(open);
   const { a, b, path, plan } = tabs;
