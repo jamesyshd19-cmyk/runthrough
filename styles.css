@@ -674,46 +674,63 @@ dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after {
 
 /* ---------- The practice run ---------- */
 
-/* The colour drains as the step's time runs out. The line at the top stays outside it, so that the edge never cuts its words. */
+/* Keep the speaker's colour strong at the edge and quiet under the script. */
 .is-running, .is-running body { overflow: hidden; }
 .stage { --front: var(--ink); --back: var(--cream); --side: clamp(1rem, 3vw, 2.5rem); --low: var(--side); position: fixed; inset: 0; z-index: 10; color: var(--front); background: var(--back); }
 /* Over time: a dark screen and a yellow clock. No other state is dark. */
 .stage.is-over { --front: #fff; --back: var(--ink); }
 .is-over :is(.stage-time, .stage-state) { color: var(--sun); }
-.fill { grid-area: 2 / 1 / 4; margin: 0 calc(-1 * var(--side)) calc(-1 * var(--low)); background: var(--fill); transform-origin: bottom; transition: transform 200ms linear; }
+.fill {
+  grid-area: 2 / 1 / 4;
+  margin: 0 calc(-1 * var(--side)) calc(-1 * var(--low));
+  background: var(--tint);
+  background: color-mix(in srgb, var(--fill) 12%, var(--back));
+  border-left: clamp(.375rem, .85vw, .75rem) solid var(--owner);
+  transform-origin: bottom;
+  transition: transform 200ms linear;
+  pointer-events: none;
+}
 .is-over .fill { visibility: hidden; }
 .stage-content { position: relative; display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); gap: 1rem; height: 100%; padding: var(--low) var(--side); }
-.stage-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; font-size: 1.25rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.stage-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; font-size: 1.25rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 .stage-top .over { padding: 0 .8rem; color: var(--back); background: var(--front); border-radius: 99px; }
 .stage-main { position: relative; display: grid; grid-area: 2 / 1; gap: 1.5rem clamp(2rem, 5vw, 5rem); align-content: safe center; align-items: center; min-width: 0; overflow: auto; overflow-wrap: anywhere; }
 .stage-main.has-side { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
-.stage-who { display: flex; gap: 1.1rem; align-items: center; }
-#stage-face { flex: none; padding: 4px; background: var(--cream); border-radius: 50%; }
-.stage-who .marble { width: clamp(3.5rem, min(8vw, 12vh), 6.5rem); }
-.stage-owner { font-size: clamp(2rem, min(5.5vw, 9vh), 4.25rem); font-weight: 740; line-height: 1.05; letter-spacing: -.045em; }
+.stage-who { display: flex; gap: clamp(.625rem, 1.5vw, 1rem); align-items: center; }
+#stage-face { flex: none; padding: 3px; background: var(--paper); border-radius: 50%; }
+.stage-who .marble { width: clamp(2.75rem, min(6vw, 9vh), 5rem); }
+.stage-owner { font-size: clamp(2rem, min(5vw, 8vh), 3.75rem); font-weight: 740; line-height: 1.1; letter-spacing: -.035em; }
 .stage-title { max-width: 32ch; margin-top: .3rem; font-size: clamp(1.25rem, min(2.6vw, 4.5vh), 2.25rem); font-weight: 700; line-height: 1.2; }
-.stage-time { font-size: clamp(4.5rem, min(20vw, 30vh), 16rem); font-weight: 760; line-height: 1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
-.stage-state { min-height: 1.1em; margin-top: .5rem; font-size: clamp(1.5rem, min(4vw, 6.5vh), 3.5rem); font-weight: 900; line-height: 1.1; letter-spacing: -.03em; }
+.stage-now { container-type: inline-size; }
+.stage-time { --size: clamp(4.5rem, min(20vw, 30vh), 16rem); font-size: var(--size); font-weight: 760; line-height: 1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+/* Reserve about .61em per character in the clock's own column, including the minus sign. */
+@supports (width: 1cqi) {
+  .stage-time { font-size: min(var(--size), 164cqi / var(--characters, 5)); }
+}
+.stage-state { min-height: 1.1em; margin-top: .5rem; font-size: clamp(1.5rem, min(4vw, 6.5vh), 3.5rem); font-weight: 750; line-height: 1.1; letter-spacing: -.03em; }
 .stage-side { display: grid; gap: 1.5rem; }
-.stage-side h2 { margin-bottom: .4rem; font-size: 1.125rem; letter-spacing: 0; }
+.stage-side h2 { margin-bottom: .4rem; font-size: 1.125rem; font-weight: 720; letter-spacing: 0; }
+.stage:not(.is-over) :is(.stage-notes h2, .stage-trigger, .keys) { color: var(--muted); }
 .stage-side p { white-space: pre-line; }
-.stage-notes { font-size: clamp(1.25rem, 2.2vw, 2rem); font-weight: 600; line-height: 1.35; }
+.stage-notes { font-size: clamp(1.25rem, 2.3vw, 2rem); font-weight: 560; line-height: 1.38; }
 .stage-backup { padding: 1.5rem; color: #fff; background: var(--ink); border-radius: 14px; font-size: clamp(1.25rem, 2vw, 1.75rem); font-weight: 600; line-height: 1.35; }
 .is-over .stage-backup { color: var(--ink); background: #fff; }
 .stage-bottom { position: relative; grid-area: 3 / 1; }
 /* Give the hint its own line, even when a short screen leaves no gap under the backup. */
 .stage-more { font-size: .9375rem; font-weight: 800; line-height: 1rem; text-align: right; border-top: 2px solid; }
-.stage-next { margin-bottom: .75rem; font-size: 1.125rem; font-weight: 600; overflow-wrap: anywhere; }
-.stage-trigger { margin-bottom: .25rem; }
+.stage-next { margin-bottom: .75rem; font-size: 1.125rem; font-weight: 680; overflow-wrap: anywhere; }
+.stage-trigger { margin-bottom: .25rem; font-weight: 530; }
 .stage-actions { display: flex; flex-wrap: wrap; gap: .6rem; }
 .stage-actions button { min-height: 3.25rem; padding-inline: 1.25rem; background: none; }
 .stage-actions button:hover { background: color-mix(in srgb, var(--front) 24%, transparent); }
 .stage-actions #full-screen { margin-left: auto; } /* What the team needs in the run is on the left. */
-.stage-actions #broke { color: var(--ink); background: var(--cream); box-shadow: inset 0 0 0 2px var(--ink); } /* The colour behind it goes away. */
+.stage-actions #broke { color: var(--front); background: var(--back); box-shadow: inset 0 0 0 1.5px currentColor; }
+.stage-actions #broke:enabled:hover { background: color-mix(in srgb, var(--front) 12%, var(--back)); }
 .stage-actions .stage-primary { min-width: 10rem; color: var(--back); background: var(--front); }
 .stage-actions .stage-primary:hover { background: color-mix(in srgb, var(--front) 85%, var(--back)); }
 :is(.stage, .quiz) :focus-visible { outline-color: var(--front); }
-.keys { margin-top: .6rem; font-size: .9375rem; }
+.keys { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; margin-top: .75rem; font-size: .9375rem; }
+.keys kbd { margin-right: .25rem; color: var(--front); font: inherit; font-weight: 750; }
 
 .quiz { --front: var(--ink); --back: #fff; width: 100vw; max-width: none; height: 100dvh; max-height: none; padding: clamp(1rem, 3vw, 2.5rem); background: var(--fill); border-radius: 0; }
 .quiz[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 1.5rem; }
@@ -887,13 +904,13 @@ dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after {
 }
 @media (max-width: 60rem) and (orientation: portrait) {
   .stage-main.has-side { grid-template-columns: minmax(0, 1fr); }
-  .stage-time { font-size: clamp(4.5rem, min(34vw, 26vh), 19rem); }
-  .has-side .stage-time { font-size: clamp(4.5rem, min(34vw, 19vh), 19rem); }
+  .stage-time { --size: clamp(4.5rem, min(34vw, 26vh), 19rem); }
+  .has-side .stage-time { --size: clamp(4.5rem, min(34vw, 19vh), 19rem); }
   /* The backup and the notes need the space, so the clock goes next to the name. */
   .is-broken .stage-main { gap: 1rem; }
   .is-broken .stage-owner { font-size: clamp(1.5rem, 6.4vw, 3rem); }
   .is-broken .stage-now { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto 1fr; column-gap: 1rem; }
-  .is-broken .stage-time { grid-area: 1 / 2 / 3; padding-right: .06em; font-size: min(20vw, 14vh); }
+  .is-broken .stage-time { grid-area: 1 / 2 / 3; padding-right: .06em; --size: min(20vw, 14vh); }
   .is-broken .stage-state { grid-column: 1 / -1; min-height: 0; }
 }
 
@@ -903,7 +920,7 @@ dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after {
   .stage-content { gap: .6rem; }
   .stage-owner { font-size: 2.5rem; }
   .stage-title { font-size: 1.375rem; }
-  .stage-time { font-size: 24vh; }
+  .stage-time { --size: 24vh; }
   .stage-state { margin-top: .4rem; font-size: 1.875rem; }
   .stage-next { margin-bottom: .4rem; }
 }
@@ -915,13 +932,19 @@ dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after {
   .stage-top { font-size: 1rem; }
   .stage-owner { font-size: 1.75rem; }
   .stage-title { font-size: 1.125rem; }
-  .stage-time { font-size: min(34vh, 18vw); }
+  .stage-time { --size: min(32vh, 18vw); }
   .stage-state { min-height: 0; margin-top: .25rem; font-size: 1.375rem; }
   .stage-notes, .stage-backup { font-size: 1.125rem; }
   .stage-backup { padding: .75rem 1rem; }
   .stage-next { margin-bottom: .4rem; font-size: 1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .stage-actions :is(button, .stage-primary, #full-screen) { flex: none; min-height: 2.75rem; min-width: 0; padding: .4rem .75rem; font-size: 1rem; }
   .keys { display: none; }
+}
+
+@media (max-height: 22rem) and (min-width: 30rem) {
+  .stage-who .marble { width: 1.875rem; }
+  .stage-owner { font-size: 1.5rem; }
+  .stage-time { --size: min(23vh, 16vw); }
 }
 
 @media (max-width: 28rem) {
@@ -983,7 +1006,7 @@ dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after {
 
 /* A very large zoom: nothing fits next to the buttons, so the whole run scrolls. */
 @media (max-height: 17rem), (max-width: 30rem) and (max-height: 26rem) {
-  .stage { overflow: auto; }
+  .stage { overflow: auto; scroll-padding-block: .5rem; } /* Keep the full focus ring visible after scrolling. */
   .stage-content { grid-template-rows: auto auto auto; height: auto; min-height: 100%; }
   .stage-main, .stage-main.has-side { grid-template-columns: minmax(0, 1fr); overflow: visible; }
 }

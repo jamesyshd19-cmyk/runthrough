@@ -321,6 +321,35 @@ scenario("on a phone, a message does not cover the button at the end of the page
   assert.ok(button.bottom <= message.top, `The button ends at ${button.bottom}, and the message starts at ${message.top}`);
 });
 
+scenario("the longest step and an overrun keep the clock on one line beside the script", async open => {
+  const p = controls(await open(() => {
+    window.elapsed = 0;
+    performance.now = () => window.elapsed;
+  }));
+  await p.click(/^See an example$/);
+  await p.fill(".step-seconds input", "900");
+  await p.start();
+  for (const [elapsed, time] of [[0, "15:00"], [1561000, "-11:01"]]) {
+    await p.evaluate(`window.elapsed = ${elapsed}`);
+    await until(async () => await p.text("#stage-time") === time, `Expected ${time}`);
+    for (const [width, height] of [[390, 844], [667, 375], [1024, 768]]) {
+      await p.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: width < 700 });
+      const fits = await p.evaluate(`(async () => {
+        await document.fonts.ready;
+        const timer = document.getElementById("stage-time");
+        const text = document.createRange();
+        text.selectNodeContents(timer);
+        const main = document.getElementById("stage-main");
+        const box = timer.getBoundingClientRect();
+        const visible = main.getBoundingClientRect();
+        return text.getClientRects().length === 1 && timer.scrollWidth <= timer.clientWidth + 1
+          && box.bottom <= visible.bottom + 1 && box.top >= visible.top - 1 && main.scrollWidth <= main.clientWidth + 1;
+      })()`);
+      assert.ok(fits, `${time} on a ${width} by ${height} screen`);
+    }
+  }
+});
+
 scenario("with a very large zoom, each step still starts with its words, and the buttons are below", async open => {
   const p = controls(await open());
   await p.click(/example/i);
