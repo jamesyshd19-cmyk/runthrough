@@ -124,11 +124,11 @@ test("setup changes both files or none", async () => {
   assert.deepEqual(readProjectFiles(folder).addresses, [own, own]);
   assert.deepEqual(names(), usual);
   if (process.platform !== "win32") assert.equal(statSync(join(folder, files[1])).mode & 0o777, 0o600); // The rights of a file stay.
-  // A project without the files: the first one goes away again if there is no place for the second one.
+  // Stop before writing either file if the path to the second one cannot be read.
   const empty = join(root, "empty");
   mkdirSync(empty);
   writeFileSync(join(empty, ".codex"), "a file, not a folder");
-  assert.throws(() => writeProjectFiles(empty, own), /cannot write \.codex\/config\.toml \(EEXIST\)\. Nothing changed\./);
+  assert.throws(() => writeProjectFiles(empty, own), /cannot read \.codex\/config\.toml\..*Nothing changed\./);
   assert.equal(existsSync(join(empty, files[0])), false);
 });
 

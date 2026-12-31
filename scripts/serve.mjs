@@ -89,9 +89,9 @@ export function openLook(ask = isPublic, now = Date.now) {
  * The team's project for the page. The page may do what a person decides; tasks start and finish in the assistant.
  * `prepare` looks at GitHub before the browser asks. The page still reads the newest project for each answer. It only finds the look at the branches ready.
  */
-function serveTeam(folder, project, address) {
+function serveTeam(folder, project, version) {
   let session;
-  const prepare = () => { (session ??= openSession(folder, address)).view().catch(() => {}); }; // The page asks again, and then it hears the reason.
+  const prepare = () => { (session ??= openSession(folder, version)).view().catch(() => {}); }; // The page asks again, and then it hears the reason.
   const look = openLook(process.env.NODE_TEST_CONTEXT ? async () => null : isPublic); // A test asks nobody on the internet.
   const { serverId, run, check } = pageActions();
   const withLook = (view) => ({ ok: true, ...view, serverId, isPublic: look(view.repository) });
@@ -105,7 +105,7 @@ function serveTeam(folder, project, address) {
     const asked = request.headers["x-runthrough-project"] ?? (request.method === "POST" ? "" : project);
     if (asked !== project) return send(409, { ok: false, problem: "This window is from another project. Close it, and open Runthrough again." });
     try {
-      session ??= openSession(folder, address);
+      session ??= openSession(folder, version);
       // Apart from the board, so that a slow look at the files of a person never holds it up.
       if (request.method === "GET" && isWork) return send(200, { ok: true, ...await session.work(query.get("task")) });
       if (request.method === "GET") {
@@ -154,8 +154,8 @@ export function createPage(folder, options) {
 
 function pageFor(folder, { more = {}, head = "", requested: request } = {}) {
   // A project tag can guide future commands. It does not identify the code that a bare command started.
-  const { requested, address, personal } = teamVersion(folder, request);
-  const project = projectKey(folder), { answer: team, prepare } = serveTeam(folder, project, address);
+  const version = teamVersion(folder, request), { requested, address, personal } = version;
+  const project = projectKey(folder), { answer: team, prepare } = serveTeam(folder, project, version);
   head += `\n  <meta name="runthrough-address" content="${address}">`;
   if (personal) head += '\n  <meta name="runthrough-personal" content="true">';
   const answers = {

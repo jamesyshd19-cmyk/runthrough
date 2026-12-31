@@ -8,7 +8,7 @@ import { createInterface } from "node:readline";
 import { AIS } from "../src/ais.js";
 import { ALLOW, OTHER_AIS, RUNTHROUGH, isCommit, isRelease, joinPage, readRepository, repositoryName, startLine, startWords, updateLine, versionNote } from "../src/invite.js";
 import { NAME_TAKEN, TEAM_LIMITS, TeamError, nextTask } from "../src/team.js";
-import { RELEASE, boardLines, connectWords, filesFor, findProgram, isKnown, isNewer, isProgramPlace, linesIn, linesTo, needsNewerNpm, ownAddress, ownWords, packageAddress, readProjectFiles, readSmall, requestedAddress, runProgram, teamAddress, writeProjectFiles } from "./team/connect.mjs";
+import { RELEASE, boardLines, connectWords, filesFor, findProgram, isKnown, isNewer, isProgramPlace, linesIn, linesTo, needsNewerNpm, ownAddress, ownWords, packageAddress, readProjectFiles, readSmall, requestedAddress, runProgram, teamVersion, writeProjectFiles } from "./team/connect.mjs";
 import { open } from "./serve.mjs";
 import { findRemote, openRepository, shown } from "./team/git.mjs";
 import { openSession } from "./team/session.mjs";
@@ -313,12 +313,11 @@ export async function joinCommand(repositoryText, { folder = process.cwd(), inpu
     if (!await hasFiles(copy.path)) {
       throw new TeamError(`${repository.full} has no files yet. One person adds a README on GitHub, or pushes a first commit. Then run the same command again.`);
     }
-    const files = checkedFiles(copy.path, chosen);
-    const version = teamAddress(copy.path, requested);
-    const commitOnly = files.addresses.some(isCommit) || isCommit(version);
+    checkedFiles(copy.path, chosen);
+    const selected = teamVersion(copy.path, requested), { address: version, personal: commitOnly } = selected;
     if (commitOnly) talk.say("A commit ID is for personal use. Ask the team to choose a release with setup before sending invitations.");
     if (version !== requested) talk.say(`The project settings specify ${version}. Check this release with your team before using the next commands.`);
-    const session = openSession(copy.path, version);
+    const session = openSession(copy.path, selected);
     // Joining writes to GitHub, so it also shows now that the person can push.
     let team;
     ({ name, team } = await joinTeam(talk, session, name, chosen.name));

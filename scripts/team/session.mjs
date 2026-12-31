@@ -6,7 +6,7 @@ import { setTimeout as pause } from "node:timers/promises";
 import {
   TeamError, addTask, checkBranch, checkName, checkTaskChoice, findPerson, findTask, finish, hand, isAllMerged, isFileOf, join, leave, list, nextTask, isPackageFile, numbersOf, packagesOfOthers, release, removeTask, reopen, say, setDue, setPlan, start, startersOf, strayFiles, under, waitsFor,
 } from "../../src/team.js";
-import { folderWord, linesTo, teamAddress } from "./connect.mjs";
+import { folderWord, linesTo, teamVersion } from "./connect.mjs";
 import { findRemote, openBranches, openProject, openRepository, repositoryOf } from "./git.mjs";
 
 const ME = "runthrough.me";
@@ -17,9 +17,12 @@ function clock(at) {
   return `${new Date(at + ahead * 60_000).toISOString().slice(0, 16).replace("T", " ")} (UTC${ahead < 0 ? "-" : "+"}${two(Math.floor(far / 60))}:${two(far % 60)})`;
 }
 
-export function openSession(folder = process.cwd(), address = teamAddress(folder)) {
+export function openSession(folder = process.cwd(), version = teamVersion(folder)) {
   function checkVersion() {
-    if (teamAddress(folder, address) !== address) throw new TeamError("The project now names a release. Copy your drafts and reopen the board with the team's command. Restart your AI.");
+    const current = teamVersion(folder, version.requested);
+    if (current.pin !== version.pin || current.address !== version.address) {
+      throw new TeamError("The project's Runthrough version changed. Copy your drafts and reopen the board with the team's command. Restart your AI.");
+    }
   }
   const git = openRepository(folder);
   const project = openProject(git, checkVersion);

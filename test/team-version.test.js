@@ -1,11 +1,14 @@
 // Two independent clients and a local bare remote. Inspect the file itself, including fields this client cannot display.
 import assert from "node:assert/strict";
+import { chmodSync, symlinkSync, unlinkSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 import { inbox, markSeen } from "../src/team.js";
 import { RUNTHROUGH, startWords } from "../src/invite.js";
 import { openRepository } from "../scripts/team/git.mjs";
+import { openSession } from "../scripts/team/session.mjs";
 import { readState, writeState } from "../scripts/team/state.mjs";
-import { serve } from "../scripts/serve.mjs";
+import { projectKey, serve } from "../scripts/serve.mjs";
 import { ref, refused, repo, task } from "./git-team.js";
 
 async function teammates() {
@@ -31,10 +34,62 @@ async function teammates() {
   return { a, b, raw, change, head, bare };
 }
 
-function changeRelease(person) {
-  const [command, ...args] = startWords(RUNTHROUGH + "#v99.0.0");
+function changeRelease(person, ref = "v99.0.0") {
+  const [command, ...args] = startWords(RUNTHROUGH + "#" + ref);
   person.write(".mcp.json", JSON.stringify({ mcpServers: { runthrough: { command, args } } }));
 }
+
+test("unreadable settings stop a team write instead of erasing the pin check", async () => {
+  const { b, head } = await teammates(), before = await head();
+  const blocked = async () => {
+    await refused(b.act("say", { text: "Do not send" }), /cannot read.*(?:\.mcp\.json|\.codex\/config\.toml).*check/i);
+    assert.equal(await head(), before);
+  };
+  if (process.platform !== "win32") {
+    const file = join(b.folder, ".mcp.json");
+    if (process.getuid()) {
+      changeRelease(b);
+      chmodSync(file, 0);
+      try { await blocked(); } finally { chmodSync(file, 0o600); unlinkSync(file); }
+    }
+    symlinkSync("missing-settings", file);
+    try { await blocked(); } finally { unlinkSync(file); }
+  }
+  b.write(".codex", "Cannot read config.toml through a file");
+  await blocked();
+});
+
+test("a bare session stops on a changed project commit during a retry, without running that commit", async () => {
+  const { a, b, head } = await teammates();
+  changeRelease(b, "a".repeat(40));
+  const session = openSession(b.folder);
+  await session.read();
+  await a.act("say", { text: "Keep the winning commit" });
+  const winner = await head();
+  let attempts = 0;
+  await refused(session.update(team => {
+    if (++attempts === 2) changeRelease(b, "b".repeat(40));
+    return { ...team, goal: "Do not save" };
+  }, "Change the goal"), /version.*changed.*restart/i);
+  assert.equal(attempts, 2);
+  assert.equal(await head(), winner);
+});
+
+test("a bare board remembers a project commit without putting it in commands or accepting a different one", async t => {
+  const { b, head } = await teammates(), before = await head();
+  changeRelease(b, "a".repeat(40));
+  const { server, url } = await serve(0, b.folder);
+  t.after(() => server.close());
+  for (const page of ["", "api/app"]) assert.ok(!(await (await fetch(url + page)).text()).includes("a".repeat(40)));
+  changeRelease(b, "b".repeat(40));
+  const answer = await (await fetch(url + "api/team", {
+    method: "POST", headers: { "Content-Type": "application/json", "X-Runthrough": "1", "X-Runthrough-Project": projectKey(b.folder) },
+    body: JSON.stringify({ do: "say", text: "This must not be sent", reviewedBy: "Ben", to: "" }),
+  })).json();
+  assert.equal(answer.ok, false);
+  assert.match(answer.problem, /version.*changed.*restart/i);
+  assert.equal(await head(), before);
+});
 
 test("a release change during wait_for_team stops the read mark and tells the AI how to recover", async t => {
   const { a, b, raw } = await teammates();

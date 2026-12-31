@@ -146,6 +146,7 @@ In these examples, replace `main` with your default branch, `origin` with your t
 
    Go to the parent folder with `cd ..` and run [setup](#connect-the-ai-of-everyone-at-once) with the agreed tag. Check both versions and type `y` to update. Pressing Enter leaves the old version in place. Check both files for personal settings before you use the line that setup prints to share them.
 3. Once the files are on GitHub, everyone else runs the same three Git commands in the project. Stop on any error.
+   An older task branch can still have the previous settings. Before you resume that task, save your work and bring the updated default branch into the task branch. Check both settings files. If they conflict, stop and resolve the conflict with the team.
 4. Everyone runs the join command from the parent folder. Add the agreed tag to the package name in this example or use the new invitation.
 
 ```sh
@@ -376,6 +377,7 @@ To remove the plan for the whole team, run `git push origin --delete refs/runthr
 | Git Bash on Windows shows nothing after the command that opens the page | Stop it with Ctrl+C. The command needs the word `open` there, as in [Open the page of your team](#join-once-for-each-person) |
 | The app starts, but no window opens | Within 2 minutes, open `http://127.0.0.1:4173` in your browser. If another program uses that address, try 4174 and the next numbers |
 | "This folder is not a Git repository" | Start your AI in your copy of the team's repository |
+| Runthrough cannot read a settings file | Check that the file and its folder are accessible. Check any links to them. Keep the settings in place while you fix access. Then restart the AI and reopen the board |
 | "This repository is not on GitHub yet" | Push the repository to GitHub first |
 | "The repository on GitHub has no files yet" or "is empty" | One person adds a README on GitHub, or pushes a first commit |
 | A name "is in the team already" | Use another name. If it is you on another computer, say so to your AI, or press **I am …, on another computer** on the page |

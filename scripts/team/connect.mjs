@@ -51,7 +51,7 @@ function projectFiles(folder) {
     throw new TeamError("Runthrough cannot open the project folder. Check that it exists and that RUNTHROUGH_REPOSITORY points to it.");
   }
   for (let here = start; ; here = dirname(here)) {
-    if (isThere(join(here, ".git"))) return readProjectFiles(here);
+    if (projectEntry(join(here, ".git"), ".git")) return readProjectFiles(here);
     if (here === dirname(here)) return { addresses: [] };
   }
 }
@@ -70,7 +70,8 @@ export function teamVersion(folder, requested = requestedAddress()) {
   if (first !== second || different || (isRelease(first) && first !== running)) {
     throw new TeamError(`The commands name different versions of Runthrough. Project settings: ${[...new Set(addresses)].join(", ")}. Running: ${running}. Check .mcp.json and .codex/config.toml with your team. Use setup to agree on one release. If your AI has a personal entry, run the team's join command again and check which entry it uses. Restart your AI and the app.`);
   }
-  return { requested, address: requested === RUNTHROUGH && isRelease(first) ? first : requested, personal: isCommit(first) || isCommit(requested) };
+  // Keep the project pin separate. A commit in project settings is never a command to pass to somebody else.
+  return { requested, pin: first ?? RUNTHROUGH, address: requested === RUNTHROUGH && isRelease(first) ? first : requested, personal: isCommit(first) || isCommit(requested) };
 }
 
 export const teamAddress = (folder, requested) => teamVersion(folder, requested).address;
@@ -152,6 +153,13 @@ function hasOtherForm(toml) {
 /** Changes the arguments of our entry, and nothing else. A long text can have an example of the same entry before the real one. */
 const changeEntry = (text, change) => text.replace(new RegExp(`^(\\[mcp_servers\\.runthrough\\]\\r?\\ncommand = "npx"\\r?\\nargs = \\[)([^\\]\\r\\n]*)|${HIDDEN.source}`, "gm"), (all, start, words) => (start ? start + change(words) : all));
 
+const unreadable = file => new TeamError(`Runthrough cannot read ${file}. Check the file, its folder and your access before trying again. Nothing changed.`);
+
+/** Only a missing entry counts as absent. A dangling link still has an entry. */
+function projectEntry(path, file) {
+  try { return lstatSync(path, { throwIfNoEntry: false }); } catch { throw unreadable(file); }
+}
+
 /**
  * Which AIs the files in this repository connect. Another person wrote the files, so an entry with
  * the name "runthrough" that starts something else is "strange" and never counts.
@@ -159,7 +167,23 @@ const changeEntry = (text, change) => text.replace(new RegExp(`^(\\[mcp_servers\
  * `allowed`, if it is there, has the tools of Runthrough that Codex uses here without a question. Codex writes them into this file when a person answers "always allow".
  */
 export function readProjectFiles(folder) {
-  const read = (file) => { try { return readSmall(join(folder, file)); } catch (error) { return error instanceof TeamError ? null : ""; } }; // Nothing if it is no normal file.
+  const read = (file) => {
+    const path = join(folder, file);
+    if (file === PROJECT_FILES.codex) {
+      let parent = projectEntry(dirname(path), file);
+      if (!parent) return "";
+      // A missing config inside a directory is fine. A broken .codex link or a file in its place is not.
+      if (parent.isSymbolicLink()) {
+        try { parent = statSync(dirname(path)); } catch { throw unreadable(file); }
+      }
+      if (!parent.isDirectory()) throw unreadable(file);
+    }
+    if (!projectEntry(path, file)) return "";
+    try { return readSmall(path); } catch (error) {
+      if (error instanceof TeamError) return null; // Not a regular settings file.
+      throw unreadable(file);
+    }
+  };
   let claude = "";
   const addresses = [], old = [];
   const json = read(PROJECT_FILES.claude), text = read(PROJECT_FILES.codex)?.replaceAll("\r\n", "\n");
@@ -220,7 +244,7 @@ function writeAll(folder, texts) {
       part.made = mkdirSync(place, { recursive: true });
       part.own = mkdtempSync(join(place, ".runthrough-")); // A new folder that only this person can read, because the settings can have secrets.
       part.next = join(part.own, "new");
-      if (isThere(path)) {
+      if (lstatSync(path, { throwIfNoEntry: false })) {
         accessSync(path, constants.W_OK);
         part.old = join(part.own, "old");
         copyFileSync(path, part.old);
@@ -249,13 +273,13 @@ export function writeProjectFiles(folder, wanted = RELEASE, { isUpdate = false }
   const now = readProjectFiles(folder);
   const address = isUpdate ? wanted : now.addresses[0] ?? wanted; // If one entry is there, the other AI gets the same version.
   for (const [ai, file] of Object.entries(PROJECT_FILES)) {
-    if ([dirname(join(folder, file)), join(folder, file)].some((path) => path !== folder && isThere(path)?.isSymbolicLink())) throw new TeamError(`${file} is a link to a different place. Runthrough changes only files in the project.`);
+    if ([dirname(join(folder, file)), join(folder, file)].some((path) => path !== folder && projectEntry(path, file)?.isSymbolicLink())) throw new TeamError(`${file} is a link to a different place. Runthrough changes only files in the project.`);
     if (now[ai] === "strange") throw new TeamError(`The file ${file} has a Runthrough entry that this version does not know. Look at it, remove the entry, and try again.`);
   }
   if (!now.claude || now.old.includes("claude") || isUpdate) {
     const path = join(folder, PROJECT_FILES.claude);
     // The other entries stay exactly: a number can have more digits than JavaScript can count.
-    const old = isThere(path) ? JSON.parse(readFileSync(path, "utf8"), (_, value, { source }) => (typeof value === "number" ? JSON.rawJSON(source) : value)) : {};
+    const old = projectEntry(path, PROJECT_FILES.claude) ? JSON.parse(readFileSync(path, "utf8"), (_, value, { source }) => (typeof value === "number" ? JSON.rawJSON(source) : value)) : {};
     const [command, ...args] = startWords(now.claude && !isUpdate ? old.mcpServers.runthrough.args.at(-1) : address);
     save(PROJECT_FILES.claude, `${JSON.stringify({ ...old, mcpServers: { ...old.mcpServers, runthrough: { command, args } } }, null, 2)}\n`);
   }
@@ -264,7 +288,7 @@ export function writeProjectFiles(folder, wanted = RELEASE, { isUpdate = false }
     save(PROJECT_FILES.codex, changeEntry(old, (before) => (isUpdate ? words : `"${ALLOW}", ${before}`)));
   } else if (!now.codex) {
     const path = join(folder, PROJECT_FILES.codex);
-    const old = isThere(path) ? readFileSync(path, "utf8").trimEnd() : "";
+    const old = projectEntry(path, PROJECT_FILES.codex) ? readFileSync(path, "utf8").trimEnd() : "";
     save(PROJECT_FILES.codex, `${old}${old ? "\n\n" : ""}${tomlEntry(address)}`);
   }
   writeAll(folder, texts);
