@@ -59,7 +59,7 @@ function nextThing(check) {
         hint: `${check.stale ? "The demo changed since the last time. " : ""}Start a run, then press “It broke”.`,
       };
     case "runs": {
-      const again = isHalfWay(check.id);
+      const again = check.halfway;
       return {
         title: again ? "One more good run" : "Do two good runs in a row",
         hint: `${check.stale && !again ? "The demo changed since your good runs. " : ""}A good run works, and ends in ${formatTime(limitSeconds)} or less.`,
@@ -74,14 +74,12 @@ function nextThing(check) {
   }
 }
 
-const isHalfWay = (id) => id === "runs" && goodRunStreak(app.plan) === 1;
-
-function drawCheck({ id, ok, stale }) {
+function drawCheck({ id, ok, stale, halfway }) {
   const label = make("span", {}, [
     make("span", { className: "visually-hidden", text: ok ? "Done: " : "To do: " }),
     CHECK_TEXT[id],
   ]);
-  if (!ok && isHalfWay(id)) label.append(make("small", { text: "1 of 2 good runs. Do one more." }));
+  if (halfway) label.append(make("small", { text: "1 of 2 good runs. Do one more." }));
   else if (stale) label.append(make("small", { text: "The demo changed. Do this again." }));
   const button = makeButton("", () => goToCheck(id), { className: ok ? "check done" : "check" });
   button.append(make("span", { className: "mark", "aria-hidden": "true" }), label);
@@ -123,10 +121,15 @@ function keepDialogClosed() {
   decideWithUndo((plan, isYes) => keepRuns(plan, pair, isYes), "Runs kept. You said that only the words changed.");
 }
 
+let lastChecks = "";
+
 function drawTop() {
   const { ready, checks } = checkReadiness(app.plan);
+  const buttons = checks.map(check => ({
+    ...check, halfway: check.id === "runs" && !check.ok && goodRunStreak(app.plan) === 1,
+  }));
   const done = checks.filter((check) => check.ok).length;
-  const next = checks.find((check) => !check.ok);
+  const next = buttons.find((check) => !check.ok);
   const isNew = isNewVisitor();
   const { title, hint = "", button = "" } = isNew ? EXAMPLE : nextThing(next);
 
@@ -150,8 +153,15 @@ function drawTop() {
   $("fix").textContent = button;
   $("show-example").hidden = $("own-goal").hidden = !isNew;
 
-  $("checks").replaceChildren(...checks.map(drawCheck));
+  // Keep focus on a check when another tab makes an unrelated edit.
+  const key = JSON.stringify(buttons);
+  if (key !== lastChecks) {
+    $("checks").replaceChildren(...buttons.map(drawCheck));
+    lastChecks = key;
+  }
 }
+
+let lastProof = "";
 
 /** The two good runs that made the demo ready, as large as a clock. */
 function drawProof(ready) {
@@ -164,6 +174,9 @@ function drawProof(ready) {
   const [firstKept, secondKept] = good.map(run => run.fingerprint !== now);
   const kept = firstKept && secondKept ? "Both runs kept" : firstKept ? "First run kept" : secondKept ? "Second run kept" : "";
   const limit = formatTime(plan.limitSeconds);
+  const key = JSON.stringify([limit, kept, good.map(run => run.seconds)]);
+  if (key === lastProof) return;
+  lastProof = key;
   $("proof").replaceChildren(
     make("span", { text: "Last two good runs" }),
     ...good.map((run) => make("b", { text: formatTime(run.seconds) })),

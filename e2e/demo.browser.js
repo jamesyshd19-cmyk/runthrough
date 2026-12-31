@@ -4,17 +4,74 @@ import { join } from "node:path";
 import { scenario, until } from "./browser.js";
 import { controls, delayedCopy } from "./controls.js";
 
+scenario("the marble follows the last mouse move in a frame and rests with reduced motion", async open => {
+  const p = await open();
+  const motion = value => p.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value }] });
+  const move = type => p.evaluate(`(async () => {
+    const eyes = document.querySelector("#demo-face .pupils");
+    const changes = [];
+    const observer = new MutationObserver(records => changes.push(...records));
+    observer.observe(eyes, { attributes: true, attributeFilter: ["style"] });
+    for (const clientX of [10, 80, 1200]) {
+      dispatchEvent(new PointerEvent("pointermove", { pointerType: "${type}", clientX, clientY: 60 }));
+    }
+    await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+    observer.disconnect();
+    return changes.length;
+  })()`);
+  await motion("no-preference");
+  assert.equal(await move("mouse"), 1);
+  assert.ok(await p.evaluate('new DOMMatrix(document.querySelector("#demo-face .pupils").style.transform).m41 > 0'));
+  assert.equal(await move("touch"), 0);
+  await motion("reduce");
+  assert.equal(await move("mouse"), 0);
+  assert.equal(await p.evaluate('getComputedStyle(document.querySelector("#demo-face .pupils")).transform'), "none");
+});
+
 scenario("typing a title keeps the timeline in place and editing the speaker updates it", async open => {
   const p = controls(await open());
   await p.fill('[id^="owner-"]', "Ana");
-  await p.evaluate('window.firstBlock = document.querySelector("#timeline .block"); true');
+  await p.evaluate(`window.firstBlock = document.querySelector("#timeline .block");
+    window.firstPerson = document.querySelector("#people option"); true`);
   await p.fill("#name", "Garden");
   await p.fill('[id^="title-"]', "Open the map");
   assert.ok(await p.evaluate('window.firstBlock === document.querySelector("#timeline .block")'));
+  assert.ok(await p.evaluate('window.firstPerson === document.querySelector("#people option")'));
   await p.fill('[id^="owner-"]', "Jo");
   assert.equal(await p.evaluate('document.querySelector("#timeline b").title'), "Jo");
+  assert.ok(await p.evaluate('window.firstBlock === document.querySelector("#timeline .block")'));
   await p.click("#add-step");
   assert.equal(await p.evaluate('document.querySelectorAll("#timeline .block").length'), 2);
+  const colours = () => p.evaluate('[...document.querySelectorAll("#timeline .block")].map(block => block.dataset.owner)');
+  await p.fill('#steps > li:last-child [id^="owner-"]', "Ana");
+  assert.deepEqual(await colours(), ["0", "1"]);
+  await p.fill('[id^="owner-"]', "ana ");
+  assert.deepEqual(await colours(), ["0", "0"]);
+  assert.deepEqual(await p.evaluate('[...document.querySelectorAll("#people option")].map(option => option.value)'), ["ana"]);
+});
+
+scenario("timeline names still fit when the font changes without a resize", async open => {
+  const p = controls(await open());
+  await p.fill('[id^="owner-"]', "Jordan");
+  // Give the first step 100 px, then change only the width of its letters.
+  await p.evaluate(`(async () => {
+    await document.fonts.ready;
+    document.getElementById("timeline").style.width = "600px";
+    await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+  })()`);
+  const label = () => p.evaluate('document.querySelector("#timeline b").textContent');
+  assert.equal(await label(), "Jordan");
+  for (const [family, size, expected] of [["Wide", "220%", "1"], ["Narrow", "85%", "Jordan"]]) {
+    await p.evaluate(`(async () => {
+      const font = new FontFace("${family}", 'url("./assets/figtree.woff2")', { sizeAdjust: "${size}" });
+      document.fonts.add(font);
+      document.querySelector("#timeline b").style.fontFamily = font.family;
+      await font.load();
+      await document.fonts.ready;
+    })()`);
+    assert.equal(await label(), expected);
+    assert.equal(await p.evaluate('document.querySelector("#timeline b").title'), "Jordan");
+  }
 });
 
 scenario("plan, rehearse the backup by keyboard, get ready and change the demo", async open => {
@@ -92,6 +149,35 @@ async function openReady(open) {
   return p;
 }
 const KEEP = /^Only fixed the wording\? Keep your earlier runs$/;
+
+scenario("renaming a project keeps the checks and comparison in place until the demo changes", async open => {
+  const p = await openReady(open);
+  const rows = '[...document.querySelectorAll("#checks button, #compare-rows tr, #proof b")]';
+  assert.equal(await p.evaluate(`(window.readyRows = ${rows}).length`), 9);
+  await p.fill("#name", "Greenhouse");
+  assert.ok(await p.evaluate("window.readyRows.every(row => row.isConnected)"));
+  await p.fill("#moment", "Show the soil reading");
+  assert.ok(await p.evaluate('document.getElementById("compare").hidden && document.getElementById("proof").hidden'));
+  assert.match(await p.evaluate('document.getElementById("checks").textContent'), /The demo changed/);
+});
+
+scenario("changing the demo updates run warnings without replacing the open step times", async open => {
+  const p = await openReady(open);
+  await p.evaluate("performance.now = () => 1000; true");
+  await p.start();
+  await p.save("Stopped early");
+  const goal = await p.evaluate('document.getElementById("moment").value');
+  await p.evaluate('window.times = document.querySelector("#runs details"); window.times.open = true');
+  const history = () => p.evaluate(`[
+    document.querySelectorAll("#runs .old").length, document.querySelectorAll("#runs .good").length,
+    document.querySelectorAll("#runs .too-short").length, window.times.isConnected && window.times.open,
+  ]`);
+  assert.deepEqual(await history(), [0, 2, 1, true]);
+  await p.fill("#moment", "Show the soil reading");
+  assert.deepEqual(await history(), [4, 0, 0, true]);
+  await p.fill("#moment", goal);
+  assert.deepEqual(await history(), [0, 2, 1, true]);
+});
 
 scenario("after a corrected word, the team can keep its runs by keyboard, and undo it", async open => {
   const p = await openReady(open);

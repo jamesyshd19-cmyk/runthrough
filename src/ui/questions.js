@@ -3,7 +3,7 @@ import { LIMITS, createQuestion } from "../plan.js";
 import { COMMON_QUESTIONS, addMissing } from "../starters.js";
 import { $, field, lineBox, make, makeButton, orderAddButtons } from "./dom.js";
 import { app, changed, onDraw, replacePlan, replaceWithUndo } from "./state.js";
-import { paint } from "./people.js";
+import { paint, rowPainter } from "./people.js";
 import { fitFields } from "./grow.js";
 
 const written = () => app.plan.questions.filter((question) => question.text.trim());
@@ -23,13 +23,15 @@ function drawQuestions() {
 
 function drawResults() {
   const { questions } = app.plan;
-  document.querySelectorAll("#questions-list > li").forEach((row, index) => paint(row, questions[index].owner));
-  const answered = written().filter((question) => question.answer.trim()).length;
-  $("questions-text").textContent = !written().length ? "Decide who answers each one, and what they say. Then practise with your team."
-    : `${answered} of ${written().length} ${written().length === 1 ? "has" : "have"} an answer.`;
+  const paintRow = rowPainter();
+  document.querySelectorAll("#questions-list > li").forEach((row, index) => paintRow(row, questions[index].owner));
+  const filled = written();
+  const answered = filled.filter((question) => question.answer.trim()).length;
+  $("questions-text").textContent = !filled.length ? "Decide who answers each one, and what they say. Then practise with your team."
+    : `${answered} of ${filled.length} ${filled.length === 1 ? "has" : "have"} an answer.`;
   questionHead.hidden = questions.length === 0;
-  $("questions-count").textContent = written().length || "";
-  $("quiz-start").hidden = written().length === 0;
+  $("questions-count").textContent = filled.length || "";
+  $("quiz-start").hidden = filled.length === 0;
   orderAddButtons($("add-common-questions"), $("add-question"), questions.length === 0);
   $("add-common-questions").hidden = addCommon().length === questions.length;
 }

@@ -95,7 +95,7 @@ let isLate = false;  // Another tab saved while the user was typing here, so thi
 let metOld = false;  // A tab with an older version of the app saved this plan.
 let answers = 0;     // How often this tab then saved again by itself, since the last edit here.
 // Both of these have `marks`, which say when each field was edited. `app.plan` never has them.
-let seen = withMarks(app.plan); // The plan at the last save. It shows what the user changed since then.
+let seen = withMarks(app.plan); // The fields at the last save. They show what the user changed since then.
 let known = seen;    // Everything that this tab knows. It has more than the screen while the user types or practises.
 let pendingOther = null; // Edits received before we could check that the plan still exists.
 const mayLoseEdits = () => unsaved || pendingOther !== null;
@@ -190,9 +190,9 @@ function rememberOther(other) {
   pendingOther = pendingOther ? mergePlans(pendingOther, incoming) : incoming;
 }
 
-function readForMerge({ retry = false } = {}) {
-  let copy = openCopy(storage, app.plan.id);
-  if (retry && copy.problem === "blocked") copy = openCopy(storage, app.plan.id);
+function readForMerge({ retry = false, parse } = {}) {
+  let copy = openCopy(storage, app.plan.id, parse);
+  if (retry && copy.problem === "blocked") copy = openCopy(storage, app.plan.id, parse);
   if (copy.problem === "missing") {
     pendingOther = null;
     // A new plan can have local results before its first successful save.
@@ -225,8 +225,8 @@ function missingOnlyLocalCopies(stored, plan) {
 }
 
 /** The saved copy of the plan on the screen, or null if there is nothing we can read. */
-function readStored() {
-  return readForMerge().plan;
+function readStored(parse) {
+  return readForMerge({ parse }).plan;
 }
 
 /** The plan on this screen, for a run that goes on after a reload. */
@@ -273,18 +273,27 @@ function withMarks(plan) {
 }
 
 /** Makes `copy` the plan on this screen. Its edit times are right already. */
-function adopt(copy) {
-  seen = structuredClone(copy);
+function adopt(copy, { opening = false } = {}) {
+  // Only the opening snapshot also supplies the runs for later merges. Typing compares editable fields alone.
+  seen = structuredClone(opening ? copy : { ...copy, runs: [] });
+  if (opening) known = seen;
   const { marks, ...plan } = copy;
   app.plan = plan;
 }
 
 /** Saves the edits on this screen. Call it after each edit. */
 export function save() {
-  const newest = [readStored(), pendingOther].filter(Boolean).reduce(mergePlans, known);
+  // Other tabs can write between reads. Reuse only the parsed JSON for identical text during this save.
+  // Each read still cleans the plan, checks the clock and assigns missing IDs.
+  let last;
+  function parse(text) {
+    if (!last || last.text !== text) last = { text, value: JSON.parse(text) };
+    return last.value;
+  }
+  const newest = [readStored(parse), pendingOther].filter(Boolean).reduce(mergePlans, known);
   adopt(stampEdits(app.plan, seen, Date.now(), newest));
   answers = 0;
-  sync(null, true);
+  sync(null, { isEdit: true, parse });
   rememberInTab();
 }
 
@@ -293,8 +302,8 @@ export function save() {
  * Then it saves, if the saved copy misses something. A tab can write over a save that did not reach it yet,
  * and then each tab finds out here that its own edit is missing. It stops when the saved copy has everything.
  */
-function sync(other = null, isEdit = false) {
-  const { plan: stored, problem } = readForMerge({ retry: Boolean(other) });
+function sync(other = null, { isEdit = false, parse } = {}) {
+  const { plan: stored, problem } = readForMerge({ retry: Boolean(other), parse });
   if (stored || other) hadCopy = true;
   // Even a late event from before a deletion must not save the plan again.
   if (!isEdit && hadCopy && problem === "missing") {
@@ -334,7 +343,7 @@ function sync(other = null, isEdit = false) {
   // An older version cannot see which edit of a field is newer. Without a limit, all tabs could answer each other forever.
   if (metOld && !isSaved) answers += 1;
   const isTooMuch = answers > MAX_ANSWERS;
-  const wrote = !isSaved && !isTooMuch && savePlan(storage, known);
+  const wrote = !isSaved && !isTooMuch && savePlan(storage, known, Date.now(), parse);
   unsaved = !isSaved && !wrote && !missingOnlyLocalCopies(stored, mine);
   if (!unsaved) {
     if (wrote) localCopies.clear();
@@ -460,8 +469,7 @@ export function switchTo(plan, text, { saveNow = false, savedBefore = false, uns
   unsavedRunEdits = false;
   metOld = false;
   answers = 0;
-  adopt(withMarks(plan));
-  known = seen;
+  adopt(withMarks(plan), { opening: true });
   pendingOther = null;
   hadCopy = savedBefore;
   createdHere = fresh; // Even an empty file or shared link is an existing plan.

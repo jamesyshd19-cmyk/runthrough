@@ -33,19 +33,25 @@ function createBrowser(delay) {
   const saved = new Map();
   const tabs = [];
   let writes = 0;
+  let pending = 0;
   // Messages of one tab stay in order, also when a later one is faster.
   const send = (line, action) => {
     line.last = Math.max(Date.now() + (line.delay ?? delay()), line.last);
-    setTimeout(action, line.last - Date.now());
+    pending += 1;
+    setTimeout(() => {
+      pending -= 1;
+      action();
+    }, line.last - Date.now());
   };
 
   function write(source, key, value) {
+    // Count when a tab asks to save. Delivery can fall in the quiet period.
+    writes += 1;
     source.copy.set(key, value);
     source.waiting.set(key, (source.waiting.get(key) ?? 0) + 1);
     send(source.up, () => {
       const old = saved.get(key) ?? null;
       saved.set(key, value);
-      writes += 1;
       for (const tab of tabs) send(tab.down, () => receive(tab, source, key, value, old));
     });
   }
@@ -78,7 +84,7 @@ function createBrowser(delay) {
     tabs.push(tab);
     return tab;
   }
-  return { open, saved, tabs, countWrites: () => writes };
+  return { open, saved, tabs, countWrites: () => writes, countPending: () => pending };
 }
 let count = 0;
 
@@ -127,6 +133,7 @@ function settle({ browser, tabs, id }, message = "") {
   const before = browser.countWrites();
   wait(500);
   assert.equal(browser.countWrites(), before, `The tabs do not stop saving. ${message}`);
+  assert.equal(browser.countPending(), 0, `Storage messages are still in flight. ${message}`);
   const last = { getItem: (key) => browser.saved.get(key) ?? null };
   const { plan } = openPlan(last, id);
   for (const { state } of tabs) {
@@ -208,6 +215,66 @@ for (const [name, [one, two, look, expected]] of Object.entries(SAME_MOMENT)) {
     }
   });
 }
+
+test("one edit reads storage before each merge but parses identical text only once", async (t) => {
+  const { tabs: [tab], id } = await openTabs(1);
+  const key = planKey(id);
+  const text = tab.copy.get(key);
+  const get = t.mock.method(tab.storage, "getItem");
+  const parse = t.mock.method(JSON, "parse");
+  edit(tab, plan => { plan.name = "New"; });
+  assert.equal(get.mock.calls.filter(call => call.arguments[0] === key).length, 3);
+  assert.equal(parse.mock.calls.filter(call => call.arguments[0] === text).length, 1);
+  assert.equal(JSON.parse(tab.copy.get(key)).name, "New");
+});
+
+test("typing after a switch preserves practice without copying the run history on each letter", async (t) => {
+  const all = await openTabs(1);
+  const [tab] = all.tabs;
+  const plan = addRun(startingPlan(), practice("run"));
+  run(tab, ({ switchTo }) => switchTo(plan, "", { saveNow: true }));
+  const clone = t.mock.method(globalThis, "structuredClone");
+  edit(tab, copy => { copy.steps[0].notes = "First"; });
+  edit(tab, copy => { copy.steps[0].notes += " line"; });
+  assert.ok(!clone.mock.calls.some(call => call.arguments[0]?.runs?.length));
+  const saved = settle({ ...all, id: plan.id });
+  assert.equal(saved.steps[0].notes, "First line");
+  assert.deepEqual(saved.runs, plan.runs);
+});
+
+test("a change in another tab still counts on either later read of a save", async () => {
+  for (const at of [2, 3]) {
+    const { tabs: [tab], id } = await openTabs(1);
+    const key = planKey(id);
+    const { getItem } = tab.storage;
+    const other = JSON.parse(getItem(key));
+    other.moment = "From the other tab";
+    other.edited.moment = Date.now();
+    let reads = 0;
+    tab.storage.getItem = name => {
+      if (name === key && ++reads === at) tab.copy.set(key, JSON.stringify(other));
+      return getItem(name);
+    };
+    edit(tab, plan => { plan.name = "Local"; });
+    const saved = JSON.parse(getItem(key));
+    assert.deepEqual([saved.name, saved.moment], ["Local", other.moment]);
+  }
+});
+
+test("a bad final read cannot reuse an earlier copy to overwrite unreadable storage", async () => {
+  const { tabs: [tab], id } = await openTabs(1);
+  const key = planKey(id);
+  const { getItem } = tab.storage;
+  let reads = 0;
+  tab.storage.getItem = name => {
+    if (name === key && ++reads === 3) tab.copy.set(key, "{");
+    return getItem(name);
+  };
+  edit(tab, plan => { plan.name = "Still here"; });
+  assert.equal(getItem(key), "{");
+  assert.equal(tab.state.app.plan.name, "Still here");
+  assert.match(tab.page["message-text"].textContent, /cannot be read/);
+});
 
 test("when two tabs write the same field, the last edit wins in both", async () => {
   for (const gap of [0, 1, 5, 12, 19, 40]) {
@@ -1041,6 +1108,11 @@ async function playRound(seed) {
   assert.deepEqual(ids(plan.runs).sort(), runs.added.filter((run) => !runs.deleted.includes(run)).sort(), message);
   return { writes: browser.countWrites(), size: browser.saved.get(planKey(id)).length };
 }
+
+test("a save made before the quiet period can reach storage during it", async () => {
+  // At 831 ms the tab sends its last save. With this delay it reaches storage at 1024 ms.
+  await playRound(1522);
+});
 
 // A fixed seed makes a failure come back. For a longer test: TAB_ROUNDS=500 node --test test/tabs.test.js
 test("random edits in two or three slow tabs all survive, and the tabs stop saving", async (t) => {

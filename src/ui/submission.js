@@ -4,7 +4,7 @@ import { COMMON_ITEMS, addMissing } from "../starters.js";
 import { submissionStatus } from "../submission.js";
 import { $, field, lineBox, make, makeButton, orderAddButtons } from "./dom.js";
 import { app, changed, onDraw, replacePlan, replaceWithUndo } from "./state.js";
-import { paint } from "./people.js";
+import { rowPainter } from "./people.js";
 
 const REDRAW_MS = 10_000;
 
@@ -43,6 +43,7 @@ function drawInputs() {
 
 function drawResults() {
   const { items } = app.plan.submission;
+  const paint = rowPainter();
   document.querySelectorAll("#items > li").forEach((row, index) => {
     paint(row, items[index].owner);
     row.classList.toggle("is-done", items[index].done);

@@ -50,9 +50,9 @@ function writePlan(storage, plan, now) {
  * Another tab can save this plan at any time. So this reads the saved copy first, and joins the two.
  * It does not write over a copy that it cannot read.
  */
-export function savePlan(storage, plan, now = Date.now()) {
+export function savePlan(storage, plan, now = Date.now(), parse) {
   const written = worked(() => {
-    const saved = openCopy(storage, plan.id);
+    const saved = openCopy(storage, plan.id, parse);
     if (saved.problem !== null && saved.problem !== "missing") throw new Error(`The saved copy is ${saved.problem}`);
     writePlan(storage, saved.plan ? mergePlans(plan, saved.plan) : plan, now);
   });
@@ -70,8 +70,8 @@ export function readSaved(text) {
  * Like `readSaved`, with the marks that say when each field was edited. Only tabs need them, to join their copies.
  * An older version of the app saves no marks. Then the copy has none.
  */
-export function readCopy(text) {
-  const { plan, marks } = readPlanText(text);
+export function readCopy(text, parse) {
+  const { plan, marks } = readPlanText(text, parse);
   return addMarks(plan, marks);
 }
 
@@ -84,7 +84,7 @@ export function openPlan(storage, id) {
   return { plan, problem };
 }
 
-export function openCopy(storage, id) {
+export function openCopy(storage, id, parse) {
   let text;
   try {
     text = storage.getItem(planKey(id));
@@ -94,7 +94,7 @@ export function openCopy(storage, id) {
   if (text === null) return { plan: null, problem: "missing" };
   try {
     // Use the id from the key. If the text holds another id, a save would overwrite another project.
-    return { plan: { ...readCopy(text), id }, problem: null };
+    return { plan: { ...readCopy(text, parse), id }, problem: null };
   } catch {
     return { plan: null, problem: "unreadable" };
   }

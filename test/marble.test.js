@@ -7,11 +7,27 @@ import { TEAM_LIMITS } from "../src/team.js";
 globalThis.window = { addEventListener() {} };
 globalThis.document = { querySelector: () => null, createElementNS: () => ({ setAttribute() {} }) };
 const { marble } = await import("../src/ui/marble.js");
-const { teamColours } = await import("../src/ui/people.js");
+const { rowPainter, teamColours } = await import("../src/ui/people.js");
 
 const css = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
 const names = Array.from({ length: TEAM_LIMITS.people }, (_, n) => `Person ${n + 1}`);
 const colours = [...teamColours(names).values()];
+
+test("a row ignores case and spaces and updates its colour only when the person or order changes", () => {
+  const changes = [];
+  const row = { dataset: {
+    get owner() { return changes.at(-1); },
+    set owner(value) { changes.push(String(value)); },
+  } };
+  const draw = rowPainter(["Ana", "Ben"]);
+  draw(row, " ben ");
+  draw(row, "BEN");
+  assert.deepEqual(changes, ["1"]);
+  const next = rowPainter(["Ben", "Ana"]);
+  next(row, "Ben");
+  next(row, "");
+  assert.deepEqual(changes, ["1", "0", "-1"]);
+});
 
 test("each person of a full team has a different colour and a different pattern", () => {
   const skins = colours.map((colour) => /<path fill="(.*?)".*?<g fill=".*?">(.*?)<\/g>/.exec(marble(colour).innerHTML));

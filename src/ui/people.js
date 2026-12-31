@@ -9,21 +9,29 @@ export function people() {
   const { steps, questions, submission } = app.plan;
   const names = new Map();
   for (const { owner } of [...steps, ...questions, ...submission.items]) {
-    if (keyOf(owner) && !names.has(keyOf(owner))) names.set(keyOf(owner), owner.trim());
+    const key = keyOf(owner);
+    if (key && !names.has(key)) names.set(key, owner.trim());
   }
   return [...names.values()];
 }
 
 /** The number of the colour of a person in the demo plan, or -1. The same person has the same colour on every screen. */
 export function colourOf(owner) {
-  const index = people().findIndex((name) => keyOf(name) === keyOf(owner));
+  const key = keyOf(owner);
+  const index = people().findIndex((name) => keyOf(name) === key);
   return index < 0 ? -1 : index % COLOURS;
 }
 
 /** Sets the colour that styles.css uses for this element and everything in it. */
 export function paint(element, owner, colour = colourOf(owner)) {
-  element.dataset.owner = colour;
+  if (element.dataset.owner !== String(colour)) element.dataset.owner = colour;
   return element;
+}
+
+/** Look up the people once for all rows of a list. Rebuild the colours on the next draw. */
+export function rowPainter(names = people()) {
+  const colours = new Map(names.map((name, index) => [keyOf(name), index % COLOURS]));
+  return (row, owner) => paint(row, owner, colours.get(keyOf(owner)) ?? -1);
 }
 
 /** The colours of a team. People who are in the demo plan too keep their colour from there. The others get the free ones. */

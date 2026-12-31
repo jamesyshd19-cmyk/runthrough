@@ -850,6 +850,39 @@ test("stampEdits sets the time of the parts that changed since the last save", (
   assert.deepEqual(stampEdits(saved, saved, 100).edited, saved.edited);
 });
 
+test("a step id with a slash can name a deletion and another step's edit at once", () => {
+  const before = samplePlan();
+  before.steps[1].id = "s1/title";
+  const plan = stampEdits({ ...before, steps: [{ ...before.steps[0], title: "New" }] }, before, 100);
+  assert.equal(plan.marks.times["steps/s1/title"], 100);
+  assert.deepEqual(plan.marks.gone["steps/s1/title"], [100, 0, 0, 0, 0]);
+  assert.deepEqual(cleanMarks(JSON.parse(JSON.stringify(plan.marks)), normalizePlan(plan)), plan.marks);
+});
+
+test("field times follow the new list order and omit edits at the base time", () => {
+  const before = { ...samplePlan(), edited: { steps: 50 } };
+  const steps = before.steps.toReversed().map(step => ({ ...step, title: "New" }));
+  const { marks } = stampEdits({ ...before, steps }, before, 100);
+  assert.deepEqual(Object.keys(marks.times), ["steps", "steps/s2/title", "steps/s1/title"]);
+  assert.deepEqual(marks.base, { steps: 50 });
+});
+
+test("renaming keeps the latest order and field times even when both lists look the same", () => {
+  const before = { ...samplePlan(), edited: { steps: 50 } };
+  const steps = before.steps.toReversed().map(step => ({ ...step, title: "New" }));
+  const early = stampEdits({ ...before, steps }, before, 100);
+  const late = stampEdits({ ...before, steps }, before, 200);
+  const saved = stampEdits({ ...early, name: "Garden" }, early, 300);
+  assert.equal(saved.marks.times.steps, 100);
+  assert.equal(saved.marks.times["steps/s1/title"], 100);
+  for (const plan of [mergePlans(saved, late), mergePlans(late, saved)]) {
+    assert.equal(plan.name, "Garden");
+    assert.equal(plan.marks.times.steps, 200);
+    assert.equal(plan.marks.times["steps/s1/title"], 200);
+    assert.deepEqual(plan.marks.base, { steps: 50 });
+  }
+});
+
 test("mergePlans keeps edits to different parts from both copies, in both directions", () => {
   const saved = samplePlan();
   const one = stampEdits({ ...saved, name: "From one" }, saved, 100);
@@ -957,6 +990,21 @@ test("mergePlans returns the same plan if the other copy has nothing new, and jo
   const plan = { ...samplePlan(), runs: [sampleRun()] };
   assert.equal(mergePlans(plan, samplePlan()), plan);
   assert.equal(mergePlans(samplePlan(), plan).runs.length, 1);
+});
+
+test("equal edit times use saved text order for numbers and keep spaces in the local field", () => {
+  const before = samplePlan();
+  const edit = (seconds, owner) => stampEdits({
+    ...before, steps: [{ ...before.steps[0], seconds, owner }, before.steps[1]],
+  }, before, 100);
+  const one = edit(9, "Ana "), two = edit(10, "Ana");
+  // The text "9" sorts after "10". Both tabs must make the same choice.
+  for (const [ours, other] of [[one, two], [two, one]]) {
+    const joined = mergePlans(ours, other);
+    assert.equal(joined.steps[0].seconds, 9);
+    assert.equal(joined.steps[0].owner, ours.steps[0].owner);
+    assert.equal(joined.marks.times["steps/s1/owner"], undefined);
+  }
 });
 
 test("mergePlans gives the same result for any order of three copies", () => {
