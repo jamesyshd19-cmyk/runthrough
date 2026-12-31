@@ -45,9 +45,6 @@ let drawn = "";       // What the board shows now, so that it is built again onl
 let drawnMessages = ""; // The same for the messages: a new one builds no board, and a finished task builds no messages.
 let showAll = false;
 let taskVisit;        // Closing and reopening the same task starts a different decision.
-let work = null;      // Is the work on the open task on GitHub? The last answer about it.
-let looks = 0;        // Each question about the work gets a number, so that an old answer never replaces a newer one.
-let looked = {};      // { task, at }: the open task at the last look, and when that was.
 let demoWasOpen = false;
 let draftTo = null;   // null means use the current selection. An empty string means Everyone.
 let messages = readMessage(null), nextReceipt = 0, confirming;
@@ -86,12 +83,12 @@ async function request(body, path = "/api/team", action = {}) {
 /** `now`: a person asks, so the answer may not be an old one. */
 async function check(now = false) {
   clearTimeout(timer);
+  if (now) forgetWork(); // A return from the terminal matters even while the board is still loading.
   if (isChecking) asksAgain ||= now;
   if (sending.size) returned ||= now;
   if (isChecking || sending.size || !isLive) return;
   isChecking = true;
   asksAgain = false;
-  if (now) looked = {}; // The person comes back from the terminal, or presses the button.
   const mine = ++turn;
   drawChecked();
   const message = messages.pending[nextReceipt] ?? messages.pending[0];
@@ -136,6 +133,7 @@ function use(answer) {
     isAsked = false;
     $("team-news").textContent = answer.ok ? "Checked. The board is up to date." : "The check did not work."; // Real news writes over it.
   }
+  if (!asksAgain && taskVisit?.check?.waitingForBoard) taskVisit.check = null;
   draw();
 }
 
@@ -886,8 +884,6 @@ function openTaskDialog(id, wantsChange = false) {
   $("task-to").replaceChildren();
   showRecipientProblem(false);
   $("task-saved").textContent = "";
-  work = null;
-  looked = {};
   $("task-note").value = "";
   $("task-all").checked = false;
   const note = $(noticeId("task-problem", { task: id }));
@@ -905,37 +901,53 @@ function openTaskDialog(id, wantsChange = false) {
   fitFields();
 }
 
-/** The server looks at the files of this computer only while a person has the task open, and never for the board. */
-async function checkWork() {
-  const visit = taskVisit, mine = ++looks;
-  const { id } = visit;
-  const answer = await request(undefined, `/api/work?task=${encodeURIComponent(id)}`);
-  if (visit !== taskVisit || mine !== looks || !$("task-dialog").open) return;
-  work = answer;
+/** An older answer must never approve a handoff while we wait for a new one. */
+function forgetWork() {
+  if (!taskVisit?.check) return;
+  // Wait for the requested board before checking this task again. A new visit can start straight away.
+  taskVisit.check = { waitingForBoard: true };
+  drawWork();
+}
+
+const hasWork = task => Boolean(task && task.state !== "done" && (task.state === "doing" || task.branch));
+
+/** Only one routine check per visit. A new request or a different task replaces it. */
+async function checkWork(visit) {
+  const check = {};
+  visit.check = check;
+  const answer = await request(undefined, `/api/work?task=${encodeURIComponent(visit.id)}`);
+  if (visit !== taskVisit || check !== visit.check || !$("task-dialog").open) return;
+  check.answer = answer;
+  check.at = Date.now();
+  visit.hadAnswer = true;
   drawWork();
 }
 
 const setText = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; }; // A screen reader says it only when it changes.
 
 function drawWork(focus = document.activeElement) {
+  const work = taskVisit?.check?.answer;
   const task = view.team?.tasks.find((item) => item.id === taskVisit?.id);
   const isOpen = task && task.state !== "done";
   const isMyTurn = Boolean(isOpen && task.state === "doing" && task.owner === view.me);
   const isMine = Boolean(isOpen && work?.isMine) || isMyTurn;
   // Known before the answer, so that the answer moves nothing.
-  const hasWork = Boolean(isOpen && (task.state === "doing" || task.branch));
-  if (!hasWork) showSave(false);
-  $("task-save").hidden = !hasWork;
+  const show = hasWork(task);
+  if (!show) showSave(false);
+  $("task-save").hidden = !show;
   $("task-ways").hidden = !isMyTurn;
-  const { title, about, lines = "", place = "" } = !hasWork ? { title: "", about: "" } : isMine ? savedWords(work, task.id) : theirWork(work, task);
+  const { title, about, lines = "", place = "" } = !show ? { title: "", about: "" } : isMine ? savedWords(work, task.id) : theirWork(work, task);
   const isUnsaved = Boolean(work?.ok && !(isMine ? work.isSafe : work.isThere));
   $("task-save").classList.toggle("is-unsaved", isUnsaved);
   $("save-show").classList.toggle("primary", isUnsaved && $("save-more").hidden);
-  $("save-show").disabled = !work;
-  setText("save-show", $("save-more").hidden ? isUnsaved || !work ? "Show how" : "Read more" : "Back");
+  // Keep the Back button and keyboard focus during a refresh, without showing old commands.
+  const refreshing = !work && taskVisit?.hadAnswer;
+  $("save-show").disabled = !taskVisit?.hadAnswer;
+  const button = isUnsaved || !taskVisit?.hadAnswer ? "Show how" : "Read more";
+  setText("save-show", $("save-more").hidden ? button : "Back");
   if ($("save-lines").textContent !== lines) $("save-status").textContent = "";
   setText("save-title", title);
-  setText("save-about", about);
+  setText("save-about", refreshing ? "Wait for the new check before you give this task to someone else." : about);
   setText("save-lines", lines);
   setText("save-place", place);
   $("save-box").hidden = !lines;
@@ -1062,18 +1074,18 @@ function drawTaskDialog() {
   const signature = JSON.stringify([now.me, now.planned, task]);
   if (visit.workFor !== signature) {
     visit.workFor = signature;
-    work = null;
-    looks++;
+    visit.check = null;
+    visit.hadAnswer = false;
     showSave(false);
   }
   if (!canChange) {
     $("task-save").hidden = $("task-ways").hidden = true;
     return keepTaskFocus(focus);
   }
+  // Measure from the answer. A slow file check can take longer than two board polls.
+  const { check } = visit;
+  if (hasWork(task) && (!check || (check.answer && Date.now() - check.at >= 30_000))) checkWork(visit);
   drawWork(focus);
-  if (state === "done" || (signature === looked.task && Date.now() - looked.at < 30_000)) return;
-  looked = { task: signature, at: Date.now() };
-  checkWork();
 }
 
 /** Review the version now on screen. Reviewing never submits a change. */
@@ -1120,6 +1132,7 @@ async function changeTask(event) {
   const body = taskRequest(review, action, { to, all, note });
   const { branch } = review.task;
   if (action === "remove" && !await agrees({ title: `Remove ${task}?`, text: `The task goes away for the whole team.${branch ? ` Its work stays on GitHub, on the branch ${branch}, only if somebody pushed it. A new task starts without that work.` : ""}`, yes: "Remove it", no: "Keep it" })) return;
+  const work = visit.check?.answer;
   const isOpen = branch && !(work?.ok && (work.isSafe || !work.isMine));
   const others = body.allOpen && review.rest.some(other => other.branch) ? ` Runthrough looked only at the work on ${task}. Of the other tasks, the next person gets only the work that is on GitHub.` : "";
   if (["hand", "release"].includes(action) && (isOpen || others)
@@ -1609,7 +1622,7 @@ export function connectTeam() {
   }, 1000);
   if (!isLive) return;
   document.addEventListener("visibilitychange", comeAndGo);
-  const reconnect = () => { asksAgain = true; plan(); };
+  const reconnect = () => { forgetWork(); asksAgain = true; plan(); };
   window.addEventListener("online", reconnect);
   window.addEventListener("focus", () => {
     if (!isChecking && (problem || savedSinceCheck || unanswered.size || messages.pending.length)) reconnect();

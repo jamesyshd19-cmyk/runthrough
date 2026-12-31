@@ -2431,6 +2431,160 @@ scenario("the marble of each person shows if their AI has a task, and the finish
 }, column.serve);
 
 const lines = ['cd "/home/ana/plant-pal"', "git add -A", 'git commit -m "Unfinished work on T2"', "git push -u origin t2-send-a-message-when-the-soil-is-dry"];
+// Advance the board's 15-second timer without waiting on the computer's clock.
+async function fileChecks(open) {
+  const p = controls(await open(() => {
+    const later = window.setTimeout, ask = window.fetch;
+    let now = Date.now();
+    Date.now = () => now;
+    window.advance = ms => { now += ms; };
+    window.setTimeout = (run, wait, ...args) => {
+      if (wait !== 15_000) return later(run, wait, ...args);
+      window.pollBoard = () => { window.pollBoard = null; window.advance(wait); run(...args); };
+    };
+    window.fileReads = 0;
+    window.fetch = (path, ...args) => {
+      if (String(path).startsWith("/api/work")) window.fileReads++;
+      return ask(path, ...args);
+    };
+  }));
+  await p.go(p.url);
+  await p.wait("#open-T2");
+  p.poll = async () => {
+    await p.evaluate("window.pollBoard()");
+    await until(() => p.evaluate("Boolean(window.pollBoard)"), "The board did not finish checking");
+  };
+  return p;
+}
+
+const slowFiles = teamServer({ team: exampleTeam(Date.now()), me: "Ana", merged: ["T1"] });
+scenario("a 40-second file check survives the routine board checks at 15 and 30 seconds", async open => {
+  const p = await fileChecks(open);
+  const { state } = slowFiles;
+  state.work = { ...state.work, isMine: true };
+  const held = Promise.withResolvers();
+  state.holdWork = held.promise;
+  try {
+    await p.click("#open-T2");
+    await see(p, "#save-title", /^Looking at your work…$/);
+    const before = state.gets;
+    await p.poll();
+    await p.poll();
+    assert.equal(state.gets, before + 2);
+    assert.equal(state.isNow, false);
+    assert.equal(await p.evaluate("window.fileReads"), 1);
+    await p.evaluate("window.advance(10_000)");
+  } finally {
+    held.resolve();
+  }
+  await see(p, "#save-title", /^Your work is on GitHub$/);
+  // Wait 30 seconds after the answer. A slow check must not trigger an immediate repeat.
+  await p.poll();
+  assert.equal(await p.evaluate("window.fileReads"), 1);
+  state.work = { ...state.work, isSafe: false, commands: lines };
+  await p.poll();
+  await see(p, "#save-title", /^Save your work first$/);
+  assert.equal(await p.evaluate("window.fileReads"), 2);
+}, slowFiles.serve);
+
+const slowBoard = teamServer({ team: exampleTeam(Date.now()), me: "Ana", merged: ["T1"] });
+scenario("opening a task checks its files without waiting for a routine board refresh", async open => {
+  const p = await fileChecks(open);
+  const { state } = slowBoard;
+  const before = state.gets, held = Promise.withResolvers();
+  state.holdLook = held.promise;
+  state.work = { ...state.work, isMine: true };
+  try {
+    await p.evaluate("window.pollBoard()");
+    await until(() => state.gets === before + 1, "The board check did not start");
+    await p.click("#open-T2");
+    await p.wait("#task-dialog");
+    assert.equal(await p.evaluate("window.fileReads"), 1);
+    await see(p, "#save-title", /^Your work is on GitHub$/);
+  } finally {
+    held.resolve();
+  }
+  await until(() => p.evaluate("Boolean(window.pollBoard)"), "The board did not finish checking");
+  assert.equal(await p.evaluate("window.fileReads"), 1);
+}, slowBoard.serve);
+
+const reading = teamServer({ team: exampleTeam(Date.now()), me: "Ana", merged: ["T1"] });
+scenario("a routine check hides the old save commands and keeps the Back button in reach", async open => {
+  const p = await fileChecks(open);
+  const { state } = reading;
+  state.work = { isMine: true, isThere: false, isSafe: false, here: "", commands: lines };
+  await p.click("#open-T2");
+  await see(p, "#save-title", /^Save your work first$/);
+  await p.click("#save-show");
+  assert.equal(await p.text("#save-lines"), lines.join("\n"));
+  await p.evaluate('document.querySelector("#save-show").focus()');
+  const held = Promise.withResolvers();
+  state.holdWork = held.promise;
+  state.work = { ...state.work, isThere: true, isSafe: true, commands: [] };
+  try {
+    await p.poll();
+    await p.poll();
+    assert.equal(await p.evaluate("window.fileReads"), 2);
+    assert.equal(await p.visible("#save-box"), false);
+    assert.equal(await p.evaluate('document.querySelector("#save-lines").textContent'), "");
+    assert.equal(await p.evaluate("document.activeElement.id"), "save-show");
+    await p.key("Enter");
+    await until(async () => !await p.visible("#save-more"), "Back did not close the save instructions");
+  } finally {
+    held.resolve();
+  }
+  await see(p, "#save-title", /^Your work is on GitHub$/);
+  assert.equal(await p.evaluate("document.activeElement.id"), "save-show");
+}, reading.serve);
+
+for (const [whileWaiting, action] of [["board", "task-release"], ["files", "task-give"]]) {
+  const checking = teamServer({ team: exampleTeam(Date.now()), me: "Ana", merged: ["T1"] });
+  scenario(`the last safe answer cannot skip a warning during a new check of the ${whileWaiting}`, async open => {
+    const p = await fileChecks(open);
+    const { state } = checking;
+    state.work = { ...state.work, isMine: true };
+    await p.click("#team-act");
+    await see(p, "#save-title", /^Your work is on GitHub$/);
+    await p.fill("#task-to", "Ben");
+    state.work = { ...state.work, isSafe: false, commands: lines };
+    const held = Promise.withResolvers();
+    state[whileWaiting === "board" ? "holdLook" : "holdWork"] = held.promise;
+    try {
+      const gets = state.gets;
+      await p.evaluate('document.dispatchEvent(new Event("visibilitychange"))');
+      await until(() => state.gets > gets && state.isNow, "No fresh check on return");
+      if (whileWaiting === "files") await until(() => p.evaluate("window.fileReads === 2"), "No fresh file check");
+      await p.click("#" + action);
+      await until(async () => state.posts.length || await p.visible("#ask-dialog"), "No answer to the handoff");
+      assert.equal(state.posts.length, 0, "An earlier safe result let the change through");
+      await see(p, "#ask-text", /does not know if the work is on GitHub/);
+      await p.click(/^Go back$/);
+    } finally {
+      held.resolve();
+    }
+    await see(p, "#save-title", /^Save your work first$/);
+    assert.equal(state.posts.length, 0);
+  }, checking.serve);
+}
+
+const untouchedFiles = teamServer({ team: exampleTeam(Date.now()), me: "Ana", merged: ["T1"] });
+scenario("a task with no work to show skips file checks until it gains a branch", async open => {
+  const p = await fileChecks(open);
+  const task = untouchedFiles.state.team.tasks.find(one => one.id === "T5");
+  assert.equal(task.state, "todo");
+  assert.ok(!task.branch);
+  await p.click("#open-T5");
+  await p.wait("#task-dialog");
+  assert.equal(await p.visible("#task-save"), false);
+  await p.poll();
+  await p.poll();
+  assert.equal(await p.evaluate("window.fileReads"), 0);
+  task.branch = "t5-video";
+  await p.poll();
+  await see(p, "#save-title", /^GitHub has a branch for this task$/);
+  assert.equal(await p.evaluate("window.fileReads"), 1);
+}, untouchedFiles.serve);
+
 const stopped = teamServer({ team: exampleTeam(Date.now()), me: "Ana", merged: ["T1"] });
 stopped.state.work = { isMine: true, isThere: false, isSafe: false, here: "", commands: lines };
 scenario("a task opened a second time ignores the earlier copy of its save commands", async open => {
