@@ -78,7 +78,7 @@ export function versionFromSettings({ addresses, claude, codex }, requested) {
   // A bare join can store the current commit in a personal AI entry. An unpinned project has no release to compare it to.
   const different = first && requested !== RUNTHROUGH && first !== requested && !(first === RUNTHROUGH && isCommit(requested));
   if (first !== second || different || (isRelease(first) && first !== running)) {
-    throw new TeamError(`The commands name different versions of Runthrough. Project settings: ${[...new Set(addresses)].join(", ")}. Running: ${running}. Check .mcp.json and .codex/config.toml with your team. Use setup to agree on one release. If your AI has a personal entry, run the team's join command again and check which entry it uses. Restart your AI and the app.`);
+    throw new TeamError(`The commands name different versions of Runthrough. Project settings: ${[...new Set(addresses)].join(", ")}. Running: ${running}. Check .mcp.json and .codex/config.toml with your team. If the files need updating, use setup with the agreed release. For a personal entry, run the team's join command again and check which entry your AI uses. Restart your AI. Reinstall the desktop app with the team's release tag.`);
   }
   // Keep the project pin separate. A commit in project settings is never a command to pass to somebody else.
   return { requested, pin: first ?? RUNTHROUGH, address: requested === RUNTHROUGH && isRelease(first) ? first : requested, personal: isCommit(first) || isCommit(requested) };

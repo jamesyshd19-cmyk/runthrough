@@ -420,6 +420,8 @@ describe("the real launcher of this system", { concurrency: 1 }, () => {
     const conflict = await run(installed(), ["--start"], top);
     assert.equal(conflict.status, 1);
     assert.match(conflict.stderr, /different versions.*setup/is);
+    assert.match(conflict.stderr, /reinstall.*app.*(?:release|tag)/is);
+    assert.equal(readFileSync(saved, "utf8"), launcher);
     rmSync(file);
     const click = await run(installed(), ["--start"], top);
     assert.equal(click.status, 0, click.stderr);
