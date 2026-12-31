@@ -577,6 +577,7 @@ const idsOf = (list) => list.map(({ id }) => id);
 
 /** Adds the ids that only `other` has. Each one keeps its place before the next id that both have. At the end of `other`, it goes to the end. */
 function addMissing(ids, other) {
+  if (isSameList(ids, other)) return ids;
   const isExtra = (id) => !ids.includes(id);
   /** The extra ids of `other` that come just before `id`. Without an id, those at its end. */
   const extrasBefore = (id) => {
@@ -596,7 +597,7 @@ export function markEdits(plan, before, newTime = (key) => plan.edited[partOf(ke
 
   for (const [list, { fields }] of Object.entries(LISTS)) {
     const [entries, oldEntries] = [ours.lists[list], old.lists[list]];
-    const isEdited = !isEqual(entries, oldEntries);
+    if (isEqual(entries, oldEntries)) continue;
     for (const entry of entries) {
       const oldEntry = find(oldEntries, entry.id);
       const seen = gone[entryKey(list, entry.id)]?.slice(1);
@@ -607,7 +608,7 @@ export function markEdits(plan, before, newTime = (key) => plan.edited[partOf(ke
       });
       // The user keeps a deleted entry: with Undo, or with an edit beside the last step (see mergeList). Then it is not deleted any more.
       // The time is only just later than the deletion, so a text that another tab wrote in the meantime still wins.
-      if (isEdited && seen?.every((time, index) => times[keys[index]] <= time)) times[keys[0]] = seen[0] + 1;
+      if (seen?.every((time, index) => times[keys[index]] <= time)) times[keys[0]] = seen[0] + 1;
     }
     for (const { id } of oldEntries.filter(({ id }) => !find(entries, id))) {
       const key = entryKey(list, id);
@@ -619,7 +620,9 @@ export function markEdits(plan, before, newTime = (key) => plan.edited[partOf(ke
     const usual = [...oldIds.filter((id) => ids.includes(id)), ...ids.filter((id) => !oldIds.includes(id))];
     mark(list, !isEqual(ids, usual));
   }
-  return { ...plan, marks: makeMarks(ours.clean, old.base, (key) => times[key], gone) };
+  // An unchanged list keeps the order and every field time from the previous save.
+  const timeOf = (key) => Object.hasOwn(times, key) ? times[key] : old.timeOf(key);
+  return { ...plan, marks: makeMarks(ours.clean, old.base, timeOf, gone) };
 }
 
 /**
@@ -668,16 +671,20 @@ export function mergePlans(plan, other) {
     const { part } = LISTS[list];
     if (!our && isUntouched(part)) return {};
     const keys = entryKeys(list, id);
-    const values = LISTS[list].fields.map((field, index) => {
-      if (our && their) return [field, choose(keys[index], mine[field], our[field], their[field])];
-      times[keys[index]] = (our ? ours : theirs).timeOf(keys[index]);
-      return [field, (mine ?? their)[field]];
+    const source = mine ?? their;
+    const entry = { ...source };
+    LISTS[list].fields.forEach((field, index) => {
+      if (our && their) entry[field] = choose(keys[index], mine[field], our[field], their[field]);
+      else {
+        times[keys[index]] = (our ? ours : theirs).timeOf(keys[index]);
+        entry[field] = source[field];
+      }
     });
     const seen = gone[entryKey(list, id)]?.slice(1);
     // A file or an older version cannot say what was deleted. So an older entry that it does not have counts as deleted.
     const oldest = our && their ? 0 : (our ? theirs : ours).baseOf(part);
     const isNews = keys.some((key, index) => times[key] >= oldest && times[key] > (seen?.[index] ?? -1));
-    return { isNews, entry: { ...(mine ?? their), ...Object.fromEntries(values) } };
+    return { isNews, entry };
   }
 
   function mergeList(list) {

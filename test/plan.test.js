@@ -867,6 +867,22 @@ test("field times follow the new list order and omit edits at the base time", ()
   assert.deepEqual(marks.base, { steps: 50 });
 });
 
+test("renaming keeps the latest order and field times even when both lists look the same", () => {
+  const before = { ...samplePlan(), edited: { steps: 50 } };
+  const steps = before.steps.toReversed().map(step => ({ ...step, title: "New" }));
+  const early = stampEdits({ ...before, steps }, before, 100);
+  const late = stampEdits({ ...before, steps }, before, 200);
+  const saved = stampEdits({ ...early, name: "Garden" }, early, 300);
+  assert.equal(saved.marks.times.steps, 100);
+  assert.equal(saved.marks.times["steps/s1/title"], 100);
+  for (const plan of [mergePlans(saved, late), mergePlans(late, saved)]) {
+    assert.equal(plan.name, "Garden");
+    assert.equal(plan.marks.times.steps, 200);
+    assert.equal(plan.marks.times["steps/s1/title"], 200);
+    assert.deepEqual(plan.marks.base, { steps: 50 });
+  }
+});
+
 test("mergePlans keeps edits to different parts from both copies, in both directions", () => {
   const saved = samplePlan();
   const one = stampEdits({ ...saved, name: "From one" }, saved, 100);
