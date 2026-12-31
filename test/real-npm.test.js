@@ -28,13 +28,17 @@ describe("with the real npm", { concurrency: 1, skip: !hasNpx && "There is no np
     const timeout = isWindows && command === "npx" && nested ? 180_000 : 90_000;
     const start = Date.now();
     const child = spawn(...isWindows && command === "npx" ? ["cmd", ["/c", command, ...args]] : [command, args], { cwd: join(root, folder), env: { ...real, npm_config_cache: cache }, timeout });
-    let text = "", lastOutput = 0, exit;
-    for (const pipe of [child.stdout, child.stderr]) pipe.on("data", (part) => { text += part; lastOutput = Date.now() - start; });
+    let text = "", stdout = "", lastOutput = 0, exit;
+    for (const pipe of [child.stdout, child.stderr]) pipe.on("data", (part) => {
+      if (pipe === child.stdout) stdout += part;
+      text += part;
+      lastOutput = Date.now() - start;
+    });
     child.on("error", (error) => resolve({ code: -1, text: error.message }));
     child.on("exit", () => { exit = Date.now() - start; });
     child.on("close", (code, signal) => {
       if (code === null || signal) text += `\n${command} stopped. Signal ${signal || "unknown"}. Last output ${lastOutput} ms, exit ${exit} ms, close ${Date.now() - start} ms, limit ${timeout} ms.\n`;
-      resolve({ code, text });
+      resolve({ code, text, stdout });
     });
     child.stdin.end(input);
   });
@@ -82,6 +86,44 @@ describe("with the real npm", { concurrency: 1, skip: !hasNpx && "There is no np
       const help = await run(["npx", allow, "-y", spec, "help"]);
       assert.ok(help.text.includes("after “npx --allow-git=root -y " + spec + "”"), help.text);
     }
+  });
+
+  test("a bare join cannot write from a different commit even when Claude uses the project entry", async () => {
+    const other = git(hub, "commit-tree", "HEAD^{tree}", "-m", "Older project setting");
+    assert.notEqual(other, git(hub, "rev-parse", "HEAD"));
+    const pin = address + "#" + other;
+    project("by-project", { ".mcp.json": JSON.stringify({ mcpServers: { runthrough: { command: "npx", args: [allow, "-y", pin] } } }) });
+    program("claude", { folder: join(root, "tools") });
+    writeFileSync(calls, "");
+    const { code, text } = await run(["npx", allow, "-y", address, "join", "ana/by-project"], { input: "Ana\n1\ny\nn\n" });
+    assert.equal(git("hub/ana/by-project.git", "for-each-ref", "refs/runthrough/state"), "", text);
+    assert.equal(code, 1, text);
+    assert.match(text, /commit.*setup.*release/is);
+    assert.doesNotMatch(text, /#\w{40}|You are in the team/);
+    assert.equal(readFileSync(calls, "utf8"), "");
+    // The recovery command must still work when only one AI has the old entry.
+    const main = () => git("hub/ana/by-project.git", "rev-parse", "refs/heads/main"), before = main();
+    const repair = await run(["npx", allow, "-y", RELEASE, "setup", "by-project"], { input: "y\n" });
+    assert.equal(repair.code, 0, repair.text);
+    assert.deepEqual(readProjectFiles(join(root, "by-project")).addresses, [RELEASE, RELEASE]);
+    assert.ok(repair.text.includes("/join/#ana/by-project?version=" + RELEASE.split("#")[1]), repair.text);
+    assert.equal(main(), before); // Sharing the settings needs a separate commit and push.
+    assert.equal(git("hub/ana/by-project.git", "for-each-ref", "refs/runthrough/state"), "");
+  });
+
+  test("a bare MCP process cannot join a project that specifies a different commit", async () => {
+    const pin = address + "#" + git(hub, "commit-tree", "HEAD^{tree}", "-m", "Another MCP build");
+    project("mcp-pin", { ".mcp.json": JSON.stringify({ mcpServers: { runthrough: { command: "npx", args: [allow, "-y", pin] } } }) });
+    const _meta = { "io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {} };
+    const call = { jsonrpc: "2.0", id: 1, method: "tools/call", params: { _meta, name: "join_team", arguments: { name: "Ana", agent: "Codex" } } };
+    const { code, text, stdout } = await run(["npx", allow, "-y", address, "mcp"], { folder: "made/mcp-pin", input: JSON.stringify(call) + "\n" });
+    assert.equal(code, 0, text);
+    assert.equal(git("hub/ana/mcp-pin.git", "for-each-ref", "refs/runthrough/state"), "", text);
+    const reply = JSON.parse(stdout);
+    assert.equal(reply.id, call.id);
+    assert.equal(reply.result.isError, true, text);
+    assert.match(reply.result.content[0].text, /commit.*setup.*release/is);
+    assert.doesNotMatch(stdout, /#\w{40}/);
   });
 
   test("a bare join checks the personal AI command against a project commit before joining", async () => {

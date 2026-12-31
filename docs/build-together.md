@@ -123,6 +123,8 @@ For a new setup, both files name one release. If you omit the tag, setup uses th
 
 The current client checks the project settings before joining, opening the board or using a team tool. If they conflict with your release, stop and [update together](#get-a-new-version). The settings in a different clone can still be old. Without shared settings, keep the invitation and use its tagged commands each time.
 
+If either project file names a commit ID, an unpinned app cannot verify that it matches. A board started without a tag hides commands that could select a different commit. Have one teammate run `setup` with the agreed release tag and share both files. Everyone gets the new settings and uses that tag for `join`, `open` and `app`.
+
 A file like this can start a program on the computer of each teammate. So accept changes to it only from people you trust. On Windows, the join command uses `cmd /c npx`. Try that if `npx` does not start.
 
 ### Get a new version

@@ -9,7 +9,7 @@ import { LIMITS, createStep, isUntouched } from "../plan.js";
 import { exampleTeam } from "../team-example.js";
 import { NAME_TAKEN, isAllMerged, list, nobodyStarted, waitsFor } from "../team.js";
 import { connectChoice } from "./connect.js";
-import { $, BLOCKED, ask, commandAddress, commandWords, focusFirst, isLive, keepFocus, make, makeButton, placesNear, project } from "./dom.js";
+import { $, BLOCKED, RELEASE_HELP, ask, commandAddress, commandWords, focusFirst, isLive, keepFocus, make, makeButton, placesNear, project } from "./dom.js";
 import { app, keepDemo, linkedHere, memoryOnly, newInThisTab, newPlan, onDraw, otherPlans, readText, readyToLeave, replacePlan, storage, tabStorage, writeText } from "./state.js";
 import { fitFields } from "./grow.js";
 import { CHOOSE, DECISION, editMessage, finishMessage, matchesDraft, messageBody, readMessage, trackMessage, writeMessage } from "./message-draft.js";
@@ -486,7 +486,7 @@ function drawInvite(hasTasks, isMember) {
   }
   const repository = repositoryName(view?.repository);
   const address = commandAddress();
-  const canInvite = !isLive || Boolean(repository && address && !isCommit(address) && !document.querySelector('meta[name="runthrough-personal"]'));
+  const canInvite = !isLive || Boolean(repository && address && !isCommit(address));
   $("invite-actions").hidden = !isMember || !canInvite;
   $("invite-access").hidden = !isLive;
   if (repository) $("invite-access").href = accessPage(repository);
@@ -1327,7 +1327,7 @@ function drawFolder(repository, folder) {
     if (address && folder !== null) try { line = folderCommand(word, repo || "ana/plant-pal", local, address); } catch { /* An unsafe folder cannot go in a command. */ }
     writeCommand(id, line);
     $("copy-" + hint).disabled = !line;
-    setText(hint + "-folder-tip", !address ? "Check the release in team setup." : line ? `${tip} ${versionNote(address)}` : "This folder name cannot go in a command. Use a simple folder name.");
+    setText(hint + "-folder-tip", !address ? RELEASE_HELP : line ? `${tip} ${versionNote(address)}` : "This folder name cannot go in a command. Use a simple folder name.");
   }
 }
 

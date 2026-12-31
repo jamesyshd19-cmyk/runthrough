@@ -13,7 +13,7 @@ import { promisify } from "node:util";
 import { RUNTHROUGH, isAddress, isRelease, joinCommand, startLine, versionNote } from "../src/invite.js";
 import { TeamError } from "../src/team.js";
 import { createPage, firstPort, folderOf, listen, projectKey, wantsNoWindow } from "./serve.mjs";
-import { RELEASE, boardLines, requestedAddress, teamAddress } from "./team/connect.mjs";
+import { RELEASE, boardLines, requestedAddress, teamVersion } from "./team/connect.mjs";
 import { openRepository } from "./team/git.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -254,7 +254,9 @@ function tell(text) {
 
 /** An installation copies the running files. A matching package number cannot turn a bare start into a tagged one. */
 function checkAppVersion(folder, requested) {
-  const chosen = teamAddress(folder, requested);
+  const { address: chosen, personal } = teamVersion(folder, requested);
+  // A copied app has no npm lock. A bare launcher cannot prove it still matches a project commit.
+  if (personal && requested === RUNTHROUGH) throw new TeamError("The project specifies a commit. Ask your team to use setup with an agreed release, then install the app with that tag.");
   if (chosen !== requested) throw new TeamError(`This project is pinned. Run the app command with the team's release ${chosen} in the package name. Nothing changed.`);
   return requested;
 }

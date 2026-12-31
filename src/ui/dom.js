@@ -9,11 +9,14 @@ export const BLOCKED = "This browser blocked the copy. The text is selected. Cop
 /** The server on a person's computer gives the page a key for its project. The public website has none, and shows an example. */
 export const project = document.querySelector('meta[name="runthrough-team"]')?.content ?? "";
 export const isLive = Boolean(project);
+export const RELEASE_HELP = isLive ? "Choose a release with your team. Run setup and reopen the board." : "Check the Runthrough release in team setup.";
 
 /** The local launcher chooses once. On the website the choice stays only in the field. */
 export function commandAddress() {
   if (isLive) {
     const address = document.querySelector('meta[name="runthrough-address"]')?.content ?? RUNTHROUGH;
+    // A commit found only in project settings cannot be offered as either a trusted command or a bare one.
+    if (address === RUNTHROUGH && document.querySelector('meta[name="runthrough-personal"]')) return "";
     return isAddress(address) ? address : "";
   }
   const version = $("setup-release").value;

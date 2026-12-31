@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { TeamError } from "../src/team.js";
 import { AIS, connectLine } from "../src/ais.js";
 import { folderCommand, invitation, joinCommand, joinPage, startLine, updateLine } from "../src/invite.js";
-import { RELEASE, boardLines, folderWord, linesTo, requestedAddress, teamAddress } from "../scripts/team/connect.mjs";
+import { RELEASE, boardLines, folderWord, linesTo, requestedAddress, teamVersion } from "../scripts/team/connect.mjs";
 import { address, allow, git, isWindows, program, project, root, run } from "./join-command.js";
 
 const repo = "ana/garden", prefix = "npx --allow-git=root -y github:jamesyshd19-cmyk/runthrough";
@@ -125,7 +125,7 @@ test("a different running version stops before joining or marking any messages",
   project("later", { ".mcp.json": JSON.stringify({ mcpServers: { runthrough: { command: "npx", args: [allow, "-y", pin] } } }) });
   const folder = join(root, "made/later");
   for (const chosen of [RELEASE, address, address + "#" + "c".repeat(40)]) {
-    assert.throws(() => teamAddress(folder, chosen), /different versions.*v99\.0\.0.*setup/is);
+    assert.throws(() => teamVersion(folder, chosen), /different versions.*v99\.0\.0.*setup/is);
   }
   const result = await run("friend", ["join", "ana/later"], ["Ana", "1", "y", "n", "n"]);
   assert.equal(result.code, 1, result.text);
@@ -141,11 +141,11 @@ test("a different running version stops before joining or marking any messages",
 
 test("a personal entry conflict explains how to rejoin", () => {
   project("override", { ".mcp.json": JSON.stringify({ mcpServers: { runthrough: { command: "npx", args: [allow, "-y", RELEASE] } } }) });
-  assert.throws(() => teamAddress(join(root, "made/override"), address + "#" + "a".repeat(40)), /personal entry.*join/is);
+  assert.throws(() => teamVersion(join(root, "made/override"), address + "#" + "a".repeat(40)), /personal entry.*join/is);
 });
 
 test("a missing folder gets a useful error before reading team settings", () => {
-  assert.throws(() => teamAddress(join(root, "missing")), error => error instanceof TeamError && /project folder.*RUNTHROUGH_REPOSITORY/i.test(error.message));
+  assert.throws(() => teamVersion(join(root, "missing")), error => error instanceof TeamError && /project folder.*RUNTHROUGH_REPOSITORY/i.test(error.message));
 });
 
 test("open carries the release from the project to the local board and checks for changes before a write", async t => {
@@ -173,16 +173,16 @@ test("starting in a subfolder respects the Git root even when the subfolder cont
   const config = spec => JSON.stringify({ mcpServers: { runthrough: { command: "npx", args: [allow, "-y", spec] } } });
   project("nested", { ".mcp.json": config(RELEASE), "src/.mcp.json": config(address), "src/more/readme": "Hi" });
   const folder = join(root, "made/nested");
-  for (const path of ["src", "src/more"]) assert.equal(teamAddress(join(folder, path)), RELEASE);
+  for (const path of ["src", "src/more"]) assert.equal(teamVersion(join(folder, path)).address, RELEASE);
   writeFileSync(join(folder, ".mcp.json"), config(address + "#v88.0.0"));
-  assert.throws(() => teamAddress(join(folder, "src/more")), /different versions/i);
+  assert.throws(() => teamVersion(join(folder, "src/more")), /different versions/i);
 });
 
 test("a personal commit used by a bare join does not conflict with an unpinned project", () => {
   const config = { mcpServers: { runthrough: { command: "npx", args: [allow, "-y", address] } } };
   project("unpinned", { ".mcp.json": JSON.stringify(config) });
   const own = address + "#" + "a".repeat(40);
-  assert.equal(teamAddress(join(root, "made/unpinned"), own), own);
+  assert.equal(teamVersion(join(root, "made/unpinned"), own).address, own);
 });
 
 test("a bad project ref cannot silently turn into an unpinned page", async () => {

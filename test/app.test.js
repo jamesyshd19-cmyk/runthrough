@@ -349,6 +349,28 @@ describe("the real launcher of this system", { concurrency: 1 }, () => {
     await assert.rejects(findServer(folder, Number(new URL(url).port), RELEASE), /version.*close/is);
   });
 
+  test("a bare launcher cannot install or start when a project specifies a commit", async t => {
+    const file = join(other, ".mcp.json"), saved = join(places.data, "launcher.json");
+    t.after(async () => {
+      rmSync(file, { force: true });
+      if (existsSync(places.data)) await run(cli, ["--remove"]);
+    });
+    const install = await run(cli, ["other"], top);
+    assert.equal(install.status, 0, install.stderr);
+    const before = readFileSync(saved, "utf8");
+    const pin = RUNTHROUGH + "#" + "a".repeat(40);
+    writeFileSync(file, JSON.stringify({ mcpServers: { runthrough: { command: "npx", args: ["--allow-git=root", "-y", pin] } } }));
+    const click = await run(installed(), ["--start"], top);
+    const replace = await run(cli, ["other"], top);
+    assert.deepEqual([click.status, replace.status], [1, 1]);
+    for (const result of [click, replace]) {
+      assert.match(result.stderr, /commit.*setup.*release/is);
+      assert.doesNotMatch(result.stderr, /#\w{40}/);
+    }
+    assert.equal(readFileSync(saved, "utf8"), before);
+    assert.equal(await findServer(other, first), "");
+  });
+
   test("a pinned launcher keeps its tag and refuses an older or unpinned server for this same project", async t => {
     const file = join(other, ".mcp.json"), saved = join(places.data, "launcher.json");
     const config = tag => JSON.stringify({ mcpServers: { runthrough: { command: "npx", args: ["--allow-git=root", "-y", tag] } } });

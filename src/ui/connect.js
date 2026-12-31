@@ -2,7 +2,7 @@
 import { AIS, connectLine } from "../ais.js";
 import { copyText } from "../clipboard.js";
 import { OTHER_AIS, versionNote } from "../invite.js";
-import { $, BLOCKED, commandAddress, commandWords, make, makeButton } from "./dom.js";
+import { $, BLOCKED, RELEASE_HELP, commandAddress, commandWords, make, makeButton } from "./dom.js";
 
 const HINT = "Run this in a terminal, one time. It counts for all your projects, and it needs Node.js 22 or newer and Git.";
 
@@ -34,7 +34,7 @@ export function connectChoice(id, copyContext, desktop) {
     if (ai) {
       code.replaceChildren(...commandWords(address ? connectLine(choice.value, address) : ""));
       hint.textContent = address ? [HINT, versionNote(address), ai.replaces && "It replaces an older entry with the name “runthrough”.", ai.note].filter(Boolean).join(" ")
-        : "Check the Runthrough release in team setup.";
+        : RELEASE_HELP;
     } else hint.replaceChildren("Your AI must work in the files on your computer and use MCP tools. ", make("a", { href: OTHER_AIS, target: "_blank", rel: "noopener" }, ["See how to connect it", make("span", { className: "visually-hidden", text: " (opens a new tab)" })]), ".");
   };
   choice.addEventListener("change", draw);

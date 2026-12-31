@@ -496,6 +496,8 @@ describe("runthrough setup", () => {
     assert.match(friend.text, /\nClaude Code connects through the team's repository[^]*this command has not run it\. If you do not know who chose it, ask your team before you say yes in Claude Code\./);
     assert.ok(!friend.text.includes(`npx ${allow} -y ${strange}`), friend.text);
     assert.doesNotMatch(friend.text, /\/join\/#ana\/fork/);
+    assert.doesNotMatch(friend.text, /runthrough open /);
+    assert.match(friend.text, /setup.*release|release.*setup/is);
     assert.doesNotMatch(friend.text, /✓ Claude Code/);
     assert.deepEqual(["copilot", "muse", "grok"].map((ai) => filesFor(ai, join(root, "dan", "fork"))), [[".mcp.json"], [".mcp.json"], [".mcp.json"]]);
     for (const [other, safe] of [[address, true], [`${address}#v0.4.0-alpha.1`, true], [`${address}#v1.0.0`, true], [strange, false]]) assert.equal(isKnown(other), safe);

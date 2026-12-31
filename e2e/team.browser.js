@@ -15,7 +15,7 @@ import { controls, delayedCopy } from "./controls.js";
 const root = new URL("../", import.meta.url);
 
 /** The page as the server on a person's computer gives it, and /api/team with the real rules but without Git. `website` gives the public page. */
-function teamServer({ team = null, me = "", merged = [], pushed, empty = false, website = false, repository = "team/garden", folder = "garden", address = "" } = {}) {
+function teamServer({ team = null, me = "", merged = [], pushed, empty = false, website = false, repository = "team/garden", folder = "garden", address = "", personal = false } = {}) {
   const state = { team, me, merged, pushed, empty, repository, folder, problem: "", gets: 0, posts: [], work: { isMine: false, isThere: true, isSafe: true, here: "", commands: [] } };
   const actions = {
     join: ({ name, agent, again }) => { checkName(state.team ?? emptyTeam(), name, { before: state.me, again }); state.team = join(state.team ?? emptyTeam("Garden"), { name, agent }); state.me = name; },
@@ -67,7 +67,8 @@ function teamServer({ team = null, me = "", merged = [], pushed, empty = false, 
       if (path !== "/") return send(type, await readFile(new URL("." + path, root)));
       const file = await readFile(new URL("index.html", root), "utf8");
       send("text/html", website ? file : file.replace("img-src", "connect-src 'self'; img-src")
-        .replace("</title>", `</title>\n  <meta name="runthrough-team" content="${state.project ?? "on"}">` + (address ? `<meta name="runthrough-address" content="${address}">` : "")));
+        .replace("</title>", `</title>\n  <meta name="runthrough-team" content="${state.project ?? "on"}">`
+          + (address ? `<meta name="runthrough-address" content="${address}">` : "") + (personal ? '<meta name="runthrough-personal" content="true">' : "")));
     });
     server.listen(0, "127.0.0.1");
     await once(server, "listening");
@@ -2121,6 +2122,20 @@ scenario("a local release reaches the board, invitation, app and manual AI setti
   await p.click("#setup-ai-copy");
   assert.equal(await p.evaluate("window.copied"), "codex mcp add runthrough -- " + prefix);
 }, pinnedTeam.serve);
+
+const commitTeam = teamServer({ team: join(emptyTeam("Garden"), { name: "Maya", agent: "Codex" }), me: "Maya", address: "github:jamesyshd19-cmyk/runthrough", personal: true });
+scenario("a bare board with a project commit offers no unpinned AI, open or app command", async open => {
+  const p = controls(await open(goodClipboard));
+  await p.go(p.url);
+  await p.wait("#start-connect");
+  assert.equal(await p.visible("#invite-actions"), false);
+  await p.click("#start-connect");
+  assert.equal(await p.visible("#setup-ai-copy"), false);
+  for (const id of ["setup-ai-line", "setup-run", "app-command", "setup-board"]) assert.equal(await text(p, "#" + id), "", id);
+  for (const id of ["copy-run", "copy-app", "copy-board"]) assert.ok(await p.evaluate(`document.getElementById("${id}").disabled`), id);
+  for (const id of ["setup-ai-hint", "run-folder-tip", "app-folder-tip"]) assert.match(await text(p, "#" + id), /release.*setup|setup.*release/i);
+  assert.equal(await p.evaluate("window.copied ?? null"), null);
+}, commitTeam.serve);
 
 scenario("the website makes the link for the team, the invitation and the join command from the name of a repository", async open => {
   const p = controls(await open(watchFetch));

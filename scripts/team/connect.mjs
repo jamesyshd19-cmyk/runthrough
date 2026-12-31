@@ -67,6 +67,13 @@ export function versionFromSettings({ addresses, claude, codex }, requested) {
   }
   const [first, second = first] = addresses;
   if (!isAddress(requested)) throw new TeamError("Invalid Runthrough version. Check the release with your team.");
+  // A bare npx request can still tell us which commit it fetched. Check it before any team tool or join can write.
+  if (requested === RUNTHROUGH && isCommit(first)) {
+    const resolved = packageAddress();
+    if (isCommit(resolved) && resolved !== first) {
+      throw new TeamError("This copy of Runthrough is at a different commit from the project. Ask your team to use setup with an agreed release. Get the new settings and restart with that tag.");
+    }
+  }
   const running = requested === RUNTHROUGH ? RELEASE : requested;
   // A bare join can store the current commit in a personal AI entry. An unpinned project has no release to compare it to.
   const different = first && requested !== RUNTHROUGH && first !== requested && !(first === RUNTHROUGH && isCommit(requested));
@@ -76,8 +83,6 @@ export function versionFromSettings({ addresses, claude, codex }, requested) {
   // Keep the project pin separate. A commit in project settings is never a command to pass to somebody else.
   return { requested, pin: first ?? RUNTHROUGH, address: requested === RUNTHROUGH && isRelease(first) ? first : requested, personal: isCommit(first) || isCommit(requested) };
 }
-
-export const teamAddress = (folder, requested) => teamVersion(folder, requested).address;
 
 /**
  * False for a commit that is not the one of this program. GitHub gives a commit from anyone's copy of a project also under the name of the
