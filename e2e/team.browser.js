@@ -26,7 +26,7 @@ function teamServer({ team = null, me = "", merged = [], pushed, empty = false, 
     remove: ({ task }) => { state.team = removeTask(state.team, task); },
     due: ({ at, seenDue }) => { state.team = setDue(state.team, at, Date.now(), seenDue); },
   };
-  const answer = () => state.problem ? { ok: false, problem: state.problem } : {
+  const answer = () => state.problem ? { ok: false, problem: state.problem, code: state.code } : {
     ok: true, me: state.me, repository: state.repository, folder: state.folder, team: state.team, merged: state.merged, pushed: state.pushed, empty: state.empty, isPublic: state.isPublic, checkedAt: Date.now(),
     waits: Object.fromEntries((state.team?.tasks ?? []).map(task => [task.id, waitsFor(state.team, task)]).filter(([, needs]) => needs.length)),
     next: state.me ? nextTask(state.team, state.me)?.id ?? "" : "",
@@ -42,6 +42,10 @@ function teamServer({ team = null, me = "", merged = [], pushed, empty = false, 
       if (path === "/api/team") {
         if (request.method === "GET") {
           state.gets++;
+          const asked = request.headers["x-runthrough-project"];
+          if (state.version && asked !== "on" && asked !== "on." + state.version) {
+            return send("application/json", JSON.stringify({ ok: false, code: "VERSION_CHANGED", problem: "Reopen with the team's release." }));
+          }
           state.isNow = request.url.endsWith("?now");
           state.checkId = request.headers["x-runthrough-check"];
           await state.holdLook;
@@ -68,6 +72,7 @@ function teamServer({ team = null, me = "", merged = [], pushed, empty = false, 
       const file = await readFile(new URL("index.html", root), "utf8");
       send("text/html", website ? file : file.replace("img-src", "connect-src 'self'; img-src")
         .replace("</title>", `</title>\n  <meta name="runthrough-team" content="${state.project ?? "on"}">`
+          + (state.version ? `<meta name="runthrough-version" content="${state.version}">` : "")
           + (address ? `<meta name="runthrough-address" content="${address}">` : "") + (personal ? '<meta name="runthrough-personal" content="true">' : "")));
     });
     server.listen(0, "127.0.0.1");
@@ -2122,6 +2127,31 @@ scenario("a local release reaches the board, invitation, app and manual AI setti
   await p.click("#setup-ai-copy");
   assert.equal(await p.evaluate("window.copied"), "codex mcp add runthrough -- " + prefix);
 }, pinnedTeam.serve);
+
+for (const reason of ["changed settings", "a different server version"]) {
+  const { state, serve } = teamServer({ team: pinnedTeam.state.team, me: "Maya", address: "github:jamesyshd19-cmyk/runthrough#v0.5.0-alpha.2" });
+  state.version = "aaa";
+  scenario("an open board stops offering the old release after " + reason, async open => {
+    const p = controls(await open(goodClipboard));
+    await p.go(p.url);
+    await p.wait("#invite-actions");
+    await p.click("#start-connect");
+    assert.match(await p.text("#setup-ai-line"), /#v0\.5\.0-alpha\.2/);
+    if (reason === "changed settings") {
+      state.problem = "Reopen with the team's release.";
+      state.code = "VERSION_CHANGED";
+    } else state.version = "bbb";
+    await p.evaluate('document.getElementById("team-check").click()');
+    await see(p, "#team-problem", /reopen/i);
+    assert.equal(await p.visible("#setup-ai-copy"), false);
+    for (const id of ["setup-ai-line", "setup-run", "setup-board", "app-command"]) assert.equal(await text(p, "#" + id), "", id);
+    await p.key("Escape");
+    assert.equal(await p.visible("#invite-actions"), false);
+    assert.match(await p.text("#invite-note"), /reopen/i);
+    await p.evaluate('document.getElementById("copy-invite-link").click()');
+    assert.equal(await p.evaluate("window.copied ?? null"), null);
+  }, serve);
+}
 
 const commitTeam = teamServer({ team: join(emptyTeam("Garden"), { name: "Maya", agent: "Codex" }), me: "Maya", address: "github:jamesyshd19-cmyk/runthrough", personal: true });
 scenario("a bare board with a project commit offers no unpinned AI, open or app command", async open => {

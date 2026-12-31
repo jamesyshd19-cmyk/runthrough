@@ -9,7 +9,7 @@ import { LIMITS, createStep, isUntouched } from "../plan.js";
 import { exampleTeam } from "../team-example.js";
 import { NAME_TAKEN, isAllMerged, list, nobodyStarted, waitsFor } from "../team.js";
 import { connectChoice } from "./connect.js";
-import { $, BLOCKED, RELEASE_HELP, ask, commandAddress, commandWords, focusFirst, isLive, keepFocus, make, makeButton, placesNear, project, viewHash } from "./dom.js";
+import { $, BLOCKED, RELEASE_HELP, ask, commandAddress, commandWords, focusFirst, isLive, keepFocus, make, makeButton, placesNear, project, reopenProblem, requestKey, requireReopen, viewHash } from "./dom.js";
 import { app, keepDemo, linkedHere, memoryOnly, newInThisTab, newPlan, onDraw, otherPlans, readText, readyToLeave, replacePlan, storage, tabStorage, writeText } from "./state.js";
 import { fitFields } from "./grow.js";
 import { CHOOSE, DECISION, editMessage, finishMessage, matchesDraft, messageBody, readMessage, trackMessage, writeMessage } from "./message-draft.js";
@@ -62,7 +62,8 @@ let newFrom = null;    // Messages after this number have the mark "New". It sta
 // ---------- Asking the server ----------
 
 async function request(body, path = "/api/team", action = {}) {
-  const headers = { "X-Runthrough-Project": project };
+  if (reopenProblem) return { ok: false, problem: reopenProblem, code: "VERSION_CHANGED" };
+  const headers = { "X-Runthrough-Project": requestKey };
   if (body) {
     Object.assign(headers, { "Content-Type": "application/json", "X-Runthrough": "1", "X-Runthrough-Action": action.id });
     if (view?.serverId) headers["X-Runthrough-Server"] = view.serverId;
@@ -77,6 +78,16 @@ async function request(body, path = "/api/team", action = {}) {
     ...(body && { method: "POST", body: JSON.stringify(body) }),
   }).catch(() => null);
   const answer = await response?.json().catch(() => null);
+  // Older servers reject the versioned project key as a different project (409).
+  if (!reopenProblem && (answer?.code === "VERSION_CHANGED" || response?.status === 409)) {
+    requireReopen("This window no longer matches the project settings. Copy your drafts and reopen the board with the team's release.");
+    setupVisit++;
+    clearInvite();
+    $("app-status").textContent = $("setup-status").textContent = "";
+    problem = reopenProblem;
+    draw();
+    return { ok: false, problem, code: "VERSION_CHANGED" };
+  }
   if (typeof answer?.ok !== "boolean") return body
     ? { ok: false, problem: UNSURE, code: "NO_REPLY" }
     : { ok: false, problem: NO_ANSWER };
@@ -120,6 +131,7 @@ async function check(now = false) {
 /** The next check: at once if a person waits for it. Otherwise later, and much later if nobody looks. */
 function plan() {
   clearTimeout(timer);
+  if (reopenProblem) return;
   if (asksAgain && !isChecking && !sending.size) return check(true);
   timer = setTimeout(check, document.visibilityState === "visible" ? CHECK_MS : AWAY_MS);
 }
@@ -130,7 +142,7 @@ function use(answer) {
     view = { ...board, checkedAt: Date.now() }; // This clock, because "12 s ago" uses it too.
     savedSinceCheck = false;
   }
-  problem = answer.ok ? "" : answer.problem;
+  problem = reopenProblem || (answer.ok ? "" : answer.problem);
   if (answer.ok && away) tellAway();
   if (isAsked && !asksAgain) {
     isAsked = false;
@@ -711,6 +723,7 @@ function drawNow() {
 
 function whatNext() {
   if (!isLive) return { title: "Ana is building the dry soil alert", hint: "Ben needs her alert before he can connect the sensor. Open a task to see the files and what counts as done." };
+  if (reopenProblem) return { title: "Reopen the board", hint: "Check the release with your team first." };
   if (savedSinceCheck) return { title: "Your change is saved", hint: "Check the board to see the latest work.", act: "check", button: "Check again" };
   if (problem && view) return { title: "This board may be out of date", hint: "Check again before you start or merge work.", act: "check", button: "Check again" };
   if (view) {
@@ -724,7 +737,7 @@ function whatNext() {
 
 function drawChecked() {
   if (!isLive) return;
-  $("team-check").disabled = sending.size > 0;
+  $("team-check").disabled = Boolean(reopenProblem) || sending.size > 0;
   const stale = problem || savedSinceCheck;
   $("team-line").classList.toggle("stale", Boolean(stale));
   $("team-checked").textContent = isChecking ? "Checking…" : view ? checked(view.checkedAt, Date.now(), stale) : "";

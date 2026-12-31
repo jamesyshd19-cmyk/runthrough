@@ -36,6 +36,10 @@ The npm test puts the tag and default branch on the same commit. With no project
 
 With only a Claude Code project entry, try Claude Code, a personal Codex command and the AI tool `join_team`. If npm reports a different commit or a personal command cannot match the project's commit, each join must stop before the first team write or AI installation. Tagged `setup` can still update both files. If settings change after membership is saved, the connection stops and the person stays in the team.
 
+In `test/join.test.js`, the simulated AI refuses to remove the original entry or the trial entry. Check that the join reports the failure and does not start the AI. The test also changes project settings during each step of replacement.
+
+To check an open board, change the project release in a temporary clone. Select **Check now**. The board must stop offering invitations, AI commands and app commands. A new server with a different release in the same folder must also reject requests from that window. Drafts keep the same local storage key. Copy drafts and reopen with the agreed release. A check cannot recall commands already copied.
+
 The Git tests check task ownership and inspect the saved file in the bare remote after a read mark, a lost race, a retry and repeated starts and stops. They also change the project release during `wait_for_team` and during a retry. Other tests make settings unreadable and switch between two project commit IDs while the board is open. A rejected save must leave the remote commit unchanged.
 
 ### See the old read mark remove fields
@@ -70,7 +74,7 @@ Look for Ben in `seen` and the loss of `dueAt`, `decision` and `workId`. The fix
 
 ## Check results
 
-Automated tests ran on one macOS arm64 host. The full suites used Node.js 26.13.1 and npm 11.20.0. The focused runs used the five test files in the first two commands above. The browser suite used headless Chrome. The build used tracked inputs in a temporary folder.
+Automated tests ran on one macOS arm64 host. The full suites used Node.js 26.13.1 and npm 11.20.0 at `d34534a`, before the last two review fixes. The focused runs used the five test files in the first two commands above. The browser suite used headless Chrome. The build used tracked inputs in a temporary folder.
 
 | Check | Passed | Failed | Skipped |
 | --- | ---: | ---: | ---: |
@@ -87,7 +91,9 @@ In a separate offline test, real npx installed a tagged app in a temporary home.
 
 Local shell checks compared the arguments of 75 generated commands in each of `sh`, Bash and Zsh. All 225 matched. The checks only parsed the commands. Another 374 invalid release inputs were rejected before any shell ran. A separate check found that 401 incompatible state examples stopped with recovery instructions.
 
-The Node.js 24 run preceded the new phone links and the desktop reinstall message. A repeat on the later code hit npm time limits under load. A direct link to Apple Git also made the sign-in fixture look in the wrong directory for its HTTP helper. The full suite passed with the standard macOS Git launcher and the original test limits.
+After review, two server tests and six browser checks passed for changed project settings, server replacement and the existing command flows. Six focused join checks passed, including four new AI replacement cases that failed before the fix. Some of these checks overlap with the full suites above. Use the pull request checks for the final combined runs.
+
+The Node.js 24 run preceded the new phone links and the desktop reinstall message. A local repeat under heavy load stopped with 29 passes, 8 failures at the 90-second npm limit, 1 skip and 3 cancellations. A direct link to Apple Git also made the sign-in fixture look in the wrong directory for its HTTP helper. The full suite passed with the standard macOS Git launcher and the original test limits.
 
 GitHub Actions reports the Windows, macOS and Ubuntu jobs on the pull request. These checks do not cover a team with separate accounts, a physical device trial or a live AI session.
 

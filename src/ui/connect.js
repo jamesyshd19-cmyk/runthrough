@@ -29,6 +29,7 @@ export function connectChoice(id, copyContext, desktop) {
     status.textContent = "";
     const address = commandAddress();
     line.hidden = !ai || !address;
+    if (!ai) code.replaceChildren();
     hint.hidden = choice.value === "desktop";
     if (desktop) $(desktop).hidden = choice.value !== "desktop";
     if (ai) {
@@ -38,6 +39,7 @@ export function connectChoice(id, copyContext, desktop) {
     } else hint.replaceChildren("Your AI must work in the files on your computer and use MCP tools. ", make("a", { href: OTHER_AIS, target: "_blank", rel: "noopener" }, ["See how to connect it", make("span", { className: "visually-hidden", text: " (opens a new tab)" })]), ".");
   };
   choice.addEventListener("change", draw);
+  document.addEventListener("runthrough-version-changed", draw);
   $("setup-release").addEventListener("input", draw);
   $(id).append(make("label", { htmlFor: choice.id, text: "Your AI" }), choice, hint, line, status);
   draw();

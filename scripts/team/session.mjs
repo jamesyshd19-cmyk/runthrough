@@ -19,9 +19,14 @@ function clock(at) {
 
 export function openSession(folder = process.cwd(), version = teamVersion(folder)) {
   function checkVersion() {
-    const current = teamVersion(folder, version.requested);
-    if (current.pin !== version.pin || current.address !== version.address) {
-      throw new TeamError("The project's Runthrough version changed. Copy your drafts and reopen the board with the team's command. Restart your AI.");
+    try {
+      const current = teamVersion(folder, version.requested);
+      if (current.pin !== version.pin || current.address !== version.address) {
+        throw new TeamError("The project's Runthrough version changed. Copy your drafts and reopen the board with the team's command. Restart your AI.");
+      }
+    } catch (error) {
+      if (error instanceof TeamError) error.code = "VERSION_CHANGED";
+      throw error;
     }
   }
   const git = openRepository(folder);

@@ -148,7 +148,7 @@ test("a missing folder gets a useful error before reading team settings", () => 
   assert.throws(() => teamVersion(join(root, "missing")), error => error instanceof TeamError && /project folder.*RUNTHROUGH_REPOSITORY/i.test(error.message));
 });
 
-test("open carries the release from the project to the local board and checks for changes before a write", async t => {
+test("an open board detects changed project settings on refresh and before a write", async t => {
   const { createPage, listen, projectKey } = await import("../scripts/serve.mjs");
   const config = spec => JSON.stringify({ mcpServers: { runthrough: { command: "npx", args: [allow, "-y", spec] } } });
   project("page", { ".mcp.json": config(RELEASE) });
@@ -161,12 +161,37 @@ test("open carries the release from the project to the local board and checks fo
   assert.ok((await (await fetch(url)).text()).includes(`<meta name="runthrough-address" content="${RELEASE}">`));
   assert.throws(() => createPage(folder, { requested: '"><script>' }), /version/i);
   writeFileSync(join(folder, ".mcp.json"), config(address + "#v99.0.0"));
+  for (const path of ["api/team", "api/team?now"]) {
+    const reply = await (await fetch(url + path)).json();
+    assert.equal(reply.code, "VERSION_CHANGED");
+    assert.match(reply.problem, /different versions.*setup/is);
+  }
   const blocked = await (await fetch(url + "api/team", {
     method: "POST", headers: { "Content-Type": "application/json", "X-Runthrough": "1", "X-Runthrough-Project": projectKey(folder) },
     body: JSON.stringify({ do: "join", name: "Ana" }),
   })).json();
   assert.match(blocked.problem, /different versions.*setup/is);
   assert.equal(git("hub/ana/page.git", "for-each-ref", "refs/runthrough/state"), "");
+});
+
+test("a replacement server for the same folder rejects a window from a different release", async t => {
+  const { serve, projectKey } = await import("../scripts/serve.mjs");
+  project("replaced", { "readme": "Hi" });
+  const folder = join(root, "made/replaced");
+  const old = await serve(0, folder, address + "#v1.2.3");
+  t.after(() => old.server.close());
+  const html = await (await fetch(old.url)).text();
+  const current = await serve(0, folder, RELEASE);
+  t.after(() => current.server.close());
+  const key = /name="runthrough-version" content="([0-9a-f]+)"/.exec(html)?.[1];
+  assert.ok(key);
+  const headers = { "X-Runthrough-Project": projectKey(folder) + "." + key, "X-Runthrough": "1", "Content-Type": "application/json" };
+  for (const options of [{ headers }, { headers, method: "POST", body: JSON.stringify({ do: "join", name: "Ana" }) }]) {
+    const reply = await (await fetch(current.url + "api/team", options)).json();
+    assert.equal(reply.code, "VERSION_CHANGED");
+    assert.match(reply.problem, /reopen/i);
+  }
+  assert.equal(git("hub/ana/replaced.git", "for-each-ref", "refs/runthrough/state"), "");
 });
 
 test("starting in a subfolder respects the Git root even when the subfolder contains other settings", () => {

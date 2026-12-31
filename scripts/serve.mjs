@@ -90,6 +90,8 @@ export function openLook(ask = isPublic, now = Date.now) {
  * `prepare` looks at GitHub before the browser asks. The page still reads the newest project for each answer. It only finds the look at the branches ready.
  */
 function serveTeam(folder, project, version) {
+  // Keep the draft key stable across upgrades. Only requests from this window also identify its release and project pin.
+  const versionKey = createHash("sha256").update(JSON.stringify([RELEASE, version])).digest("hex").slice(0, 32);
   let session;
   const prepare = () => { (session ??= openSession(folder, version)).view().catch(() => {}); }; // The page asks again, and then it hears the reason.
   const look = openLook(process.env.NODE_TEST_CONTEXT ? async () => null : isPublic); // A test asks nobody on the internet.
@@ -103,15 +105,20 @@ function serveTeam(folder, project, version) {
     if (!["GET", isWork ? "GET" : "POST"].includes(request.method)) return send(405, { ok: false, problem: "Use GET or POST." });
     // This address can belong to another project now, and an old window can still be open. A change must always say its project.
     const asked = request.headers["x-runthrough-project"] ?? (request.method === "POST" ? "" : project);
-    if (asked !== project) return send(409, { ok: false, problem: "This window is from another project. Close it, and open Runthrough again." });
+    if (asked !== project && asked !== project + "." + versionKey) {
+      if (asked.startsWith(project + ".")) return send(200, { ok: false, code: "VERSION_CHANGED", problem: "This window uses another version of Runthrough. Copy your drafts and reopen the board with the team's release." });
+      return send(409, { ok: false, problem: "This window is from another project. Close it, and open Runthrough again." });
+    }
     try {
       session ??= openSession(folder, version);
+      if (request.method === "GET") session.checkVersion();
       // Apart from the board, so that a slow look at the files of a person never holds it up.
       if (request.method === "GET" && isWork) return send(200, { ok: true, ...await session.work(query.get("task")) });
       if (request.method === "GET") {
         // Look up the receipt first. The board must be at least as new as the change it confirms.
         const receipt = check(request.headers["x-runthrough-check"]);
         const board = withLook(await session.view(undefined, { maxAge: query.has("now") ? 0 : 20_000 }));
+        session.checkVersion(); // Fetching from Git can take long enough for the settings to change.
         return send(200, { ...board, ...receipt });
       }
       // Another website can make a browser send a simple request to this address, but not with this header.
@@ -141,7 +148,7 @@ function serveTeam(folder, project, version) {
       return send(200, { ok: false, problem: error.message, ...(error.code && { code: error.code }) });
     }
   }
-  return { answer, prepare };
+  return { answer, prepare, versionKey };
 }
 
 /** Two servers of the same project give the same words. They do not say where the folder is. */
@@ -155,7 +162,8 @@ export function createPage(folder, options) {
 function pageFor(folder, { more = {}, head = "", requested: request } = {}) {
   // A project tag can guide future commands. It does not identify the code that a bare command started.
   const version = teamVersion(folder, request), { requested, address, personal } = version;
-  const project = projectKey(folder), { answer: team, prepare } = serveTeam(folder, project, version);
+  const project = projectKey(folder), { answer: team, prepare, versionKey } = serveTeam(folder, project, version);
+  head += `\n  <meta name="runthrough-version" content="${versionKey}">`;
   head += `\n  <meta name="runthrough-address" content="${address}">`;
   if (personal) head += '\n  <meta name="runthrough-personal" content="true">';
   const answers = {
