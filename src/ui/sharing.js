@@ -6,7 +6,7 @@ import { releaseAddress } from "../invite.js";
 import { $, commandAddress, download, isLive, make, viewHash } from "./dom.js";
 import { examplePlan } from "../starters.js";
 import { app, onDraw, readyToLeave, say, switchTo } from "./state.js";
-import { openApp, openStart } from "./team.js";
+import { leaveAddress, openApp, openStart } from "./team.js";
 
 export const EXAMPLE_MESSAGE = "This is an example. Change it to match your demo.";
 
@@ -93,6 +93,7 @@ export function openSharedLink() {
   if (target && hash !== location.hash) {
     const problem = acceptRelease(location.hash.slice(hash.length));
     if (problem) {
+      leaveAddress(hash); // A reload must not apply a release that this tab just refused.
       if (!$("finish-dialog").open) closeWindows();
       say(problem, { stay: true });
       return;

@@ -1404,7 +1404,7 @@ export function openApp() {
 }
 
 /** After a window with its own address, a reload shows the board. It is not a new step in the history, so Back leaves the page. Another window can be open by then, and its address stays. */
-function leaveAddress(hash) {
+export function leaveAddress(hash) {
   if (viewHash() === hash) history.replaceState(null, "", `${location.pathname}${location.search}${view?.team?.tasks.length ? "#build" : ""}`);
 }
 

@@ -2276,6 +2276,7 @@ scenario("a broken or conflicting phone link cannot open an unpinned command or 
     await see(p, "#message-text", /release/i);
     assert.equal(await p.visible("#app-dialog"), false);
     assert.equal(await p.evaluate('document.querySelector("#setup-release").value'), "v1.2.3");
+    assert.equal(await p.evaluate("location.hash"), "#build", "A reload would retry the rejected link");
   }
   assert.equal(await p.evaluate("window.requests"), 0);
 }, visitor.serve);
