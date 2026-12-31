@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PassThrough, Writable } from "node:stream";
 import { RUNTHROUGH } from "../src/invite.js";
@@ -11,6 +11,7 @@ import { RELEASE as own, readProjectFiles, writeProjectFiles } from "../scripts/
 import { bin, calls, env, git, root } from "./join-command.js"; // GitHub is a folder there, with the release of this number.
 
 for (const [name, value] of Object.entries(env)) if (value === undefined) delete process.env[name]; else process.env[name] = value;
+process.env.PATH = env.PATH; // On Windows deleting "Path" can also delete "PATH". Keep the test programs first.
 const old = `${RUNTHROUGH}#v0.1.0`;
 const files = [".mcp.json", ".codex/config.toml"];
 
@@ -128,7 +129,7 @@ test("setup changes both files or none", async () => {
   const empty = join(root, "empty");
   mkdirSync(empty);
   writeFileSync(join(empty, ".codex"), "a file, not a folder");
-  assert.throws(() => writeProjectFiles(empty, own), /cannot read \.codex\/config\.toml\..*Nothing changed\./);
+  assert.throws(() => writeProjectFiles(empty, own), /cannot read \.codex\/config\.toml\..*Check the file/);
   assert.equal(existsSync(join(empty, files[0])), false);
 });
 
@@ -164,6 +165,32 @@ test("the lines that Codex writes for “always allow” are no strange entry", 
     assert.equal(readProjectFiles(folder).codex, "strange", more);
   }
 });
+
+for (const name of ["changed", "unreadable"]) {
+  test(name + " settings after joining stop the AI connection and keep the team membership", async () => {
+    const { folder } = project(name, own, own);
+    renameSync(join(folder, ".codex"), join(folder, "backup")); // Only Claude Code has project settings.
+    const input = new PassThrough();
+    input.end("Ana\n2\ny\ny\nn\n");
+    writeFileSync(calls, "");
+    let changed = false;
+    const output = new Writable({ write(part, _, done) {
+      if (name === "changed" && String(part).includes("Run it now?")) {
+        writeFileSync(join(folder, files[0]), readFileSync(join(folder, files[0]), "utf8").replace(own, old));
+        changed = true;
+      } else if (name === "unreadable" && String(part).includes("You are in the team")) {
+        writeFileSync(join(folder, ".codex"), "Cannot read through this file");
+        changed = true;
+      }
+      done();
+    } });
+    await assert.rejects(joinCommand("ana/" + name, { folder, input, output }), error =>
+      /settings changed|different versions|cannot read/i.test(error.message) && !/Nothing changed/i.test(error.message));
+    assert.ok(changed);
+    assert.doesNotMatch(readFileSync(calls, "utf8"), /"codex"/);
+    assert.equal(JSON.parse(git("hub/ana/" + name + ".git", "show", "refs/runthrough/state:team.json")).people[0].name, "Ana");
+  });
+}
 
 test("the join command finds an older entry of the person in Claude Code", { skip: process.platform === "win32" && "On Windows each person has an own entry, and the join command replaces it" }, async () => {
   /** Claude Code with an own entry of the person for this version. */

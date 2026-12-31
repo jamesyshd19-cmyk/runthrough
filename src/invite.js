@@ -84,8 +84,14 @@ export function readInvitation(hash) {
 /** Where the owner lets friends push. Each friend must accept on GitHub. */
 export const accessPage = (repository) => encodeURI(`https://github.com/${readRepository(repository).full}/settings/access`);
 
+/** A Git name can contain shell operators. Use only simple, complete names in commands. */
+export const isPlainRef = name => typeof name === "string" && /^\w[\w./-]*$/.test(name)
+  && !name.includes("..") && !name.endsWith(".")
+  && name.split("/").every(part => part && !part.startsWith(".") && !part.endsWith(".lock"));
+
 /** Bring in the shared settings without replacing a private file that Git ignores. */
 export function updateLine(main = "main", remote = "origin", switchBranch = true) {
+  if (!isPlainRef(main) || !isPlainRef(remote)) throw new TeamError("Check the branch and remote names before updating the project.");
   const commands = [`git fetch ${remote}`];
   if (switchBranch) commands.push(`git -c checkout.defaultRemote=${remote} switch --no-overwrite-ignore ${main}`);
   commands.push(`git merge --ff-only --no-overwrite-ignore ${remote}/${main}`);

@@ -56,9 +56,12 @@ function projectFiles(folder) {
   }
 }
 
-/** A shared commit is not an invitation to run that code. Never resolve differing choices by file order. */
 export function teamVersion(folder, requested = requestedAddress()) {
-  const { addresses, claude, codex } = projectFiles(folder);
+  return versionFromSettings(projectFiles(folder), requested);
+}
+
+/** Use one reading of the settings for the AI entry and the version. Never resolve differing choices by file order. */
+export function versionFromSettings({ addresses, claude, codex }, requested) {
   if (claude === "strange" || codex === "strange") {
     throw new TeamError("Cannot verify this project's Runthrough command. Check .mcp.json and .codex/config.toml with your team before continuing.");
   }
@@ -153,7 +156,7 @@ function hasOtherForm(toml) {
 /** Changes the arguments of our entry, and nothing else. A long text can have an example of the same entry before the real one. */
 const changeEntry = (text, change) => text.replace(new RegExp(`^(\\[mcp_servers\\.runthrough\\]\\r?\\ncommand = "npx"\\r?\\nargs = \\[)([^\\]\\r\\n]*)|${HIDDEN.source}`, "gm"), (all, start, words) => (start ? start + change(words) : all));
 
-const unreadable = file => new TeamError(`Runthrough cannot read ${file}. Check the file, its folder and your access before trying again. Nothing changed.`);
+const unreadable = file => new TeamError(`Runthrough cannot read ${file}. Check the file, its folder and your access before trying again.`);
 
 /** Only a missing entry counts as absent. A dangling link still has an entry. */
 function projectEntry(path, file) {

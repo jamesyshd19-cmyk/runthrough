@@ -3,8 +3,8 @@ import { test } from "node:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { TeamError } from "../src/team.js";
-import { connectLine } from "../src/ais.js";
-import { folderCommand, invitation, joinCommand, joinPage, startLine } from "../src/invite.js";
+import { AIS, connectLine } from "../src/ais.js";
+import { folderCommand, invitation, joinCommand, joinPage, startLine, updateLine } from "../src/invite.js";
 import { RELEASE, boardLines, folderWord, linesTo, requestedAddress, teamAddress } from "../scripts/team/connect.mjs";
 import { address, allow, git, isWindows, program, project, root, run } from "./join-command.js";
 
@@ -51,6 +51,15 @@ test("only exact releases can enter a shared link and a command never takes an a
   assert.throws(() => folderCommand("open", repo, "garden & whoami"));
   assert.throws(() => folderCommand("open", repo, '"%TEMP%"'));
   assert.throws(() => boardLines(join(root, "garden"), "open;id"));
+});
+
+test("an update command requires plain branch and remote names", () => {
+  assert.equal(updateLine("release/v1.2.3", "team-2"),
+    "git fetch team-2 && git -c checkout.defaultRemote=team-2 switch --no-overwrite-ignore release/v1.2.3 && git merge --ff-only --no-overwrite-ignore team-2/release/v1.2.3");
+  for (const name of ["", null, ["main"], "--help", "feature 1", "x\nnext", "x;ls", "x|dir", "x&y", "x%PATH%", "x$(id)", "x..y", "x//y", "x/.hidden", "x.lock", "x/"]) {
+    assert.throws(() => updateLine(name, "origin"), /branch|remote/i);
+    assert.throws(() => updateLine("main", name, false), /branch|remote/i);
+  }
 });
 
 test("a folder with terminal controls or Windows variable expansion never enters a copyable line", () => {
@@ -201,6 +210,18 @@ test("keeping a personal override cannot start a different Claude Code version a
     assert.doesNotMatch(result.text, /Start Claude Code here now|✓ Claude Code connects/);
     assert.deepEqual(result.calls.filter(([program]) => program === "claude").map(call => call.slice(2)), [["mcp", "get", "runthrough"]]);
   }
+});
+
+test("manual AI setup never suggests a bare command for a project commit", async () => {
+  const pin = address + "#" + "d".repeat(40);
+  project("manual", { ".mcp.json": JSON.stringify({ mcpServers: { runthrough: { command: "npx", args: [allow, "-y", pin] } } }) });
+  const other = String(Object.keys(AIS).length + 1);
+  const result = await run("teo", ["join", "ana/manual"], ["Teo", other, "Kiro", "y"]);
+  assert.equal(result.code, 1, result.text);
+  assert.match(result.text, /commit.*setup.*release/is);
+  assert.doesNotMatch(result.text, /Add a local MCP|#\w{40}/);
+  assert.deepEqual(result.calls, []);
+  assert.equal(git("hub/ana/manual.git", "for-each-ref", "refs/runthrough/state"), "");
 });
 
 test("a bare join without project settings keeps the AI unpinned on npm 10", async () => {

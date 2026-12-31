@@ -5,6 +5,7 @@ import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { isPlainRef } from "../../src/invite.js";
 import { TeamError, absentOf, emptyTeam, fileName, isFileOf, placesMeet } from "../../src/team.js";
 import { readState, unsupportedState, writeState } from "./state.mjs";
 
@@ -23,9 +24,8 @@ const AUTHOR = Object.fromEntries(["AUTHOR", "COMMITTER"].flatMap((role) => [[`G
  * Names of branches and remotes come from other people, and the assistant gets them inside commands.
  * So only plain names pass. A name such as "main;rm -rf ~" is a legal branch name in Git.
  */
-const isPlainName = (name) => /^[A-Za-z0-9_][\w./-]*$/.test(name);
 function plain(name, what) {
-  if (isPlainName(name)) return name;
+  if (isPlainRef(name)) return name;
   throw new TeamError(`The name of the ${what} has characters that are not safe in a command. Use only letters, numbers, ".", "_", "/" and "-".`);
 }
 

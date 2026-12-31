@@ -84,6 +84,33 @@ describe("with the real npm", { concurrency: 1, skip: !hasNpx && "There is no np
     }
   });
 
+  test("a bare join checks the personal AI command against a project commit before joining", async () => {
+    // Codex needs a personal entry even with its own project settings on Windows.
+    const current = git(hub, "rev-parse", "HEAD"), other = git(hub, "commit-tree", "HEAD^{tree}", "-m", "Another build");
+    assert.notEqual(current, other);
+    program("codex", { folder: join(root, "tools") });
+    for (const [name, commit] of [["different", other], ["matching", current]]) {
+      const pin = address + "#" + commit;
+      const files = { ".mcp.json": JSON.stringify({ mcpServers: { runthrough: { command: "npx", args: [allow, "-y", pin] } } }) };
+      if (isWindows) files[".codex/config.toml"] = `[mcp_servers.runthrough]\ncommand = "npx"\nargs = ["${allow}", "-y", "${pin}"]\nstartup_timeout_sec = 60\n`;
+      project(name, files);
+      writeFileSync(calls, "");
+      const { code, text } = await run(["npx", allow, "-y", address, "join", "ana/" + name], { input: "Ana\n2\ny\ny\nn\n" });
+      const trace = readFileSync(calls, "utf8");
+      if (commit === current && npm >= 11) {
+        assert.equal(code, 0, text);
+        const [program, , ...args] = JSON.parse(trace.split("\n")[0]);
+        assert.deepEqual([program, ...args], ["codex", "mcp", "add", "runthrough", "--", ...isWindows ? ["cmd", "/c"] : [], "npx", "--prefer-offline", allow, "-y", pin]);
+      } else {
+        assert.equal(code, 1, text);
+        assert.match(text, /commit.*setup.*release/is);
+        assert.doesNotMatch(text, /codex mcp add|#\w{40}/);
+        assert.equal(trace, "");
+        assert.equal(git("hub/ana/" + name + ".git", "for-each-ref", "refs/runthrough/state"), "");
+      }
+    }
+  });
+
   test("the files of setup start the tools for each teammate", async () => {
     git(".", "clone", "-q", "https://github.com/ana/plants.git", "team");
     const { code, text } = await run(["npx", allow, "-y", address, "setup"], { folder: "team", input: "y\n" });

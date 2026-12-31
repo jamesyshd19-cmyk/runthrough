@@ -27,11 +27,13 @@ Run these commands in the checkout with Node.js 22 or newer, npm and Git. The te
 
 ```sh
 node --test test/version-commands.test.js test/real-npm.test.js test/setup-version.test.js
-node --test test/team-version.test.js
+node --test test/team-version.test.js test/app.test.js
 node --test --test-concurrency=2 e2e/join.browser.js e2e/team.browser.js
 ```
 
 The npm test puts the tag and default branch on the same commit. With no project pin, only the tagged request should produce a tagged invitation. It then moves the branch past the tag without changing the package version. The personal AI entry must start the code from the join. It uses the resolved commit on npm 11 and stays unpinned on npm 10.
+
+Another test gives only Claude Code a project entry and asks to connect Codex. If a personal command cannot match the project's commit, the test checks that the join stops before the first team write or AI installation. If settings change after membership is saved, the connection stops and the person stays in the team.
 
 The Git tests check task ownership and inspect the saved file in the bare remote after a read mark, a lost race, a retry and repeated starts and stops. They also change the project release during `wait_for_team` and during a retry. Other tests make settings unreadable and switch between two project commit IDs while the board is open. A rejected save must leave the remote commit unchanged.
 
@@ -57,7 +59,9 @@ process.env.RUNTHROUGH_REPOSITORY = b.folder;
 const tools = await import(pathToFileURL(join(home, "scripts/mcp/team-tools.mjs")));
 const reply = await tools.callTeamTool("team_status");
 if (reply.isError) throw new Error(reply.content[0].text);
-console.log(await bare("diff", before, ref, "--", "team.json"));
+const after = await bare("rev-parse", ref);
+if (after === before) throw new Error("The historical client did not save a read mark.");
+console.log(await bare("diff", before, after, "--", "team.json"));
 NODE
 ```
 
@@ -65,20 +69,22 @@ Look for Ben in `seen` and the loss of `dueAt`, `decision` and `workId`. The fix
 
 ## Check results
 
-Automated tests ran on one macOS arm64 host with Node.js 26.13.1 and npm 11.20.0. The browser suite used headless Chrome. The build used tracked inputs in a temporary folder.
+Automated tests ran on one macOS arm64 host. The full suites used Node.js 26.13.1 and npm 11.20.0. The focused runs used the five test files in the first two commands above. The browser suite used headless Chrome. The build used tracked inputs in a temporary folder.
 
 | Check | Passed | Failed | Skipped |
 | --- | ---: | ---: | ---: |
-| `npm test` | 807 | 0 | 1 |
+| `npm test` | 812 | 0 | 1 |
 | `npm run test:browser` | 314 | 0 | 0 |
 | `npm run build:site` (build command) | 1 | 0 | 0 |
-| State, command, app and real npm tests on Node.js 22.23.5 with npm 10.9.9 | 67 | 0 | 1 |
-| The same tests on Node.js 24.1.0 with npm 11.3.0 | 67 | 0 | 1 |
+| Focused tests on Node.js 22.23.5 with npm 10.9.9 | 83 | 0 | 1 |
+| Focused tests on Node.js 24.1.0 with npm 11.3.0 | 83 | 0 | 1 |
 | Separate historical comparison with local clones | 40 | 0 | 0 |
 
-The skipped test exercises a failed Linux menu entry and a second install. The site, app, join page and desktop extension built. The extension passed a ZIP integrity check. The historical comparison read a plan written by v0.4.0-alpha.1. The current client kept optional fields at four levels and a long integer through six saves. The released v0.5.0-alpha.2 dropped those fields on a message save. The historical checks include these expected losses.
+The skipped test exercises a failed Linux menu entry and a second install. The site, app, join page and desktop extension built. The extension passed a ZIP integrity check. The historical comparison read a plan written by v0.4.0-alpha.1. The current client kept optional fields at four levels and a long integer through six saves. On a message save, v0.5.0-alpha.2 removed the four fields and did not preserve the exact integer. The historical checks include these expected losses.
 
 In a separate offline test, real npx installed a tagged app in a temporary home. The local default branch then had different code with the same version number. A bare reinstall left every file of the pinned app unchanged. A second tagged install succeeded.
+
+Local shell checks compared the arguments of 75 generated commands in each of `sh`, Bash and Zsh. All 225 matched. The checks only parsed the commands. Another 374 invalid release inputs were rejected before any shell ran.
 
 GitHub Actions reports the Windows, macOS and Ubuntu jobs on the pull request. These checks do not cover a team with separate accounts, a physical device trial or a live AI session.
 
@@ -87,7 +93,7 @@ GitHub Actions reports the Windows, macOS and Ubuntu jobs on the pull request. T
 - The invitation accepts exact `vX.Y.Z` tags, optionally followed by `-alpha.N`, `-beta.N` or `-rc.N`. It checks syntax. Confirm that the release exists and that the team chose it. A personal commit ID does not belong in a shared invitation.
 - The tested npm cache layout is an implementation detail. A direct source or ZIP start has no npx request. A recognized cache with inconsistent metadata stops. A bare command can pick up a matching project release for later commands. It cannot prove that the code already running is identical to the tag. A personal AI entry can override project settings. Settings in another clone can be stale.
 - Format 1 can keep optional fields on a surviving record. Replacing a plan, deleting a person or expiring a message also removes that record's fields. Existing rules still apply to known values. New required behaviour or changed meanings need a new format. This client stops on an unknown format, incompatible field types, unknown task states, discarded records or an unexpected Git tree.
-- No local check can block an older client or a direct Git push. Releases through v0.5.0-alpha.2 can omit pins. Stop team changes, copy drafts, and [update together](build-together.md#get-a-new-version). Restart the AI and the app. If data is already missing, have the owner compare the plan history and reapply the missing decisions and deadline after checking task ownership. Do not overwrite later work.
+- No local check can block an older client or a direct Git push. Releases through v0.5.0-alpha.2 can omit pins. Stop team changes, copy drafts, and [update together](build-together.md#get-a-new-version). Restart the AI and the app. A current client can read a damaged plan without knowing which fields are missing. Have the owner compare the plan history and reapply missing decisions and deadlines after checking task ownership. Do not overwrite later work.
 
 ## Manual team trial still needed
 
@@ -95,8 +101,8 @@ Use a disposable project with two people on separate accounts after they agree t
 
 - [ ] Pick one release that contains the fix. Check both project settings and each AI's effective command.
 - [ ] Send the invitation. Compare the release in the link, join command, board and installed app on both computers.
-- [ ] Assign a task, set a deadline and send a decision. Have the other person read it while the owner stops and starts the task again.
+- [ ] Assign and start a task. Record its `workId` in `team.json`. Set a deadline and send a decision. Stop and restart the task. Check that the new `workId` differs and that it survives the other person's read mark.
 - [ ] Close and reopen both apps. Verify ownership, deadline, decision, message text and read marks on both sides.
-- [ ] Try conflicting settings in the disposable project. Confirm the warning, check that the plan commit did not change and restore the agreed settings.
+- [ ] Pause other writes. Try conflicting settings in the disposable project. Confirm the warning, check that the plan commit did not change and restore the agreed settings.
 
 Related to [issue #7](https://github.com/jamesyshd19-cmyk/runthrough/issues/7). The real team trial is still open.

@@ -52,6 +52,8 @@ If you join without a tag and the project has no shared settings, npm 11 and new
 
 For your own use you can specify a full 40-character commit ID that you reviewed. This needs npm 11 or newer. Runthrough keeps commit IDs out of shared invitations. Use a release tag for team setup.
 
+Some older projects specify a commit in their settings. If your AI needs a personal entry and the command cannot match that commit, `join` stops before adding you. Ask the team to choose a release and run `setup` with its tag. Get the new settings, then join with the same tag.
+
 ### [Claude Code](https://code.claude.com/docs/en/mcp)
 
 Run this once in a terminal. The `--scope user` option makes Runthrough available in every folder.
