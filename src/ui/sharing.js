@@ -61,9 +61,13 @@ function copyLink() {
   copy(link, "Link copied. Send it to your team.");
 }
 
-function saveFile() {
+function saveFile(event) {
   const name = app.plan.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "demo";
   download(toFile(app.plan), `${name}-runthrough.json`);
+  if (event.currentTarget === $("save-copy")) {
+    say("Check your downloads. Save a new file after any changes.", { stay: true });
+    return;
+  }
   $("share-dialog").close();
   say("Look for the file in your downloads.");
 }
@@ -195,5 +199,6 @@ export function connectSharing() {
   $("copy").addEventListener("click", () => copy(toText(app.plan), "Copied. Paste it into your team chat."));
   $("copy-link").addEventListener("click", copyLink);
   $("export").addEventListener("click", saveFile);
+  $("save-copy").addEventListener("click", saveFile);
   window.addEventListener("hashchange", openSharedLink);
 }

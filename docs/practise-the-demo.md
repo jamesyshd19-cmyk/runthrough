@@ -8,6 +8,8 @@ Open **Demo** at the top of the page. It has four parts called **Steps**, **Prac
 
 On a phone, look for **AI**, **Plans** and **Share** beside the project name. They open the same menus as **Use your AI**, **Your plans** and **Share or save**. Tap the name or the pencil to rename the project.
 
+If the browser cannot save your plan, choose **Save a copy** in the warning. The file includes your runs and answers. Download another copy after you make changes. To open the file later, go to **Your plans** and choose **Open file**.
+
 1. **Plan.** In **Steps**, write the one thing judges must see. Give each step an owner, a time and notes on what to say. If the plan is too long, choose **Review step** to go to the first step that ends after the limit.
 2. **Decide on a backup.** Write when you switch to it and what you show then.
 3. **Practise.** Press **Start a run** at the top, and then **Start the clock**. Press **It broke** to practise the backup. When you finish, check which steps took at least five seconds longer than planned. After a full run that worked, **Practice** shows the planned times next to the real times.

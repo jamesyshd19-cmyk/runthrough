@@ -424,7 +424,7 @@ summary { width: fit-content; min-height: var(--control); padding-block: calc((v
 
 /* ---------- The demo ---------- */
 
-.moment { margin: .625rem 0 0; padding: .7rem .875rem; font-size: 1.125rem; font-weight: 580; line-height: 1.38; border-radius: 8px; }
+.moment { margin: .625rem 0 0; padding: .7rem .875rem; font-size: 1.125rem; font-weight: 580; line-height: 1.38; border-radius: 8px; scroll-margin-block: 8px; }
 [data-part="demo"] .view { gap: 1.5rem; }
 [data-part="demo"] .view h2 { font-size: clamp(1.3rem, 2.1vw, 1.65rem); line-height: 1.25; font-weight: 740; letter-spacing: -.027em; }
 .goal-help { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1rem; margin-top: .375rem; }
@@ -549,14 +549,25 @@ th, td { padding: .6rem .6rem .6rem 0; text-align: left; vertical-align: top; bo
 @media (min-width: 44.01rem) { .step-seconds label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
 
 /* Undo is easy to reach, and never on top of the field in use. */
-.message-bar { position: fixed; right: 0; bottom: calc(1rem + env(safe-area-inset-bottom)); left: 0; z-index: 5; display: grid; justify-items: center; padding-inline: 1rem; pointer-events: none; }
+.message-bar { position: fixed; right: 0; bottom: calc(.5rem + env(safe-area-inset-bottom)); left: 0; z-index: 5; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; padding-inline: min(1rem, 3vw); pointer-events: none; }
 #message-text, #copy-warning-text { padding-block: .4rem; }
 #copy-warning { margin-bottom: .5rem; }
 dialog > #copy-warning { position: sticky; top: 0; z-index: 6; max-height: 40dvh; overflow: auto; }
 .message { display: flex; gap: .5rem; align-items: center; max-width: 100%; padding: .35rem .35rem .35rem 1.35rem; color: #fff; background: var(--ink); border-radius: 1.9rem; box-shadow: 0 12px 34px -10px rgb(27 20 48 / .55); font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; pointer-events: auto; }
-.message #undo { flex: none; white-space: nowrap; color: var(--ink); background: var(--sun); }
+.message :is(#undo, #save-copy) { flex: none; white-space: nowrap; color: var(--ink); background: var(--sun); }
 .message :focus-visible { outline-color: var(--sun); }
-:root:has(#message:not([hidden])) { scroll-padding-bottom: 9rem; }
+:root:has(#message:not([hidden])) { scroll-padding-bottom: min(9rem, 34dvh); }
+/* Keep Undo and Close together even with enlarged text and a long project name. */
+@media (max-width: 31rem), (max-height: 24rem) {
+  .message-bar { bottom: calc(8px + env(safe-area-inset-bottom)); }
+  .message { min-width: 0; gap: .25rem; padding: 8px; border-radius: 12px; font-size: .9375rem; line-height: 1.2; }
+  .message button { min-height: max(44px, 1.65rem); padding: .2rem .5rem; font-size: .875rem; }
+  .message .icon { width: max(44px, 1.65rem); padding: 0; }
+  #message-text, #copy-warning-text { min-width: 0; max-height: 25dvh; padding: 0 .25rem; overflow: auto; }
+  #message:has(:is(#undo, #save-copy):not([hidden])) { flex-wrap: wrap; justify-content: space-between; }
+  #message:has(:is(#undo, #save-copy):not([hidden])) #message-text { flex-basis: 100%; max-height: max(1.25em, 34dvh - max(44px, 1.65rem) - 32px); }
+  #message:has(#undo:not([hidden])) #save-copy { flex: 1 1 0; min-width: 0; white-space: normal; }
+}
 
 /* ---------- Windows ---------- */
 
@@ -1024,6 +1035,7 @@ dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after {
 }
 @media (max-width: 17rem) {
   /* Leave room for the words and focus rings when the browser doubles the text. */
+  .moment { padding: .4rem 3vw; font-size: 1rem; }
   #share-dialog { --pad: 4vw; width: calc(100vw - 24px); max-width: none; overflow-wrap: anywhere; scroll-padding-block: 8px min(9rem, 40dvh); }
   #share-dialog .close { margin: 0; }
   #share-dialog :is(.dialog-top, .tick) { gap: 3vw; }

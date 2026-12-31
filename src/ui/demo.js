@@ -197,7 +197,9 @@ async function openExample() {
   $("example-hint").textContent = EXAMPLE_MESSAGE;
   const practice = currentView() === "practice";
   $("practice-example").hidden = !practice;
-  $(practice ? "runs-heading" : "moment").focus();
+  const target = $(practice ? "runs-heading" : "moment");
+  target.focus({ preventScroll: true });
+  target.scrollIntoView({ block: "nearest" });
 }
 
 export function connectDemo() {

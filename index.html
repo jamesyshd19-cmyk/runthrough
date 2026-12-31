@@ -399,6 +399,7 @@
       </div>
       <div id="message" class="message" hidden>
         <span id="message-text"></span>
+        <button type="button" id="save-copy" hidden>Save a copy</button>
         <button type="button" id="undo" hidden>Undo</button>
         <button type="button" id="close-message" class="icon icon-close" aria-label="Close this message"></button>
       </div>
@@ -742,7 +743,7 @@
       <p id="finish-late" class="run-late" hidden></p>
       <label for="note">What will you fix before the next run?</label>
       <textarea id="note" rows="2" maxlength="400"></textarea>
-      <p id="finish-problem" class="form-problem" role="alert" hidden>This run was not saved. Try again, or keep it in this tab and use “Share or save” to save a file.</p>
+      <p id="finish-problem" class="form-problem" role="alert" hidden>This run was not saved. Try again, or keep it in this tab. To save a file, open the Share menu and choose “Save file”.</p>
       <table>
         <thead><tr><th scope="col">Step</th><th scope="col">Planned</th><th scope="col">Actual</th></tr></thead>
         <tbody id="finish-steps"></tbody>

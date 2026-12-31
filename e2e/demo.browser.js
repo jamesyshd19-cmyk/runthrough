@@ -254,6 +254,35 @@ scenario("blocked storage warns the user and still allows a file backup", async 
   assert.equal((await p.download()).plan.name, "Offline");
 });
 
+scenario("with double text on a small phone a failed save leaves the goal and file backup in reach", async open => {
+  const p = controls(await open(() => {
+    Object.defineProperty(window, "localStorage", { get() { throw Error("blocked"); } });
+  }, "about:blank"));
+  await p.send("Page.setFontSizes", { fontSizes: { standard: 32 } });
+  await p.send("Emulation.setDeviceMetricsOverride", { width: 320, height: 568, deviceScaleFactor: 1, mobile: false });
+  await p.go();
+  await p.evaluate("document.fonts.ready.then(() => true)");
+  await p.click("#example");
+  await until(async () => /^Plant Pal/.test(await p.value("#name")), "The example did not open");
+  await p.wait("#save-copy");
+  assert.match(await p.text("#message-text"), /cannot save your plan/);
+  const reachable = () => p.evaluate(`["#moment", "#save-copy", "#close-message"].every(selector => {
+    const el = document.querySelector(selector);
+    const { x, y, width, height } = el.getBoundingClientRect();
+    return x >= 0 && x + width <= innerWidth && y >= 0 && y + height <= innerHeight &&
+      [.1, .5, .9].every(t => el.contains(document.elementFromPoint(x + width / 2, y + height * t)));
+  })`);
+  await until(reachable, "The warning covers the example or its own actions");
+  await p.fill("#moment", "The last seat is booked");
+  await until(reachable, "The warning covers the edited goal or its own actions");
+  await p.evaluate('document.getElementById("save-copy").focus()');
+  const { plan } = await p.download({ fromWarning: true });
+  assert.equal(plan.moment, "The last seat is booked");
+  assert.equal(plan.name, await p.value("#name"));
+  assert.equal(await p.evaluate("document.activeElement.id"), "close-message");
+  assert.equal(await p.visible("#share-dialog"), false);
+});
+
 scenario("phone, tablet and desktop layouts fit the screen", async open => {
   const p = controls(await open());
   await p.click(/example/i);
