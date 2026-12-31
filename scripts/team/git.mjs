@@ -5,9 +5,8 @@ import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { startLine } from "../../src/invite.js";
 import { TeamError, absentOf, emptyTeam, fileName, isFileOf, placesMeet } from "../../src/team.js";
-import { readState, writeState } from "./state.mjs";
+import { readState, unsupportedState, writeState } from "./state.mjs";
 
 const REF = "refs/runthrough/state";
 const FILE = "team.json";
@@ -104,7 +103,7 @@ function reasonOf(stderr) {
 export function explain(error, stderr) {
   // Only whole phrases of Git count. A branch can have the name "fix/connection", and a commit number can have 403 in it.
   if (error.killed) return "GitHub did not answer in 30 seconds. Check the connection, then try again.";
-  if (/not a git repository/i.test(stderr)) return `This folder is not a Git repository. Start your AI in the folder of your team's project. For the page, go to the place where that folder is, and type this with its name in place of plant-pal: ${startLine()} open plant-pal`;
+  if (/not a git repository/i.test(stderr)) return "This folder is not a Git repository. Start your AI in the folder of your team's project. To open the page, go to its parent folder and use the open command from your team's invitation.";
   if (/detected dubious ownership/i.test(stderr)) return "Git does not trust this folder, because another user of this computer owns it. Clone the repository again as yourself, or run `git status` here and do what Git says.";
   // A missing folder gets the same advice about access rights as an SSH refusal.
   if (/^fatal: '(?:\/|[a-z]:[\\/]|\\\\|file:\/\/|\.{1,2}[\\/])[^\n]*' does not appear to be a git repository/im.test(stderr)) return "Git cannot find the shared repository. Check its location. If it is on a shared drive, reconnect the drive and try again.";
@@ -193,7 +192,10 @@ export function openProject(git) {
       await get();
       text = await read({});
     }
-    return keepLast(found, readState(text));
+    // A save builds a one-file tree. Refuse an unfamiliar layout before that could discard another file.
+    const team = readState(text);
+    if (!/^100644 blob (?:[0-9a-f]{40}|[0-9a-f]{64})\tteam\.json$/.test(await git(["ls-tree", "--full-tree", found]))) unsupportedState();
+    return keepLast(found, team);
   }
 
   /**

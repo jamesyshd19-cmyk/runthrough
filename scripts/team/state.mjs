@@ -2,9 +2,9 @@
 import { TeamError, readTeam } from "../../src/team.js";
 
 const extra = Symbol("optional team fields");
-const stop = () => {
+export function unsupportedState() {
   throw new TeamError("The team's shared project cannot be read safely. Pause team changes, copy your drafts and update Runthrough together. Restart your AI and the app. If this continues, ask the owner to check the plan history.", "UNSUPPORTED_TEAM");
-};
+}
 
 export function readState(text) {
   let raw, team;
@@ -12,7 +12,7 @@ export function readState(text) {
     raw = JSON.parse(text);
     team = readTeam(raw);
   } catch (error) {
-    if (error instanceof SyntaxError || error instanceof TeamError) stop();
+    if (error instanceof SyntaxError || error instanceof TeamError) unsupportedState();
     throw error;
   }
   // Attach the data while a record still has its original position. Object spread carries the symbol through edits,
@@ -24,27 +24,27 @@ export function readState(text) {
       // A new representation of a known field is not additive. A list of recipients, for example,
       // would otherwise become an empty string and turn a private message into a public one.
       if (key === optional) {
-        if (typeof value !== (key === "decision" ? "boolean" : "string")) stop();
+        if (typeof value !== (key === "decision" ? "boolean" : "string")) unsupportedState();
       } else if (!Object.hasOwn(clean, key)) keys.push(key);
       else if (Array.isArray(clean[key])) {
-        if (!Array.isArray(value) || (list && value.some(item => typeof item !== "string"))) stop();
-      } else if (typeof value !== typeof clean[key]) stop();
+        if (!Array.isArray(value) || (list && value.some(item => typeof item !== "string"))) unsupportedState();
+      } else if (typeof value !== typeof clean[key]) unsupportedState();
     }
     if (!keys.length) return;
     // An unknown number can be a long integer. Only pay for a lossless parse when there are extra fields.
     try {
       exact ??= JSON.parse(text, (_, value, context) => typeof value === "number" ? JSON.rawJSON(context.source) : value);
-    } catch { stop(); }
+    } catch { unsupportedState(); }
     const record = list ? exact[list][index] : exact;
     clean[extra] = Object.fromEntries(keys.map(key => [key, record[key]]));
   }
   remember(team, raw);
   for (const [list, optional] of [["people"], ["tasks", "workId"], ["messages", "decision"]]) {
     // readTeam can discard malformed or excess records. Never let a save make that loss permanent.
-    if (team[list].length !== raw[list].length) stop();
+    if (team[list].length !== raw[list].length) unsupportedState();
     team[list].forEach((clean, index) => {
       const source = raw[list][index];
-      if (list === "tasks" && Object.hasOwn(source, "state") && source.state !== clean.state) stop();
+      if (list === "tasks" && Object.hasOwn(source, "state") && source.state !== clean.state) unsupportedState();
       remember(clean, source, list, index, optional);
     });
   }
@@ -55,7 +55,7 @@ export function writeState(team, maxBytes) {
   let text;
   try {
     text = JSON.stringify(team, (_, value) => value?.[extra] ? { ...value[extra], ...value } : value, 1);
-  } catch { stop(); }
+  } catch { unsupportedState(); }
   if (Buffer.byteLength(text) > maxBytes) throw new TeamError("The shared project is too large to save safely. Pause changes and ask the owner to check the plan history.");
   return text;
 }

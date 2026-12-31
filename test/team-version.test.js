@@ -17,11 +17,12 @@ async function teammates() {
 
   // Act as a newer writer, without passing its data through the reader under test.
   const git = openRepository(remote);
-  async function change(edit) {
+  async function change(edit, otherFile = false) {
     const parent = await head(), state = await raw();
     edit(state);
     const blob = await git(["hash-object", "-w", "--stdin"], { input: JSON.stringify(state) });
-    const tree = await git(["mktree"], { input: "100644 blob " + blob + "\tteam.json\n" });
+    const entry = "100644 blob " + blob + "\t";
+    const tree = await git(["mktree"], { input: entry + "team.json\n" + (otherFile ? entry + "settings.json\n" : "") });
     const commit = await git(["commit-tree", tree, "-p", parent, "-m", "A later client"]);
     await bare("update-ref", ref, commit, parent);
     return commit;
@@ -164,6 +165,14 @@ test("a historic board without a deadline, decisions or work IDs keeps its tasks
   assert.equal(saved.messages[0].text, "Water the plants");
   assert.deepEqual(saved.messages[0].seen, ["Ana", "Ben"]);
   assert.equal(saved.messages[0].optional, "keep this too");
+});
+
+test("a new state file beside team.json cannot disappear on the next save", async () => {
+  const { a, change, head, bare } = await teammates();
+  const latest = await change(() => {}, true);
+  await refused(a.act("say", { text: "No write" }), /update Runthrough/i);
+  assert.equal(await head(), latest);
+  assert.equal(await bare("ls-tree", "--name-only", ref), "settings.json\nteam.json");
 });
 
 test("an optional field cannot make Git save a file larger than it can read", async () => {
