@@ -1652,9 +1652,11 @@ scenario("the Build page fits phones, tablets and desktops, with long words and 
   const p = controls(await open());
   await p.go(p.url);
   await p.wait("#team-build");
-  for (const width of [320, 390, 768, 961, 1024, 1440]) {
+  for (const width of [320, 390, 768, 960, 961, 1024, 1440]) {
     await p.send("Emulation.setDeviceMetricsOverride", { width, height: 800, deviceScaleFactor: 1, mobile: false });
     assert.equal(await p.evaluate("document.documentElement.scrollWidth"), width);
+    const below = await p.evaluate('document.querySelector(".tube").getBoundingClientRect().top >= document.querySelector("#team-people").getBoundingClientRect().bottom');
+    assert.equal(below, width <= 960, `Placement of the finished marbles at ${width}px`);
     assert.equal(await p.evaluate(`[...document.querySelectorAll(".task-title")].filter(title =>
       title.clientWidth > 100 && title.scrollWidth <= title.clientWidth + 1 && title.scrollHeight <= title.clientHeight + 1
     ).length`), 40, `Task names have room at ${width}px`);
