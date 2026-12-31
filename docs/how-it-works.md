@@ -86,7 +86,7 @@ The tab remembers up to two unconfirmed message numbers, including after a reloa
 `runthrough app` makes a launcher on the computer itself, for one project. It has its own copy of the files, because npm can empty its cache.
 
 - **Only its own things.** The launcher has a mark. If something without the mark is in its place, the command stops and changes nothing. It also has a list of its own files. If another file is in its folder, the command stops too.
-- **One server for one project.** The launcher remembers the selected address in `launcher.json`. A second start reuses a server only if `/api/app` reports the same project, package release and address. For an older or different server, close the old page first. A bare reinstall cannot remove the pin of the same project.
+- **One server for one project.** The launcher remembers the selected address in `launcher.json`. An install copies the running code, so a project with a release pin requires that tag in the `app` command. A second start reuses a server only if `/api/app` reports the same project, package version, original request and address for future commands. Close any older or different server first. A bare reinstall cannot remove the pin of the same project.
 - **It ends by itself,** 2 minutes after the last window closes.
 - **Its own window** needs Chrome, Edge or Chromium. Without them, the normal browser opens a tab.
 

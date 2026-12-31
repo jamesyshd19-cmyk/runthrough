@@ -94,6 +94,7 @@ npx --allow-git=root -y github:jamesyshd19-cmyk/runthrough app plant-pal
 On a Mac, the app is in the folder Applications of your user. On Windows, it is in the Start menu. On Linux, it is in the list of apps.
 
 - The app opens this one project. For another project, run the command with its folder name. To update, [choose the new release together](#get-a-new-version) and install the app with that tag. Repeating a pinned command keeps the same release.
+- If the project names a release, include that tag in the `app` command even on the first install. Close any board that you opened without the tag before you start the pinned app.
 - It opens a window of its own with Chrome or Edge. Without them, it opens a browser tab.
 - When you close the window, it stops 2 minutes later. Your AI does not need the window.
 - To remove it, write `--remove` in place of the folder. Your project does not change.
@@ -113,6 +114,8 @@ npx --allow-git=root -y github:jamesyshd19-cmyk/runthrough setup plant-pal
 Read the prompt. If you agree, type `y`. Runthrough checks that your branch matches the default branch on GitHub. It stops if Git ignores either file or if you have local changes in them. It does not switch branches for you.
 
 Check the changes in `.mcp.json` for Claude Code and `.codex/config.toml` for Codex. Anyone who gets the files also gets the settings in them. When you are ready, use the line that Runthrough prints to share the files. It stops at the first error. If Git rejects the push, keep the commit and ask your team how to submit it.
+
+If you already have a personal entry, run `join` from the new invitation. Check the personal entry before you agree to remove or replace it. It can take priority over the project settings.
 
 After that, each teammate starts their AI in the project. The AI asks if you trust the folder and the server. Look at what it shows, and say yes. Then ask it for the Runthrough team status to see that it is connected. In Claude Code and Codex, `/mcp` shows it too.
 

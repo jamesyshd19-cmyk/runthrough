@@ -46,7 +46,10 @@ export function requestedAddress(folder = ROOT) {
 
 /** An AI can start below the project root. A linked worktree has a .git file instead of a directory. */
 function projectFiles(folder) {
-  const start = realpathSync.native(folder);
+  let start;
+  try { start = realpathSync.native(folder); } catch {
+    throw new TeamError("Runthrough cannot open the project folder. Check that it exists and that RUNTHROUGH_REPOSITORY points to it.");
+  }
   for (let here = start; ; here = dirname(here)) {
     if (isThere(join(here, ".git"))) return readProjectFiles(here);
     if (here === dirname(here)) return { addresses: [] };
@@ -65,9 +68,9 @@ export function teamVersion(folder, requested = requestedAddress()) {
   // A bare join can store the current commit in a personal AI entry. An unpinned project has no release to compare it to.
   const different = first && requested !== RUNTHROUGH && first !== requested && !(first === RUNTHROUGH && isCommit(requested));
   if (first !== second || different || (isRelease(first) && first !== running)) {
-    throw new TeamError(`The commands name different versions of Runthrough. Project settings: ${[...new Set(addresses)].join(", ")}. Running: ${running}. Check .mcp.json and .codex/config.toml with your team. Use setup to agree on one release, then restart your AI and the app.`);
+    throw new TeamError(`The commands name different versions of Runthrough. Project settings: ${[...new Set(addresses)].join(", ")}. Running: ${running}. Check .mcp.json and .codex/config.toml with your team. Use setup to agree on one release. If your AI has a personal entry, run the team's join command again and check which entry it uses. Restart your AI and the app.`);
   }
-  return { address: requested === RUNTHROUGH && isRelease(first) ? first : requested, personal: isCommit(first) || isCommit(requested) };
+  return { requested, address: requested === RUNTHROUGH && isRelease(first) ? first : requested, personal: isCommit(first) || isCommit(requested) };
 }
 
 export const teamAddress = (folder, requested) => teamVersion(folder, requested).address;

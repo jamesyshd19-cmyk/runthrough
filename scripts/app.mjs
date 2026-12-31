@@ -204,7 +204,7 @@ async function isAt(port, folder, expected) {
     info = await answer.json();
     if (info?.project !== projectKey(folder)) return false;
   } catch { return false; }
-  if (expected && (info.address !== expected || info.release !== RELEASE)) {
+  if (expected && (info.requested !== expected || info.address !== expected || info.release !== RELEASE)) {
     throw new TeamError("Another Runthrough version or command is serving this project. Save your drafts and close the other app or stop its terminal with Ctrl+C. Then open the team's version again.");
   }
   return true;
@@ -252,10 +252,17 @@ function tell(text) {
   else run("notify-send", [NAME, text]);
 }
 
+/** An installation copies the running files. A matching package number cannot turn a bare start into a tagged one. */
+function checkAppVersion(folder, requested) {
+  const chosen = teamAddress(folder, requested);
+  if (chosen !== requested) throw new TeamError(`This project is pinned. Run the app command with the team's release ${chosen} in the package name. Nothing changed.`);
+  return requested;
+}
+
 async function start() {
   const { folder, address } = await ownLauncher();
   if (!existsSync(folder)) return tell(`Runthrough cannot find the folder ${folder}. Open a terminal and type this, with the folder of your project at the end:\n${appLine(address)} plant-pal`);
-  const expected = teamAddress(folder, address);
+  const expected = checkAppVersion(folder, address);
   const find = () => findServer(folder, firstPort(), expected);
   let url = await find();
   if (!url) {
@@ -456,7 +463,7 @@ export async function appCommand([word, ...more] = []) {
   });
   if (word === "--serve") {
     const { folder, address } = await ownLauncher();
-    if (!await serveWindows(folder, { requested: address })) process.exit();
+    if (!await serveWindows(folder, { requested: checkAppVersion(folder, address) })) process.exit();
     return;
   }
   if (!(WINDOWS ? win32 : posix).isAbsolute(homedir())) throw new TeamError("Runthrough cannot find your home folder, because HOME is empty or not a full path. Nothing has changed.");
@@ -468,7 +475,7 @@ export async function appCommand([word, ...more] = []) {
   const requested = requestedAddress();
   if (word?.startsWith("-")) throw new TeamError(`Use it like this, with the folder of your project:\n  ${appLine(requested)} plant-pal\n  ${appLine(requested)} --remove`);
   const folder = await projectOf(folderOf(word, ...more), requested);
-  const chosen = teamAddress(folder, requested);
+  const chosen = checkAppVersion(folder, requested);
   await clearly(make(places, folder, chosen));
   let page = await findServer(folder);
   for (const end = Date.now() + 2000; page && Date.now() < end; page = await findServer(folder)) await delay(100); // The server of the app from before needs a moment to stop.

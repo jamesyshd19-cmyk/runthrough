@@ -448,6 +448,7 @@ describe("runthrough setup", () => {
     const { text, code, calls: started } = await run("made/setup", ["setup"], ["y"]);
     assert.equal(code, 0, text);
     assert.match(text, /cd ".+" && git switch --no-overwrite-ignore main && git add -- \.mcp\.json \.codex\/config\.toml && git commit/);
+    assert.match(text, /personal entry.*join/is);
     assert.ok(text.trimEnd().endsWith("https://runthrough-app.vercel.app/join/#ana/setup?version=" + RELEASE.split("#")[1]), text);
     const folder = join(root, "made", "setup");
     assert.deepEqual(readProjectFiles(folder), { claude: "connected", codex: "connected", addresses: [RELEASE, RELEASE], old: [] }); // Each npm starts a release.

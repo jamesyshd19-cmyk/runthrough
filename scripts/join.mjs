@@ -348,7 +348,7 @@ export async function joinCommand(repositoryText, { folder = process.cwd(), inpu
       talk.say(byHand);
       if (!await talk.agree("\nOpen the board of your team in the browser now?").catch(() => false)) return; // The person has joined already, so no answer is no problem.
       talk.close();
-      await open({ show: true, folder: copy.path, requested: version });
+      await open({ show: true, folder: copy.path, requested });
       // This terminal is busy now. The person pastes the plan, so the AI starts without a first sentence.
       return talk.say(`It stays open until you press Ctrl+C here.${begin && isConnected ? ` Start your AI in a new terminal window ${linesIn(copy.path, program)}` : ""}`);
     }
@@ -418,7 +418,7 @@ export async function setupCommand({ folder = process.cwd(), input, output, requ
     if (!here) throw new TeamError("Run this in your copy of the team's repository. It must be on GitHub.");
     const now = readProjectFiles(here.top);
     const repository = repositoryName(here.address);
-    const invite = address => repository && !isCommit(address) ? `\n\n${versionNote(address)}\nSend your friends this page. It shows them each step:\n  ${joinPage(repository, address)}` : "";
+    const invite = address => repository && !isCommit(address) ? `\n\n${versionNote(address)}\nIf your AI has a personal entry, run the join command from this invitation again. Check the entry before you replace it.\nSend your friends this page. It shows them each step:\n  ${joinPage(repository, address)}` : "";
     const [first = own, second = first] = now.addresses; // If one entry is there, the other AI gets the same version.
     const there = ["claude", "codex"].filter((ai) => now[ai] === "connected");
     const isUpdate = first !== second || now.addresses.some(address => address !== own && (address !== RUNTHROUGH || requested !== RUNTHROUGH));

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { TeamError } from "../src/team.js";
 import { connectLine } from "../src/ais.js";
 import { folderCommand, invitation, joinCommand, joinPage, startLine } from "../src/invite.js";
 import { RELEASE, boardLines, folderWord, linesTo, requestedAddress, teamAddress } from "../scripts/team/connect.mjs";
@@ -129,6 +130,15 @@ test("a different running version stops before joining or marking any messages",
   assert.equal(git("hub/ana/later.git", "for-each-ref", "refs/runthrough/state"), "");
 });
 
+test("a personal entry conflict explains how to rejoin", () => {
+  project("override", { ".mcp.json": JSON.stringify({ mcpServers: { runthrough: { command: "npx", args: [allow, "-y", RELEASE] } } }) });
+  assert.throws(() => teamAddress(join(root, "made/override"), address + "#" + "a".repeat(40)), /personal entry.*join/is);
+});
+
+test("a missing folder gets a useful error before reading team settings", () => {
+  assert.throws(() => teamAddress(join(root, "missing")), error => error instanceof TeamError && /project folder.*RUNTHROUGH_REPOSITORY/i.test(error.message));
+});
+
 test("open carries the release from the project to the local board and checks for changes before a write", async t => {
   const { createPage, listen, projectKey } = await import("../scripts/serve.mjs");
   const config = spec => JSON.stringify({ mcpServers: { runthrough: { command: "npx", args: [allow, "-y", spec] } } });
@@ -138,7 +148,7 @@ test("open carries the release from the project to the local board and checks fo
   t.after(() => server.close());
   assert.ok(await listen(server, 0));
   const url = "http://127.0.0.1:" + server.address().port + "/";
-  assert.deepEqual(await (await fetch(url + "api/app")).json(), { project: projectKey(folder), address: RELEASE, release: RELEASE });
+  assert.deepEqual(await (await fetch(url + "api/app")).json(), { project: projectKey(folder), requested: address, address: RELEASE, release: RELEASE });
   assert.ok((await (await fetch(url)).text()).includes(`<meta name="runthrough-address" content="${RELEASE}">`));
   assert.throws(() => createPage(folder, { requested: '"><script>' }), /version/i);
   writeFileSync(join(folder, ".mcp.json"), config(address + "#v99.0.0"));

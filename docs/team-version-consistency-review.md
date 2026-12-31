@@ -15,7 +15,7 @@ Two separate choices were lost.
 | --- | --- |
 | `src/invite.js`, `src/ais.js`, `scripts/team/connect.mjs` | Read the request from the npx cache package's `dependencies.runthrough`. Check the package source in the npm lock and compare the requested release with the running package version. Validate repository, release, command and folder before building a line of shell text. |
 | `scripts/cli.mjs`, `scripts/join.mjs`, `scripts/mcp/team-tools.mjs`, `scripts/team/session.mjs` | Keep the tag in help, setup, join and AI commands. Check the project settings before joining or using team tools. Require confirmation for a pin change. |
-| `scripts/serve.mjs`, `scripts/app.mjs` | Give the board the selected address. Recheck the project settings before changes. Remember the launcher address and refuse to reuse a server for a different project, release or address. |
+| `scripts/serve.mjs`, `scripts/app.mjs` | Keep the original request separate from the address for future commands. Require an explicit tag to install a pinned app. Refuse to reuse a bare server for that app, even with the same package number. |
 | `index.html`, `styles.css`, `src/ui/{dom,connect,team}.js`, `site/join/{index.html,join.js,join.css}` | Offer a release field on the website. Keep the release after the hash, as in `#ana/plant-pal?version=v0.5.0-alpha.2`. Label a link without a tag **Unpinned**. Clear the commands if a link is invalid. |
 | `scripts/team/{git,state}.mjs` | Retain optional fields on the team and each surviving person, task and message. Restore them only for Git. Keep them out of the page, tool replies and approval codes. Retry with the latest state if another writer wins. Stop before replacing an unsupported format or tree. |
 | `test/{team-version,version-commands,setup-version,real-npm,join,app}.test.js`, `test/join-command.js`, `e2e/{join,team}.browser.js` | Test ordinary saves, concurrent edits, launcher reuse, command safety and both kinds of invitation. |
@@ -69,14 +69,16 @@ Automated tests ran on one macOS arm64 host with Node.js 26.13.1 and npm 11.20.0
 
 | Check | Passed | Failed | Skipped |
 | --- | ---: | ---: | ---: |
-| `npm test` | 801 | 0 | 1 |
+| `npm test` | 804 | 0 | 1 |
 | `npm run test:browser` | 314 | 0 | 0 |
 | `npm run build:site` (build command) | 1 | 0 | 0 |
-| State, command and real npm tests on Node.js 22.23.5 with npm 10.9.9 | 35 | 0 | 0 |
-| The same tests on Node.js 24.1.0 with npm 11.3.0 | 35 | 0 | 0 |
+| State, command, app and real npm tests on Node.js 22.23.5 with npm 10.9.9 | 64 | 0 | 1 |
+| The same tests on Node.js 24.1.0 with npm 11.3.0 | 64 | 0 | 1 |
 | Separate historical comparison with local clones | 40 | 0 | 0 |
 
 The skipped test exercises a failed Linux menu entry and a second install. The site, app, join page and desktop extension built. The extension passed a ZIP integrity check. The historical comparison read a plan written by v0.4.0-alpha.1. The current client kept optional fields at four levels and a long integer through six saves. The released v0.5.0-alpha.2 dropped those fields on a message save. The historical checks include these expected losses.
+
+In a separate offline test, real npx installed a tagged app in a temporary home. The local default branch then had different code with the same version number. A bare reinstall left every file of the pinned app unchanged. A second tagged install succeeded.
 
 GitHub Actions reports the Windows, macOS and Ubuntu jobs on the pull request. These checks do not cover a team with separate accounts, a physical device trial or a live AI session.
 

@@ -11,7 +11,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { TeamError } from "../src/team.js";
 import { versionNote } from "../src/invite.js";
-import { RELEASE, teamAddress, teamVersion } from "./team/connect.mjs";
+import { RELEASE, teamVersion } from "./team/connect.mjs";
 import { isPublic } from "./team/github.mjs";
 import { pageActions } from "./team/page-actions.mjs";
 import { openSession } from "./team/session.mjs";
@@ -148,14 +148,19 @@ function serveTeam(folder, project, address) {
 export const projectKey = (folder) => createHash("sha256").update(realpathSync.native(folder)).digest("hex").slice(0, 32);
 
 /** The server for one project. `more` has answers for other addresses, and `head` adds lines to the page. */
-export function createPage(folder, { more = {}, head = "", requested } = {}) {
-  const { address, personal } = teamVersion(folder, requested);
+export function createPage(folder, options) {
+  return pageFor(folder, options).server;
+}
+
+function pageFor(folder, { more = {}, head = "", requested: request } = {}) {
+  // A project tag can guide future commands. It does not identify the code that a bare command started.
+  const { requested, address, personal } = teamVersion(folder, request);
   const project = projectKey(folder), { answer: team, prepare } = serveTeam(folder, project, address);
   head += `\n  <meta name="runthrough-address" content="${address}">`;
   if (personal) head += '\n  <meta name="runthrough-personal" content="true">';
   const answers = {
     "/api/team": team, "/api/work": team,
-    "/api/app": (request, response) => response.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" }).end(JSON.stringify({ project, address, release: RELEASE })),
+    "/api/app": (request, response) => response.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" }).end(JSON.stringify({ project, requested, address, release: RELEASE })),
     ...more,
   };
   const server = createServer((request, response) => {
@@ -168,7 +173,8 @@ export function createPage(folder, { more = {}, head = "", requested } = {}) {
     if (["cross-site", "same-site"].includes(request.headers["sec-fetch-site"])) return response.writeHead(403).end("Forbidden");
     return answers[path](request, response);
   });
-  return server.once("listening", prepare); // Not sooner: a second server of the same project finds no port and goes away.
+  server.once("listening", prepare); // Not sooner: a second server of the same project finds no port and goes away.
+  return { server, address, requested };
 }
 
 /** False when a different program has this port. */
@@ -188,13 +194,12 @@ export async function listen(server, port) {
 
 // Tests ask the OS for a free port by passing 0.
 export async function serve(port = 0, folder = process.cwd(), requested) {
-  const address = teamAddress(folder, requested);
-  const server = createPage(folder, { requested: address });
+  const page = pageFor(folder, { requested }), { server } = page;
   while (!await listen(server, port)) {
     console.warn(`Port ${port} is busy. Trying ${port + 1}.`);
     port++;
   }
-  return { server, url: `http://127.0.0.1:${server.address().port}/`, address };
+  return { ...page, url: `http://127.0.0.1:${server.address().port}/` };
 }
 
 /** Tests and other programs do not want a window. */
@@ -204,8 +209,9 @@ export const wantsNoWindow = (env = process.env) => Boolean(env.NO_OPEN || env.C
 export async function open({ show = false, folder, requested } = {}) {
   for (const out of [process.stdout, process.stderr]) out.on("error", () => {}); // Nobody reads the words any more, for example another program that started this one. The page goes on.
   const wanted = firstPort();
-  const { url, address } = await serve(wanted, folder, requested);
-  console.log(`Open Runthrough at ${url}\nKeep this window open, because the page stops with it. Your AI does not need the page.\n${versionNote(address)}`);
+  const { url, address, requested: started } = await serve(wanted, folder, requested);
+  console.log(`Open Runthrough at ${url}\nKeep this window open, because the page stops with it. Your AI does not need the page.\n${versionNote(started)}`);
+  if (address !== started) console.log(`The project specifies ${address}. Reopen with the team's tagged command before making changes.`);
   if (!url.includes(`:${wanted}/`)) {
     // A browser keeps separate storage for each address, so saved plans can seem to be gone.
     console.log(`Plans that you saved at port ${wanted} do not show here. To see them, close the program that uses that port and start again.`);

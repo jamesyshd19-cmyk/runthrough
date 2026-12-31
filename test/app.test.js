@@ -4,7 +4,7 @@ import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFile, execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { createServer, get, request } from "node:http";
 import { createServer as createSilent } from "node:net";
 import { tmpdir } from "node:os";
@@ -262,7 +262,8 @@ describe("the real launcher of this system", { concurrency: 1 }, () => {
     symlinkSync(project, places.top);
     assert.equal((await run(cli, [])).status, 1);
     assert.deepEqual(readdirSync(project), [".git"]);
-    rmSync(places.top);
+    unlinkSync(places.top); // Node 24.1 can treat a link to a folder as a directory in rmSync.
+    assert.deepEqual(readdirSync(project), [".git"]);
   });
 
   test("it never takes away a file of a person", async () => {
@@ -338,6 +339,16 @@ describe("the real launcher of this system", { concurrency: 1 }, () => {
     assert.ok(existsSync(join(top, "app")) && !existsSync(before));
   });
 
+  test("a bare open in a pinned project cannot pose as the release for server reuse", async t => {
+    const folder = temporary(t);
+    execFileSync("git", ["init", "-q", folder]);
+    writeFileSync(join(folder, ".mcp.json"), JSON.stringify({ mcpServers: { runthrough: { command: "npx", args: ["--allow-git=root", "-y", RELEASE] } } }));
+    const { server, url, address } = await serve(0, folder, RUNTHROUGH);
+    t.after(() => { server.close(); server.closeAllConnections(); });
+    assert.equal(address, RELEASE); // The board should still offer the team's release for future commands.
+    await assert.rejects(findServer(folder, Number(new URL(url).port), RELEASE), /version.*close/is);
+  });
+
   test("a pinned launcher keeps its tag and refuses an older or unpinned server for this same project", async t => {
     const file = join(other, ".mcp.json"), saved = join(places.data, "launcher.json");
     const config = tag => JSON.stringify({ mcpServers: { runthrough: { command: "npx", args: ["--allow-git=root", "-y", tag] } } });
@@ -346,17 +357,34 @@ describe("the real launcher of this system", { concurrency: 1 }, () => {
       rmSync(file, { force: true });
       if (existsSync(places.data)) await run(cli, ["--remove"]);
     });
-    const result = await run(cli, ["other"], top);
+    // Different code with the same package number. Only one copy came from a tagged request.
+    const source = dirname(dirname(cli)), cache = join(top, "_npx", "0123456789abcdef");
+    const modules = join(cache, "node_modules"), tagged = join(modules, "runthrough");
+    mkdirSync(tagged, { recursive: true });
+    for (const name of [...JSON.parse(readFileSync(join(source, "package.json"), "utf8")).files, "package.json", "LICENSE"]) {
+      cpSync(join(source, name), join(tagged, name), { recursive: true });
+    }
+    const resolved = "git+https://github.com/jamesyshd19-cmyk/runthrough.git#" + "c".repeat(40);
+    writeFileSync(join(cache, "package.json"), JSON.stringify({ dependencies: { runthrough: RELEASE } }));
+    writeFileSync(join(modules, ".package-lock.json"), JSON.stringify({ packages: { "node_modules/runthrough": { resolved } } }));
+    const releaseCli = join(tagged, "scripts", "cli.mjs");
+    writeFileSync(releaseCli, readFileSync(releaseCli, "utf8") + "\n// Tagged code\n");
+    const result = await run(releaseCli, ["other"], top);
     assert.equal(result.status, 0, result.stderr);
     assert.ok(result.stdout.includes("npx --allow-git=root -y " + RELEASE + " app"), result.stdout);
     const launcher = readFileSync(saved, "utf8");
     assert.equal(JSON.parse(launcher).address, RELEASE);
+    const withSettings = await run(cli, ["other"], top);
+    assert.equal(withSettings.status, 1, withSettings.stdout);
+    assert.ok(withSettings.stderr.includes(RELEASE), withSettings.stderr);
+    assert.equal(readFileSync(saved, "utf8"), launcher);
+    assert.match(readFileSync(installed(), "utf8"), /Tagged code/);
     rmSync(file);
     const replace = await run(cli, ["other"], top);
     assert.equal(replace.status, 1);
     assert.match(replace.stderr, /pinned.*release/i);
     assert.equal(readFileSync(saved, "utf8"), launcher);
-    for (const metadata of [{}, { address: RUNTHROUGH, release: RELEASE }, { address: RELEASE, release: RUNTHROUGH + "#v0.1.0" }]) {
+    for (const metadata of [{}, { address: RUNTHROUGH, release: RELEASE }, { address: RELEASE, release: RELEASE }, { address: RELEASE, requested: RELEASE, release: RUNTHROUGH + "#v0.1.0" }]) {
       const server = createServer((request, response) => response.end(JSON.stringify({ project: projectKey(other), ...metadata })));
       try {
         assert.ok(await listen(server, first));
@@ -374,7 +402,7 @@ describe("the real launcher of this system", { concurrency: 1 }, () => {
     const click = await run(installed(), ["--start"], top);
     assert.equal(click.status, 0, click.stderr);
     const url = click.stdout.trim();
-    assert.deepEqual(await (await fetch(url + "api/app")).json(), { project: projectKey(other), address: RELEASE, release: RELEASE });
+    assert.deepEqual(await (await fetch(url + "api/app")).json(), { project: projectKey(other), requested: RELEASE, address: RELEASE, release: RELEASE });
     assert.ok((await (await fetch(url)).text()).includes(`<meta name="runthrough-address" content="${RELEASE}">`));
     assert.equal((await run(installed(), ["--start"], top)).stdout.trim(), url);
   });
