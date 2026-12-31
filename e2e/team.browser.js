@@ -305,7 +305,16 @@ scenario("the example goes on in the demo, and never replaces what the visitor w
   await until(() => p.evaluate('document.title === "Practice · Plant Pal (example) · Runthrough"'), "The example did not open");
   assert.equal(await p.visible("#show-example"), false);
   assert.equal(await p.evaluate("document.activeElement.id"), "runs-heading");
+  await p.wait("#practice-example");
+  await p.click("#practice-example a");
+  await p.wait("#moment");
+  assert.match(await p.text("#moment-hint"), /example/i);
   assert.equal(await p.evaluate('JSON.stringify({ ...localStorage }).includes("A lamp turns on")'), true); // The visitor's plan is still there.
+  await p.click("#plans");
+  await p.click("#new-plan");
+  await p.click('.parts a[href="#practice"]');
+  await p.wait("#runs-heading");
+  assert.equal(await p.visible("#practice-example"), false);
   assert.equal(await p.evaluate("window.requests"), 0);
 }, going.serve);
 

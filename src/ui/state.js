@@ -468,7 +468,8 @@ export function switchTo(plan, text, { saveNow = false, savedBefore = false, uns
   isLate = false;
   rememberInTab();
   redrawAll();
-  say(text);
+  // A plan with its own instructions leaves the deleted plan's Undo and explanation together.
+  if (text !== null || !undo) say(text ?? "");
   if (saveNow) save();
 }
 

@@ -205,12 +205,22 @@ scenario("a filled row is only its words, and each field keeps its name and its 
   await p.fill('#steps > li:last-child .step-title textarea', "Thank the judges");
   assert.equal(await boxes(), 1); // Only the owner of the new step is empty.
   assert.equal(await p.evaluate('document.querySelector("#steps > li:last-child .step-owner input").placeholder'), "Who");
-  for (const width of [1440, 768, 320]) {
+  for (const width of [1440, 768, 390, 360, 320]) {
     await p.send("Emulation.setDeviceMetricsOverride", { width, height: 800, deviceScaleFactor: 1, mobile: width < 700 });
     // A label that only a screen reader gets still has a box. "display: none" would take the name away.
     assert.equal(await p.evaluate('[...document.querySelectorAll("#steps :is(input, textarea)")].every(field => field.labels[0]?.innerText.trim() && field.labels[0].checkVisibility())'), true, width);
     assert.deepEqual(await p.evaluate('[...document.querySelectorAll("#steps input")].filter(field => field.scrollWidth > field.clientWidth).map(field => field.value)'), [], width);
     assert.ok(await p.evaluate("document.scrollingElement.scrollWidth <= innerWidth"), width);
+    assert.ok(await p.evaluate('document.querySelector(".parts").scrollWidth <= document.querySelector(".parts").clientWidth'), width);
+    assert.ok(await p.evaluate('document.querySelector(".step-notes .link").offsetHeight >= 44'), width);
+    if (width === 360 || width === 390) {
+      assert.ok(await p.evaluate(`(() => {
+        const box = selector => document.querySelector(selector).getBoundingClientRect();
+        const owner = box(".step-owner input"), time = box(".step-seconds input");
+        const link = box(".step-notes .link"), actions = box("#steps li:last-child .row-buttons");
+        return owner.top === time.top && owner.right < time.left && link.right < actions.left;
+      })()`), width);
+    }
   }
 });
 
@@ -308,11 +318,76 @@ scenario("an older browser shows all words of a field too", async open => {
   await until(async () => (await cut()).length === 0, "A narrow page cuts the words of a field that was not on the screen");
 });
 
+scenario("the example leaves the time limit and first edit in reach on a phone", async open => {
+  const p = controls(await open());
+  await p.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 800, deviceScaleFactor: 1, mobile: true });
+  await p.click(/^See an example$/);
+  await until(async () => /^Plant Pal/.test(await p.value("#name")), "The example did not open");
+  assert.equal(await p.visible("#message"), false, "The example covers part of the editor");
+  assert.match(await p.text("#moment-hint"), /example/i);
+  assert.equal(await p.visible("#example"), false, "The open example still offers itself");
+  const controlsInView = () => p.evaluate(`(async () => {
+    await document.fonts.ready;
+    scrollTo({ top: 0, behavior: "instant" });
+    return ["#limit", ".step-title textarea"].map(selector => {
+      const field = document.querySelector(selector);
+      const { x, y, width, height } = field.getBoundingClientRect();
+      return y >= 0 && y + height <= innerHeight && document.elementFromPoint(x + width / 2, y + height / 2) === field;
+    });
+  })()`);
+  assert.deepEqual(await controlsInView(), [true, true]);
+  assert.deepEqual(await p.evaluate(`[...document.querySelectorAll("#timeline .block")].map(block =>
+    [...block.children].map(item => item.innerText))`), [["Ana", "0:30"], ["Ben", "1:00"], ["Chloe", "0:45"], ["Ana", "0:25"]]);
+  assert.ok(await p.evaluate(`[...document.querySelectorAll("#timeline span")].every(time =>
+    time.getBoundingClientRect().width > 0 && time.scrollWidth <= time.clientWidth + 1)`));
+  await p.click("#plans");
+  await p.click("#new-plan");
+  await until(async () => await p.value("#name") === "", "A different plan did not open");
+  assert.doesNotMatch(await p.text("#moment-hint"), /example/i);
+});
+
+scenario("an example opened from a preview keeps the original plan and leaves the editor clear", async open => {
+  const p = controls(await open());
+  await p.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 800, deviceScaleFactor: 1, mobile: true });
+  await p.fill("#name", "Garden");
+  await p.fill("#moment", "Water the tomatoes");
+  await p.click("#example");
+  await p.click("#shared-open");
+  await until(async () => /^Plant Pal/.test(await p.value("#name")), "The confirmed example did not open");
+  assert.equal(await p.visible("#message"), false);
+  assert.match(await p.text("#moment-hint"), /Your plans/);
+  await p.click("#plans");
+  await p.click(/^Open: Garden$/);
+  await until(async () => await p.value("#moment") === "Water the tomatoes", "The original goal was lost");
+  assert.doesNotMatch(await p.text("#moment-hint"), /example/i);
+});
+
+scenario("the example hint leaves Undo for a deleted plan and a failed save visible", async open => {
+  const p = controls(await open());
+  await p.fill("#name", "Garden");
+  await p.click("#plans");
+  await p.click(/^Delete: Garden$/);
+  await p.click(/^See an example$/);
+  await until(async () => /^Plant Pal/.test(await p.value("#name")), "The example did not open");
+  assert.match(await p.text("#message-text"), /Garden.*deleted/);
+  await p.click("#undo");
+  assert.equal(await p.value("#name"), "Garden");
+
+  const blocked = controls(await open(() => {
+    Object.defineProperty(window, "localStorage", { get() { throw Error("blocked"); } });
+  }));
+  await blocked.click(/^See an example$/);
+  await until(async () => /^Plant Pal/.test(await blocked.value("#name")), "The example did not open without storage");
+  assert.match(await blocked.text("#message-text"), /cannot save your plan/);
+});
+
 scenario("on a phone, a message does not cover the button at the end of the page", async open => {
   const p = controls(await open());
   await p.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 800, deviceScaleFactor: 1, mobile: true });
   await p.click(/^See an example$/);
-  await p.wait("#message");
+  await p.click('[aria-label="Delete step 1"]');
+  await p.wait("#undo");
+  assert.match(await p.text("#message-text"), /Step 1 deleted/);
   const [button, message] = await p.evaluate(`(() => {
     document.querySelector("#get-app").focus();
     scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" });
