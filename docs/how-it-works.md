@@ -288,7 +288,7 @@ If a write fails, the finish form stays open with the notes. You can try again o
 - **Three places.** Plan, Build and Demo. The part after `#` in the address says which one shows. Demo has the parts `#demo` (Steps), `#practice`, `#questions` and `#submission`. If there are no tasks, the page opens on Plan by default. An explicit `#build` still opens Build.
 - **The top** has one sentence and at most one main button for the next step. It turns green when all work is merged, or when the demo is ready.
 - **The lanes.** Each person has one lane, and their own lane comes first. A press on a task opens it. The marble has open eyes when a task of that person is started, closed eyes when no task is started, and a smile when all their tasks are done. It does not say that an AI runs.
-- **Links from a phone** can add `?version=` and an exact release tag to `#install` or `#start`. The project name and draft stay on the phone. The tag can fill an empty release field on the website. A broken tag or a conflict with an existing choice stops the link from opening a command.
+- **Links from a phone** can add `?version=` and an exact release tag to `#install` or `#start`. The project name and draft stay on the phone. The tag can fill an empty release field on the website. Changing the tag in `#start` updates the address for a reload. A broken tag or a conflict with an existing choice stops the link and clears it from the address bar.
 - **The address `#install`** opens the window that shows how to get the app.
 - **The address `#start`** opens the example team with the setup for your own team. On the page of a team it opens the Build page.
 - **The address `#example`** opens the example plan for a new visitor. Someone who has a plan sees a preview first.

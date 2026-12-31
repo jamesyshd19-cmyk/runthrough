@@ -74,18 +74,20 @@ Automated tests ran on one macOS arm64 host. The full suites used Node.js 26.13.
 
 | Check | Passed | Failed | Skipped |
 | --- | ---: | ---: | ---: |
-| `npm test` | 812 | 0 | 1 |
-| `npm run test:browser` | 314 | 0 | 0 |
+| `npm test` | 815 | 0 | 1 |
+| `npm run test:browser` | 317 | 0 | 0 |
 | `npm run build:site` (build command) | 1 | 0 | 0 |
-| Focused tests on Node.js 22.23.5 with npm 10.9.9 | 83 | 0 | 1 |
-| Focused tests on Node.js 24.1.0 with npm 11.3.0 | 83 | 0 | 1 |
+| Focused tests on Node.js 22.23.5 with npm 10.9.9 | 86 | 0 | 1 |
+| Focused tests on Node.js 24.1.0 with npm 11.3.0 at `e6b488c` | 86 | 0 | 1 |
 | Separate historical comparison with local clones | 40 | 0 | 0 |
 
 The skipped test exercises a failed Linux menu entry and a second install. The site, app, join page and desktop extension built. The extension passed a ZIP integrity check. The historical comparison read a plan written by v0.4.0-alpha.1. The current client kept optional fields at four levels and a long integer through six saves. On a message save, v0.5.0-alpha.2 removed the four fields and did not preserve the exact integer. The historical checks include these expected losses.
 
 In a separate offline test, real npx installed a tagged app in a temporary home. The local default branch then had different code with the same version number. A bare reinstall left every file of the pinned app unchanged. A second tagged install succeeded.
 
-Local shell checks compared the arguments of 75 generated commands in each of `sh`, Bash and Zsh. All 225 matched. The checks only parsed the commands. Another 374 invalid release inputs were rejected before any shell ran.
+Local shell checks compared the arguments of 75 generated commands in each of `sh`, Bash and Zsh. All 225 matched. The checks only parsed the commands. Another 374 invalid release inputs were rejected before any shell ran. A separate check found that 401 incompatible state examples stopped with recovery instructions.
+
+The Node.js 24 run preceded the new phone links and the desktop reinstall message. A repeat on the later code hit npm time limits under load. A direct link to Apple Git also made the sign-in fixture look in the wrong directory for its HTTP helper. The full suite passed with the standard macOS Git launcher and the original test limits.
 
 GitHub Actions reports the Windows, macOS and Ubuntu jobs on the pull request. These checks do not cover a team with separate accounts, a physical device trial or a live AI session.
 
