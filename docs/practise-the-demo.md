@@ -4,7 +4,11 @@ This part needs only a browser. It works without an AI and without GitHub. Look 
 
 ![A practice run after someone pressed “It broke”. The backup plan is on the screen. Ben has 37 seconds left, and the colour goes down with the time.](images/practice-run.webp)
 
-Open **Demo** at the top of the page. It has four parts: **Steps**, **Practice**, **Questions** and **Submission**. If your demo is still empty and the page has your team’s plan, the first visit fills in the goal and one step for each person. To start with an empty demo, choose **Your plans** and then **New plan**.
+Open **Demo** at the top of the page. It has four parts called **Steps**, **Practice**, **Questions** and **Submission**. If the page has your team’s plan and the demo is empty, the first visit fills in the goal and one step for each person. To start with an empty demo, choose **Your plans** and then **New plan**.
+
+On a phone, look for **AI**, **Plans** and **Share** beside the project name. They open the same menus as **Use your AI**, **Your plans** and **Share or save**. Tap the name or the pencil to rename the project.
+
+If the browser cannot save your plan, choose **Save a copy** in the warning. The file includes your runs and answers. Download another copy after you make changes. To open the file later, go to **Your plans** and choose **Open file**.
 
 1. **Plan.** In **Steps**, write the one thing judges must see. Give each step an owner, a time and notes on what to say. If the plan is too long, choose **Review step** to go to the first step that ends after the limit.
 2. **Decide on a backup.** Write when you switch to it and what you show then.

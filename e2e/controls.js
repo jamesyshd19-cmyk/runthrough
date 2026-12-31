@@ -67,10 +67,13 @@ export function controls(page) {
     if (await visible(/^Use the file$/)) await click(join ? /^Join them$/ : /^Use the file$/);
     await until(isOpen, "The file did not open after the question");
   }
-  async function download() {
+  async function download({ fromWarning = false } = {}) {
     await page.saveDownloadsHere();
-    await click(/^Share or save$/i);
-    await click(/^Save (a )?file$/i);
+    if (fromWarning) await click(/^Save a copy$/);
+    else {
+      await click(/^Share or save$/i);
+      await click(/^Save (a )?file$/i);
+    }
     return until(async () => {
       const file = (await readdir(page.directory)).find(name => name.endsWith(".json") && !name.startsWith("saved-"));
       if (!file) return null;

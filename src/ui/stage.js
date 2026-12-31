@@ -244,17 +244,22 @@ function drawClock() {
   const leftMs = limitSeconds * 1000 - Math.round(times.total);
   const totalLeft = Math.sign(leftMs) * wholeSeconds(Math.abs(leftMs));
   $("fill").style.transform = `scaleY(${Math.max(0, 1 - times.step / 1000 / step.seconds)})`;
-  $("stage-time").textContent = formatTime(left);
-  $("stage-total").textContent = totalLeft < 0 ? `${formatTime(-totalLeft)} over the limit` : `${formatTime(totalLeft)} left in total`;
+  const timer = $("stage-time"), time = formatTime(left);
+  // The minus sign and the extra minute digits need room beside the notes.
+  if (timer.textContent.length !== time.length) timer.style.setProperty("--characters", time.length);
+  if (timer.textContent !== time) timer.textContent = time;
+  const total = totalLeft < 0 ? `${formatTime(-totalLeft)} over the limit` : `${formatTime(totalLeft)} left in total`;
+  if ($("stage-total").textContent !== total) $("stage-total").textContent = total;
   $("stage-total").classList.toggle("over", totalLeft < 0);
   // Only the running clock changes colour at the end of a step.
   const isOver = left <= 0 && !isPaused();
   const isLast = session.index === steps.length - 1;
   $("stage").classList.toggle("is-over", isOver);
-  $("stage-state").textContent = isPaused() ? "Paused" : !isOver ? "" : isLast ? "Over time. Finish." : "Over time. Move on.";
+  const state = isPaused() ? "Paused" : !isOver ? "" : isLast ? "Over time. Finish." : "Over time. Move on.";
+  if ($("stage-state").textContent !== state) $("stage-state").textContent = state;
   // An empty state line keeps its space, but there is nothing to read in it.
   const bottomOf = (id) => $(id).getBoundingClientRect().bottom;
-  const textEnd = Math.max(bottomOf($("stage-state").textContent ? "stage-state" : "stage-time"), bottomOf("stage-side"));
+  const textEnd = Math.max(bottomOf(state ? "stage-state" : "stage-time"), bottomOf("stage-side"));
   $("stage-more").hidden = textEnd < bottomOf("stage-main") + 8;
 }
 

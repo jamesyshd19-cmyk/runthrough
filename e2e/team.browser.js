@@ -305,7 +305,16 @@ scenario("the example goes on in the demo, and never replaces what the visitor w
   await until(() => p.evaluate('document.title === "Practice · Plant Pal (example) · Runthrough"'), "The example did not open");
   assert.equal(await p.visible("#show-example"), false);
   assert.equal(await p.evaluate("document.activeElement.id"), "runs-heading");
+  await p.wait("#practice-example");
+  await p.click("#practice-example a");
+  await p.wait("#moment");
+  assert.match(await p.text("#moment-hint"), /example/i);
   assert.equal(await p.evaluate('JSON.stringify({ ...localStorage }).includes("A lamp turns on")'), true); // The visitor's plan is still there.
+  await p.click("#plans");
+  await p.click("#new-plan");
+  await p.click('.parts a[href="#practice"]');
+  await p.wait("#runs-heading");
+  assert.equal(await p.visible("#practice-example"), false);
   assert.equal(await p.evaluate("window.requests"), 0);
 }, going.serve);
 
@@ -1643,9 +1652,11 @@ scenario("the Build page fits phones, tablets and desktops, with long words and 
   const p = controls(await open());
   await p.go(p.url);
   await p.wait("#team-build");
-  for (const width of [320, 390, 768, 961, 1024, 1440]) {
+  for (const width of [320, 390, 768, 960, 961, 1024, 1440]) {
     await p.send("Emulation.setDeviceMetricsOverride", { width, height: 800, deviceScaleFactor: 1, mobile: false });
     assert.equal(await p.evaluate("document.documentElement.scrollWidth"), width);
+    const below = await p.evaluate('document.querySelector(".tube").getBoundingClientRect().top >= document.querySelector("#team-people").getBoundingClientRect().bottom');
+    assert.equal(below, width <= 960, `Placement of the finished marbles at ${width}px`);
     assert.equal(await p.evaluate(`[...document.querySelectorAll(".task-title")].filter(title =>
       title.clientWidth > 100 && title.scrollWidth <= title.clientWidth + 1 && title.scrollHeight <= title.clientHeight + 1
     ).length`), 40, `Task names have room at ${width}px`);

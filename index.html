@@ -40,9 +40,16 @@
             <div class="completion"><progress id="team-meter" aria-labelledby="team-progress" hidden></progress><p id="team-progress"></p></div>
           </div>
           <div class="about for-demo">
-            <label class="visually-hidden" for="name">Project name</label>
-            <input id="name" class="project" maxlength="80" autocomplete="off" placeholder="Untitled plan">
+            <div class="project-edit">
+              <input id="name" class="project" maxlength="80" autocomplete="off" placeholder="Untitled plan">
+              <label for="name" title="Edit project name"><span class="visually-hidden">Project name</span><svg class="glyph" aria-hidden="true" viewBox="0 0 20 20"><path d="m3 13-.5 4.5L7 17 17 7a2.8 2.8 0 0 0-4-4L3 13Zm8-8 4 4M3 13l4 4"/></svg></label>
+            </div>
             <a id="top-deadline" href="#submission" hidden></a>
+          </div>
+          <div class="tools for-demo">
+            <button type="button" id="ask-ai" aria-label="Use your AI"><svg class="glyph" aria-hidden="true" viewBox="0 0 20 20"><rect x="2" y="3" width="16" height="14" rx="2"/><path d="m5.5 7 3 3-3 3m5.5 0h3.5"/></svg><span><span class="long">Use your </span>AI</span></button>
+            <button type="button" id="plans" aria-label="Your plans"><svg class="glyph" aria-hidden="true" viewBox="0 0 20 20"><path d="M2 15V5a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2ZM2 8h16"/></svg><span><span class="long">Your </span>plans</span></button>
+            <button type="button" id="share" aria-label="Share or save"><svg class="glyph" aria-hidden="true" viewBox="0 0 20 20"><path d="M10 12V2m-4 4 4-4 4 4M3 10v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg><span>Share<span class="long"> or save</span></span></button>
           </div>
           <nav class="parts for-demo" aria-label="Parts of the demo">
             <a href="#demo">Steps</a>
@@ -53,11 +60,6 @@
           <div id="team-tools" class="tools for-team" hidden>
             <button type="button" id="team-invite" title="Invite"><svg class="glyph" aria-hidden="true" viewBox="0 0 20 20"><circle cx="7.5" cy="6.5" r="3"/><path d="M2 16.5v-1a4 4 0 0 1 4-4h3a4 4 0 0 1 4 4v1m2.5-11v5M13 8h5"/></svg><span class="tool-text">Invite</span></button>
             <button type="button" id="team-connect" title="Connect your AI"><svg class="glyph" aria-hidden="true" viewBox="0 0 20 20"><rect x="2" y="3" width="16" height="14" rx="2"/><path d="m5.5 7 3 3-3 3m5.5 0h3.5"/></svg><span class="tool-text">Connect your AI</span></button>
-          </div>
-          <div class="tools for-demo">
-            <button type="button" id="ask-ai">Use your AI</button>
-            <button type="button" id="plans">Your plans</button>
-            <button type="button" id="share">Share or save</button>
           </div>
         </div>
         <div class="now for-team">
@@ -270,20 +272,22 @@
         <!-- Demo -->
         <div id="view-demo" class="view" hidden>
           <section aria-labelledby="moment-label">
-            <h2 class="part-title"><label id="moment-label" for="moment">What is the one thing judges must see?</label></h2>
-            <textarea id="moment" class="moment grow" rows="1" maxlength="400" aria-describedby="moment-hint"></textarea>
-            <p id="moment-hint" class="hint">Write something a judge can check with their own eyes. For example: “I reserve the last meal, and a second phone shows zero left.”</p>
-            <div class="actions starters">
-              <button type="button" id="example" class="link">See an example</button>
-              <button type="button" id="draft-ai">Draft it with your AI</button>
+            <h2 class="part-title"><label id="moment-label" for="moment">What should the judges see?</label></h2>
+            <textarea id="moment" class="moment grow" rows="1" maxlength="400" aria-describedby="moment-hint" placeholder="I book the last seat. A second phone shows zero left."></textarea>
+            <div class="goal-help">
+              <p id="moment-hint" class="hint" role="status"><span id="example-hint"></span><span>Pick a result a judge can check.</span></p>
+              <div class="actions starters">
+                <button type="button" id="example" class="link">See an example</button>
+                <button type="button" id="draft-ai">Draft it with your AI</button>
+              </div>
             </div>
           </section>
 
           <section aria-labelledby="steps-heading">
             <div class="heading-row">
-              <h2 id="steps-heading">Who does what</h2>
+              <h2 id="steps-heading">Demo steps</h2>
               <label class="limit">Time limit
-                <input id="limit" maxlength="12" autocomplete="off" inputmode="decimal"> minutes
+                <input id="limit" maxlength="12" autocomplete="off" inputmode="decimal"> <span>min<span class="long">utes</span></span>
               </label>
             </div>
             <div id="timeline" class="timeline" aria-hidden="true"></div>
@@ -315,6 +319,7 @@
         <div id="view-practice" class="view" hidden>
           <section id="no-runs" aria-labelledby="runs-heading">
             <h2 id="runs-heading" tabindex="-1">How a run works</h2>
+            <p class="hint" id="practice-example" hidden>Practise the example or edit it in <a href="#demo">Steps</a>.</p>
             <ol class="first-run">
               <li>Do it out loud, with the real product. The screen shows who speaks, what to say and the time left.</li>
               <li>Press “It broke” if something fails, or on purpose. Your backup plan appears.</li>
@@ -394,6 +399,7 @@
       </div>
       <div id="message" class="message" hidden>
         <span id="message-text"></span>
+        <button type="button" id="save-copy" hidden>Save a copy</button>
         <button type="button" id="undo" hidden>Undo</button>
         <button type="button" id="close-message" class="icon icon-close" aria-label="Close this message"></button>
       </div>
@@ -737,7 +743,7 @@
       <p id="finish-late" class="run-late" hidden></p>
       <label for="note">What will you fix before the next run?</label>
       <textarea id="note" rows="2" maxlength="400"></textarea>
-      <p id="finish-problem" class="form-problem" role="alert" hidden>This run was not saved. Try again, or keep it in this tab and use “Share or save” to save a file.</p>
+      <p id="finish-problem" class="form-problem" role="alert" hidden>This run was not saved. Try again, or keep it in this tab. To save a file, open the Share menu and choose “Save file”.</p>
       <table>
         <thead><tr><th scope="col">Step</th><th scope="col">Planned</th><th scope="col">Actual</th></tr></thead>
         <tbody id="finish-steps"></tbody>
@@ -799,7 +805,10 @@
           <button type="button" id="full-screen">Full screen</button>
           <button type="button" id="stop">Stop</button>
         </div>
-        <p class="keys">Keys: → next, ← back, B it broke, P pause, F full screen</p>
+        <p class="keys">
+          <span><kbd>→</kbd> Next</span><span><kbd>←</kbd> Back</span>
+          <span><kbd>B</kbd> It broke</span><span><kbd>P</kbd> Pause</span><span><kbd>F</kbd> Full screen</span>
+        </p>
       </div>
     </div>
     <p id="stage-announce" class="visually-hidden" aria-live="assertive"></p>

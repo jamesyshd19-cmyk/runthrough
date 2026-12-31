@@ -130,8 +130,9 @@ noscript { visibility: visible; }
 .views a { position: relative; border-radius: 0; }
 .views a[aria-current] { color: var(--accent); }
 .views a[aria-current]::after { position: absolute; inset: auto .5rem -1px; height: 3px; content: ""; background: currentColor; }
-.parts { padding: .25rem; background: var(--soft); border-radius: 10px; }
-.parts a[aria-current] { color: var(--ink); background: var(--paper); box-shadow: 0 1px 3px var(--soft); }
+.parts { padding: .1875rem; background: #eaecf1; border-radius: 9px; }
+.parts a[aria-current] { color: var(--accent); background: var(--paper); border-radius: 6px; box-shadow: 0 1px 2px rgb(26 34 59 / .12); }
+.parts .count { opacity: 1; font-size: .875rem; }
 
 /* Show the last successful check, even when the next one failed. */
 .team-line { display: grid; grid-template-columns: auto minmax(0, auto) auto; gap: 0 .85rem; align-items: center; min-width: 0; margin-left: auto; color: var(--muted); font-size: .9rem; font-variant-numeric: tabular-nums; }
@@ -149,13 +150,21 @@ noscript { visibility: visible; }
 [data-part="team"]:has(.is-loading) .desk { visibility: hidden; }
 .band-top { display: flex; grid-column: 1 / -1; gap: 1.5rem; align-items: baseline; }
 .about { display: flex; flex: 1; flex-wrap: wrap; gap: .1rem .9rem; align-items: baseline; min-width: 0; font-weight: 600; }
-.project { font-weight: 800; overflow-wrap: anywhere; }
-input.project { width: min(22rem, 100%); padding: 0; background: none; border-width: 0 0 2px; border-color: transparent; border-radius: 0; text-overflow: ellipsis; }
+.project { font-weight: 750; overflow-wrap: anywhere; }
+.project-edit { display: flex; align-items: center; max-width: 100%; min-width: 0; }
+.project-edit label { display: inline-grid; flex: none; place-items: center; width: 2rem; min-height: var(--control); color: var(--muted); cursor: text; }
+.project-edit label .glyph { width: 1rem; }
+.project-edit:hover label, .project-edit:focus-within label { color: var(--accent); }
+input.project { min-width: 0; width: min(22rem, 100%); padding: 0; font-size: clamp(1.25rem, 1.65vw, 1.5rem); letter-spacing: -.025em; background: none; border-width: 0 0 2px; border-color: transparent; border-radius: 0; text-overflow: ellipsis; }
 @supports (field-sizing: content) { input.project { width: auto; min-width: 4rem; max-width: min(22rem, 100%); field-sizing: content; } } /* What comes after the name stays next to it. */
 input.project::placeholder { color: inherit; opacity: .8; }
 input.project:is(:hover, :focus, :placeholder-shown) { border-color: var(--ink); }
 .tools { display: flex; gap: .5rem; }
 .tools button { padding-inline: 1rem; white-space: nowrap; }
+.tools.for-demo { gap: .25rem; }
+.tools.for-demo button { gap: .4rem; padding-inline: .625rem; font-size: .9375rem; color: var(--muted); background: none; border-radius: 6px; }
+.tools.for-demo button:hover { background: var(--softer); color: var(--ink); }
+.tools.for-demo #share { color: var(--accent); }
 .now .actions:not(:has(button:not([hidden]))) { display: none; }
 #keep-runs { text-wrap: balance; } /* On a phone, each of its two sentences gets a line. */
 .lead { max-width: 40em; font-size: 1.125rem; overflow-wrap: anywhere; }
@@ -173,7 +182,7 @@ input.project:is(:hover, :focus, :placeholder-shown) { border-color: var(--ink);
 .team-ready #team-meter { --accent: var(--good); }
 #team-tools button { gap: .45rem; padding-inline: .85rem; background: var(--paper); border: 1px solid #cbd0d7; }
 #team-tools button:hover { border-color: var(--ink); }
-.now { display: flex; flex-wrap: wrap; gap: .65rem 1.25rem; align-items: center; padding: 1rem 1.25rem; background: var(--paper); border: 1px solid var(--rule); border-left: 4px solid var(--sun); border-radius: 12px; }
+.now { display: flex; flex-wrap: wrap; gap: .65rem 1.25rem; align-items: center; padding: .875rem 1rem; background: var(--paper); border: 1px solid var(--rule); border-left: 3px solid var(--sun); border-radius: 9px; }
 .team-ready .now.for-team { border-left-color: var(--good); }
 .team-stale .now.for-team { background: #fff6f2; border-left-color: var(--bad); }
 .next-info { display: grid; flex: 1 1 22rem; grid-template-columns: auto minmax(0, 1fr); gap: .875rem; min-width: 0; }
@@ -197,7 +206,7 @@ input.project:is(:hover, :focus, :placeholder-shown) { border-color: var(--ink);
 .now.for-demo .next-info { align-items: center; }
 #start-hint:empty { display: none; }
 .now.for-demo .actions { flex: 0 1 auto; }
-#next-count { color: var(--muted); font-size: .9375rem; }
+#next-count { min-height: var(--control); padding-block: .65rem; color: var(--muted); font-size: .9375rem; font-weight: 620; font-variant-numeric: tabular-nums; }
 /* Questions and Submission have a title of their own. */
 :is([data-view="questions"], [data-view="submission"]) .band-in > :is(.now, .face, .check-list) { display: none; }
 /* When the page offers a whole demo, that is the one thing to start with. A person can still write in the fields. */
@@ -208,7 +217,7 @@ input.project:is(:hover, :focus, :placeholder-shown) { border-color: var(--ink);
 .face .pupils { transition: transform .15s ease-out; } /* It starts fast, because each move of the mouse starts it again. */
 @keyframes roll-in { from { transform: translateX(var(--from, 60vw)) rotate(calc(var(--turn, 1) * 1.4turn)); } }
 
-.check-list { grid-column: 1; margin-top: -.55rem; }
+.check-list { grid-column: 1; margin-block: -.625rem -.5rem; }
 .checks { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .6rem; }
 .check { gap: .55rem; padding: .4rem 1rem .4rem .5rem; font-weight: 600; text-align: left; }
 .check .mark { display: grid; flex: none; place-items: center; width: 1.6rem; height: 1.6rem; border: 2.5px solid var(--ink); border-radius: 50%; }
@@ -225,12 +234,12 @@ input.project:is(:hover, :focus, :placeholder-shown) { border-color: var(--ink);
 /* The name, the parts and the tools of the demo share one row, or two on a tablet. */
 @media (min-width: 80.01rem) {
   [data-part="demo"] .band-top { align-items: center; }
-  .about.for-demo { flex: 0 1 auto; max-width: 17rem; }
+  .about.for-demo { flex: 0 1 auto; max-width: 19rem; }
   .band-top .parts { flex: none; margin: 0; }
   .tools { margin-left: auto; }
 }
 @media (min-width: 44.01rem) and (max-width: 80rem) {
-  [data-part="demo"] .band-top { flex-wrap: wrap; row-gap: 1rem; }
+  [data-part="demo"] .band-top { flex-wrap: wrap; align-items: center; row-gap: .5rem; }
   .band-top .parts { order: 3; margin: 0; }
   .about.for-demo { flex: 1 1 12rem; }
 }
@@ -398,34 +407,37 @@ summary { width: fit-content; min-height: var(--control); padding-block: calc((v
 .talk { display: grid; gap: 1.5rem; max-width: 46rem; margin-top: 1.1rem; }
 .messages { display: grid; gap: .8rem; margin-bottom: 1rem; }
 .message-row { display: flex; gap: .7rem; align-items: end; max-width: 44rem; }
-.message-row > div { min-width: 0; padding: .8rem 1.15rem; background: #fff; border-radius: 24px 24px 24px 6px; }
-.message-row .marble { width: 2.75rem; }
+.message-row > div { min-width: 0; padding: .8rem 1rem; background: var(--paper); border: 1px solid var(--rule); border-radius: 12px 12px 12px 4px; }
+.message-row .marble { width: 2.25rem; }
 .is-mine { flex-direction: row-reverse; justify-self: end; }
-.is-mine > div { color: #fff; background: var(--ink); border-radius: 24px 24px 6px 24px; }
+.is-mine > div { color: #fff; background: var(--ink); border-color: transparent; border-radius: 12px 12px 4px 12px; }
 .message-top { display: flex; flex-wrap: wrap; gap: 0 .55rem; align-items: baseline; font-size: .9375rem; }
 .message-top span:not(.new, .decision) { opacity: .75; }
 :is(.new, .decision) { padding: 0 .55rem; background: var(--sun); border-radius: 99px; font-size: .8125rem; font-weight: 800; }
 .decision { color: var(--ink); background: var(--mint); }
 .message-words { white-space: pre-line; overflow-wrap: anywhere; }
 /* One line that looks like one field. */
-.say { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: .25rem; align-items: end; padding: .35rem; background: #fff; border-radius: 1.75rem; }
-.say :is(select, textarea) { background-color: transparent; border-color: transparent; border-radius: 1.4rem; outline-offset: -3px; }
+.say { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: .25rem; align-items: end; padding: .35rem; background: var(--paper); border: 1px solid var(--edge); border-radius: 12px; }
+.say :is(select, textarea) { background-color: transparent; border-color: transparent; border-radius: 7px; outline-offset: -3px; }
 .say select { max-width: 11.5rem; font-weight: 700; }
 .say p:not(:empty) { grid-column: 1 / -1; padding: 0 1rem .4rem; }
 
 /* ---------- The demo ---------- */
 
-.moment { margin: .65rem 0 .45rem; padding: .8rem 1rem; font-size: 1.125rem; font-weight: 600; line-height: 1.38; border-radius: 10px; }
-[data-part="demo"] .view { gap: 2rem; }
+.moment { margin: .625rem 0 0; padding: .7rem .875rem; font-size: 1.125rem; font-weight: 580; line-height: 1.38; border-radius: 8px; scroll-margin-block: 8px; }
+[data-part="demo"] .view { gap: 1.5rem; }
 [data-part="demo"] .view h2 { font-size: clamp(1.3rem, 2.1vw, 1.65rem); line-height: 1.25; font-weight: 740; letter-spacing: -.027em; }
-#moment-hint { max-width: 78ch; }
-.starters { margin-top: .9rem; }
-section:has(> .starters #draft-ai[hidden]) > :is(#moment-hint, .starters) { display: inline; } /* Only a link is left, so it follows the hint. */
+.goal-help { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1rem; margin-top: .375rem; }
+/* The example brings its own help in place of the starting choices. */
+#example-hint:not(:empty) + span, .goal-help:has(#example-hint:not(:empty)) .starters { display: none; }
+.starters { margin-top: 0; align-items: center; gap: .25rem 1rem; }
+.starters button { min-height: var(--control); }
+.starters button.link { color: var(--accent); font-size: .9375rem; text-decoration-thickness: 1px; }
 .heading-row { display: flex; flex-wrap: wrap; gap: .75rem 1.5rem; align-items: center; justify-content: space-between; }
 .part-top { flex: 1 1 20rem; }
 :is(.part-title, #merge-heading) + :is(.lead, .hint) { margin-top: .5rem; }
 .limit { display: flex; flex-wrap: wrap; gap: .25rem .6rem; align-items: center; }
-.limit input { width: 5rem; text-align: center; }
+.limit input { width: 5rem; text-align: center; font-variant-numeric: tabular-nums; }
 
 /* Each block is one step. Its width is its share of the time. */
 .timeline { position: relative; display: flex; height: 3.8rem; margin-top: .85rem; background: var(--soft); border-radius: 9px; overflow: hidden; }
@@ -435,9 +447,10 @@ section:has(> .starters #draft-ai[hidden]) > :is(#moment-hint, .starters) { disp
 .block b { overflow: hidden; font-size: 1rem; font-weight: 730; text-overflow: ellipsis; }
 .block span { margin-top: .1rem; font-size: .875rem; font-weight: 550; }
 @container (max-width: 4.1rem) {
-  .block b { padding-inline: 2px 0; text-align: center; font-size: .9375rem; }
-  .block span { display: none; }
+  .block b, .block span { padding-inline: 2px 0; text-align: center; }
+  .block b { font-size: .9375rem; }
 }
+@container (max-width: 2.8rem) { .block span { display: none; } }
 @container (max-width: 1.25rem) { .block b { font-size: min(.9375rem, 68cqi); } }
 @container (max-width: 15px) { .block b { visibility: hidden; } }
 /* Stripes under the part after the time limit. They cover no name and no time. */
@@ -452,12 +465,10 @@ section:has(> .starters #draft-ai[hidden]) > :is(#moment-hint, .starters) { disp
 .rows:not(:empty) { margin-bottom: 1rem; }
 .rows:empty { display: none; }
 .row { display: grid; gap: 0 .75rem; align-items: start; padding: .7rem; background: var(--paper); border: 1px solid var(--rule); border-radius: 11px; }
-/* A field with words is only the words. An empty field, or the one in use, is a box. */
-.row :is(input:not([type="checkbox"]), textarea) { border-color: transparent; background: none; }
-.row :is(input:not([type="checkbox"]), textarea):is(:hover, :focus, :placeholder-shown) { background: var(--softer); }
+/* Show where words can be edited, even on a device with no hover. */
+.row :is(input:not([type="checkbox"]), textarea) { border-color: transparent; border-bottom-color: #c9ced9; border-radius: 0; background: none; }
+.row :is(input:not([type="checkbox"]), textarea):is(:hover, :focus, :placeholder-shown) { background: var(--softer); border-radius: 6px; }
 .row :is(input, textarea):is(:hover, :focus) { border-color: var(--edge); }
-/* A finger cannot hover. A thin line says that a tap changes these words. */
-@media (hover: none) { .row :is(input:not([type="checkbox"]), textarea):not(:focus, :placeholder-shown) { border-radius: 0; border-bottom-color: var(--soft); } }
 /* The arrow of the list takes the place of a long name, also when nobody sees it. */
 .row input[list] { text-overflow: ellipsis; }
 .row input[list]:not(:hover, :focus)::-webkit-calendar-picker-indicator { display: none; }
@@ -465,7 +476,7 @@ section:has(> .starters #draft-ai[hidden]) > :is(#moment-hint, .starters) { disp
 :is(.step-notes, .question-answer) textarea { color: var(--muted); }
 .tile { width: var(--control); height: var(--control); color: var(--on-owner); background: var(--owner); border-radius: 50%; font-size: 1.1875rem; font-weight: 900; line-height: var(--control); text-align: center; }
 .row label { color: var(--muted); font-size: .9375rem; }
-.row:focus-within { border-color: #8b98bd; }
+.row:focus-within { border-color: #8292c7; background: #f8faff; }
 .row .tile { width: 2rem; height: 2rem; margin: .375rem; color: var(--ink); background: var(--tint); border-radius: 9px; font-size: 1rem; line-height: 2rem; font-weight: 750; }
 .row-buttons { display: flex; }
 .row-buttons button { color: var(--muted); }
@@ -479,7 +490,7 @@ section:has(> .starters #draft-ai[hidden]) > :is(#moment-hint, .starters) { disp
   .step .row-buttons { grid-area: 2 / 3 / auto / 5; justify-self: end; }
   .step-notes { grid-area: 2 / 2 / auto / 5; margin-right: calc(3 * var(--control) + 1rem); }
 }
-.step-notes .link { min-height: 1.75rem; margin-left: 1rem; color: var(--muted); font-size: .9375rem; }
+.step-notes .link { min-height: var(--control); margin-left: .9rem; color: var(--muted); font-size: .9375rem; }
 .step-notes .hint { display: block; margin: .6rem 1rem 0; } /* Clear of the blue ring around the field. */
 .step-head { display: grid; gap: .75rem; padding: 0 .75rem .35rem; color: var(--muted); font-size: .9375rem; font-weight: 700; }
 .step-head span { padding-left: .9rem; }
@@ -498,9 +509,11 @@ section:has(> .starters #draft-ai[hidden]) > :is(#moment-hint, .starters) { disp
 .countdown.late { color: var(--bad); }
 .countdown.none { color: var(--muted); font-size: 1rem; font-weight: 500; line-height: var(--control); letter-spacing: 0; }
 
-.first-run { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); gap: .6rem 2.5rem; margin-top: 1rem; counter-reset: run; }
-.first-run li { display: grid; grid-template-columns: 1.1rem minmax(0, 1fr); counter-increment: run; }
-.first-run li::before { font-weight: 900; content: counter(run); }
+#practice-example { margin-top: .5rem; }
+#practice-example a { color: var(--accent); }
+.first-run { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.5rem; margin-top: 1rem; counter-reset: run; }
+.first-run li { display: grid; grid-template-columns: 1.75rem minmax(0, 1fr); counter-increment: run; border-top: 1px solid var(--rule); padding-top: .75rem; }
+.first-run li::before { color: var(--accent); font-weight: 730; content: counter(run); }
 .lesson { margin: .75rem 0 .25rem; font-size: 1.1875rem; font-weight: 700; }
 .compare { margin: 1rem 0; }
 table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
@@ -537,14 +550,25 @@ th, td { padding: .6rem .6rem .6rem 0; text-align: left; vertical-align: top; bo
 @media (min-width: 44.01rem) { .step-seconds label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
 
 /* Undo is easy to reach, and never on top of the field in use. */
-.message-bar { position: fixed; right: 0; bottom: calc(1rem + env(safe-area-inset-bottom)); left: 0; z-index: 5; display: grid; justify-items: center; padding-inline: 1rem; pointer-events: none; }
+.message-bar { position: fixed; right: 0; bottom: calc(.5rem + env(safe-area-inset-bottom)); left: 0; z-index: 5; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; padding-inline: min(1rem, 3vw); pointer-events: none; }
 #message-text, #copy-warning-text { padding-block: .4rem; }
 #copy-warning { margin-bottom: .5rem; }
 dialog > #copy-warning { position: sticky; top: 0; z-index: 6; max-height: 40dvh; overflow: auto; }
 .message { display: flex; gap: .5rem; align-items: center; max-width: 100%; padding: .35rem .35rem .35rem 1.35rem; color: #fff; background: var(--ink); border-radius: 1.9rem; box-shadow: 0 12px 34px -10px rgb(27 20 48 / .55); font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; pointer-events: auto; }
-.message #undo { flex: none; white-space: nowrap; color: var(--ink); background: var(--sun); }
+.message :is(#undo, #save-copy) { flex: none; white-space: nowrap; color: var(--ink); background: var(--sun); }
 .message :focus-visible { outline-color: var(--sun); }
-:root:has(#message:not([hidden])) { scroll-padding-bottom: 9rem; }
+:root:has(#message:not([hidden])) { scroll-padding-bottom: min(9rem, 34dvh); }
+/* Keep Undo and Close together even with enlarged text and a long project name. */
+@media (max-width: 31rem), (max-height: 24rem) {
+  .message-bar { bottom: calc(8px + env(safe-area-inset-bottom)); }
+  .message { min-width: 0; gap: .25rem; padding: 8px; border-radius: 12px; font-size: .9375rem; line-height: 1.2; }
+  .message button { min-height: max(44px, 1.65rem); padding: .2rem .5rem; font-size: .875rem; }
+  .message .icon { width: max(44px, 1.65rem); padding: 0; }
+  #message-text, #copy-warning-text { min-width: 0; max-height: 25dvh; padding: 0 .25rem; overflow: auto; }
+  #message:has(:is(#undo, #save-copy):not([hidden])) { flex-wrap: wrap; justify-content: space-between; }
+  #message:has(:is(#undo, #save-copy):not([hidden])) #message-text { flex-basis: 100%; max-height: max(1.25em, 34dvh - max(44px, 1.65rem) - 32px); }
+  #message:has(#undo:not([hidden])) #save-copy { flex: 1 1 0; min-width: 0; white-space: normal; }
+}
 
 /* ---------- Windows ---------- */
 
@@ -674,55 +698,75 @@ dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after {
 
 /* ---------- The practice run ---------- */
 
-/* The colour drains as the step's time runs out. The line at the top stays outside it, so that the edge never cuts its words. */
+/* Keep the speaker's colour strong at the edge and quiet under the script. */
 .is-running, .is-running body { overflow: hidden; }
 .stage { --front: var(--ink); --back: var(--cream); --side: clamp(1rem, 3vw, 2.5rem); --low: var(--side); position: fixed; inset: 0; z-index: 10; color: var(--front); background: var(--back); }
 /* Over time: a dark screen and a yellow clock. No other state is dark. */
 .stage.is-over { --front: #fff; --back: var(--ink); }
 .is-over :is(.stage-time, .stage-state) { color: var(--sun); }
-.fill { grid-area: 2 / 1 / 4; margin: 0 calc(-1 * var(--side)) calc(-1 * var(--low)); background: var(--fill); transform-origin: bottom; transition: transform 200ms linear; }
+.fill {
+  grid-area: 2 / 1 / 4;
+  margin: 0 calc(-1 * var(--side)) calc(-1 * var(--low));
+  background: var(--tint);
+  background: color-mix(in srgb, var(--fill) 12%, var(--back));
+  border-left: clamp(.375rem, .85vw, .75rem) solid var(--owner);
+  transform-origin: bottom;
+  transition: transform 200ms linear;
+  pointer-events: none;
+}
 .is-over .fill { visibility: hidden; }
 .stage-content { position: relative; display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); gap: 1rem; height: 100%; padding: var(--low) var(--side); }
-.stage-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; font-size: 1.25rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.stage-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; font-size: 1.25rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 .stage-top .over { padding: 0 .8rem; color: var(--back); background: var(--front); border-radius: 99px; }
 .stage-main { position: relative; display: grid; grid-area: 2 / 1; gap: 1.5rem clamp(2rem, 5vw, 5rem); align-content: safe center; align-items: center; min-width: 0; overflow: auto; overflow-wrap: anywhere; }
 .stage-main.has-side { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
-.stage-who { display: flex; gap: 1.1rem; align-items: center; }
-#stage-face { flex: none; padding: 4px; background: var(--cream); border-radius: 50%; }
-.stage-who .marble { width: clamp(3.5rem, min(8vw, 12vh), 6.5rem); }
-.stage-owner { font-size: clamp(2rem, min(5.5vw, 9vh), 4.25rem); font-weight: 740; line-height: 1.05; letter-spacing: -.045em; }
+.stage-who { display: flex; gap: clamp(.625rem, 1.5vw, 1rem); align-items: center; }
+#stage-face { flex: none; padding: 3px; background: var(--paper); border-radius: 50%; }
+.stage-who .marble { width: clamp(2.75rem, min(6vw, 9vh), 5rem); }
+.stage-owner { font-size: clamp(2rem, min(5vw, 8vh), 3.75rem); font-weight: 740; line-height: 1.1; letter-spacing: -.035em; }
 .stage-title { max-width: 32ch; margin-top: .3rem; font-size: clamp(1.25rem, min(2.6vw, 4.5vh), 2.25rem); font-weight: 700; line-height: 1.2; }
-.stage-time { font-size: clamp(4.5rem, min(20vw, 30vh), 16rem); font-weight: 760; line-height: 1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
-.stage-state { min-height: 1.1em; margin-top: .5rem; font-size: clamp(1.5rem, min(4vw, 6.5vh), 3.5rem); font-weight: 900; line-height: 1.1; letter-spacing: -.03em; }
+.stage-now { container-type: inline-size; }
+.stage-time { --size: clamp(4.5rem, min(20vw, 30vh), 16rem); font-size: var(--size); font-weight: 760; line-height: 1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+/* Reserve about .61em per character in the clock's own column, including the minus sign. */
+@supports (width: 1cqi) {
+  .stage-time { font-size: min(var(--size), 164cqi / var(--characters, 5)); }
+}
+.stage-state { min-height: 1.1em; margin-top: .5rem; font-size: clamp(1.5rem, min(4vw, 6.5vh), 3.5rem); font-weight: 750; line-height: 1.1; letter-spacing: -.03em; }
 .stage-side { display: grid; gap: 1.5rem; }
-.stage-side h2 { margin-bottom: .4rem; font-size: 1.125rem; letter-spacing: 0; }
+.stage-side h2 { margin-bottom: .4rem; font-size: 1.125rem; font-weight: 720; letter-spacing: 0; }
+.stage:not(.is-over) :is(.stage-notes h2, .stage-trigger, .keys) { color: var(--muted); }
 .stage-side p { white-space: pre-line; }
-.stage-notes { font-size: clamp(1.25rem, 2.2vw, 2rem); font-weight: 600; line-height: 1.35; }
+.stage-notes { font-size: clamp(1.25rem, 2.3vw, 2rem); font-weight: 560; line-height: 1.38; }
 .stage-backup { padding: 1.5rem; color: #fff; background: var(--ink); border-radius: 14px; font-size: clamp(1.25rem, 2vw, 1.75rem); font-weight: 600; line-height: 1.35; }
 .is-over .stage-backup { color: var(--ink); background: #fff; }
 .stage-bottom { position: relative; grid-area: 3 / 1; }
 /* Give the hint its own line, even when a short screen leaves no gap under the backup. */
 .stage-more { font-size: .9375rem; font-weight: 800; line-height: 1rem; text-align: right; border-top: 2px solid; }
-.stage-next { margin-bottom: .75rem; font-size: 1.125rem; font-weight: 600; overflow-wrap: anywhere; }
-.stage-trigger { margin-bottom: .25rem; }
+.stage-next { margin-bottom: .75rem; font-size: 1.125rem; font-weight: 680; overflow-wrap: anywhere; }
+.stage-trigger { margin-bottom: .25rem; font-weight: 530; }
 .stage-actions { display: flex; flex-wrap: wrap; gap: .6rem; }
 .stage-actions button { min-height: 3.25rem; padding-inline: 1.25rem; background: none; }
 .stage-actions button:hover { background: color-mix(in srgb, var(--front) 24%, transparent); }
 .stage-actions #full-screen { margin-left: auto; } /* What the team needs in the run is on the left. */
-.stage-actions #broke { color: var(--ink); background: var(--cream); box-shadow: inset 0 0 0 2px var(--ink); } /* The colour behind it goes away. */
+.stage-actions #broke { color: var(--front); background: var(--back); box-shadow: inset 0 0 0 1.5px currentColor; }
+.stage-actions #broke:enabled:hover { background: color-mix(in srgb, var(--front) 12%, var(--back)); }
 .stage-actions .stage-primary { min-width: 10rem; color: var(--back); background: var(--front); }
 .stage-actions .stage-primary:hover { background: color-mix(in srgb, var(--front) 85%, var(--back)); }
 :is(.stage, .quiz) :focus-visible { outline-color: var(--front); }
-.keys { margin-top: .6rem; font-size: .9375rem; }
+.keys { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; margin-top: .75rem; font-size: .9375rem; }
+.keys kbd { margin-right: .25rem; color: var(--front); font: inherit; font-weight: 750; }
 
-.quiz { --front: var(--ink); --back: #fff; width: 100vw; max-width: none; height: 100dvh; max-height: none; padding: clamp(1rem, 3vw, 2.5rem); background: var(--fill); border-radius: 0; }
-.quiz[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 1.5rem; }
-.quiz-main { display: grid; gap: 2rem; align-content: safe center; margin: -.5rem; padding: .5rem; overflow: auto; overflow-wrap: anywhere; }
-.quiz-question { max-width: 20ch; font-size: clamp(2.1rem, 6vw, 5rem); font-weight: 900; line-height: 1; letter-spacing: -.045em; text-wrap: balance; }
+.quiz { --front: var(--ink); --back: #fff; width: 100vw; max-width: none; height: 100dvh; max-height: none; padding: clamp(1rem, 3vw, 2.5rem); background: var(--tint); background: color-mix(in srgb, var(--fill) 12%, var(--cream)); border-radius: 0; box-shadow: inset 0 .375rem var(--owner); }
+.quiz[open] { display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); gap: 1.5rem; }
+.quiz-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; align-content: safe center; margin: -.5rem; padding: .5rem; overflow: auto; overflow-wrap: anywhere; }
+.quiz .stage-top, .quiz .stage-actions button { overflow-wrap: anywhere; }
+.quiz .stage-actions .stage-primary { min-width: min(10rem, 100%); }
+.quiz-question { max-width: 20ch; font-size: clamp(2rem, 6vw, 4.5rem); font-weight: 750; line-height: 1.08; letter-spacing: -.035em; text-wrap: balance; }
 .quiz-question:focus-visible { outline: none; }
 #quiz-hint { font-size: 1.25rem; font-weight: 600; }
 .quiz-answer { max-width: 46ch; min-height: 5rem; font-size: clamp(1.25rem, 2.2vw, 1.875rem); font-weight: 600; line-height: 1.35; white-space: pre-line; }
 .quiz-answer label { margin-top: .75rem; }
+#quiz-change button { min-height: var(--control); color: var(--accent); }
 
 /* ---------- Small screens ---------- */
 
@@ -744,6 +788,11 @@ dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after {
   .person .person-name::before { inset-block: .1rem; }
   .person .person-face .marble { width: 2rem; }
   .person .person-name > div { display: flex; flex-wrap: wrap; gap: .15rem .65rem; align-items: baseline; }
+  /* Put the finished marbles below the lanes so tasks have room for their names. */
+  .board { grid-template-columns: minmax(0, 1fr); }
+  .tube { flex-direction: row; align-items: center; padding: .65rem .875rem; }
+  .tube div { flex-wrap: wrap; justify-content: start; }
+  .first-run { grid-template-columns: minmax(0, 1fr); max-width: 60ch; gap: .875rem; }
 }
 
 @media (max-width: 51rem) {
@@ -774,19 +823,34 @@ dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after {
   .parts a { flex: 1; justify-content: center; padding-inline: .7rem; font-size: .9375rem; }
   .count { display: none; }
 
-  .band-top { display: contents; }
-  .tools { order: 5; flex-wrap: wrap; gap: 0 1rem; margin-top: -.65rem; }
-  .tools button { padding-inline: 0; background: none; text-decoration: underline 2px; text-underline-offset: .2em; }
+  [data-part="demo"] .band-top { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .5rem; }
+  [data-part="demo"] .band-in { gap: .625rem; padding-top: .5rem; }
+  .about.for-demo { gap: 0; }
+  .project-edit { width: 100%; }
+  .project-edit label { width: 1.5rem; }
+  input.project { font-size: 1.125rem; }
+  .tools.for-demo button { flex-direction: column; gap: .15rem; min-width: var(--control); padding: .25rem; font-size: .8125rem; }
+  .tools.for-demo .long, .limit .long { display: none; }
+  #plans span { text-transform: capitalize; }
   .now.for-demo .actions { flex-grow: 1; }
-  .band-top .parts { margin: 0; }
+  .band-top .parts { margin: 0; gap: .125rem; }
+  .parts a { padding-inline: .375rem; }
   .proof span { flex-basis: 100%; } /* The two times stay a pair. */
   .now .actions button { flex: 1 1 auto; }
   .desk { padding-top: 1.25rem; }
+  [data-part="demo"] .desk { padding-top: 1rem; }
+  [data-part="demo"] .view { gap: 1.125rem; }
+  .moment { font-size: 1.0625rem; margin-top: .5rem; padding: .625rem .75rem; }
+  .goal-help { gap: .125rem .65rem; justify-content: space-between; }
+  .goal-help :is(.hint, button.link) { font-size: .875rem; }
+  #view-demo .heading-row { gap: .25rem .625rem; }
+  .limit { gap: .375rem; font-size: .9375rem; }
+  .limit input { width: 3.75rem; padding-inline: .375rem; font-size: 1rem; }
+  .timeline { height: 3.375rem; margin-top: .5rem; }
+  .timeline-summary { min-height: 2.25rem; margin-block: .125rem .375rem; }
 
-  .board, .join, .pair, .choices li { grid-template-columns: minmax(0, 1fr); } /* The tube lies under all lanes. */
+  .join, .pair, .choices li { grid-template-columns: minmax(0, 1fr); }
   .task button { min-height: 4.55rem; padding: .8rem .875rem; }
-  .tube { flex-direction: row; align-items: center; padding: .65rem .875rem; }
-  .tube div { flex-wrap: wrap; justify-content: start; }
   .say { grid-template-columns: minmax(0, 1fr) auto; }
   .say select { grid-column: 1 / -1; }
   .notice .primary, .notice .actions button { flex: 1 0 auto; }
@@ -814,16 +878,25 @@ dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after {
   .step .row-buttons { grid-area: 3 / 1 / auto / -1; justify-self: end; }
   .step .row-buttons:not(:has(:enabled)) { display: none; }
   #example, #review-time { min-height: var(--control); }
-  .step-notes .link { min-height: var(--control); }
   /* There is no line of headings here, so the small fields keep their name next to the words. In an empty field, the hint is the name. */
-  .row > :is(.step-owner, .question-owner, .item-owner, .step-notes, .question-answer):not(:has(:placeholder-shown)) > label { position: static; width: auto; height: auto; margin: 0 0 -.5rem; padding-left: 1rem; clip-path: none; font-size: .875rem; font-weight: 500; }
-  .row > :is(.step-notes, .question-answer):focus-within > label { transform: translateY(-.375rem); } /* Clear of the blue ring too. */
+  .row > :is(.step-owner, .question-owner, .item-owner, .step-notes, .question-answer):not(:has(:placeholder-shown)) > label { position: static; width: auto; height: auto; margin: 0; padding-left: .9rem; clip-path: none; font-size: .875rem; font-weight: 500; }
   .row > :is(.step-owner, .question-owner, .item-owner):not(:has(:placeholder-shown)) { display: flex; align-items: center; }
-  .row > :is(.step-owner, .question-owner, .item-owner):not(:has(:placeholder-shown)) > label { flex: none; margin: 0; }
+  .row > :is(.step-owner, .question-owner, .item-owner):not(:has(:placeholder-shown)) > label { flex: none; }
   .row > :is(.step-owner, .question-owner, .item-owner):not(:has(:placeholder-shown)) > input { padding-left: .5rem; }
-  @media (max-width: 22rem) {
-    .row > :is(.question-owner, .item-owner):not(:has(:placeholder-shown)) > label { position: absolute; width: 1px; height: 1px; padding: 0; clip-path: inset(50%); }
-    .row > :is(.question-owner, .item-owner):not(:has(:placeholder-shown)) > input { padding-left: 1rem; }
+  /* A speaker and their time go together. Leave all three move and delete targets at full size. */
+  @media (min-width: 22.5rem) {
+    .step { grid-template-columns: var(--control) minmax(0, 1fr) calc(3 * var(--control)); }
+    .step-title { grid-column: 2 / -1; }
+    .step-owner { grid-area: 2 / 1 / auto / 3; min-width: 0; }
+    .step-seconds { grid-area: 2 / 3; gap: .375rem; justify-self: end; }
+    .step .row-buttons { grid-area: 3 / 3; }
+    .step-notes { display: contents; }
+    .step-notes .link, .row.step > .step-notes > label {
+      grid-area: 3 / 1 / auto / 3; place-self: center start;
+      position: static; width: auto; height: auto; margin: 0 0 0 .9rem; padding: 0;
+      clip-path: none; font-size: .875rem; white-space: normal;
+    }
+    .step-notes textarea, .step-notes .hint { grid-column: 1 / -1; }
   }
   footer .link { min-height: var(--control); margin-block: -.75rem; } /* Easy to press, and nothing moves. */
   footer { padding-bottom: 5rem; } /* A message stands at the bottom. At the end of the page, it must not cover the button. */
@@ -845,6 +918,17 @@ dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after {
   .question-answer { grid-row: 2; }
   .question-owner, .item-owner { grid-column: 2; }
   .question .row-buttons { grid-column: 3; }
+  @media (max-width: 22rem) {
+    .question-owner, .item-owner { grid-column: 1 / 3; }
+    .row > :is(.question-owner, .item-owner):not(:has(:placeholder-shown)) > label { padding-left: .5rem; }
+  }
+  /* At high zoom, give the owner a whole row so that tapping it cannot hit Delete. */
+  @media (max-width: 19.5rem) {
+    .question, .item { grid-template-columns: var(--control) minmax(0, 1fr); }
+    :is(.question, .item) .row-buttons { grid-area: 1 / 2; justify-self: end; }
+    .question-text, .question-answer, .item-text { grid-column: 1 / -1; grid-row: auto; }
+    .row > :is(.question-owner, .item-owner):not(:has(:placeholder-shown)) { display: block; }
+  }
   .deadline div { flex-grow: 1; }
   .wordmark span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } /* The logo already shows the name. A screen reader still reads the words. */
 
@@ -883,17 +967,18 @@ dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after {
   .step-owner input { padding-right: .2rem; }
   .step-seconds input { width: 3rem; padding-inline: .2rem; }
   .step-seconds label { font-size: .875rem; }
-  .stage-actions button { font-size: .9375rem; white-space: nowrap; }
+  .stage-actions button { font-size: .9375rem; }
+  .stage .stage-actions button { white-space: nowrap; }
 }
 @media (max-width: 60rem) and (orientation: portrait) {
   .stage-main.has-side { grid-template-columns: minmax(0, 1fr); }
-  .stage-time { font-size: clamp(4.5rem, min(34vw, 26vh), 19rem); }
-  .has-side .stage-time { font-size: clamp(4.5rem, min(34vw, 19vh), 19rem); }
+  .stage-time { --size: clamp(4.5rem, min(34vw, 26vh), 19rem); }
+  .has-side .stage-time { --size: clamp(4.5rem, min(34vw, 19vh), 19rem); }
   /* The backup and the notes need the space, so the clock goes next to the name. */
   .is-broken .stage-main { gap: 1rem; }
   .is-broken .stage-owner { font-size: clamp(1.5rem, 6.4vw, 3rem); }
   .is-broken .stage-now { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto 1fr; column-gap: 1rem; }
-  .is-broken .stage-time { grid-area: 1 / 2 / 3; padding-right: .06em; font-size: min(20vw, 14vh); }
+  .is-broken .stage-time { grid-area: 1 / 2 / 3; padding-right: .06em; --size: min(20vw, 14vh); }
   .is-broken .stage-state { grid-column: 1 / -1; min-height: 0; }
 }
 
@@ -903,7 +988,7 @@ dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after {
   .stage-content { gap: .6rem; }
   .stage-owner { font-size: 2.5rem; }
   .stage-title { font-size: 1.375rem; }
-  .stage-time { font-size: 24vh; }
+  .stage-time { --size: 24vh; }
   .stage-state { margin-top: .4rem; font-size: 1.875rem; }
   .stage-next { margin-bottom: .4rem; }
 }
@@ -915,13 +1000,19 @@ dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after {
   .stage-top { font-size: 1rem; }
   .stage-owner { font-size: 1.75rem; }
   .stage-title { font-size: 1.125rem; }
-  .stage-time { font-size: min(34vh, 18vw); }
+  .stage-time { --size: min(32vh, 18vw); }
   .stage-state { min-height: 0; margin-top: .25rem; font-size: 1.375rem; }
   .stage-notes, .stage-backup { font-size: 1.125rem; }
   .stage-backup { padding: .75rem 1rem; }
   .stage-next { margin-bottom: .4rem; font-size: 1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .stage-actions :is(button, .stage-primary, #full-screen) { flex: none; min-height: 2.75rem; min-width: 0; padding: .4rem .75rem; font-size: 1rem; }
   .keys { display: none; }
+}
+
+@media (max-height: 22rem) and (min-width: 30rem) {
+  .stage-who .marble { width: 1.875rem; }
+  .stage-owner { font-size: 1.5rem; }
+  .stage-time { --size: min(23vh, 16vw); }
 }
 
 @media (max-width: 28rem) {
@@ -948,11 +1039,27 @@ dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after {
 /* Large browser text can leave less space than a narrow phone. */
 @media (max-width: 21rem) {
   .band-in.is-loading .band-top { min-height: 5.75rem; }
+  [data-part="demo"] .band-top { grid-template-columns: minmax(0, 1fr); gap: .25rem; }
+  .tools.for-demo { flex-wrap: wrap; justify-content: space-between; }
+  .tools.for-demo button { flex: 1; flex-direction: row; gap: .35rem; font-size: .875rem; }
+  .parts a { padding-inline: .18rem; }
+}
+@media (max-width: 19.5rem) {
   .parts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .parts a { min-width: 0; overflow-wrap: anywhere; }
+  .quiz[open] { padding: .5rem; gap: .5rem; }
+  .quiz-main { gap: .75rem; }
+  .quiz .stage-actions button { min-height: max(44px, 2rem); font-size: 1rem; }
+  #quiz-box { padding: .5rem; }
+}
+/* Let the time wrap below the date in browsers that use this native field. */
+@media (max-width: 16rem) {
+  #due { padding-inline: .25rem; }
+  #due::-webkit-datetime-edit-fields-wrapper { display: inline; white-space: normal; }
 }
 @media (max-width: 17rem) {
   /* Leave room for the words and focus rings when the browser doubles the text. */
+  .moment { padding: .4rem 3vw; font-size: 1rem; }
   #share-dialog { --pad: 4vw; width: calc(100vw - 24px); max-width: none; overflow-wrap: anywhere; scroll-padding-block: 8px min(9rem, 40dvh); }
   #share-dialog .close { margin: 0; }
   #share-dialog :is(.dialog-top, .tick) { gap: 3vw; }
@@ -983,7 +1090,7 @@ dialog:not(.quiz, :has(.actions))::after, :is(#task-dialog, #ai-dialog)::after {
 
 /* A very large zoom: nothing fits next to the buttons, so the whole run scrolls. */
 @media (max-height: 17rem), (max-width: 30rem) and (max-height: 26rem) {
-  .stage { overflow: auto; }
+  .stage { overflow: auto; scroll-padding-block: .5rem; } /* Keep the full focus ring visible after scrolling. */
   .stage-content { grid-template-rows: auto auto auto; height: auto; min-height: 100%; }
   .stage-main, .stage-main.has-side { grid-template-columns: minmax(0, 1fr); overflow: visible; }
 }

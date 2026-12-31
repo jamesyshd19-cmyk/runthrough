@@ -7,11 +7,11 @@ import { $, ask, focusFirst, keepFocus, project } from "./dom.js";
 const TAB_KEY = tabKey(project);
 const MESSAGE_MS = 8000;
 const MAX_ANSWERS = 50;
-const CANNOT_SAVE = "This browser cannot save your plan. Use “Share or save” to save a file before you close the page.";
+const CANNOT_SAVE = "This browser cannot save your plan.";
 const DELETED = "Another tab may have deleted this plan. It is still on this screen. Your next edit saves it again.";
 
 const OLD_TAB = "Another tab with an older version of this page keeps changing this plan, so your last edits may not be saved. Reload that tab, and then edit the plan again.";
-const CANNOT_READ = "The saved copy of this plan cannot be read, so it was not replaced. Use “Share or save” to save your changes in a file.";
+const CANNOT_READ = "The saved copy of this plan cannot be read, so it was not replaced.";
 const UNCHECKED_EDITS = "If you leave, you may lose edits from this tab or the other tab. A file saves only the changes you can see here.";
 
 /** Some privacy settings block storage. The page still works, but it cannot remember the plan. */
@@ -138,9 +138,10 @@ export function say(text, { stay = false } = {}) {
   const inMessage = $("message").contains(active);
   $("message-text").textContent = text;
   $("message").hidden = !text && !undo;
+  $("save-copy").hidden = text !== CANNOT_SAVE && text !== CANNOT_READ;
   $("undo").hidden = !undo;
   if (inMessage && $("message").hidden) focusFirst(cameFrom);
-  else if (!undo && active === $("undo")) $("close-message").focus();
+  else if (inMessage && active.hidden) $("close-message").focus();
   // On a phone the message can cover the field in use. The page scrolls just enough to show it.
   if (text && document.activeElement?.matches("input, textarea")) document.activeElement.scrollIntoView({ block: "nearest" });
 }
@@ -388,7 +389,7 @@ export async function readyToLeave() {
   return await ask({
     title: pendingOther ? "Leave before checking all changes?" : "Leave this plan? It is not saved",
     text: pendingOther ? UNCHECKED_EDITS
-      : "This browser could not save your last changes. They are lost if you open another plan, unless you have them in a file. To save a file, stay here and use “Share or save”.",
+      : "This browser could not save your last changes. You will lose them if you leave without a file. Choose “Stay here”, open the Share menu and choose “Save file”.",
     yes: "Leave without saving",
     no: "Stay here",
   }) === true;
@@ -468,7 +469,8 @@ export function switchTo(plan, text, { saveNow = false, savedBefore = false, uns
   isLate = false;
   rememberInTab();
   redrawAll();
-  say(text);
+  // A plan with its own instructions leaves the deleted plan's Undo and explanation together.
+  if (text !== null || !undo) say(text ?? "");
   if (saveNow) save();
 }
 
@@ -484,7 +486,7 @@ export function deletePlan(id, name) {
     if (app.plan.id !== id) return; // The new copy and the original both stay.
     if (mayLoseEdits()) {
       say(pendingOther ? "The plan was not deleted. " + UNCHECKED_EDITS
-        : "This browser could not save your changes. The plan was not deleted. Use “Share or save” to keep a file.", { stay: true });
+        : "This browser could not save your changes. The plan was not deleted. Open the Share menu and choose “Save file”.", { stay: true });
       return;
     }
   }

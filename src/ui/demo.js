@@ -13,6 +13,8 @@ function drawInputs() {
   const { plan } = app;
   $("name").value = plan.name;
   $("moment").value = plan.moment;
+  $("example-hint").textContent = "";
+  $("practice-example").hidden = true;
   $("limit").value = showTime(plan.limitSeconds, 60);
   $("backup-trigger").value = plan.backup.trigger;
   $("backup-action").value = plan.backup.action;
@@ -191,8 +193,13 @@ async function openExample() {
     return;
   }
   if (!await readyToLeave()) return;
-  switchTo(examplePlan(), EXAMPLE_MESSAGE, { saveNow: true });
-  $(currentView() === "practice" ? "runs-heading" : "moment").focus();
+  switchTo(examplePlan(), null, { saveNow: true });
+  $("example-hint").textContent = EXAMPLE_MESSAGE;
+  const practice = currentView() === "practice";
+  $("practice-example").hidden = !practice;
+  const target = $(practice ? "runs-heading" : "moment");
+  target.focus({ preventScroll: true });
+  target.scrollIntoView({ block: "nearest" });
 }
 
 export function connectDemo() {

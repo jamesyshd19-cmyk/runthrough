@@ -50,6 +50,42 @@ scenario("the Questions link keeps a phone at the top of the page", async open =
   assert.equal(await p.evaluate("scrollY"), 0);
 });
 
+scenario("on a narrow phone at double text size, tapping Who stays clear of Delete", async open => {
+  const p = controls(await open(undefined, "about:blank"));
+  await p.send("Emulation.setDeviceMetricsOverride", { width: 320, height: 568, deviceScaleFactor: 1, mobile: true });
+  await p.send("Page.setFontSizes", { fontSizes: { standard: 32 } });
+  await p.go();
+  await openQuestions(p);
+  await addQuestion(p, "What does it cost?");
+  const checkOwner = async selector => {
+    await p.fill(selector, "Alex");
+    const hits = await p.evaluate(`(() => {
+      const input = document.querySelector("${selector}");
+      input.scrollIntoView({ block: "center" });
+      const { x, y, width, height } = input.getBoundingClientRect();
+      return [.1, .5, .9].map(f => document.elementFromPoint(x + f * width, y + height / 2) === input);
+    })()`);
+    assert.deepEqual(hits, [true, true, true], selector);
+  };
+  await checkOwner(".question-owner input");
+  const answer = "The receipt shows " + "A".repeat(160);
+  await p.fill(LIST, answer);
+  await p.click("#quiz-start");
+  await p.click("#quiz-next");
+  await p.click("#quiz-change button");
+  await p.wait("#quiz-box");
+  assert.equal(await p.value("#quiz-box"), answer);
+  assert.ok(await p.evaluate(`["#quiz-dialog", ".quiz-main", "#quiz-box"].every(selector => {
+    const field = document.querySelector(selector);
+    return field.scrollWidth <= field.clientWidth + 1;
+  })`));
+  await p.key("Escape");
+  await until(async () => !await p.visible("#quiz-dialog"), "The question stayed open");
+  await p.click('.parts a[href="#submission"]');
+  await p.click("#add-item");
+  await checkOwner(".item-owner input");
+});
+
 scenario("an answer typed while practising is in the list and after a reload", async open => {
   const p = controls(await open());
   await openQuestions(p);

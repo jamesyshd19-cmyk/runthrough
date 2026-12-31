@@ -7,7 +7,8 @@ import { examplePlan } from "../starters.js";
 import { app, onDraw, readyToLeave, say, switchTo } from "./state.js";
 import { openApp, openStart } from "./team.js";
 
-export const EXAMPLE_MESSAGE = "This is an example. Change it to match your demo.";
+// Keep the instructions beside the goal. A floating notice hides the time limit on phones.
+export const EXAMPLE_MESSAGE = "Edit this example to fit your demo.";
 
 /** All windows, or all but the one with this id. */
 const closeWindows = (but = "") => document.querySelectorAll("dialog[open]").forEach((dialog) => { if (dialog.id !== but) dialog.close(); });
@@ -60,9 +61,13 @@ function copyLink() {
   copy(link, "Link copied. Send it to your team.");
 }
 
-function saveFile() {
+function saveFile(event) {
   const name = app.plan.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "demo";
   download(toFile(app.plan), `${name}-runthrough.json`);
+  if (event.currentTarget === $("save-copy")) {
+    say("Check your downloads. Save a new file after any changes.", { stay: true });
+    return;
+  }
   $("share-dialog").close();
   say("Look for the file in your downloads.");
 }
@@ -117,7 +122,10 @@ async function openExampleLink() {
   if (app.plan.name === example.name && fingerprint(app.plan) === fingerprint(example)) return; // It is open already.
   closeWindows();
   if (!isUntouched(app.plan)) showExample();
-  else if (await readyToLeave()) switchTo(example, EXAMPLE_MESSAGE, { saveNow: true });
+  else if (await readyToLeave()) {
+    switchTo(example, null, { saveNow: true });
+    $("example-hint").textContent = EXAMPLE_MESSAGE;
+  }
 }
 
 /** For a team that gets stuck in the middle of its own plan. */
@@ -127,7 +135,8 @@ export function showExample() {
     hint: "This is what a finished plan looks like. Your own plan does not change.",
     open: "Open as another plan",
     close: "Back to my plan",
-    message: "This is an example. Your own plan is in “Your plans”.",
+    message: null,
+    onOpen: () => { $("example-hint").textContent = "Example open. Your plan is in “Your plans”."; },
   });
   $("shared-close").focus({ preventScroll: true });
 }
@@ -190,5 +199,6 @@ export function connectSharing() {
   $("copy").addEventListener("click", () => copy(toText(app.plan), "Copied. Paste it into your team chat."));
   $("copy-link").addEventListener("click", copyLink);
   $("export").addEventListener("click", saveFile);
+  $("save-copy").addEventListener("click", saveFile);
   window.addEventListener("hashchange", openSharedLink);
 }
