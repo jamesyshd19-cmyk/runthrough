@@ -6,10 +6,12 @@ import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { startLine } from "../../src/invite.js";
-import { TeamError, absentOf, emptyTeam, fileName, isFileOf, placesMeet, readTeam } from "../../src/team.js";
+import { TeamError, absentOf, emptyTeam, fileName, isFileOf, placesMeet } from "../../src/team.js";
+import { readState, writeState } from "./state.mjs";
 
 const REF = "refs/runthrough/state";
 const FILE = "team.json";
+const MAX_BYTES = 16 * 1024 * 1024; // Never push a file larger than the Git reader's buffer.
 const HERE = "RUNTHROUGH_HEAD"; // A file in the Git folder, next to HEAD: the last commit of the project that this folder has. It is no branch, so no list and no picture of the history shows it.
 const TRIES = 8;
 const RECENT = 30_000; // An older project is mostly not the newest one any more, and a try with it would only cost time.
@@ -53,7 +55,7 @@ export function openRepository(folder) {
       // windowsHide: without it, each Git command can show a black window for a moment on Windows.
       // GCM_INTERACTIVE: the login helper of Git must not open its own window each time that the board looks at GitHub.
       const child = execFile(name, [...steady, ...args], {
-        cwd: folder, timeout: 30_000, signal, maxBuffer: 16 * 1024 * 1024, windowsHide: true,
+        cwd: folder, timeout: 30_000, signal, maxBuffer: MAX_BYTES, windowsHide: true,
         env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never", LC_ALL: "C", ...env },
       }, (error, stdout, stderr) => {
         if (!error) return resolve(ok ? true : stdout.replace(/\n$/, ""));
@@ -183,7 +185,7 @@ export function openProject(git) {
     // The page and the assistant use the same folder. While one of them gets a new project, its commit can be there before its file.
     // GIT_NO_LAZY_FETCH: in a partial clone, Git would get a missing commit by itself, and with it the whole history.
     const read = (env = { GIT_NO_LAZY_FETCH: "1" }) => git(["cat-file", "blob", `${found}:${FILE}`], { env }).catch(() => "");
-    let text = await read(), value = null; // The other one can have it already. Then nobody waits for the early question.
+    let text = await read(); // The other one can have it already. Then nobody waits for the early question.
     const problem = !text && await early;
     if (!text && early) text = await read();
     if (!text) {
@@ -191,8 +193,7 @@ export function openProject(git) {
       await get();
       text = await read({});
     }
-    try { value = JSON.parse(text); } catch { /* The next line says that nobody can read it. */ }
-    return keepLast(found, readTeam(value));
+    return keepLast(found, readState(text));
   }
 
   /**
@@ -226,8 +227,8 @@ export function openProject(git) {
       signal?.throwIfAborted();
       const { commit, team, next } = early(rule) || await fresh(rule, { signal }); // After a lost race, this is the project that the last lines of this loop read.
       if (next === team) return team;
-      const text = JSON.stringify(next, null, 1);
-      const saved = readTeam(JSON.parse(text)); // A project that nobody can read again never gets to GitHub.
+      const text = writeState(next, MAX_BYTES);
+      const saved = readState(text); // A project that nobody can read again never gets to GitHub.
       const blob = await git(["hash-object", "-w", "--stdin"], { input: text });
       const tree = await git(["mktree"], { input: `100644 blob ${blob}\t${FILE}\n` });
       // Without its own number, the same change by two people in the same second is one and the same commit, and both would win.

@@ -1,0 +1,174 @@
+// Two independent clients and a local bare remote. Inspect the file itself, including fields this client cannot display.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { inbox, markSeen } from "../src/team.js";
+import { openRepository } from "../scripts/team/git.mjs";
+import { serve } from "../scripts/serve.mjs";
+import { ref, refused, repo, task } from "./git-team.js";
+
+async function teammates() {
+  const { a, bare, clone, remote } = await repo(), b = await clone("Ben");
+  await a.act("join", { name: "Ana" });
+  await b.act("join", { name: "Ben" });
+  await a.plan({ tasks: [task("Ana", "a")] });
+  const head = () => bare("rev-parse", ref);
+  const raw = async () => JSON.parse(await bare("show", ref + ":team.json"));
+
+  // Act as a newer writer, without passing its data through the reader under test.
+  const git = openRepository(remote);
+  async function change(edit) {
+    const parent = await head(), state = await raw();
+    edit(state);
+    const blob = await git(["hash-object", "-w", "--stdin"], { input: JSON.stringify(state) });
+    const tree = await git(["mktree"], { input: "100644 blob " + blob + "\tteam.json\n" });
+    const commit = await git(["commit-tree", tree, "-p", parent, "-m", "A later client"]);
+    await bare("update-ref", ref, commit, parent);
+    return commit;
+  }
+  return { a, b, raw, change, head, bare };
+}
+
+test("a status read marks the decision once without exposing or erasing optional fields", async t => {
+  const { a, b, change, raw, bare } = await teammates();
+  const dueAt = Date.now() + 3600_000;
+  await a.act("due", { at: dueAt });
+  await a.act("say", { text: "Use cents", decision: true });
+  const extra = JSON.parse('{"__proto__":{"future":true},"constructor":1,"items":[false,null,{"future":"kept"}]}');
+  await change(state => {
+    state.future = extra;
+    state.serial = JSON.rawJSON("1234567890123456789");
+    state.people[1].future = "member";
+    state.tasks[0].future = { name: "task" };
+    state.tasks[0].workId = "invalid";
+    state.messages.at(-1).future = ["decision"];
+  });
+
+  const { server, url } = await serve(0, b.folder);
+  t.after(() => server.close());
+  const view = await (await fetch(url + "api/team")).json();
+  assert.equal(view.ok, true);
+  assert.doesNotMatch(JSON.stringify(view), /future/);
+  process.env.RUNTHROUGH_REPOSITORY = b.folder;
+  t.after(() => { delete process.env.RUNTHROUGH_REPOSITORY; });
+  const { callTeamTool } = await import("../scripts/mcp/team-tools.mjs");
+  const first = await callTeamTool("team_status");
+  assert.equal(first.isError, false);
+  assert.match(first.content[0].text, /Use cents/);
+  assert.doesNotMatch(first.content[0].text, /future/);
+  const second = await callTeamTool("team_status"); // Waits for the read marks.
+  assert.equal(second.isError, false);
+  assert.doesNotMatch(second.content[0].text, /New messages from the team/);
+  const saved = await raw();
+  assert.deepEqual(saved.future, extra);
+  assert.match(await bare("show", ref + ":team.json"), /"serial":\s*1234567890123456789/);
+  assert.equal(saved.people[1].future, "member");
+  assert.deepEqual(saved.tasks[0].future, { name: "task" });
+  assert.equal("workId" in saved.tasks[0], false);
+  assert.equal(saved.dueAt, dueAt);
+  assert.equal(saved.messages.at(-1).decision, true);
+  assert.deepEqual(saved.messages.at(-1).future, ["decision"]);
+  assert.deepEqual(saved.messages.at(-1).seen, ["Ana", "Ben"]);
+});
+
+test("a stale write retries with the winner's fields, including deletions, through repeated starts and stops", async () => {
+  const { a, b, change, raw } = await teammates();
+  await a.act("say", { text: "In cents", decision: true });
+  await change(state => {
+    state.future = "before";
+    state.tasks[0].retired = true;
+  });
+  const shown = inbox(await b.read(), "Ben");
+  await change(state => {
+    state.future = "after";
+    delete state.tasks[0].retired;
+    state.tasks[0].future = 7;
+    state.messages[0].future = "keep";
+  });
+  let attempts = 0;
+  await b.update(team => { attempts++; return markSeen(team, "Ben", shown); }, "Read messages");
+  assert.ok(attempts >= 2);
+  await refused(b.startTask("T1"), /Ana's task/);
+  const first = await a.startTask("T1");
+  await a.act("release", { task: "T1" });
+  const next = await a.startTask("T1");
+  assert.notEqual(first.task.workId, next.task.workId);
+  await a.act("release", { task: "T1" });
+  const dueAt = Date.now() + 7200_000;
+  await Promise.all([a.act("due", { at: dueAt }), b.act("say", { text: "Ready" })]);
+  const saved = await raw();
+  assert.equal(saved.future, "after");
+  assert.equal(saved.tasks[0].future, 7);
+  assert.equal("retired" in saved.tasks[0], false);
+  assert.equal(saved.tasks[0].workId, next.task.workId);
+  assert.equal(saved.tasks[0].owner, "Ana");
+  assert.equal(saved.tasks[0].state, "todo");
+  assert.equal(saved.dueAt, dueAt);
+  assert.equal(saved.messages.filter(m => m.text === "Ready").length, 1);
+  assert.equal(saved.messages[0].future, "keep");
+  assert.equal(saved.messages[0].decision, true);
+  assert.deepEqual(saved.messages[0].seen, ["Ana", "Ben"]);
+});
+
+test("optional fields follow a renumbered message but do not follow a reused name or task number", async () => {
+  const { a, b, change, raw } = await teammates();
+  await a.act("say", { text: "Hi", to: "Ben" });
+  await change(state => {
+    state.people[1].extra = 1;
+    state.tasks[0].extra = 2;
+    Object.assign(state.messages[0], { extra: 3, number: 999999999, decision: true });
+  });
+  await a.act("say", { text: "Hello" });
+  await a.plan({ tasks: [task("Ana", "other")] });
+  await b.act("leave", { name: "Ben" });
+  await b.act("join", { name: "Ben" });
+  const saved = await raw();
+  assert.equal(saved.tasks[0].id, "T1");
+  assert.equal("extra" in saved.tasks[0], false);
+  assert.equal("extra" in saved.people[1], false);
+  assert.equal(saved.messages[0].number, 1);
+  assert.equal("decision" in saved.messages[0], false); // A private message cannot be a decision.
+  assert.equal(saved.messages[0].extra, 3);
+  assert.equal("extra" in saved.messages[1], false);
+});
+
+for (const [reason, edit] of [
+  ["a newer team format", state => { state.runthroughTeam = 2; }],
+  ["an unknown task state", state => { state.tasks[0].state = "paused"; }],
+  ["a team beyond the reader's limits", state => { state.people.push(...Array(7).fill({ name: "Pat" })); }],
+]) {
+  test(reason + " stops a stale writer and a fresh reader with recovery instructions", async () => {
+    const { a, b, change, head } = await teammates();
+    const latest = await change(edit);
+    await refused(a.act("say", { text: "Do not save" }), /update Runthrough/i);
+    await refused(b.read(), /update Runthrough/i);
+    assert.equal(await head(), latest);
+  });
+}
+
+test("a historic board without a deadline, decisions or work IDs keeps its tasks and messages", async () => {
+  const { a, b, change, raw } = await teammates();
+  await a.act("say", { text: "Water the plants" });
+  await change(state => {
+    delete state.dueAt;
+    delete state.tasks[0].starters;
+    state.tasks[0].note = "Keep this note";
+    state.messages[0].optional = "keep this too";
+  });
+  const team = await b.read();
+  assert.equal(team.dueAt, 0);
+  await b.update(current => markSeen(current, "Ben", inbox(team, "Ben")), "Read messages");
+  const saved = await raw();
+  assert.equal(saved.tasks[0].note, "Keep this note");
+  assert.equal(saved.tasks[0].owner, "Ana");
+  assert.equal(saved.messages[0].text, "Water the plants");
+  assert.deepEqual(saved.messages[0].seen, ["Ana", "Ben"]);
+  assert.equal(saved.messages[0].optional, "keep this too");
+});
+
+test("an optional field cannot make Git save a file larger than it can read", async () => {
+  const { readState, writeState } = await import("../scripts/team/state.mjs");
+  const state = readState('{"runthroughTeam":1,"people":[],"tasks":[],"messages":[],"extra":"é"}');
+  const size = Buffer.byteLength(writeState(state));
+  assert.equal(Buffer.byteLength(writeState(state, size)), size);
+  assert.throws(() => writeState(state, size - 1), /too large/i);
+});
