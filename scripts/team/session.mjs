@@ -6,7 +6,7 @@ import { setTimeout as pause } from "node:timers/promises";
 import {
   TeamError, addTask, checkBranch, checkName, checkTaskChoice, findPerson, findTask, finish, hand, isAllMerged, isFileOf, join, leave, list, nextTask, isPackageFile, numbersOf, packagesOfOthers, release, removeTask, reopen, say, setDue, setPlan, start, startersOf, strayFiles, under, waitsFor,
 } from "../../src/team.js";
-import { folderWord, linesTo } from "./connect.mjs";
+import { folderWord, linesTo, teamVersion } from "./connect.mjs";
 import { findRemote, openBranches, openProject, openRepository, repositoryOf } from "./git.mjs";
 
 const ME = "runthrough.me";
@@ -17,9 +17,20 @@ function clock(at) {
   return `${new Date(at + ahead * 60_000).toISOString().slice(0, 16).replace("T", " ")} (UTC${ahead < 0 ? "-" : "+"}${two(Math.floor(far / 60))}:${two(far % 60)})`;
 }
 
-export function openSession(folder = process.cwd()) {
+export function openSession(folder = process.cwd(), version = teamVersion(folder)) {
+  function checkVersion() {
+    try {
+      const current = teamVersion(folder, version.requested);
+      if (current.pin !== version.pin || current.address !== version.address) {
+        throw new TeamError("The project's Runthrough version changed. Copy your drafts and reopen the board with the team's command. Restart your AI.");
+      }
+    } catch (error) {
+      if (error instanceof TeamError) error.code = "VERSION_CHANGED";
+      throw error;
+    }
+  }
   const git = openRepository(folder);
-  const project = openProject(git);
+  const project = openProject(git, checkVersion);
   const branches = openBranches(git);
 
   // The name stays in this copy of the repository, in its own Git settings.
@@ -71,7 +82,7 @@ export function openSession(folder = process.cwd()) {
     const isMember = Boolean(team?.people.some((person) => person.name === name));
     const [{ merged, newer, inside, pushed }, empty, inThisFolder] = await Promise.all([mergedTasks(team, { maxAge, found: look }), isEmpty(), nameOfFolder()]);
     return {
-      me: isMember ? name : "", repository: repositoryOf(address), folder: inThisFolder, team,
+      me: isMember ? name : "", repository: repositoryOf(address), folder: inThisFolder || null, team,
       merged, newer, inside, pushed, empty, main: team && isAllMerged(team, merged) ? await branches.mainName() : "",
       waits: Object.fromEntries((team?.tasks ?? []).map((task) => [task.id, waitsFor(team, task)]).filter(([, needs]) => needs.length)),
       next: team && isMember ? nextTask(team, name)?.id ?? "" : "",
@@ -393,7 +404,7 @@ export function openSession(folder = process.cwd()) {
   }
 
   return {
-    me, view, work, onlyHere: branches.onlyHere, startTask, finishTask, savePlan, waitUntil,
+    me, view, work, onlyHere: branches.onlyHere, startTask, finishTask, savePlan, waitUntil, checkVersion,
     async previewPlan(plan) {
       await me();
       const { team: read, look } = await both(), team = theTeam(read);

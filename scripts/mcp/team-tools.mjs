@@ -386,6 +386,7 @@ const calls = {
     const isOpen = (team) => team.tasks.some((task) => task.owner === me && task.state === "todo");
     const { team, isIt, problem } = await session.waitUntil((now) => nextTask(now, me) || !isOpen(now) || inbox(now, me).length > 0, { ...WAIT, signal });
     if (cancel?.aborted) return ["Stopped."]; // Nobody reads this, so no message counts as read.
+    session.checkVersion(); // A release may have changed while this tool waited for a message.
     if (!isIt) {
       waits += 1;
       const why = problem || (team ? "Nothing new." : "GitHub did not answer.");
@@ -435,6 +436,7 @@ export async function callTeamTool(name, args = {}) {
     if (name === "finish_task") args = { note: "", checked: "", ...args }; // Without them, the tool itself says what to write, for both at once.
     validate(teamTools.find((tool) => tool.name === name).inputSchema, args);
     session ??= openSession(process.env.RUNTHROUGH_REPOSITORY || process.cwd());
+    session.checkVersion();
     if (name !== "wait_for_team") {
       await marking;
       // A cancel in this time still counts, as for a request that waits behind another one. The end of the input is no cancel: the last requests still run.

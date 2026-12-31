@@ -3,13 +3,13 @@
 // On the public website it asks nobody: there it shows an example.
 import { AIS } from "../ais.js";
 import { copyText } from "../clipboard.js";
-import { accessPage, folderCommand, invitation, joinCommand, joinPage, readRepository, repositoryName } from "../invite.js";
+import { accessPage, folderCommand, invitation, isCommit, joinCommand, joinPage, readRepository, repositoryName, versionNote } from "../invite.js";
 import { hasNoKeys, sendLink } from "../phone.js";
 import { LIMITS, createStep, isUntouched } from "../plan.js";
 import { exampleTeam } from "../team-example.js";
 import { NAME_TAKEN, isAllMerged, list, nobodyStarted, waitsFor } from "../team.js";
 import { connectChoice } from "./connect.js";
-import { $, BLOCKED, ask, commandWords, focusFirst, isLive, keepFocus, make, makeButton, placesNear, project } from "./dom.js";
+import { $, BLOCKED, RELEASE_HELP, ask, boardVersion, commandAddress, commandWords, focusFirst, isLive, keepFocus, make, makeButton, placesNear, project, requireReopen, viewHash } from "./dom.js";
 import { app, keepDemo, linkedHere, memoryOnly, newInThisTab, newPlan, onDraw, otherPlans, readText, readyToLeave, replacePlan, storage, tabStorage, writeText } from "./state.js";
 import { fitFields } from "./grow.js";
 import { CHOOSE, DECISION, editMessage, finishMessage, matchesDraft, messageBody, readMessage, trackMessage, writeMessage } from "./message-draft.js";
@@ -62,7 +62,8 @@ let newFrom = null;    // Messages after this number have the mark "New". It sta
 // ---------- Asking the server ----------
 
 async function request(body, path = "/api/team", action = {}) {
-  const headers = { "X-Runthrough-Project": project };
+  if (boardVersion.problem) return { ok: false, problem: boardVersion.problem, code: "VERSION_CHANGED" };
+  const headers = { "X-Runthrough-Project": boardVersion.key };
   if (body) {
     Object.assign(headers, { "Content-Type": "application/json", "X-Runthrough": "1", "X-Runthrough-Action": action.id });
     if (view?.serverId) headers["X-Runthrough-Server"] = view.serverId;
@@ -77,6 +78,16 @@ async function request(body, path = "/api/team", action = {}) {
     ...(body && { method: "POST", body: JSON.stringify(body) }),
   }).catch(() => null);
   const answer = await response?.json().catch(() => null);
+  // Older servers reject the versioned project key as a different project (409).
+  if (!boardVersion.problem && (answer?.code === "VERSION_CHANGED" || response?.status === 409)) {
+    requireReopen("This window no longer matches the project settings. Copy your drafts and reopen the board with the team's release.");
+    setupVisit++;
+    clearInvite();
+    $("app-status").textContent = $("setup-status").textContent = "";
+    problem = boardVersion.problem;
+    draw();
+    return { ok: false, problem, code: "VERSION_CHANGED" };
+  }
   if (typeof answer?.ok !== "boolean") return body
     ? { ok: false, problem: UNSURE, code: "NO_REPLY" }
     : { ok: false, problem: NO_ANSWER };
@@ -120,6 +131,7 @@ async function check(now = false) {
 /** The next check: at once if a person waits for it. Otherwise later, and much later if nobody looks. */
 function plan() {
   clearTimeout(timer);
+  if (boardVersion.problem) return;
   if (asksAgain && !isChecking && !sending.size) return check(true);
   timer = setTimeout(check, document.visibilityState === "visible" ? CHECK_MS : AWAY_MS);
 }
@@ -130,7 +142,7 @@ function use(answer) {
     view = { ...board, checkedAt: Date.now() }; // This clock, because "12 s ago" uses it too.
     savedSinceCheck = false;
   }
-  problem = answer.ok ? "" : answer.problem;
+  problem = boardVersion.problem || (answer.ok ? "" : answer.problem);
   if (answer.ok && away) tellAway();
   if (isAsked && !asksAgain) {
     isAsked = false;
@@ -485,15 +497,16 @@ function drawInvite(hasTasks, isMember) {
     if (hadFocus) $("team-invite").focus();
   }
   const repository = repositoryName(view?.repository);
-  const canInvite = !isLive || Boolean(repository);
+  const address = commandAddress();
+  const canInvite = !isLive || Boolean(repository && address && !isCommit(address));
   $("invite-actions").hidden = !isMember || !canInvite;
   $("invite-access").hidden = !isLive;
   if (repository) $("invite-access").href = accessPage(repository);
   $("invite-note").hidden = !isMember;
   $("invite-note").textContent = !isLive ? "Your friends open the link in it. The page shows them each step."
-    : canInvite
-    ? "The invitation gives no access by itself. The repository owner gives each teammate access on GitHub."
-    : "Runthrough cannot make an invitation, because this project has no address on GitHub.";
+    : !repository ? "Runthrough cannot make an invitation, because this project has no address on GitHub."
+    : canInvite ? `${versionNote(address)} The invitation gives no access by itself. The repository owner gives each teammate access on GitHub.`
+    : "Choose a release with your team before inviting people. Run setup and reopen this page.";
 }
 
 function clearInvite() {
@@ -710,16 +723,21 @@ function drawNow() {
 
 function whatNext() {
   if (!isLive) return { title: "Ana is building the dry soil alert", hint: "Ben needs her alert before he can connect the sensor. Open a task to see the files and what counts as done." };
+  if (boardVersion.problem) return { title: "Reopen the board", hint: "Check the release with your team first." };
   if (savedSinceCheck) return { title: "Your change is saved", hint: "Check the board to see the latest work.", act: "check", button: "Check again" };
   if (problem && view) return { title: "This board may be out of date", hint: "Check again before you start or merge work.", act: "check", button: "Check again" };
-  if (view) return nextThing(view, Date.now());
+  if (view) {
+    const next = nextThing(view, Date.now());
+    if (next.act === "invite" && $("invite-actions").hidden) return { title: "Choose a team release", hint: $("invite-note").textContent };
+    return next;
+  }
   if (problem) return { title: "The board did not load", hint: "", act: "check", button: "Check again" };
   return { title: "Build together", hint: "Reading the team’s board…" };
 }
 
 function drawChecked() {
   if (!isLive) return;
-  $("team-check").disabled = sending.size > 0;
+  $("team-check").disabled = Boolean(boardVersion.problem) || sending.size > 0;
   const stale = problem || savedSinceCheck;
   $("team-line").classList.toggle("stale", Boolean(stale));
   $("team-checked").textContent = isChecking ? "Checking…" : view ? checked(view.checkedAt, Date.now(), stale) : "";
@@ -1214,15 +1232,24 @@ async function copyPlan(event) {
 
 /** On the website, the visitor writes the repository. This page keeps it only in the field. */
 function drawRepository() {
+  if (isLive) return;
   const repository = repositoryName($("setup-repository").value);
-  $("setup-join").textContent = joinCommand(repository || "owner/name");
-  if (!isLive) drawFolder(repository);
+  const address = commandAddress();
+  const note = $("setup-release-note");
+  note.textContent = address ? versionNote(address) : "Use an exact release tag, such as v0.5.0-alpha.2.";
+  note.className = address ? "hint" : "form-problem";
+  if (address) $("setup-release").removeAttribute("aria-invalid");
+  else $("setup-release").setAttribute("aria-invalid", "true");
+  for (const id of ["copy-join", "copy-invite", "copy-invite-link"]) $(id).disabled = !address;
+  $("setup-join").textContent = address ? joinCommand(repository || "owner/name", address) : "";
+  drawFolder(repository);
   $("setup-new").hidden = Boolean(repository);
   $("setup-access").hidden = !repository;
-  $("setup-steps").hidden = !repository; // Without a name, that page says that the link is not complete.
+  $("setup-steps").hidden = !repository || !address;
+  $("setup-steps").removeAttribute("href");
   if (!repository) return;
   $("setup-access").href = accessPage(repository);
-  $("setup-steps").href = joinPage(repository);
+  if (address) $("setup-steps").href = joinPage(repository, address);
 }
 
 function showRepositoryProblem(text) {
@@ -1250,19 +1277,20 @@ function repositoryToCopy() {
   return repository;
 }
 
-const copyInvitation = (status) => copyWords((repository) => invitation({ repository, from: isLive ? view.me : "" }), status); // The visitor is not Ana of the example.
+const copyInvitation = (status) => copyWords((repository, address) => invitation({ repository, address, from: isLive ? view.me : "" }), status); // The visitor is not Ana of the example.
 
 /** The whole message, or only its link. `status` is next to the button. */
 function copyWords(make, status = $("invite-status")) {
   clearInvite();
   const repository = repositoryToCopy();
-  if (repository) copyHidden(make(repository), status, $("invite-copy"), "Send it to your team chat.");
+  const address = commandAddress();
+  if (repository && address && !isCommit(address)) copyHidden(make(repository, address), status, $("invite-copy"), "Send it to your team chat.");
 }
 
 function copyJoin() {
   clearInvite();
   const repository = repositoryToCopy();
-  if (repository) copy(joinCommand(repository), $("join-status"), $("setup-join"));
+  if (repository && commandAddress()) copy(joinCommand(repository, commandAddress()), $("join-status"), $("setup-join"));
 }
 
 function openInvite() {
@@ -1277,11 +1305,11 @@ function connectInvite() {
   $("team-invite").addEventListener("click", openInvite);
   $("copy-invite-link").addEventListener("click", () => copyWords(joinPage));
   $("copy-join").addEventListener("click", copyJoin);
-  $("setup-repository").addEventListener("input", () => {
+  for (const id of ["setup-repository", "setup-release"]) $(id).addEventListener("input", () => {
     setupVisit++;
     $("setup-status").textContent = "";
     if (!isLive) clearPlanStatus(); // Keep the draft, but the last paste instruction was for another project.
-    showRepositoryProblem("");
+    if (id === "setup-repository") showRepositoryProblem("");
     clearInvite(); // The text on the clipboard is old now.
     drawRepository();
   });
@@ -1302,13 +1330,17 @@ function writeCommand(id, text) {
 /** Only a local board can know the folder. A real project may also be named plant-pal. */
 function drawFolder(repository, folder) {
   const repo = repositoryName(repository);
+  const address = commandAddress();
   const local = typeof folder === "string" && folder.trim() ? folder : undefined;
   const tip = local ? "The command uses your project folder’s name."
     : !repo ? "This is an example. Replace plant-pal with your project folder’s name."
     : "Replace the last word if your project folder has a different name.";
   for (const [id, word, hint] of [["setup-run", "open", "run"], ["setup-board", "open", "board"], ["app-command", "app", "app"]]) {
-    writeCommand(id, folderCommand(word, repo || "ana/plant-pal", local));
-    setText(hint + "-folder-tip", tip);
+    let line = "";
+    if (address && folder !== null) try { line = folderCommand(word, repo || "ana/plant-pal", local, address); } catch { /* An unsafe folder cannot go in a command. */ }
+    writeCommand(id, line);
+    $("copy-" + hint).disabled = !line;
+    setText(hint + "-folder-tip", !address ? RELEASE_HELP : line ? `${tip} ${versionNote(address)}` : "This folder name cannot go in a command. Use a simple folder name.");
   }
 }
 
@@ -1329,10 +1361,26 @@ function openSetup() {
 
 /** A phone has no terminal, so the person opens this window on a computer. `name` is "setup" or "app". */
 function connectSend(name, title, hash) {
-  const link = $(`send-${name}-link`);
-  link.textContent = `${location.origin}${location.pathname}${hash}`;
-  if (!navigator.share) $(`send-${name}`).textContent = "Copy the link";
-  $(`send-${name}`).addEventListener("click", () => {
+  if (isLive) return;
+  const button = $(`send-${name}`), link = $(`send-${name}-link`);
+  const release = $("setup-release");
+  const draw = (event) => {
+    // Only the checked tag travels with this link. The repository and any draft stay on this device.
+    button.disabled = !commandAddress();
+    const target = release.value ? hash + "?version=" + (button.disabled ? "" : encodeURIComponent(release.value)) : hash;
+    link.hidden = true;
+    link.textContent = button.disabled ? "" : `${location.origin}${location.pathname}${target}`;
+    $(`send-${name}-status`).textContent = button.disabled ? RELEASE_HELP : "";
+    if (name === "setup") {
+      $("app-first").querySelector("a").href = button.disabled ? hash : target;
+      // A reload must not restore an earlier choice. An incomplete tag stays invalid without putting its text in the URL.
+      if (event && viewHash() === hash && location.hash !== target) history.replaceState(null, "", target);
+    }
+  };
+  release.addEventListener("input", draw);
+  draw();
+  if (!navigator.share) button.textContent = "Copy the link";
+  button.addEventListener("click", () => {
     const request = ++sendRequest, visit = setupVisit;
     const current = () => request === sendRequest && visit === setupVisit && $(`${name}-dialog`).open;
     return sendLink(title, link.textContent, () => {
@@ -1346,7 +1394,7 @@ function connectSend(name, title, hash) {
 function showSend(name) {
   setupVisit++; // A share or copy from an earlier visit can still finish.
   $(`${name}-phone`).hidden = isLive || !hasNoKeys;
-  $(`send-${name}-status`).textContent = "";
+  $(`send-${name}-status`).textContent = $(`send-${name}`).disabled ? RELEASE_HELP : "";
   $(`send-${name}-link`).hidden = true;
 }
 
@@ -1369,8 +1417,8 @@ export function openApp() {
 }
 
 /** After a window with its own address, a reload shows the board. It is not a new step in the history, so Back leaves the page. Another window can be open by then, and its address stays. */
-function leaveAddress(hash) {
-  if (location.hash === hash) history.replaceState(null, "", `${location.pathname}${location.search}${view?.team?.tasks.length ? "#build" : ""}`);
+export function leaveAddress(hash) {
+  if (viewHash() === hash) history.replaceState(null, "", `${location.pathname}${location.search}${view?.team?.tasks.length ? "#build" : ""}`);
 }
 
 function act() {

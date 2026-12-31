@@ -308,17 +308,18 @@ scenario("an older browser shows all words of a field too", async open => {
   await until(async () => (await cut()).length === 0, "A narrow page cuts the words of a field that was not on the screen");
 });
 
-scenario("on a phone, a message does not cover the button at the end of the page", async open => {
+scenario("on a phone, the app button and contribution link stay clear of each other and the message", async open => {
   const p = controls(await open());
   await p.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 800, deviceScaleFactor: 1, mobile: true });
   await p.click(/^See an example$/);
   await p.wait("#message");
-  const [button, message] = await p.evaluate(`(() => {
+  const [button, note, message] = await p.evaluate(`(() => {
     document.querySelector("#get-app").focus();
     scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" });
-    return ["#get-app", "#message"].map((name) => document.querySelector(name).getBoundingClientRect().toJSON());
+    return ["#get-app", "footer .contribute", "#message"].map((name) => document.querySelector(name).getBoundingClientRect().toJSON());
   })()`);
-  assert.ok(button.bottom <= message.top, `The button ends at ${button.bottom}, and the message starts at ${message.top}`);
+  assert.ok(button.bottom <= note.top, `The button ends at ${button.bottom}, and the note starts at ${note.top}`);
+  assert.ok(note.bottom <= message.top, `The note ends at ${note.bottom}, and the message starts at ${message.top}`);
 });
 
 scenario("with a very large zoom, each step still starts with its words, and the buttons are below", async open => {

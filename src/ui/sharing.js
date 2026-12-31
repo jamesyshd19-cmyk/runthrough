@@ -2,10 +2,11 @@
 import { createPlan, fingerprint, formatTime, isUntouched, totalSeconds } from "../plan.js";
 import { copyText, placeCopyWarning } from "../clipboard.js";
 import { PUBLIC_APP, forTeam, fromLink, toFile, toLink, toText } from "../share.js";
-import { $, download, make } from "./dom.js";
+import { releaseAddress } from "../invite.js";
+import { $, commandAddress, download, isLive, make, viewHash } from "./dom.js";
 import { examplePlan } from "../starters.js";
 import { app, onDraw, readyToLeave, say, switchTo } from "./state.js";
-import { openApp, openStart } from "./team.js";
+import { leaveAddress, openApp, openStart } from "./team.js";
 
 export const EXAMPLE_MESSAGE = "This is an example. Change it to match your demo.";
 
@@ -72,14 +73,36 @@ function saveFile() {
 /** The link is about a demo plan, so a reload shows the demo again. */
 const forgetLink = () => history.replaceState(null, "", `${location.pathname}${location.search}#demo`);
 
+/** A link can fill an empty release field, never change the choice of the person or the local launcher. */
+function acceptRelease(option) {
+  const tag = /^\?version=(.+)$/.exec(option)?.[1];
+  let address;
+  try { address = releaseAddress(tag); } catch { return "Check the release tag in the link. Ask for the full link again."; }
+  const field = $("setup-release");
+  if (isLive || field.value) return commandAddress() === address ? "" : "This link names a different release. Check with your team. Your choice has not changed.";
+  field.value = tag;
+  field.dispatchEvent(new Event("input"));
+  return "";
+}
+
 /** Opens what the address asks for: the setup, the example, or a plan. It shows what is inside a plan, and asks before it opens. */
 export function openSharedLink() {
   if (app.running) return; // The page calls this again when the run ends.
   const windows = { "#start": ["setup-dialog", openStart], "#install": ["app-dialog", openApp] };
+  const hash = viewHash(), target = windows[hash];
+  if (target && hash !== location.hash) {
+    const problem = acceptRelease(location.hash.slice(hash.length));
+    if (problem) {
+      leaveAddress(hash); // A reload must not apply a release that this tab just refused.
+      if (!$("finish-dialog").open) closeWindows();
+      say(problem, { stay: true });
+      return;
+    }
+  }
   // Back leaves the address, so the windows of that place close too. The result of a run stays: it is not saved yet.
-  if (!$("finish-dialog").open) closeWindows(windows[location.hash]?.[0]);
-  if (windows[location.hash]) {
-    const [id, open] = windows[location.hash];
+  if (!$("finish-dialog").open) closeWindows(target?.[0]);
+  if (target) {
+    const [id, open] = target;
     closeWindows(id);
     open();
     return;

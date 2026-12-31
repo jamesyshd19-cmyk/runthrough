@@ -1,5 +1,7 @@
 # Contributing to Runthrough
 
+Help is always welcome. Thank you for taking the time to fix a bug, improve a guide or make the app easier to use.
+
 Clone the repository or extract the source code ZIP. Use Node.js 22 or newer.
 Run `npm run example` in the project folder. It shows the page with an example team. No install step is needed.
 `npm start` is for the project of a real team, so it does not help here.

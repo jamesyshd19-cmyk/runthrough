@@ -3,7 +3,7 @@
 // the rule of the app before the page shows it, and it goes into the page only as text.
 import { AIS } from "../app/src/ais.js";
 import { copyText } from "../app/src/clipboard.js";
-import { OTHER_AIS, folderCommand, joinCommand, joinPage, readRepository, repositoryName } from "../app/src/invite.js";
+import { OTHER_AIS, folderCommand, joinCommand, joinPage, readInvitation, readRepository, versionNote } from "../app/src/invite.js";
 import { hasNoKeys, sendLink } from "../app/src/phone.js";
 
 const $ = (id) => document.getElementById(id);
@@ -14,28 +14,27 @@ const heading = (step) => step.querySelector("h2 button");
 const BLOCKED = "This browser blocked the copy. The text is selected. Copy it with Ctrl+C or ⌘C.";
 const BLOCKED_PHONE = "This browser blocked the copy. Hold your finger on the text and choose Copy.";
 
-/** Some chats write "/" as "%2F". */
-function readAddress() {
-  const text = location.hash.slice(1);
-  try { return repositoryName(decodeURIComponent(text)); } catch { return ""; }
-}
-
 let visit = 0;
 
 /** The project of the link, or a field to write it. Never a command with a name that did not pass. */
 function draw() {
   visit++;
-  const repository = readAddress();
+  let repository = "", address;
+  try { ({ repository, address } = readInvitation(location.hash)); } catch { /* Never use a partial link. */ }
   for (const id of ["care", "steps"]) $(id).hidden = !repository;
   $("incomplete").hidden = Boolean(repository);
   writeTitle(repository && readRepository(repository).name);
   const example = Object.assign(document.createElement("span"), { className: "whole", textContent: "ana/plant-pal." });
-  $("lead").replaceChildren(...repository ? [LEAD] : ["A good link ends with the owner and the name of a project on GitHub, for example ", example, " Ask your teammate to send the link again, or write the name here."]);
+  const problem = /\?|%3f/i.test(location.hash)
+    ? ["Check the project and release in this link. Ask your teammate to send the full link again."]
+    : ["A good link includes the owner and name of a project on GitHub, for example ", example, " Ask your teammate for the link, or enter the name for an unpinned command."];
+  $("lead").replaceChildren(...repository ? [LEAD + " " + versionNote(address)] : problem);
   clearStatuses();
   $("send-link").hidden = true;
+  $("send-link").textContent = repository ? joinPage(repository, address) : "";
   clearProblem();
-  writeCommand($("command"), repository ? joinCommand(repository) : "");
-  writeCommand($("open-command"), repository ? folderCommand("open", repository) : "");
+  writeCommand($("command"), repository ? joinCommand(repository, address) : "");
+  writeCommand($("open-command"), repository ? folderCommand("open", repository, undefined, address) : "");
   drawDevice();
   if (!repository) return;
   const { owner, name } = readRepository(repository);
@@ -44,7 +43,6 @@ function draw() {
   $("project-name").textContent = `github.com/${repository}`;
   $("accept").href = `https://github.com/${repository}/invitations`;
   $("folder").textContent = name;
-  $("send-link").textContent = joinPage(repository);
 }
 
 const LINE = 14; // A name with more letters gets a second line, and does not become small.
@@ -177,7 +175,11 @@ $("show-all").addEventListener("click", () => {
 $("incomplete").addEventListener("submit", (event) => {
   event.preventDefault();
   try {
-    location.hash = readRepository($("repository").value).full; // "hashchange" draws the page.
+    // A correction to the name must not silently drop a pin or turn a bad one into an unpinned command.
+    const suffix = location.hash.match(/(?:\?|%3f).*/i)?.[0] ?? "";
+    const hash = "#" + readRepository($("repository").value).full + suffix;
+    readInvitation(hash);
+    location.hash = hash; // "hashchange" draws the page.
   } catch (error) {
     $("repository-problem").textContent = error.message;
     $("repository").setAttribute("aria-invalid", "true");

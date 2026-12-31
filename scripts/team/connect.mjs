@@ -6,7 +6,7 @@ import { homedir } from "node:os";
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { AIS } from "../../src/ais.js";
-import { ALLOW, RUNTHROUGH, startLine, startWords } from "../../src/invite.js";
+import { ALLOW, RUNTHROUGH, isAddress, isCommit, isRelease, releaseAddress, startLine, startWords } from "../../src/invite.js";
 import { TeamError } from "../../src/team.js";
 
 const PROJECT_FILES = { claude: ".mcp.json", codex: ".codex/config.toml" };
@@ -15,33 +15,86 @@ const PROJECT_FILES = { claude: ".mcp.json", codex: ".codex/config.toml" };
  * The release with the number of this program. The files of a team name a release, because each npm starts one, and nobody knows which npm
  * a teammate has: npm 10, which comes with Node.js 22, cannot start a full commit.
  */
-export const RELEASE = `${RUNTHROUGH}#v${JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")).version}`;
+const ROOT = fileURLToPath(new URL("../..", import.meta.url));
+export const RELEASE = releaseAddress("v" + JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")).version);
 
 /** The commit that runs now, if npx got it from GitHub. */
-export function packageAddress(folder = fileURLToPath(new URL("../..", import.meta.url))) {
+export function packageAddress(folder = ROOT) {
   try {
-    const lock = JSON.parse(readFileSync(join(folder, "..", ".package-lock.json"), "utf8"));
-    const commit = /#([0-9a-f]{40})$/.exec(lock.packages["node_modules/runthrough"].resolved)?.[1];
+    const lock = JSON.parse(readSmall(join(folder, "..", ".package-lock.json")));
+    const resolved = lock.packages["node_modules/runthrough"].resolved;
+    const commit = typeof resolved === "string" && /^git\+(?:ssh:\/\/git@|https:\/\/)github\.com\/jamesyshd19-cmyk\/runthrough(?:\.git)?#([0-9a-f]{40})$/.exec(resolved)?.[1];
     if (commit) return `${RUNTHROUGH}#${commit}`;
   } catch { /* Not started by npx. */ }
   return RUNTHROUGH;
 }
 
-const isCommit = (address) => typeof address === "string" && new RegExp(`^${RUNTHROUGH}#[0-9a-f]{40}$`).test(address);
-/** Only these names. Git also reads "v0.5.0-alpha.1-1-g" and the start of a commit as this commit, and it can be from the pull request of a stranger. */
-const isRelease = (address) => typeof address === "string" && new RegExp(`^${RUNTHROUGH}#v\\d+\\.\\d+\\.\\d+(?:-(?:alpha|beta|rc)\\.\\d+)?$`).test(address);
-const isAddress = (address) => address === RUNTHROUGH || isRelease(address) || isCommit(address);
+/** The npx request, not the commit it resolved to. Never take this from the team's own package.json. */
+export function requestedAddress(folder = ROOT) {
+  const modules = dirname(folder), cache = dirname(modules);
+  if (basename(folder) !== "runthrough" || basename(modules) !== "node_modules" || basename(dirname(cache)) !== "_npx"
+    || !/^[a-f0-9]{16}$/.test(basename(cache))) return RUNTHROUGH;
+  let address;
+  try { address = JSON.parse(readSmall(join(cache, "package.json"))).dependencies?.runthrough; } catch { /* Checked below. */ }
+  const running = packageAddress(folder);
+  if (!isAddress(address) || running === RUNTHROUGH || (isCommit(address) && address !== running)
+    || (isRelease(address) && address !== RELEASE)) {
+    throw new TeamError("Runthrough cannot verify the requested version. Check the release with your team and run npx again from outside the project.");
+  }
+  return address;
+}
+
+/** An AI can start below the project root. A linked worktree has a .git file instead of a directory. */
+function projectFiles(folder) {
+  let start;
+  try { start = realpathSync.native(folder); } catch {
+    throw new TeamError("Runthrough cannot open the project folder. Check that it exists and that RUNTHROUGH_REPOSITORY points to it.");
+  }
+  for (let here = start; ; here = dirname(here)) {
+    if (projectEntry(join(here, ".git"), ".git")) return readProjectFiles(here);
+    if (here === dirname(here)) return { addresses: [] };
+  }
+}
+
+export function teamVersion(folder, requested = requestedAddress()) {
+  return versionFromSettings(projectFiles(folder), requested);
+}
+
+/** Use one reading of the settings for the AI entry and the version. Never resolve differing choices by file order. */
+export function versionFromSettings({ addresses, claude, codex }, requested) {
+  if (claude === "strange" || codex === "strange") {
+    throw new TeamError("Cannot verify this project's Runthrough command. Check .mcp.json and .codex/config.toml with your team before continuing.");
+  }
+  const [first, second = first] = addresses;
+  if (!isAddress(requested)) throw new TeamError("Invalid Runthrough version. Check the release with your team.");
+  // A bare npx request can still tell us which commit it fetched. Check it before any team tool or join can write.
+  if (requested === RUNTHROUGH && isCommit(first)) {
+    const resolved = packageAddress();
+    if (isCommit(resolved) && resolved !== first) {
+      throw new TeamError("This copy of Runthrough is at a different commit from the project. Ask your team to use setup with an agreed release. Get the new settings and restart with that tag.");
+    }
+  }
+  const running = requested === RUNTHROUGH ? RELEASE : requested;
+  // A bare join can store the current commit in a personal AI entry. An unpinned project has no release to compare it to.
+  const different = first && requested !== RUNTHROUGH && first !== requested && !(first === RUNTHROUGH && isCommit(requested));
+  if (first !== second || different || (isRelease(first) && first !== running)) {
+    throw new TeamError(`The commands name different versions of Runthrough. Project settings: ${[...new Set(addresses)].join(", ")}. Running: ${running}. Check .mcp.json and .codex/config.toml with your team. If the files need updating, use setup with the agreed release. For a personal entry, run the team's join command again and check which entry your AI uses. Restart your AI. Reinstall the desktop app with the team's release tag.`);
+  }
+  // Keep the project pin separate. A commit in project settings is never a command to pass to somebody else.
+  return { requested, pin: first ?? RUNTHROUGH, address: requested === RUNTHROUGH && isRelease(first) ? first : requested, personal: isCommit(first) || isCommit(requested) };
+}
+
 /**
  * False for a commit that is not the one of this program. GitHub gives a commit from anyone's copy of a project also under the name of the
  * project itself, so the name alone does not say who wrote it. A release such as v0.4.0 is safe: only the project can have one.
  */
-export const isKnown = (address, own = packageAddress()) => address === own || address === RUNTHROUGH || isRelease(address);
+export const isKnown = (address, own = packageAddress()) => address === RUNTHROUGH || isRelease(address) || (isCommit(address) && address === own);
 /** The first number of the npm that started this program. Not a number if a different program did. */
 const npmOf = (agent = process.env.npm_config_user_agent) => Number(/^npm\/(\d+)\./.exec(agent ?? "")?.[1]);
 /** True if we know that the npm of this person cannot start this version. */
 export const needsNewerNpm = (address, agent) => isCommit(address) && npmOf(agent) < 11;
-/** What the own entry of a person starts: exactly the commit that they tried, because it also starts without internet. Without an npm that can do this, the release. */
-export const ownAddress = (agent, running = packageAddress()) => (isCommit(running) && npmOf(agent) >= 11 ? running : RELEASE);
+/** A bare join can keep the commit it tried on npm 11+. Otherwise stay unpinned. The release may be older. */
+export const ownAddress = (agent, running = packageAddress()) => (isCommit(running) && npmOf(agent) >= 11 ? running : RUNTHROUGH);
 /** True if both name a release, and the first one is newer. A number alone, such as v0.5.0, comes after its "alpha" and "beta". */
 export function isNewer(...addresses) {
   const [first, second] = addresses.map((address) => /#v(.+)$/.exec(address)?.[1].replace(/^[\d.]+$/, "$&-zz"));
@@ -49,8 +102,9 @@ export function isNewer(...addresses) {
 }
 /** "new", "old" or nothing. `words` is the command and its arguments. The old command, until 0.4.0-alpha.1, had no ALLOW. It is ours too, but npm 12 does not start it. */
 function formOf(words) {
-  const address = words.at(-1), ours = startWords(address), isSame = (others) => JSON.stringify(words) === JSON.stringify(others);
+  const address = words.at(-1);
   if (!isAddress(address)) return "";
+  const ours = startWords(address), isSame = (others) => JSON.stringify(words) === JSON.stringify(others);
   return isSame(ours) ? "new" : isSame(ours.filter((word) => word !== ALLOW)) ? "old" : "";
 }
 
@@ -107,6 +161,13 @@ function hasOtherForm(toml) {
 /** Changes the arguments of our entry, and nothing else. A long text can have an example of the same entry before the real one. */
 const changeEntry = (text, change) => text.replace(new RegExp(`^(\\[mcp_servers\\.runthrough\\]\\r?\\ncommand = "npx"\\r?\\nargs = \\[)([^\\]\\r\\n]*)|${HIDDEN.source}`, "gm"), (all, start, words) => (start ? start + change(words) : all));
 
+const unreadable = file => new TeamError(`Runthrough cannot read ${file}. Check the file, its folder and your access before trying again.`);
+
+/** Only a missing entry counts as absent. A dangling link still has an entry. */
+function projectEntry(path, file) {
+  try { return lstatSync(path, { throwIfNoEntry: false }); } catch { throw unreadable(file); }
+}
+
 /**
  * Which AIs the files in this repository connect. Another person wrote the files, so an entry with
  * the name "runthrough" that starts something else is "strange" and never counts.
@@ -114,7 +175,23 @@ const changeEntry = (text, change) => text.replace(new RegExp(`^(\\[mcp_servers\
  * `allowed`, if it is there, has the tools of Runthrough that Codex uses here without a question. Codex writes them into this file when a person answers "always allow".
  */
 export function readProjectFiles(folder) {
-  const read = (file) => { try { return readSmall(join(folder, file)); } catch (error) { return error instanceof TeamError ? null : ""; } }; // Nothing if it is no normal file.
+  const read = (file) => {
+    const path = join(folder, file);
+    if (file === PROJECT_FILES.codex) {
+      let parent = projectEntry(dirname(path), file);
+      if (!parent) return "";
+      // A missing config inside a directory is fine. A broken .codex link or a file in its place is not.
+      if (parent.isSymbolicLink()) {
+        try { parent = statSync(dirname(path)); } catch { throw unreadable(file); }
+      }
+      if (!parent.isDirectory()) throw unreadable(file);
+    }
+    if (!projectEntry(path, file)) return "";
+    try { return readSmall(path); } catch (error) {
+      if (error instanceof TeamError) return null; // Not a regular settings file.
+      throw unreadable(file);
+    }
+  };
   let claude = "";
   const addresses = [], old = [];
   const json = read(PROJECT_FILES.claude), text = read(PROJECT_FILES.codex)?.replaceAll("\r\n", "\n");
@@ -175,7 +252,7 @@ function writeAll(folder, texts) {
       part.made = mkdirSync(place, { recursive: true });
       part.own = mkdtempSync(join(place, ".runthrough-")); // A new folder that only this person can read, because the settings can have secrets.
       part.next = join(part.own, "new");
-      if (isThere(path)) {
+      if (lstatSync(path, { throwIfNoEntry: false })) {
         accessSync(path, constants.W_OK);
         part.old = join(part.own, "old");
         copyFileSync(path, part.old);
@@ -204,13 +281,13 @@ export function writeProjectFiles(folder, wanted = RELEASE, { isUpdate = false }
   const now = readProjectFiles(folder);
   const address = isUpdate ? wanted : now.addresses[0] ?? wanted; // If one entry is there, the other AI gets the same version.
   for (const [ai, file] of Object.entries(PROJECT_FILES)) {
-    if ([dirname(join(folder, file)), join(folder, file)].some((path) => path !== folder && isThere(path)?.isSymbolicLink())) throw new TeamError(`${file} is a link to a different place. Runthrough changes only files in the project.`);
+    if ([dirname(join(folder, file)), join(folder, file)].some((path) => path !== folder && projectEntry(path, file)?.isSymbolicLink())) throw new TeamError(`${file} is a link to a different place. Runthrough changes only files in the project.`);
     if (now[ai] === "strange") throw new TeamError(`The file ${file} has a Runthrough entry that this version does not know. Look at it, remove the entry, and try again.`);
   }
   if (!now.claude || now.old.includes("claude") || isUpdate) {
     const path = join(folder, PROJECT_FILES.claude);
     // The other entries stay exactly: a number can have more digits than JavaScript can count.
-    const old = isThere(path) ? JSON.parse(readFileSync(path, "utf8"), (_, value, { source }) => (typeof value === "number" ? JSON.rawJSON(source) : value)) : {};
+    const old = projectEntry(path, PROJECT_FILES.claude) ? JSON.parse(readFileSync(path, "utf8"), (_, value, { source }) => (typeof value === "number" ? JSON.rawJSON(source) : value)) : {};
     const [command, ...args] = startWords(now.claude && !isUpdate ? old.mcpServers.runthrough.args.at(-1) : address);
     save(PROJECT_FILES.claude, `${JSON.stringify({ ...old, mcpServers: { ...old.mcpServers, runthrough: { command, args } } }, null, 2)}\n`);
   }
@@ -219,7 +296,7 @@ export function writeProjectFiles(folder, wanted = RELEASE, { isUpdate = false }
     save(PROJECT_FILES.codex, changeEntry(old, (before) => (isUpdate ? words : `"${ALLOW}", ${before}`)));
   } else if (!now.codex) {
     const path = join(folder, PROJECT_FILES.codex);
-    const old = isThere(path) ? readFileSync(path, "utf8").trimEnd() : "";
+    const old = projectEntry(path, PROJECT_FILES.codex) ? readFileSync(path, "utf8").trimEnd() : "";
     save(PROJECT_FILES.codex, `${old}${old ? "\n\n" : ""}${tomlEntry(address)}`);
   }
   writeAll(folder, texts);
@@ -274,28 +351,32 @@ export function findProgram(name, env = process.env) {
  * The lines that bring the terminal of a person to a folder. There are none if a terminal reads a character of the path
  * as a command. Then the page or the command shows the folder, and the person goes there first.
  */
+const controls = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
 export function linesTo(folder, isWindows = process.platform === "win32") {
-  if ((isWindows ? /["%$`\n]/ : /["$`\\!\n]/).test(folder)) return [];
+  if (controls.test(folder) || (isWindows ? /["%$`!“”„]/ : /["$`\\!]/).test(folder)) return [];
   return [...(isWindows ? /^[a-z]:/i.exec(folder) ?? [] : []), `cd "${folder}"`]; // In the Command Prompt, "cd" stays on its drive.
 }
 
 /** The end of a sentence for the terminal: "… with these lines:", and then what a person types for this folder. */
 export function linesIn(folder, ...commands) {
   const way = linesTo(folder);
-  return `with these lines${way.length ? "" : `, in the folder ${folder}`}:\n  ${[...way, ...commands].join("\n  ")}`;
+  return `with these lines${way.length ? "" : controls.test(folder) ? ", in the parent folder" : `, in the folder ${folder}`}:\n  ${[...way, ...commands].join("\n  ")}`;
 }
 
 /** The name of a folder as exactly one word of a command, for the page. Inside of these quotation marks, a terminal changes nothing. (The Command Prompt of Windows still reads a name such as %TEMP%.) */
 export function folderWord(name, isWindows = process.platform === "win32") {
+  if (controls.test(name) || (isWindows && !linesTo(name, true).length)) return "";
   if (/^\w[\w.-]*$/.test(name)) return name;
   const path = name.startsWith("-") ? `./${name}` : name; // A folder with the name "--remove" is not an option.
   return isWindows ? `"${path}"` : `'${path.replaceAll("'", "'\\''")}'`;
 }
 
 /** How a person opens the board by hand, or uses a different `word` of Runthrough for this folder. Never from inside the project: npx reads settings of the folder in which it starts, and a teammate can push them. */
-export function boardLines(folder, word = "open") {
+export function boardLines(folder, word = "open", address = requestedAddress()) {
+  if (!["open", "setup"].includes(word)) throw new TeamError("Use open or setup.");
+  if (controls.test(folder)) return "after you choose a simple project path without control characters.";
   const name = basename(folder), canType = linesTo(name).length > 0;
-  return `${linesIn(dirname(folder), `${startLine()} ${word}${canType ? ` "${name}"` : ""}`)}${canType ? "" : `\nAt the end of the last line, write the name of this folder: ${name}`}`;
+  return `${linesIn(dirname(folder), `${startLine(address)} ${word}${canType ? ` "${name}"` : ""}`)}${canType ? "" : `\nAt the end of the last line, write the name of this folder: ${name}`}`;
 }
 
 /**

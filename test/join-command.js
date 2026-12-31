@@ -64,8 +64,8 @@ export function run(folder, words, answers = [], change = {}, node = [], whenOpe
 export const people = (name) => JSON.parse(git(`hub/ana/${name}.git`, "show", "refs/runthrough/state:team.json")).people.map((person) => `${person.name}, ${person.agent}`);
 export const address = "github:jamesyshd19-cmyk/runthrough";
 export const allow = "--allow-git=root"; // Without it, npm 12 stops with EALLOWGIT.
-/** The own entry of a person. The tests do not start from npx, so it names the release. */
-export const start = [...(isWindows ? ["cmd", "/c"] : []), "npx", allow, "-y", RELEASE];
+/** A direct start has no npx request or resolved commit, so a personal entry stays unpinned. */
+export const start = [...(isWindows ? ["cmd", "/c"] : []), "npx", allow, "-y", address];
 
 for (const folder of [bin, join(root, "hub"), join(root, "made")]) mkdirSync(folder);
 writeFileSync(env.GIT_CONFIG_GLOBAL, `[user]\n name = Test\n email = test@example.com\n[init]\n defaultBranch = main\n[url "${pathToFileURL(join(root, "hub")).href}/"]\n insteadOf = https://github.com/\n[core]\n fsync = none\n[gc]\n auto = 0\n[maintenance]\n auto = false\n`);

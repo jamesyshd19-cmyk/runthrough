@@ -15,7 +15,7 @@ import { controls, delayedCopy } from "./controls.js";
 const root = new URL("../", import.meta.url);
 
 /** The page as the server on a person's computer gives it, and /api/team with the real rules but without Git. `website` gives the public page. */
-function teamServer({ team = null, me = "", merged = [], pushed, empty = false, website = false, repository = "team/garden", folder = "garden" } = {}) {
+function teamServer({ team = null, me = "", merged = [], pushed, empty = false, website = false, repository = "team/garden", folder = "garden", address = "", personal = false } = {}) {
   const state = { team, me, merged, pushed, empty, repository, folder, problem: "", gets: 0, posts: [], work: { isMine: false, isThere: true, isSafe: true, here: "", commands: [] } };
   const actions = {
     join: ({ name, agent, again }) => { checkName(state.team ?? emptyTeam(), name, { before: state.me, again }); state.team = join(state.team ?? emptyTeam("Garden"), { name, agent }); state.me = name; },
@@ -26,7 +26,7 @@ function teamServer({ team = null, me = "", merged = [], pushed, empty = false, 
     remove: ({ task }) => { state.team = removeTask(state.team, task); },
     due: ({ at, seenDue }) => { state.team = setDue(state.team, at, Date.now(), seenDue); },
   };
-  const answer = () => state.problem ? { ok: false, problem: state.problem } : {
+  const answer = () => state.problem ? { ok: false, problem: state.problem, code: state.code } : {
     ok: true, me: state.me, repository: state.repository, folder: state.folder, team: state.team, merged: state.merged, pushed: state.pushed, empty: state.empty, isPublic: state.isPublic, checkedAt: Date.now(),
     waits: Object.fromEntries((state.team?.tasks ?? []).map(task => [task.id, waitsFor(state.team, task)]).filter(([, needs]) => needs.length)),
     next: state.me ? nextTask(state.team, state.me)?.id ?? "" : "",
@@ -42,6 +42,10 @@ function teamServer({ team = null, me = "", merged = [], pushed, empty = false, 
       if (path === "/api/team") {
         if (request.method === "GET") {
           state.gets++;
+          const asked = request.headers["x-runthrough-project"];
+          if (state.version && asked !== "on" && asked !== "on." + state.version) {
+            return send("application/json", JSON.stringify({ ok: false, code: "VERSION_CHANGED", problem: "Reopen with the team's release." }));
+          }
           state.isNow = request.url.endsWith("?now");
           state.checkId = request.headers["x-runthrough-check"];
           await state.holdLook;
@@ -67,7 +71,9 @@ function teamServer({ team = null, me = "", merged = [], pushed, empty = false, 
       if (path !== "/") return send(type, await readFile(new URL("." + path, root)));
       const file = await readFile(new URL("index.html", root), "utf8");
       send("text/html", website ? file : file.replace("img-src", "connect-src 'self'; img-src")
-        .replace("</title>", `</title>\n  <meta name="runthrough-team" content="${state.project ?? "on"}">`));
+        .replace("</title>", `</title>\n  <meta name="runthrough-team" content="${state.project ?? "on"}">`
+          + (state.version ? `<meta name="runthrough-version" content="${state.version}">` : "")
+          + (address ? `<meta name="runthrough-address" content="${address}">` : "") + (personal ? '<meta name="runthrough-personal" content="true">' : "")));
     });
     server.listen(0, "127.0.0.1");
     await once(server, "listening");
@@ -2049,6 +2055,118 @@ const faces = p => p.evaluate('[...document.querySelectorAll(".person")].map(row
 const inMain = p => p.evaluate('document.querySelectorAll("#team-tube .marble").length');
 
 const visitor = teamServer({ website: true });
+scenario("a long release stays inside the setup and app dialogs on a small phone", async open => {
+  const p = controls(await open(goodClipboard));
+  const tag = "v" + "1".repeat(18) + "." + "2".repeat(18) + "." + "3".repeat(16);
+  await p.send("Emulation.setDeviceMetricsOverride", { width: 320, height: 568, deviceScaleFactor: 1, mobile: false });
+  await p.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+  await p.go(`${p.url}?narrow#start`);
+  await p.wait("#setup-dialog");
+  await p.fill("#setup-repository", "maya/garden");
+  await p.evaluate('document.querySelector("#setup-repository").focus()');
+  await p.key("Tab");
+  assert.equal(await p.evaluate("document.activeElement.id"), "setup-release");
+  await p.fill("#setup-release", tag);
+  const fits = () => p.evaluate('document.querySelector("dialog[open]").scrollWidth <= document.querySelector("dialog[open]").clientWidth + 1');
+  assert.ok(await fits(), "Setup scrolls sideways");
+  assert.ok((await p.text("#setup-join")).includes("#" + tag));
+  await p.key("Escape");
+  await p.click("#get-app");
+  assert.ok(await fits(), "App dialog scrolls sideways");
+  assert.ok((await p.text("#app-command")).includes("#" + tag));
+}, visitor.serve);
+
+scenario("a website release choice updates every copy and a bad tag clears the old commands", async open => {
+  const p = controls(await open(goodClipboard));
+  await p.go(`${p.url}?choice#start`);
+  await p.wait("#setup-dialog");
+  await p.fill("#setup-repository", "maya/garden");
+  assert.match(await p.text("#setup-release-note"), /unpinned/i);
+  const tag = "v1.2.3-beta.4", spec = "github:jamesyshd19-cmyk/runthrough#" + tag;
+  const prefix = "npx --allow-git=root -y " + spec;
+  const link = "https://runthrough-app.vercel.app/join/#maya/garden?version=" + tag;
+  await p.fill("#setup-release", tag);
+  assert.equal(await p.evaluate('document.getElementById("setup-steps").href'), link);
+  for (const [button, expected] of [["#copy-join", prefix + " join maya/garden"], ["#copy-invite-link", link], ["#copy-invite", invitation({ repository: "maya/garden", address: spec })]]) {
+    await p.click(button);
+    assert.equal(await p.evaluate("window.copied"), expected);
+  }
+  await p.click(/^Open the board of your team$/);
+  await p.click("#copy-board");
+  assert.equal(await p.evaluate("window.copied"), prefix + " open garden");
+  assert.equal(await text(p, "#app-command"), prefix + " app garden");
+  await p.fill("#setup-release", "v1.2.3 & whoami");
+  assert.match(await p.text("#setup-release-note"), /exact.*release/i);
+  for (const id of ["setup-join", "app-command", "setup-board", "setup-ai-line"]) assert.equal(await text(p, "#" + id), "", id);
+  assert.equal(await p.visible("#setup-steps"), false);
+  for (const id of ["copy-join", "copy-board", "copy-invite", "copy-invite-link", "copy-app"]) assert.ok(await p.evaluate(`document.getElementById("${id}").disabled`), id);
+  await p.fill("#setup-release", "");
+  assert.equal(await p.text("#setup-join"), joinCommand("maya/garden"));
+  await p.fill("#setup-release", tag);
+  await p.key("Escape");
+  await p.click("#get-app");
+  await p.click("#copy-app");
+  assert.equal(await p.evaluate("window.copied"), prefix + " app garden");
+}, visitor.serve);
+
+const pinnedTeam = teamServer({ team: join(emptyTeam("Garden"), { name: "Maya", agent: "Codex" }), me: "Maya", folder: "'my copy'", address: "github:jamesyshd19-cmyk/runthrough#v0.5.0-alpha.2" });
+scenario("a local release reaches the board, invitation, app and manual AI settings", async open => {
+  const p = controls(await open(goodClipboard));
+  await p.go(p.url);
+  await p.wait("#invite-actions");
+  const prefix = "npx --allow-git=root -y github:jamesyshd19-cmyk/runthrough#v0.5.0-alpha.2";
+  assert.match(await p.text("#invite-note"), /v0\.5\.0-alpha\.2/);
+  await p.click("#team-act");
+  assert.ok((await p.evaluate("window.copied")).endsWith(prefix + " join team/garden"));
+  await p.click("#copy-invite-link");
+  assert.equal(await p.evaluate("window.copied"), "https://runthrough-app.vercel.app/join/#team/garden?version=v0.5.0-alpha.2");
+  await p.click("#start-connect");
+  assert.equal(await p.visible("#setup-release"), false);
+  assert.equal(await p.text("#setup-run"), prefix + " open 'my copy'");
+  assert.equal(await text(p, "#app-command"), prefix + " app 'my copy'");
+  await p.click("#setup-ai-copy");
+  assert.equal(await p.evaluate("window.copied"), "codex mcp add runthrough -- " + prefix);
+}, pinnedTeam.serve);
+
+for (const reason of ["changed settings", "a different server version"]) {
+  const { state, serve } = teamServer({ team: pinnedTeam.state.team, me: "Maya", address: "github:jamesyshd19-cmyk/runthrough#v0.5.0-alpha.2" });
+  state.version = "aaa";
+  scenario("an open board stops offering the old release after " + reason, async open => {
+    const p = controls(await open(goodClipboard));
+    await p.go(p.url);
+    await p.wait("#invite-actions");
+    await p.click("#start-connect");
+    assert.match(await p.text("#setup-ai-line"), /#v0\.5\.0-alpha\.2/);
+    if (reason === "changed settings") {
+      state.problem = "Reopen with the team's release.";
+      state.code = "VERSION_CHANGED";
+    } else state.version = "bbb";
+    await p.evaluate('document.getElementById("team-check").click()');
+    await see(p, "#team-problem", /reopen/i);
+    assert.equal(await p.visible("#setup-ai-copy"), false);
+    for (const id of ["setup-ai-line", "setup-run", "setup-board", "app-command"]) assert.equal(await text(p, "#" + id), "", id);
+    await p.key("Escape");
+    assert.equal(await p.visible("#invite-actions"), false);
+    assert.match(await p.text("#invite-note"), /reopen/i);
+    await p.evaluate('document.getElementById("copy-invite-link").click()');
+    assert.equal(await p.evaluate("window.copied ?? null"), null);
+  }, serve);
+}
+
+const commitTeam = teamServer({ team: join(emptyTeam("Garden"), { name: "Maya", agent: "Codex" }), me: "Maya", address: "github:jamesyshd19-cmyk/runthrough", personal: true });
+scenario("a bare board with a project commit offers no unpinned AI, open or app command", async open => {
+  const p = controls(await open(goodClipboard));
+  await p.go(p.url);
+  await p.wait("#start-connect");
+  assert.equal(await p.visible("#invite-actions"), false);
+  await p.click("#start-connect");
+  assert.equal(await p.visible("#setup-ai-copy"), false);
+  for (const id of ["setup-ai-line", "setup-run", "app-command", "setup-board"]) assert.equal(await text(p, "#" + id), "", id);
+  for (const id of ["copy-run", "copy-app", "copy-board"]) assert.ok(await p.evaluate(`document.getElementById("${id}").disabled`), id);
+  for (const id of ["setup-ai-hint", "run-folder-tip", "app-folder-tip"]) assert.match(await text(p, "#" + id), /release.*setup|setup.*release/i);
+  assert.equal(await p.evaluate("window.copied ?? null"), null);
+}, commitTeam.serve);
+
 scenario("the website makes the link for the team, the invitation and the join command from the name of a repository", async open => {
   const p = controls(await open(watchFetch));
   await p.go(p.url);
@@ -2133,6 +2251,64 @@ scenario("on a phone, the setup of the website sends its link to a computer firs
   await copying.click("#send-app");
   await see(copying, "#send-app-status", /^Copied\. Send it to yourself/);
   assert.equal(await copying.evaluate("window.copied"), `${copying.url}#install`);
+}, visitor.serve);
+
+scenario("a phone sends the chosen release to a computer for setup and install, without the repository", async open => {
+  const phone = controls(await open(() => { navigator.share = async words => { window.shared = words.url; }; }, "about:blank"));
+  await phone.send("Emulation.setUserAgentOverride", { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile/15E148" });
+  await phone.go(phone.url + "?phone#start");
+  await phone.fill("#setup-repository", "maya/garden");
+  const tag = "v1.2.3-beta.4", version = "?version=" + tag;
+  await phone.fill("#setup-release", tag);
+  await phone.click("#send-setup");
+  const setup = await phone.evaluate("window.shared");
+  assert.equal(setup, phone.url + "#start" + version);
+  await phone.fill("#setup-release", "latest");
+  assert.equal(await phone.evaluate('document.querySelector("#send-setup").disabled'), true);
+  assert.equal(await text(phone, "#send-setup-link"), "");
+  await phone.fill("#setup-release", tag);
+  await phone.key("Escape");
+  await phone.click("#get-app");
+  await phone.click("#send-app");
+  const install = await phone.evaluate("window.shared");
+  assert.equal(install, phone.url + "#install" + version);
+
+  const pc = controls(await open(watchFetch, install));
+  await pc.wait("#app-dialog");
+  assert.equal(await pc.visible("#view-build"), true);
+  assert.ok((await pc.text("#app-command")).includes("#" + tag + " app "));
+  await pc.click("#app-first a");
+  await pc.wait("#setup-dialog");
+  assert.equal(await pc.evaluate("location.href"), setup);
+  assert.equal(await pc.value("#setup-release"), tag);
+  assert.equal(await pc.value("#setup-repository"), "");
+  await pc.fill("#setup-repository", "maya/garden");
+  assert.equal(await pc.text("#setup-join"), joinCommand("maya/garden", "github:jamesyshd19-cmyk/runthrough#" + tag));
+  // A change made on the computer must not turn back into the phone's earlier release on reload.
+  await pc.fill("#setup-release", "v1.2.3");
+  assert.equal(await pc.evaluate("location.hash"), "#start?version=v1.2.3");
+  await pc.evaluate("window.old = true; location.reload()");
+  await until(() => pc.evaluate("!window.old").catch(() => false), "The page did not reload");
+  await pc.wait("#setup-dialog");
+  assert.equal(await pc.value("#setup-release"), "v1.2.3");
+  await pc.key("Escape");
+  await until(() => pc.evaluate('location.hash === "#build"'), "The dialog kept its address");
+  assert.equal(await pc.evaluate("window.requests"), 0);
+}, visitor.serve);
+
+scenario("a broken or conflicting phone link cannot open an unpinned command or change an existing choice", async open => {
+  const p = controls(await open(watchFetch, "about:blank"));
+  await p.go(p.url + "#start?version=v1.2.3");
+  await p.wait("#setup-dialog");
+  assert.equal(await p.value("#setup-release"), "v1.2.3");
+  for (const suffix of ["version=v2.0.0", "version=", "version=v1.2.3%0A", "version=v1.2.3&version=v2.0.0", "other=tag"]) {
+    await p.evaluate('document.getElementById("message-text").textContent = ""; location.hash = ' + JSON.stringify("#install?" + suffix));
+    await see(p, "#message-text", /release/i);
+    assert.equal(await p.visible("#app-dialog"), false);
+    assert.equal(await p.evaluate('document.querySelector("#setup-release").value'), "v1.2.3");
+    assert.equal(await p.evaluate("location.hash"), "#build", "A reload would retry the rejected link");
+  }
+  assert.equal(await p.evaluate("window.requests"), 0);
 }, visitor.serve);
 
 const connecting = teamServer({ team: exampleTeam(Date.now()), me: "Ben" });

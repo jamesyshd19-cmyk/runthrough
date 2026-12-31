@@ -20,7 +20,13 @@ The Claude Desktop extension does not have the team tools, because it does not k
 
 ## Join, once for each person
 
-Everyone runs this in a terminal, also the person who made the repository. Use the name of your own repository:
+**Agree on a release before you join.** The examples in this guide are unpinned. They follow the default branch. To use one release, put the same tag after the package name for `join`, `open`, `app` and `setup`. For example, use `github:jamesyshd19-cmyk/runthrough#v0.5.0-alpha.2`. Check the tag against [the releases](https://github.com/jamesyshd19-cmyk/runthrough/releases) and with your team.
+
+In the updated website setup, enter the tag in **Runthrough release** or leave it blank to follow the default branch. On a phone, **Send me the link** for setup or installation keeps the tag. Enter the repository on the computer. The link leaves out your project name and draft.
+
+An invitation to a teammate can end in `#ana/plant-pal?version=v0.5.0-alpha.2`. The project and release are both after the `#`. An old link with only the project name still works and shows **Unpinned**. If a link has a bad release, ask for a corrected link. Do not remove the tag to get past an error.
+
+Releases through v0.5.0-alpha.2 can omit the tag from commands and links. Check it each time you copy from an older client. Everyone, including the owner, runs the join command in a terminal outside the project folder. Replace `ana/plant-pal` with your own repository.
 
 ```sh
 npx --allow-git=root -y github:jamesyshd19-cmyk/runthrough join ana/plant-pal
@@ -89,7 +95,9 @@ npx --allow-git=root -y github:jamesyshd19-cmyk/runthrough app plant-pal
 
 On a Mac, the app is in the folder Applications of your user. On Windows, it is in the Start menu. On Linux, it is in the list of apps.
 
-- The app opens this one project. For a different project or a new version, run the command again.
+- The app opens this one project. For another project, run the command with its folder name. To update, [choose the new release together](#get-a-new-version).
+- Restarting the app keeps its previous release. To change it, save your drafts, close the app and run the `app` command again with the agreed tag. You can reinstall in place. If both project files already name that release, you can skip `setup`.
+- If the project names a release, include that tag in the `app` command even on the first install. Close any board that you opened without the tag before you start the pinned app.
 - It opens a window of its own with Chrome or Edge. Without them, it opens a browser tab.
 - When you close the window, it stops 2 minutes later. Your AI does not need the window.
 - To remove it, write `--remove` in place of the folder. Your project does not change.
@@ -110,9 +118,15 @@ Read the prompt. If you agree, type `y`. Runthrough checks that your branch matc
 
 Check the changes in `.mcp.json` for Claude Code and `.codex/config.toml` for Codex. Anyone who gets the files also gets the settings in them. When you are ready, use the line that Runthrough prints to share the files. It stops at the first error. If Git rejects the push, keep the commit and ask your team how to submit it.
 
+If you already have a personal entry, run `join` from the new invitation. Check the personal entry before you agree to remove or replace it. It can take priority over the project settings.
+
 After that, each teammate starts their AI in the project. The AI asks if you trust the folder and the server. Look at what it shows, and say yes. Then ask it for the Runthrough team status to see that it is connected. In Claude Code and Codex, `/mcp` shows it too.
 
-Both files name one release of Runthrough after the `#`, for example `v0.5.0-alpha.2`, so everyone uses the same version. If a file names a different version already, `setup` shows both and asks first. An entry without a `#` stays like that: each person gets the newest version. An entry with the old command, without `--allow-git=root`, gets the new one, because npm 12 does not start the old one. To change the version later, see [Get a new version](#get-a-new-version).
+For a new setup, both files name one release. If you omit the tag, setup uses the release number in the running package and checks that the tag exists. Two unpinned entries stay unpinned unless you specify a release. If the files disagree or you request a change, setup shows the versions. Press Enter to keep the files. Type `y` only after the team agrees. Older entries also get `--allow-git=root` for npm 12.
+
+The current client checks the project settings before joining, opening the board or using a team tool. If they conflict with your release, stop and [update together](#get-a-new-version). The settings in a different clone can still be old. Without shared settings, keep the invitation and use its tagged commands each time.
+
+If either project file names a commit ID, an unpinned app cannot verify that it matches. A board started without a tag hides commands that could select a different commit. Have one teammate run `setup` with the agreed release tag and share both files. Everyone gets the new settings and uses that tag for `join`, `open` and `app`.
 
 A file like this can start a program on the computer of each teammate. So accept changes to it only from people you trust. On Windows, the join command uses `cmd /c npx`. Try that if `npx` does not start.
 
@@ -135,17 +149,18 @@ In these examples, replace `main` with your default branch, `origin` with your t
    git merge --ff-only --no-overwrite-ignore origin/main
    ```
 
-   Go to the parent folder with `cd ..` and run [setup](#connect-the-ai-of-everyone-at-once). Check both versions and type `y` to update. Pressing Enter leaves the old version in place. Check both files for personal settings before you use the line that setup prints to share them.
+   Go to the parent folder with `cd ..` and run [setup](#connect-the-ai-of-everyone-at-once) with the agreed tag. Check both versions and type `y` to update. Pressing Enter leaves the old version in place. Check both files for personal settings before you use the line that setup prints to share them.
 3. Once the files are on GitHub, everyone else runs the same three Git commands in the project. Stop on any error.
-4. Everyone runs the join command from the parent folder.
+   An older task branch can still have the previous settings. Before you resume that task, save your work and bring the updated default branch into the task branch. Check both settings files. If they conflict, stop and resolve the conflict with the team.
+4. Everyone runs the join command from the parent folder. Add the agreed tag to the package name in this example or use the new invitation.
 
 ```sh
 npx --allow-git=root -y github:jamesyshd19-cmyk/runthrough join ana/plant-pal
 ```
 
-If asked, check the new entry before you agree to replace the old one. Restart your AI and check the command it shows. Ask it to show the Runthrough team status. If you use the desktop app, run [its command](#get-the-app) again.
+If asked, check the new entry before you agree to replace the old one. Restart your AI and check the command it shows. Ask it to show the Runthrough team status. If you use the desktop app, run [its command](#get-the-app) again with the agreed tag.
 
-Wait until everyone has updated before you set the team deadline or mark decisions. Version 0.4.0-alpha.1 can save a change just by marking messages as read. That removes the deadline and turns decisions into ordinary messages. The text stays. Set the deadline and mark the decisions again after everyone updates.
+Wait until everyone has updated before you set the deadline or mark decisions. Version 0.4.0-alpha.1 can remove the deadline, the decision flags and the ID of a task start just by marking messages as read. The text stays. Set the deadline and mark the decisions again after everyone updates. Check ownership before resuming work. A current client cannot block an older program or a direct Git write.
 
 ## Plan the work
 
@@ -211,7 +226,7 @@ Take passwords and keys out of the files first. Then open a new terminal window 
 
 - **Wait.** When your AI works again, say "Do my next Runthrough task." It goes on with the same task.
 - **Go on by hand.** Change the files of the task yourself, and save them with the same lines. An AI must mark the task as done later.
-- **Use the other AI.** If you also have Codex or Claude Code, run the join command again where you joined, and choose the other one. It gets the same task and the same files.
+- **Use the other AI.** If you also have Codex or Claude Code, run the same join command from the invitation where you joined. Keep the release tag and choose the other AI. It gets the same task and the same files.
 - **Give it to a teammate** who has usage left. Choose the person in the same window, next to **Give it to**, and press **Give it**. The AI of the teammate gets the branch, and hears that it must look at your work before it goes on.
 
 If the person is asleep and the work is not on GitHub, nobody else can get it. A teammate can still press the task on **Build**, and give it to themselves. Their AI does not start it by itself. It asks for the work first, and offers another ready task. It begins again only when the teammate says so. Runthrough never moves a task by itself.
@@ -354,22 +369,24 @@ To remove the plan for the whole team, run `git push origin --delete refs/runthr
 | --- | --- |
 | Your AI does not know Runthrough | Start a new chat. Then run `claude mcp list` or `codex mcp list`. For a different AI, see [its guide](other-ais.md) |
 | The first start takes too long | The first download can be slow. Start your AI again |
-| The command ends after a few seconds and shows nothing | npm did not get Runthrough from GitHub. Check your internet connection. If the command has a `#`, look at the version after it, or leave out both. Then run it again |
-| `GitFetcher requires an Arborist constructor`, or your AI does not start the tools with Node.js 22 | npm 10, which comes with Node.js 22, cannot start a version that is a long number. Run the join command again. If the long number is in the files of the project, use [`setup`](#connect-the-ai-of-everyone-at-once) again. Both write a release in its place |
+| The command ends after a few seconds and shows nothing | Check your internet connection and confirm the release tag with your team. Check that the release exists before trying again |
+| The commands name different versions or the launcher cannot reuse a server | Copy drafts and close old windows. Stop the old terminal with Ctrl+C. Check the tag in the invitation, both project files and your own AI settings. [Update together](#get-a-new-version), restart the AI and reopen the app |
+| `GitFetcher requires an Arborist constructor`, or your AI does not start the tools with Node.js 22 | npm 10, which comes with Node.js 22, cannot start a full commit ID. Choose a release with your team. If the ID is in the project files, use [`setup`](#connect-the-ai-of-everyone-at-once) with that tag first. Then run `join` with the same tag |
 | Changes to `.codex/config.toml` stop setup, a branch switch or a pull | Check `git status` and `git diff -- .codex/config.toml`. A personal “always allow” choice can be in this file. If the file is tracked and only your own changes are present, run `git stash push -- .codex/config.toml`. Continue only if Git confirms it saved a new stash. After the update and any push, use `git stash list` to check that the newest stash is yours before you run `git stash pop`. If there is a conflict, keep the stash and ask your team for help. Do not commit your personal choices |
 | Git reports an untracked or ignored settings file | Keep the file private. Use a clean copy for the shared setup, or ask your team which settings to share. Do not force Git to add the file |
 | `spawn git` and `ENOENT`, or "Git is not installed" | Install [Git](https://git-scm.com), open a new terminal window, and run the command again |
 | `EBADDEVENGINES`, or "npm starts no tools in this project" | The part `devEngines` in the file `package.json` of your project wants a different program than npm, for example because pnpm 12 wrote it. In that part, change the word after `"onFail"` to `"warn"`. If it has no `"onFail"`, add `"onFail": "warn"` after `"name"`. If it has no `"name"`, or if this does not help, npm cannot read this form, so take the part out. Push the file to your main branch. Each teammate then runs the three Git commands of [Get a new version](#get-a-new-version) and the join command again. pnpm still works. But after a change in the part `runtime`, pnpm does not get that Node.js any more, so each person installs it |
-| `EALLOWGIT`, or "Fetching packages of type git have been disabled" | The command is from an older invitation, and npm 12 does not start it. Write `--allow-git=root` after `npx`, and run it again. If the entry of your AI is old, run the join command again. If the old command is in the files of the project, use [`setup`](#connect-the-ai-of-everyone-at-once) again |
+| `EALLOWGIT`, or "Fetching packages of type git have been disabled" | npm 12 does not start the old command. Write `--allow-git=root` after `npx` and run it again. Use [`setup`](#connect-the-ai-of-everyone-at-once) to update project files or `join` to update a personal entry. Keep the agreed tag in each command |
 | The first start fails in Claude Code on Windows | Use `cmd /c npx` in place of `npx` in the command |
 | PowerShell on Windows refuses a command, or says "unknown option" | Run the same command in Command Prompt (`cmd`) |
 | Git Bash on Windows shows nothing after the command that opens the page | Stop it with Ctrl+C. The command needs the word `open` there, as in [Open the page of your team](#join-once-for-each-person) |
 | The app starts, but no window opens | Within 2 minutes, open `http://127.0.0.1:4173` in your browser. If another program uses that address, try 4174 and the next numbers |
 | "This folder is not a Git repository" | Start your AI in your copy of the team's repository |
+| Runthrough cannot read a settings file | Check that the file and its folder are accessible. Check any links to them. Keep the settings in place while you fix access. Then restart the AI and reopen the board |
 | "This repository is not on GitHub yet" | Push the repository to GitHub first |
 | "The repository on GitHub has no files yet" or "is empty" | One person adds a README on GitHub, or pushes a first commit |
 | A name "is in the team already" | Use another name. If it is you on another computer, say so to your AI, or press **I am …, on another computer** on the page |
-| "GitHub refused the access" | Run the join command again in a terminal. It checks the access and helps you to sign in |
+| "GitHub refused the access" | Run the same join command from the invitation in a terminal. Keep the release tag. The command checks access and helps you sign in |
 | "Join the team first" | Say "Join the Runthrough team as" and your name. Each copy of the repository needs this once |
 | Your AI has no usage left | See [When an AI stops in the middle](#when-an-ai-stops-in-the-middle) |
 | A task "has already been started" | Another chat of yours can be on it. If not, ask your AI to put the task back |

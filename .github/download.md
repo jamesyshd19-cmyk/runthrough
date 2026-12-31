@@ -12,6 +12,8 @@ node "/path to/Runthrough/scripts/cli.mjs" app
 
 To open the page without installing the app, replace `app` with `open`. Stop the page with Ctrl+C in the terminal.
 
-This download stays at this version. The AI tools use npm and GitHub. Follow the [team guide](https://github.com/jamesyshd19-cmyk/runthrough/blob/@TAG@/docs/build-together.md) to connect them. [Update everyone together](https://github.com/jamesyshd19-cmyk/runthrough/blob/@TAG@/docs/build-together.md#get-a-new-version) before you set a deadline or mark team decisions.
+This download stays at this version. Starting it with `node` does not give it an npm release request. If your team chose this release, check that the package name in commands for teammates and AI tools is `github:jamesyshd19-cmyk/runthrough#@TAG@`. A command marked **Unpinned** can get different code from GitHub.
+
+Follow the [team guide](https://github.com/jamesyshd19-cmyk/runthrough/blob/@TAG@/docs/build-together.md) to connect your AI. [Update everyone together](https://github.com/jamesyshd19-cmyk/runthrough/blob/@TAG@/docs/build-together.md#get-a-new-version) before you set a deadline or mark team decisions.
 
 [Changes](https://github.com/jamesyshd19-cmyk/runthrough/blob/@TAG@/CHANGELOG.md) · [License](LICENSE) · [Notice](NOTICE) · [Third-party notices](THIRD-PARTY.md)

@@ -1,5 +1,6 @@
 // Small helpers for the page.
 import { formatTime, parseTime } from "../plan.js";
+import { RUNTHROUGH, isAddress, releaseAddress } from "../invite.js";
 
 export const $ = (id) => document.getElementById(id);
 
@@ -8,6 +9,31 @@ export const BLOCKED = "This browser blocked the copy. The text is selected. Cop
 /** The server on a person's computer gives the page a key for its project. The public website has none, and shows an example. */
 export const project = document.querySelector('meta[name="runthrough-team"]')?.content ?? "";
 export const isLive = Boolean(project);
+const version = document.querySelector('meta[name="runthrough-version"]')?.content;
+export const boardVersion = { key: version ? project + "." + version : project, problem: "" };
+export const RELEASE_HELP = isLive ? "Choose a release with your team. Run setup and reopen the board." : "Check the Runthrough release in team setup.";
+
+// Never switch the commands in an open window to a release chosen elsewhere.
+export function requireReopen(problem) {
+  boardVersion.problem = problem;
+  document.dispatchEvent(new Event("runthrough-version-changed"));
+}
+
+/** A link from a phone can include a release after the name of the dialog. Other links stay whole. */
+export const viewHash = () => location.hash.replace(/^(#(?:start|install))\?.*$/, "$1");
+
+/** The local launcher chooses once. On the website the choice stays only in the field. */
+export function commandAddress() {
+  if (isLive) {
+    if (boardVersion.problem) return "";
+    const address = document.querySelector('meta[name="runthrough-address"]')?.content ?? RUNTHROUGH;
+    // A commit found only in project settings cannot be offered as either a trusted command or a bare one.
+    if (address === RUNTHROUGH && document.querySelector('meta[name="runthrough-personal"]')) return "";
+    return isAddress(address) ? address : "";
+  }
+  const version = $("setup-release").value;
+  try { return version ? releaseAddress(version) : RUNTHROUGH; } catch { return ""; }
+}
 
 /** Makes an element. Text is always set as text, never as HTML, so a shared plan cannot run code. */
 export function make(tag, { text, ...properties } = {}, children = []) {

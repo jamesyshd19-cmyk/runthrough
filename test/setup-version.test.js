@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PassThrough, Writable } from "node:stream";
 import { RUNTHROUGH } from "../src/invite.js";
@@ -11,6 +11,7 @@ import { RELEASE as own, readProjectFiles, writeProjectFiles } from "../scripts/
 import { bin, calls, env, git, root } from "./join-command.js"; // GitHub is a folder there, with the release of this number.
 
 for (const [name, value] of Object.entries(env)) if (value === undefined) delete process.env[name]; else process.env[name] = value;
+process.env.PATH = env.PATH; // On Windows deleting "Path" can also delete "PATH". Keep the test programs first.
 const old = `${RUNTHROUGH}#v0.1.0`;
 const files = [".mcp.json", ".codex/config.toml"];
 
@@ -24,10 +25,10 @@ function project(name, claude, codex) {
   writeFileSync(join(folder, files[0]), JSON.stringify({ more: 1, mcpServers: { other: { command: "x", account: JSON.rawJSON("1234567890123456789"), share: JSON.rawJSON("1.0") }, runthrough: { command: "npx", args: ["--allow-git=root", "-y", claude] } } }));
   writeFileSync(join(folder, files[1]), `model = "m"\r\n\r\n[mcp_servers.runthrough]\r\ncommand = "npx"\r\nargs = ["--allow-git=root", "-y", "${codex}"]\r\nstartup_timeout_sec = 60\r\n\r\n[other]\r\nx = 1\r\n`);
   const read = () => files.map((file) => readFileSync(join(folder, file), "utf8"));
-  const setup = async (answer = "") => {
+  const setup = async (answer = "", requested) => {
     const input = new PassThrough(), words = [];
     input.end(answer);
-    await setupCommand({ folder, input, output: new Writable({ write(part, _, done) { words.push(String(part)); done(); } }) });
+    await setupCommand({ folder, requested, input, output: new Writable({ write(part, _, done) { words.push(String(part)); done(); } }) });
     return words.join("");
   };
   const share = () => {
@@ -49,6 +50,15 @@ test("setup brings its own release into the files of the team, after a yes", asy
   assert.equal(json.replace(/\s/g, ""), before[0].replace(old, own)); // Also a number with more digits than JavaScript can count.
   assert.equal(toml, before[1].replace(old, own)); // Nothing else moves, also not the ends of the lines.
   assert.match(await setup(), /Nothing changed/);
+});
+
+test("setup explains the source of its proposed release without claiming it is the newest", async () => {
+  const { setup, read } = project("choice", old, old), before = read();
+  const bare = await setup("\n"), pinned = await setup("\n", own);
+  assert.doesNotMatch(bare + pinned, /newest release|last release/i);
+  assert.match(bare, /version number of this copy/i);
+  assert.match(pinned, /release you requested/i);
+  assert.deepEqual(read(), before);
 });
 
 test("files from 0.4.0-alpha.1 get the new command and the new version in one step", async () => {
@@ -84,6 +94,25 @@ test("setup offers nothing if the files name no version, and brings two differen
   assert.deepEqual(readProjectFiles(folder).addresses, [own, own]);
 });
 
+test("setup never advertises one release while the other file still uses the default branch", async () => {
+  const { folder, read, setup, share } = project("mixed", RUNTHROUGH, own);
+  writeFileSync(join(folder, files[0]), read()[0].replace('"--allow-git=root",', ""));
+  share();
+  const before = read();
+  assert.match(await setup("\n"), /\[y\/N\] Stopped\. Nothing changed/);
+  assert.deepEqual(read(), before);
+  assert.ok((await setup("y\n")).includes("#ana/mixed?version=" + own.split("#")[1]));
+  assert.deepEqual(readProjectFiles(folder).addresses, [own, own]);
+});
+
+test("an explicit release can replace two unpinned settings only with permission", async () => {
+  const { folder, read, setup } = project("explicit", RUNTHROUGH, RUNTHROUGH), before = read();
+  assert.match(await setup("\n", own), /\[y\/N\] Stopped\. Nothing changed/);
+  assert.deepEqual(read(), before);
+  assert.ok((await setup("y\n", own)).includes("#ana/explicit?version=" + own.split("#")[1]));
+  assert.deepEqual(readProjectFiles(folder).addresses, [own, own]);
+});
+
 test("setup changes both files or none", async () => {
   const { folder, read, setup } = project("locked", old, old), before = read();
   chmodSync(join(folder, files[1]), 0o444);
@@ -96,11 +125,11 @@ test("setup changes both files or none", async () => {
   assert.deepEqual(readProjectFiles(folder).addresses, [own, own]);
   assert.deepEqual(names(), usual);
   if (process.platform !== "win32") assert.equal(statSync(join(folder, files[1])).mode & 0o777, 0o600); // The rights of a file stay.
-  // A project without the files: the first one goes away again if there is no place for the second one.
+  // Stop before writing either file if the path to the second one cannot be read.
   const empty = join(root, "empty");
   mkdirSync(empty);
   writeFileSync(join(empty, ".codex"), "a file, not a folder");
-  assert.throws(() => writeProjectFiles(empty, own), /cannot write \.codex\/config\.toml \(EEXIST\)\. Nothing changed\./);
+  assert.throws(() => writeProjectFiles(empty, own), /cannot read \.codex\/config\.toml\..*Check the file/);
   assert.equal(existsSync(join(empty, files[0])), false);
 });
 
@@ -137,6 +166,32 @@ test("the lines that Codex writes for “always allow” are no strange entry", 
   }
 });
 
+for (const name of ["changed", "unreadable"]) {
+  test(name + " settings after joining stop the AI connection and keep the team membership", async () => {
+    const { folder } = project(name, own, own);
+    renameSync(join(folder, ".codex"), join(folder, "backup")); // Only Claude Code has project settings.
+    const input = new PassThrough();
+    input.end("Ana\n2\ny\ny\nn\n");
+    writeFileSync(calls, "");
+    let changed = false;
+    const output = new Writable({ write(part, _, done) {
+      if (name === "changed" && String(part).includes("Run it now?")) {
+        writeFileSync(join(folder, files[0]), readFileSync(join(folder, files[0]), "utf8").replace(own, old));
+        changed = true;
+      } else if (name === "unreadable" && String(part).includes("You are in the team")) {
+        writeFileSync(join(folder, ".codex"), "Cannot read through this file");
+        changed = true;
+      }
+      done();
+    } });
+    await assert.rejects(joinCommand("ana/" + name, { folder, input, output }), error =>
+      /settings changed|different versions|cannot read/i.test(error.message) && !/Nothing changed/i.test(error.message));
+    assert.ok(changed);
+    assert.doesNotMatch(readFileSync(calls, "utf8"), /"codex"/);
+    assert.equal(JSON.parse(git("hub/ana/" + name + ".git", "show", "refs/runthrough/state:team.json")).people[0].name, "Ana");
+  });
+}
+
 test("the join command finds an older entry of the person in Claude Code", { skip: process.platform === "win32" && "On Windows each person has an own entry, and the join command replaces it" }, async () => {
   /** Claude Code with an own entry of the person for this version. */
   const claude = (version) => {
@@ -153,7 +208,7 @@ test("the join command finds an older entry of the person in Claude Code", { ski
     return { text: words.join(""), calls: readFileSync(calls, "utf8").trim().split("\n") };
   };
   // The program of the test has no number, so only a release counts as known.
-  const [known, other] = ["v0.4.0", "v0.3.0"].map((version) => `${RUNTHROUGH}#${version}`);
+  const known = own, other = `${RUNTHROUGH}#v0.3.0`;
   // A version that nobody knows: the command starts nothing here, and only says what to do.
   claude(unknown);
   const strange = await joinAs([]);

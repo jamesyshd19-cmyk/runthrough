@@ -68,7 +68,7 @@ describe("runthrough join", { concurrency: 1 }, () => {
     assert.deepEqual(people("plant-pal"), ["Ben, Claude Code"]);
     const copy = join(root, "ben", "plant-pal");
     assert.equal(readFileSync(join(copy, "README.md"), "utf8").trim(), "Plants");
-    assert.deepEqual(ben.calls, [["npx", root, allow, "-y", RELEASE, "help"], ["claude", copy, "mcp", "add", "--scope", "local", "runthrough", "--", ...start], ["claude", copy, "Show the Runthrough team status."]]);
+    assert.deepEqual(ben.calls, [["npx", root, allow, "-y", address, "help"], ["claude", copy, "mcp", "add", "--scope", "local", "runthrough", "--", ...start], ["claude", copy, "Show the Runthrough team status."]]);
   });
 
   test("the same command again uses the same copy and remembers the name", async () => {
@@ -114,7 +114,7 @@ describe("runthrough join", { concurrency: 1 }, () => {
     const chloe = await run("chloe", ["join", "ana/other"], ["Chloe", "copilot", "1.5", other, "", "GitHub Copilot", "y"], noAis);
     assert.equal(chloe.code, 0, chloe.text);
     const copy = join(root, "chloe", "other");
-    assert.ok(chloe.text.includes(`You connect GitHub Copilot yourself. Add a local MCP server with the name "runthrough" and this command:\n  npx --allow-git=root -y ${RELEASE}\n`), chloe.text);
+    assert.ok(chloe.text.includes(`You connect GitHub Copilot yourself. Add a local MCP server with the name "runthrough" and this command:\n  npx --allow-git=root -y ${address}\n`), chloe.text);
     assert.ok(chloe.text.includes(OTHER_AIS), chloe.text);
     assert.ok(chloe.text.endsWith(`open this folder in GitHub Copilot:\n  ${copy}\nThen say to it:\n  Show the Runthrough team status.\n`), chloe.text);
     assert.deepEqual(people("other"), ["Chloe, GitHub Copilot"]);
@@ -165,11 +165,12 @@ describe("runthrough join", { concurrency: 1 }, () => {
     const file = join(root, "entries.json"), names = () => JSON.parse(readFileSync(file, "utf8")), add = AIS.claude.add(start);
     const second = add.map((word) => (word === "runthrough" ? "runthrough-new" : word)), remove = (name) => ["mcp", "remove", "--scope", "local", name];
     /** `refuses`: the test, in the words of the program, for an entry that it does not take. */
-    const has = (refuses = "false") => {
+    const has = (refuses = "false", before = "") => {
       writeFileSync(file, '["runthrough"]');
       writeFileSync(join(bin, "claude.mjs"), `import { appendFileSync, readFileSync, writeFileSync } from "node:fs"; const words = process.argv.slice(2), file = ${JSON.stringify(file)}, names = JSON.parse(readFileSync(file, "utf8"));
 appendFileSync(${JSON.stringify(calls)}, JSON.stringify(["claude", process.cwd(), ...words]) + "\\n");
 const name = words.find((word) => /^runthrough(-new)?$/.test(word)), stop = (text) => { console.error(text); process.exit(1); };
+${before}
 if (words[1] === "remove") writeFileSync(file, JSON.stringify(names.filter((one) => one !== name)));
 if (words[1] === "add") { if (names.includes(name)) stop("MCP server " + name + " already exists in local config"); if (${refuses}) stop("The disk is full"); writeFileSync(file, JSON.stringify([...names, name])); }`);
     };
@@ -193,6 +194,31 @@ if (words[1] === "add") { if (names.includes(name)) stop("MCP server " + name + 
     const other = await answer("y");
     assert.match(other.text, /✓ Claude Code is connected, with an entry that has the name "runthrough-new"/);
     assert.deepEqual(names(), ["runthrough-new"]);
+    await t.test("failed removal keeps the original entry and undoes the trial", async () => {
+      has("false", 'if (words[1] === "remove" && name === "runthrough") stop("Busy");');
+      const failed = await answer("y");
+      assert.deepEqual([said(failed), names()], [[add, second, remove("runthrough"), remove("runthrough-new")], ["runthrough"]]);
+      assert.match(failed.text, /could not remove "runthrough"/i);
+      assert.doesNotMatch(failed.text, /✓ Claude Code|Start Claude Code here now/);
+    });
+    await t.test("failed trial cleanup gives a recovery command and prevents startup", async () => {
+      has("false", 'if (words[1] === "remove" && name === "runthrough-new") stop("Busy");');
+      const failed = await answer("y");
+      assert.deepEqual(names(), ["runthrough-new", "runthrough"]);
+      assert.match(failed.text, /claude mcp remove --scope local runthrough-new/);
+      assert.doesNotMatch(failed.text, /✓ Claude Code|Start Claude Code here now/);
+    });
+    for (const step of ["add", "remove"]) await t.test(`settings change during ${step} stops replacement and undoes the trial`, async (t) => {
+      const settings = join(root, "ben", "plant-pal", ".mcp.json");
+      t.after(() => rmSync(settings, { force: true }));
+      const when = step === "add" ? 'words[1] === "add" && name === "runthrough-new"' : 'words[1] === "remove" && name === "runthrough"';
+      has("false", `if (${when}) writeFileSync(".mcp.json", '{"mcpServers":{"runthrough":{}}}');`);
+      const changed = await answer("y");
+      assert.match(changed.text, /settings changed during the join/);
+      assert.doesNotMatch(changed.text, /✓ Claude Code|Start Claude Code here now/);
+      assert.deepEqual(said(changed), [add, second, ...(step === "remove" ? [remove("runthrough")] : []), remove("runthrough-new")]);
+      assert.deepEqual(names(), step === "add" ? ["runthrough"] : []);
+    });
   });
 
   test("settings of the repository for an AI stop its start", () => {
@@ -448,7 +474,8 @@ describe("runthrough setup", () => {
     const { text, code, calls: started } = await run("made/setup", ["setup"], ["y"]);
     assert.equal(code, 0, text);
     assert.match(text, /cd ".+" && git switch --no-overwrite-ignore main && git add -- \.mcp\.json \.codex\/config\.toml && git commit/);
-    assert.ok(text.trimEnd().endsWith(joinPage("ana/setup")), text);
+    assert.match(text, /personal entry.*join/is);
+    assert.ok(text.trimEnd().endsWith("https://runthrough-app.vercel.app/join/#ana/setup?version=" + RELEASE.split("#")[1]), text);
     const folder = join(root, "made", "setup");
     assert.deepEqual(readProjectFiles(folder), { claude: "connected", codex: "connected", addresses: [RELEASE, RELEASE], old: [] }); // Each npm starts a release.
     assert.deepEqual(started, [["npx", root, allow, "-y", RELEASE, "help"]]); // It starts here before the others get it.
@@ -457,7 +484,7 @@ describe("runthrough setup", () => {
     assert.match(readFileSync(join(folder, ".codex/config.toml"), "utf8"), /^model = "m"\n\n\[mcp_servers\.runthrough\]\ncommand = "npx"/);
     const again = await run("made/setup", ["setup"]);
     assert.match(again.text, /already\. Nothing changed/);
-    assert.ok(again.text.trimEnd().endsWith(joinPage("ana/setup")), again.text);
+    assert.ok(again.text.trimEnd().endsWith("https://runthrough-app.vercel.app/join/#ana/setup?version=" + RELEASE.split("#")[1]), again.text);
     git("made/setup", "add", "-A");
     git("made/setup", "commit", "-qm", "Connect");
     git("made/setup", "push", "-q", "origin", "HEAD:main");
@@ -493,6 +520,10 @@ describe("runthrough setup", () => {
     const friend = await run("dan", ["join", "ana/fork"], ["Dan", "1", "y", "n"]);
     assert.deepEqual(friend.calls, [], friend.text);
     assert.match(friend.text, /\nClaude Code connects through the team's repository[^]*this command has not run it\. If you do not know who chose it, ask your team before you say yes in Claude Code\./);
+    assert.ok(!friend.text.includes(`npx ${allow} -y ${strange}`), friend.text);
+    assert.doesNotMatch(friend.text, /\/join\/#ana\/fork/);
+    assert.doesNotMatch(friend.text, /runthrough open /);
+    assert.match(friend.text, /setup.*release|release.*setup/is);
     assert.doesNotMatch(friend.text, /✓ Claude Code/);
     assert.deepEqual(["copilot", "muse", "grok"].map((ai) => filesFor(ai, join(root, "dan", "fork"))), [[".mcp.json"], [".mcp.json"], [".mcp.json"]]);
     for (const [other, safe] of [[address, true], [`${address}#v0.4.0-alpha.1`, true], [`${address}#v1.0.0`, true], [strange, false]]) assert.equal(isKnown(other), safe);
@@ -525,7 +556,7 @@ describe("runthrough setup", () => {
     assert.match((await run("made/half", ["setup"], ["y"])).text, new RegExp(`Both start: npx ${allow} -y ${address}\nThis is not a fixed version[\\s\\S]*Written: \\.codex/config\\.toml\n`));
     assert.deepEqual(readProjectFiles(join(root, "made/half")).addresses, [address, address]);
     writeFileSync(codex, readFileSync(codex, "utf8").replace(address, RELEASE));
-    assert.match((await run("made/half", ["setup"])).text, /Nothing changed\.\nBut they start different versions/);
+    assert.match((await run("made/half", ["setup"], [""])).text, /different version[^]*\[y\/N\] Stopped\. Nothing changed/);
     // An older version is no reason to give it to the other AI too.
     unlinkSync(codex);
     entry.mcpServers.runthrough.args[2] = pinned;
@@ -544,10 +575,15 @@ describe("runthrough setup", () => {
     const folder = join(root, "made/old");
     assert.deepEqual(readProjectFiles(folder), { claude: "connected", codex: "connected", addresses: [address, pinned], old: ["claude", "codex"] });
     if (!isWindows) { // There, the join command makes an entry of its own.
+      const conflict = await run("dan", ["join", "ana/old"], ["Dan", "1", "y", "n"]);
+      assert.match(conflict.text, /different versions.*setup/is);
+      assert.deepEqual([conflict.code, conflict.calls], [1, []]);
+      writeFileSync(join(root, "dan/old/.codex/config.toml"), codex(`"-y", "${address}"`));
       const friend = await run("dan", ["join", "ana/old"], ["Dan", "1", "y", "n"]);
       assert.ok(friend.text.includes(`with this command:\n  npx -y ${address}\n`), friend.text);
       assert.match(friend.text, /npm 12 does not start it, and shows the error EALLOWGIT\.\n[^]*git fetch origin && git -c checkout\.defaultRemote=origin switch --no-overwrite-ignore main && git merge --ff-only --no-overwrite-ignore origin\/main\n[^\n]*Stop on any error\.[^]*npx --allow-git=root -y \S+ setup "old"/);
-      assert.deepEqual(friend.calls, [["npx", root, "-y", address, "help"]]); // npm 10 and 11 go on with it.
+      // The second attempt uses an existing copy, so it also checks for a personal override.
+      assert.deepEqual(friend.calls, [["npx", root, "-y", address, "help"], ["claude", join(root, "dan/old"), "mcp", "get", "runthrough"]]);
     }
     // Both in one step: the new command, and one version for everyone.
     const { text, code } = await run("made/old", ["setup"], ["y"]);
@@ -778,9 +814,9 @@ test("an own entry starts the version that npx took from GitHub, if the npm of t
   assert.equal(running, `${address}#${commit}`);
   assert.equal(packageAddress(), address);
   for (const npm of ["npm/11.0.0", "npm/12.2.3"]) assert.deepEqual([ownAddress(agent(npm), running), needsNewerNpm(running, agent(npm))], [running, false], npm);
-  assert.deepEqual([ownAddress(agent("npm/10.9.9"), running), needsNewerNpm(running, agent("npm/10.9.9"))], [RELEASE, true]);
-  for (const other of ["pnpm/11.1.0", "yarn/1.22.0"]) assert.deepEqual([ownAddress(agent(other), running), needsNewerNpm(running, agent(other))], [RELEASE, false], other); // Nobody knows, and a release works with each one.
-  assert.equal(ownAddress(agent("npm/11.0.0"), address), RELEASE); // From a zip: the release of this number.
+  assert.deepEqual([ownAddress(agent("npm/10.9.9"), running), needsNewerNpm(running, agent("npm/10.9.9"))], [address, true]);
+  for (const other of ["pnpm/11.1.0", "yarn/1.22.0"]) assert.deepEqual([ownAddress(agent(other), running), needsNewerNpm(running, agent(other))], [address, false], other);
+  assert.equal(ownAddress(agent("npm/11.0.0"), address), address); // A ZIP has no request or commit.
   assert.match(connectWords("codex", running).join(" "), /npx --prefer-offline --allow-git=root -y /);
   assert.doesNotMatch(connectWords("codex", RELEASE).join(" "), /prefer-offline/); // Without the word, a new start sees if the release is still the same.
   const order = ["v0.4.0", "v0.5.0-alpha.2", "v0.5.0-alpha.10", "v0.5.0-beta.1", "v0.5.0", "v0.10.0-alpha.1"].map((version) => `${address}#${version}`);

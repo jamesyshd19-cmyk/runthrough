@@ -79,6 +79,47 @@ page("the link of an invitation shows the project, the question of trust and the
   assert.equal(await p.evaluate("localStorage.length + sessionStorage.length"), 0);
 });
 
+page("a release in the link stays in both copied commands and in the link sent to a computer", async open => {
+  const version = "v0.5.0-alpha.2", link = "#ana/garden?version=" + version;
+  const start = "npx --allow-git=root -y github:jamesyshd19-cmyk/runthrough#" + version;
+  const p = await visit(open, link.replaceAll("/", "%2F"), { agent: WINDOWS });
+  await title(p, "Join garden");
+  assert.ok((await p.text("#lead")).includes(version));
+  assert.equal(await text(p, "#send-link"), "https://runthrough-app.vercel.app/join/" + link);
+  await goTo(p, 3);
+  for (const width of [320, 390, 768, 1280, 1440]) {
+    await resize(p, width, 800);
+    assert.ok(await p.evaluate('document.documentElement.scrollWidth <= innerWidth && document.querySelector("#command").scrollWidth <= document.querySelector("#command").clientWidth'), "Wide line at " + width);
+  }
+  await p.click("#copy");
+  assert.equal(await p.evaluate("window.copied"), start + " join ana/garden");
+  await goTo(p, 4);
+  await p.click("#copy-open");
+  assert.equal(await p.evaluate("window.copied"), start + " open garden");
+  for (const bad of ["", "main", "v1.2.3%0A", "v1.2.3?version=v2.1.0", "v1.0.0%26dir", "a".repeat(40), "v1.0.0%24%28id%29"]) {
+    await p.evaluate(`location.hash = ${JSON.stringify("#ana/garden?version=" + bad)}`);
+    await title(p, "This link is not complete");
+    await isIncomplete(p, bad);
+    assert.match(await p.text("#lead"), /release/);
+    assert.equal(await text(p, "#open-command"), "");
+    assert.equal(await text(p, "#send-link"), "");
+  }
+  await p.fill("#repository", "ana/garden");
+  await p.key("Enter");
+  await see(p, "#repository-problem", /release/i);
+  assert.equal(await text(p, "#command"), "");
+  await p.evaluate('location.hash = "#ana/garden"');
+  await title(p, "Join garden");
+  assert.match(await p.text("#lead"), /unpinned/i);
+  assert.equal(await text(p, "#command"), joinCommand("ana/garden"));
+  const phone = await visit(open, link, { agent: IPHONE, init: () => {
+    delete Navigator.prototype.share;
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: async words => { window.copied = words; } } });
+  } });
+  await phone.click("#send");
+  assert.equal(await phone.evaluate("window.copied"), "https://runthrough-app.vercel.app/join/" + link);
+});
+
 page("a link without a good name never shows a command, and HTML in it stays out of the page", async (open) => {
   const p = await visit(open, "");
   await isIncomplete(p, "nothing after #");

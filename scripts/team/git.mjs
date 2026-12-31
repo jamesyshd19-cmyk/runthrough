@@ -5,11 +5,13 @@ import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { startLine } from "../../src/invite.js";
-import { TeamError, absentOf, emptyTeam, fileName, isFileOf, placesMeet, readTeam } from "../../src/team.js";
+import { isPlainRef } from "../../src/invite.js";
+import { TeamError, absentOf, emptyTeam, fileName, isFileOf, placesMeet } from "../../src/team.js";
+import { readState, unsupportedState, writeState } from "./state.mjs";
 
 const REF = "refs/runthrough/state";
 const FILE = "team.json";
+const MAX_BYTES = 16 * 1024 * 1024; // Never push a file larger than the Git reader's buffer.
 const HERE = "RUNTHROUGH_HEAD"; // A file in the Git folder, next to HEAD: the last commit of the project that this folder has. It is no branch, so no list and no picture of the history shows it.
 const TRIES = 8;
 const RECENT = 30_000; // An older project is mostly not the newest one any more, and a try with it would only cost time.
@@ -22,9 +24,8 @@ const AUTHOR = Object.fromEntries(["AUTHOR", "COMMITTER"].flatMap((role) => [[`G
  * Names of branches and remotes come from other people, and the assistant gets them inside commands.
  * So only plain names pass. A name such as "main;rm -rf ~" is a legal branch name in Git.
  */
-const isPlainName = (name) => /^[A-Za-z0-9_][\w./-]*$/.test(name);
 function plain(name, what) {
-  if (isPlainName(name)) return name;
+  if (isPlainRef(name)) return name;
   throw new TeamError(`The name of the ${what} has characters that are not safe in a command. Use only letters, numbers, ".", "_", "/" and "-".`);
 }
 
@@ -53,7 +54,7 @@ export function openRepository(folder) {
       // windowsHide: without it, each Git command can show a black window for a moment on Windows.
       // GCM_INTERACTIVE: the login helper of Git must not open its own window each time that the board looks at GitHub.
       const child = execFile(name, [...steady, ...args], {
-        cwd: folder, timeout: 30_000, signal, maxBuffer: 16 * 1024 * 1024, windowsHide: true,
+        cwd: folder, timeout: 30_000, signal, maxBuffer: MAX_BYTES, windowsHide: true,
         env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never", LC_ALL: "C", ...env },
       }, (error, stdout, stderr) => {
         if (!error) return resolve(ok ? true : stdout.replace(/\n$/, ""));
@@ -102,7 +103,7 @@ function reasonOf(stderr) {
 export function explain(error, stderr) {
   // Only whole phrases of Git count. A branch can have the name "fix/connection", and a commit number can have 403 in it.
   if (error.killed) return "GitHub did not answer in 30 seconds. Check the connection, then try again.";
-  if (/not a git repository/i.test(stderr)) return `This folder is not a Git repository. Start your AI in the folder of your team's project. For the page, go to the place where that folder is, and type this with its name in place of plant-pal: ${startLine()} open plant-pal`;
+  if (/not a git repository/i.test(stderr)) return "This folder is not a Git repository. Start your AI in the folder of your team's project. To open the page, go to its parent folder and use the open command from your team's invitation.";
   if (/detected dubious ownership/i.test(stderr)) return "Git does not trust this folder, because another user of this computer owns it. Clone the repository again as yourself, or run `git status` here and do what Git says.";
   // A missing folder gets the same advice about access rights as an SSH refusal.
   if (/^fatal: '(?:\/|[a-z]:[\\/]|\\\\|file:\/\/|\.{1,2}[\\/])[^\n]*' does not appear to be a git repository/im.test(stderr)) return "Git cannot find the shared repository. Check its location. If it is on a shared drive, reconnect the drive and try again.";
@@ -152,7 +153,7 @@ const NOT_SENT = /could not resolve (host|proxy)|failed to connect|connection re
 const MAYBE_SAVED = "The connection to GitHub stopped while Runthrough saved this change. It can be saved already, so do not do it again yet. When GitHub answers again, look at the board of the team first (an AI calls team_status). Do it again only if the change is not there.";
 
 /** The team's shared project: `read` gets the newest one, and `update` changes it safely. */
-export function openProject(git) {
+export function openProject(git, beforePush) {
   let last = { at: 0 }; // The project that this program got from GitHub or saved there last.
   const keepLast = (commit, team) => {
     if (commit && commit !== last.commit) git(["update-ref", HERE, commit]).catch(() => {}); // For the next program in this folder. Without it, that one only needs more time.
@@ -183,7 +184,7 @@ export function openProject(git) {
     // The page and the assistant use the same folder. While one of them gets a new project, its commit can be there before its file.
     // GIT_NO_LAZY_FETCH: in a partial clone, Git would get a missing commit by itself, and with it the whole history.
     const read = (env = { GIT_NO_LAZY_FETCH: "1" }) => git(["cat-file", "blob", `${found}:${FILE}`], { env }).catch(() => "");
-    let text = await read(), value = null; // The other one can have it already. Then nobody waits for the early question.
+    let text = await read(); // The other one can have it already. Then nobody waits for the early question.
     const problem = !text && await early;
     if (!text && early) text = await read();
     if (!text) {
@@ -191,8 +192,10 @@ export function openProject(git) {
       await get();
       text = await read({});
     }
-    try { value = JSON.parse(text); } catch { /* The next line says that nobody can read it. */ }
-    return keepLast(found, readTeam(value));
+    // A save builds a one-file tree. Refuse an unfamiliar layout before that could discard another file.
+    const team = readState(text);
+    if (!/^100644 blob (?:[0-9a-f]{40}|[0-9a-f]{64})\tteam\.json$/.test(await git(["ls-tree", "--full-tree", found]))) unsupportedState();
+    return keepLast(found, team);
   }
 
   /**
@@ -226,8 +229,8 @@ export function openProject(git) {
       signal?.throwIfAborted();
       const { commit, team, next } = early(rule) || await fresh(rule, { signal }); // After a lost race, this is the project that the last lines of this loop read.
       if (next === team) return team;
-      const text = JSON.stringify(next, null, 1);
-      const saved = readTeam(JSON.parse(text)); // A project that nobody can read again never gets to GitHub.
+      const text = writeState(next, MAX_BYTES);
+      const saved = readState(text); // A project that nobody can read again never gets to GitHub.
       const blob = await git(["hash-object", "-w", "--stdin"], { input: text });
       const tree = await git(["mktree"], { input: `100644 blob ${blob}\t${FILE}\n` });
       // Without its own number, the same change by two people in the same second is one and the same commit, and both would win.
@@ -238,6 +241,8 @@ export function openProject(git) {
         last = { at: 0 };
         continue;
       }
+      // A pull can change local settings while a rule runs or Git retries. A refusal here is a definite non-write.
+      beforePush?.();
       try {
         // --no-verify: a check that the team runs before it pushes code has nothing to do with this file.
         await git(["-c", "push.followTags=false", "push", "--quiet", "--no-verify", "--recurse-submodules=no", `--force-with-lease=${REF}:${commit}`, await findRemote(git), `${mine}:${REF}`], { signal });
