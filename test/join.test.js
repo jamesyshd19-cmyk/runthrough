@@ -165,11 +165,12 @@ describe("runthrough join", { concurrency: 1 }, () => {
     const file = join(root, "entries.json"), names = () => JSON.parse(readFileSync(file, "utf8")), add = AIS.claude.add(start);
     const second = add.map((word) => (word === "runthrough" ? "runthrough-new" : word)), remove = (name) => ["mcp", "remove", "--scope", "local", name];
     /** `refuses`: the test, in the words of the program, for an entry that it does not take. */
-    const has = (refuses = "false") => {
+    const has = (refuses = "false", before = "") => {
       writeFileSync(file, '["runthrough"]');
       writeFileSync(join(bin, "claude.mjs"), `import { appendFileSync, readFileSync, writeFileSync } from "node:fs"; const words = process.argv.slice(2), file = ${JSON.stringify(file)}, names = JSON.parse(readFileSync(file, "utf8"));
 appendFileSync(${JSON.stringify(calls)}, JSON.stringify(["claude", process.cwd(), ...words]) + "\\n");
 const name = words.find((word) => /^runthrough(-new)?$/.test(word)), stop = (text) => { console.error(text); process.exit(1); };
+${before}
 if (words[1] === "remove") writeFileSync(file, JSON.stringify(names.filter((one) => one !== name)));
 if (words[1] === "add") { if (names.includes(name)) stop("MCP server " + name + " already exists in local config"); if (${refuses}) stop("The disk is full"); writeFileSync(file, JSON.stringify([...names, name])); }`);
     };
@@ -193,6 +194,31 @@ if (words[1] === "add") { if (names.includes(name)) stop("MCP server " + name + 
     const other = await answer("y");
     assert.match(other.text, /✓ Claude Code is connected, with an entry that has the name "runthrough-new"/);
     assert.deepEqual(names(), ["runthrough-new"]);
+    await t.test("failed removal keeps the original entry and undoes the trial", async () => {
+      has("false", 'if (words[1] === "remove" && name === "runthrough") stop("Busy");');
+      const failed = await answer("y");
+      assert.deepEqual([said(failed), names()], [[add, second, remove("runthrough"), remove("runthrough-new")], ["runthrough"]]);
+      assert.match(failed.text, /could not remove "runthrough"/i);
+      assert.doesNotMatch(failed.text, /✓ Claude Code|Start Claude Code here now/);
+    });
+    await t.test("failed trial cleanup gives a recovery command and prevents startup", async () => {
+      has("false", 'if (words[1] === "remove" && name === "runthrough-new") stop("Busy");');
+      const failed = await answer("y");
+      assert.deepEqual(names(), ["runthrough-new", "runthrough"]);
+      assert.match(failed.text, /claude mcp remove --scope local runthrough-new/);
+      assert.doesNotMatch(failed.text, /✓ Claude Code|Start Claude Code here now/);
+    });
+    for (const step of ["add", "remove"]) await t.test(`settings change during ${step} stops replacement and undoes the trial`, async (t) => {
+      const settings = join(root, "ben", "plant-pal", ".mcp.json");
+      t.after(() => rmSync(settings, { force: true }));
+      const when = step === "add" ? 'words[1] === "add" && name === "runthrough-new"' : 'words[1] === "remove" && name === "runthrough"';
+      has("false", `if (${when}) writeFileSync(".mcp.json", '{"mcpServers":{"runthrough":{}}}');`);
+      const changed = await answer("y");
+      assert.match(changed.text, /settings changed during the join/);
+      assert.doesNotMatch(changed.text, /✓ Claude Code|Start Claude Code here now/);
+      assert.deepEqual(said(changed), [add, second, ...(step === "remove" ? [remove("runthrough")] : []), remove("runthrough-new")]);
+      assert.deepEqual(names(), step === "add" ? ["runthrough"] : []);
+    });
   });
 
   test("settings of the repository for an AI stop its start", () => {

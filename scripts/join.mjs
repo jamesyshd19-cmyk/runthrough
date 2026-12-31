@@ -287,16 +287,33 @@ async function connect(talk, { ai, name, program }, { path, isNew }, { files, se
       check();
       ({ ok, text } = await tell(trial));
       if (ok) {
-        await tell(remove);
-        ({ ok, text } = await tell(words));
-        if (ok) await tell(undo);
-        else [ok, how] = [true, `, with an entry that has the name "${TRIAL}"`];
+        let keepTrial = false;
+        try {
+          check();
+          if (!(await tell(remove)).ok) {
+            talk.say(`! ${name} could not remove "runthrough". Check the old entry before starting your AI: ${look}`);
+            return false;
+          }
+          check();
+          const added = await tell(words);
+          check();
+          // Only the trial works if the original is gone and the second add failed.
+          keepTrial = !added.ok;
+          if (keepTrial) how = `, with an entry that has the name "${TRIAL}"`;
+        } finally {
+          if (!keepTrial && !(await tell(undo)).ok) {
+            talk.say(`! ${name} could not remove "${TRIAL}". Before starting your AI, run this in ${ai === "claude" ? path : homedir()}: ${AIS[ai].program} ${undo.join(" ")}`);
+            ok = false;
+          }
+        }
+        if (!ok) return false;
       } else talk.say(`Nothing has changed. The old entry of ${name} is still there. To replace it yourself, first run: ${AIS[ai].program} ${remove.join(" ")}\nThen run: ${AIS[ai].program} ${words.join(" ")}`);
     } else if (isThere) {
       talk.say(`${name} keeps its entry with the name "runthrough". Runthrough did not check that entry. To see what it starts: ${look}`);
       return false;
     }
     if (ok) {
+      check();
       talk.say(`✓ ${name} is connected${how}`);
       return true;
     }
