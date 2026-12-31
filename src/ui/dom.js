@@ -10,13 +10,12 @@ export const BLOCKED = "This browser blocked the copy. The text is selected. Cop
 export const project = document.querySelector('meta[name="runthrough-team"]')?.content ?? "";
 export const isLive = Boolean(project);
 const version = document.querySelector('meta[name="runthrough-version"]')?.content;
-export const requestKey = version ? project + "." + version : project;
+export const boardVersion = { key: version ? project + "." + version : project, problem: "" };
 export const RELEASE_HELP = isLive ? "Choose a release with your team. Run setup and reopen the board." : "Check the Runthrough release in team setup.";
 
 // Never switch the commands in an open window to a release chosen elsewhere.
-export let reopenProblem = "";
 export function requireReopen(problem) {
-  reopenProblem = problem;
+  boardVersion.problem = problem;
   document.dispatchEvent(new Event("runthrough-version-changed"));
 }
 
@@ -26,7 +25,7 @@ export const viewHash = () => location.hash.replace(/^(#(?:start|install))\?.*$/
 /** The local launcher chooses once. On the website the choice stays only in the field. */
 export function commandAddress() {
   if (isLive) {
-    if (reopenProblem) return "";
+    if (boardVersion.problem) return "";
     const address = document.querySelector('meta[name="runthrough-address"]')?.content ?? RUNTHROUGH;
     // A commit found only in project settings cannot be offered as either a trusted command or a bare one.
     if (address === RUNTHROUGH && document.querySelector('meta[name="runthrough-personal"]')) return "";
