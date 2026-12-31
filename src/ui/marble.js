@@ -31,15 +31,25 @@ export function marble(index, mood = "awake") {
   return picture;
 }
 
-/** The marble at the top looks at the mouse. styles.css holds the eyes still for people who want less motion. */
+/** The marble at the top looks at the last mouse position in each frame. */
 export function followMouse() {
-  addEventListener("pointermove", ({ pointerType, clientX, clientY }) => {
-    if (pointerType !== "mouse") return;
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  let position;
+  function look() {
+    const { clientX, clientY } = position;
+    position = null;
+    if (reduced.matches) return;
     for (const pupils of document.querySelectorAll(".face .pupils")) {
       const { left, top, width, height } = pupils.ownerSVGElement.getBoundingClientRect();
       if (!width) continue;
       const x = clientX - left - width / 2, y = clientY - top - height * 0.42, far = Math.max(Math.hypot(x, y), width);
       pupils.style.transform = `translate(${(x / far) * 2}px, ${(y / far) * 3.2}px)`;
+      break; // Only one face is visible at a time.
     }
+  }
+  addEventListener("pointermove", ({ pointerType, clientX, clientY }) => {
+    if (pointerType !== "mouse" || reduced.matches) return;
+    if (!position) requestAnimationFrame(look);
+    position = { clientX, clientY };
   }, { passive: true });
 }

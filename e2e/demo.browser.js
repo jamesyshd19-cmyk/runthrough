@@ -4,6 +4,30 @@ import { join } from "node:path";
 import { scenario, until } from "./browser.js";
 import { controls, delayedCopy } from "./controls.js";
 
+scenario("the marble follows the last mouse move in a frame and rests with reduced motion", async open => {
+  const p = await open();
+  const motion = value => p.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value }] });
+  const move = type => p.evaluate(`(async () => {
+    const eyes = document.querySelector("#demo-face .pupils");
+    const changes = [];
+    const observer = new MutationObserver(records => changes.push(...records));
+    observer.observe(eyes, { attributes: true, attributeFilter: ["style"] });
+    for (const clientX of [10, 80, 1200]) {
+      dispatchEvent(new PointerEvent("pointermove", { pointerType: "${type}", clientX, clientY: 60 }));
+    }
+    await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+    observer.disconnect();
+    return changes.length;
+  })()`);
+  await motion("no-preference");
+  assert.equal(await move("mouse"), 1);
+  assert.ok(await p.evaluate('new DOMMatrix(document.querySelector("#demo-face .pupils").style.transform).m41 > 0'));
+  assert.equal(await move("touch"), 0);
+  await motion("reduce");
+  assert.equal(await move("mouse"), 0);
+  assert.equal(await p.evaluate('getComputedStyle(document.querySelector("#demo-face .pupils")).transform'), "none");
+});
+
 scenario("typing a title keeps the timeline in place and editing the speaker updates it", async open => {
   const p = controls(await open());
   await p.fill('[id^="owner-"]', "Ana");
